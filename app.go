@@ -1,0 +1,327 @@
+package main
+
+import (
+	"context"
+	"errors"
+	"sync"
+
+	"LiveFlowStudio/internal/domain"
+	backend "LiveFlowStudio/internal/runtime"
+	wailsruntime "github.com/wailsapp/wails/v2/pkg/runtime"
+)
+
+type App struct {
+	ctx     context.Context
+	mu      sync.RWMutex
+	backend *backend.Service
+	initErr error
+}
+
+func NewApp() *App { return &App{} }
+
+func (a *App) startup(ctx context.Context) {
+	a.ctx = ctx
+	service, err := backend.New(ctx, func(topic string, data interface{}) { wailsruntime.EventsEmit(ctx, topic, data) })
+	a.mu.Lock()
+	a.backend = service
+	a.initErr = err
+	a.mu.Unlock()
+}
+
+func (a *App) shutdown(_ context.Context) {
+	a.mu.Lock()
+	service := a.backend
+	a.backend = nil
+	a.mu.Unlock()
+	if service != nil {
+		_ = service.Close()
+	}
+}
+
+func (a *App) service() (*backend.Service, error) {
+	a.mu.RLock()
+	defer a.mu.RUnlock()
+	if a.initErr != nil {
+		return nil, a.initErr
+	}
+	if a.backend == nil {
+		return nil, errors.New("backend is not ready")
+	}
+	return a.backend, nil
+}
+
+func (a *App) GetBackendStatus() (domain.BackendStatus, error) {
+	service, err := a.service()
+	if err != nil {
+		return domain.BackendStatus{}, err
+	}
+	return service.Status(a.ctx)
+}
+func (a *App) ConnectLive(username string) error {
+	service, err := a.service()
+	if err != nil {
+		return err
+	}
+	return service.ConnectLive(username)
+}
+func (a *App) DisconnectLive() error {
+	service, err := a.service()
+	if err != nil {
+		return err
+	}
+	service.DisconnectLive()
+	return nil
+}
+
+func (a *App) ListActions() ([]domain.Action, error) {
+	service, err := a.service()
+	if err != nil {
+		return nil, err
+	}
+	return service.ListActions(a.ctx)
+}
+func (a *App) SaveAction(action domain.Action) (domain.Action, error) {
+	service, err := a.service()
+	if err != nil {
+		return action, err
+	}
+	return service.SaveAction(a.ctx, action)
+}
+func (a *App) SelectPictureFile() (string, error) {
+	return wailsruntime.OpenFileDialog(a.ctx, wailsruntime.OpenDialogOptions{
+		Title: "Select Picture or GIF",
+		Filters: []wailsruntime.FileFilter{{
+			DisplayName: "Pictures and GIFs",
+			Pattern:     "*.png;*.jpg;*.jpeg;*.gif;*.webp",
+		}},
+	})
+}
+func (a *App) SelectVideoFile() (string, error) {
+	return wailsruntime.OpenFileDialog(a.ctx, wailsruntime.OpenDialogOptions{
+		Title: "Select Video File",
+		Filters: []wailsruntime.FileFilter{{
+			DisplayName: "Overlay Videos",
+			Pattern:     "*.mp4;*.webm;*.ogv;*.m4v",
+		}},
+	})
+}
+func (a *App) SearchSoundLibrary(query string) ([]domain.SoundLibraryItem, error) {
+	service, err := a.service()
+	if err != nil {
+		return nil, err
+	}
+	return service.SearchSoundLibrary(a.ctx, query)
+}
+func (a *App) LoadSoundPreview(audioURL string) (string, error) {
+	service, err := a.service()
+	if err != nil {
+		return "", err
+	}
+	return service.LoadSoundPreview(a.ctx, audioURL)
+}
+func (a *App) DeleteAction(id string) error {
+	service, err := a.service()
+	if err != nil {
+		return err
+	}
+	return service.DeleteAction(a.ctx, id)
+}
+func (a *App) SetActionsEnabled(enabled bool) error {
+	service, err := a.service()
+	if err != nil {
+		return err
+	}
+	return service.SetActionsEnabled(a.ctx, enabled)
+}
+
+func (a *App) ListEventRules() ([]domain.EventRule, error) {
+	service, err := a.service()
+	if err != nil {
+		return nil, err
+	}
+	return service.ListEventRules(a.ctx)
+}
+
+func (a *App) GetTikTokEventCatalog() (domain.TikTokEventCatalog, error) {
+	service, err := a.service()
+	if err != nil {
+		return domain.TikTokEventCatalog{}, err
+	}
+	return service.EventCatalog(), nil
+}
+func (a *App) RefreshTikTokEventCatalog() (domain.TikTokEventCatalog, error) {
+	service, err := a.service()
+	if err != nil {
+		return domain.TikTokEventCatalog{}, err
+	}
+	return service.RefreshEventCatalog(a.ctx)
+}
+func (a *App) SaveEventRule(rule domain.EventRule) (domain.EventRule, error) {
+	service, err := a.service()
+	if err != nil {
+		return rule, err
+	}
+	return service.SaveEventRule(a.ctx, rule)
+}
+func (a *App) DeleteEventRule(id string) error {
+	service, err := a.service()
+	if err != nil {
+		return err
+	}
+	return service.DeleteEventRule(a.ctx, id)
+}
+
+func (a *App) ListTimers() ([]domain.TimerRule, error) {
+	service, err := a.service()
+	if err != nil {
+		return nil, err
+	}
+	return service.ListTimers(a.ctx)
+}
+func (a *App) SaveTimer(timer domain.TimerRule) (domain.TimerRule, error) {
+	service, err := a.service()
+	if err != nil {
+		return timer, err
+	}
+	return service.SaveTimer(a.ctx, timer)
+}
+func (a *App) DeleteTimer(id string) error {
+	service, err := a.service()
+	if err != nil {
+		return err
+	}
+	return service.DeleteTimer(a.ctx, id)
+}
+
+func (a *App) ListOverlayScreens() ([]domain.OverlayScreen, error) {
+	service, err := a.service()
+	if err != nil {
+		return nil, err
+	}
+	return service.ListOverlayScreens(), nil
+}
+func (a *App) SetOverlayQueueLimit(screen, limit int) error {
+	service, err := a.service()
+	if err != nil {
+		return err
+	}
+	return service.SetOverlayQueueLimit(a.ctx, screen, limit)
+}
+
+func (a *App) SimulateEvent(trigger, condition string) error {
+	service, err := a.service()
+	if err != nil {
+		return err
+	}
+	return service.Simulate(domain.TriggerType(trigger), condition)
+}
+func (a *App) ListMonitorItems() ([]domain.MonitorItem, error) {
+	service, err := a.service()
+	if err != nil {
+		return nil, err
+	}
+	return service.MonitorItems(), nil
+}
+func (a *App) ClearMonitor() error {
+	service, err := a.service()
+	if err != nil {
+		return err
+	}
+	service.ClearMonitor()
+	return nil
+}
+
+func (a *App) GetSetupSettings() (domain.SetupSettings, error) {
+	service, err := a.service()
+	if err != nil {
+		return domain.SetupSettings{}, err
+	}
+	return service.SetupSettings(a.ctx)
+}
+
+func (a *App) SaveSetupSettings(settings domain.SetupSettings) (domain.SetupSettings, error) {
+	service, err := a.service()
+	if err != nil {
+		return settings, err
+	}
+	return service.SaveSetupSettings(a.ctx, settings)
+}
+
+func (a *App) CheckTikTokUsernameAccess(username string) (domain.TikTokUsernameAccessResult, error) {
+	service, err := a.service()
+	if err != nil {
+		return domain.TikTokUsernameAccessResult{}, err
+	}
+	return service.CheckTikTokUsernameAccess(a.ctx, username)
+}
+
+func (a *App) GetTikTokProfile(username string) (domain.TikTokProfile, error) {
+	service, err := a.service()
+	if err != nil {
+		return domain.TikTokProfile{}, err
+	}
+	return service.TikTokProfile(a.ctx, username)
+}
+
+func (a *App) ResetAllPoints() error {
+	service, err := a.service()
+	if err != nil {
+		return err
+	}
+	return service.ResetAllPoints(a.ctx)
+}
+
+func (a *App) TestOBSConnection(address string, port int, password string) (domain.ConnectionTestResult, error) {
+	service, err := a.service()
+	if err != nil {
+		return domain.ConnectionTestResult{}, err
+	}
+	return service.TestOBSConnection(a.ctx, address, port, password), nil
+}
+
+func (a *App) TestStreamerbotConnection(address string, port int, endpoint string) (domain.ConnectionTestResult, error) {
+	service, err := a.service()
+	if err != nil {
+		return domain.ConnectionTestResult{}, err
+	}
+	return service.TestStreamerbotConnection(a.ctx, address, port, endpoint), nil
+}
+
+func (a *App) TestMinecraftConnection(address string, port int, password string) (domain.ConnectionTestResult, error) {
+	service, err := a.service()
+	if err != nil {
+		return domain.ConnectionTestResult{}, err
+	}
+	return service.TestMinecraftConnection(a.ctx, address, port, password), nil
+}
+
+func (a *App) ExportSettings() (string, error) {
+	service, err := a.service()
+	if err != nil {
+		return "", err
+	}
+	path, err := wailsruntime.SaveFileDialog(a.ctx, wailsruntime.SaveDialogOptions{
+		Title:           "Export LiveFlow Settings",
+		DefaultFilename: "liveflow-settings.json",
+		Filters:         []wailsruntime.FileFilter{{DisplayName: "JSON configuration", Pattern: "*.json"}},
+	})
+	if err != nil || path == "" {
+		return path, err
+	}
+	return service.ExportSettings(a.ctx, path)
+}
+
+func (a *App) ImportSettings() (domain.ImportResult, error) {
+	service, err := a.service()
+	if err != nil {
+		return domain.ImportResult{}, err
+	}
+	path, err := wailsruntime.OpenFileDialog(a.ctx, wailsruntime.OpenDialogOptions{
+		Title:   "Import LiveFlow Settings",
+		Filters: []wailsruntime.FileFilter{{DisplayName: "JSON configuration", Pattern: "*.json"}},
+	})
+	if err != nil || path == "" {
+		return domain.ImportResult{Path: path}, err
+	}
+	return service.ImportSettings(a.ctx, path)
+}

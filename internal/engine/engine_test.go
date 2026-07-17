@@ -1,0 +1,230 @@
+package engine
+
+import (
+	"context"
+	"reflect"
+	"sync"
+	"testing"
+	"time"
+
+	"LiveFlowStudio/internal/domain"
+)
+
+type fakeRepo struct {
+	enabled  bool
+	actions  []domain.Action
+	rules    []domain.EventRule
+	balances map[string]int64
+	levels   map[string]int
+	setup    domain.SetupSettings
+}
+
+func (f *fakeRepo) ActionsEnabled(context.Context) (bool, error)               { return f.enabled, nil }
+func (f *fakeRepo) ListActions(context.Context) ([]domain.Action, error)       { return f.actions, nil }
+func (f *fakeRepo) ListEventRules(context.Context) ([]domain.EventRule, error) { return f.rules, nil }
+func (f *fakeRepo) SetupSettings(context.Context) (domain.SetupSettings, error) {
+	if f.setup.CurrencyName == "" {
+		return domain.DefaultSetupSettings(), nil
+	}
+	return f.setup, nil
+}
+func (f *fakeRepo) AdjustPoints(_ context.Context, user string, add, remove int64, _ bool) (int64, error) {
+	if f.balances == nil {
+		f.balances = map[string]int64{}
+	}
+	f.balances[user] += add - remove
+	return f.balances[user], nil
+}
+func (f *fakeRepo) PointBalance(_ context.Context, user string) (int64, error) {
+	return f.balances[user], nil
+}
+func (f *fakeRepo) PointLevel(_ context.Context, user string) (int, error) {
+	return f.levels[user], nil
+}
+
+type fakeOverlay struct {
+	mu   sync.Mutex
+	jobs []domain.ExecutionJob
+}
+
+func (f *fakeOverlay) Enqueue(job domain.ExecutionJob) error {
+	f.mu.Lock()
+	f.jobs = append(f.jobs, job)
+	f.mu.Unlock()
+	return nil
+}
+func (f *fakeOverlay) count() int { f.mu.Lock(); defer f.mu.Unlock(); return len(f.jobs) }
+func (f *fakeOverlay) first() domain.ExecutionJob {
+	f.mu.Lock()
+	defer f.mu.Unlock()
+	return f.jobs[0]
+}
+
+type fakeMonitor struct{}
+
+func (fakeMonitor) Add(string, string, string, string) {}
+
+func TestFollowExecutesOnceAndDropsDuplicate(t *testing.T) {
+	action := domain.Action{ID: "a1", Name: "Welcome", Enabled: true, Effects: []domain.EffectType{domain.EffectAlert}, Screen: 1, Duration: 1, Volume: 100, EffectSettings: map[string]interface{}{"alertText": "Hello {username}!", "alertColor": "#ffffff"}}
+	rule := domain.EventRule{ID: "r1", Active: true, Audience: domain.AudienceEveryone, Trigger: domain.TriggerFollow, AllActionIDs: []string{"a1"}}
+	repo := &fakeRepo{enabled: true, actions: []domain.Action{action}, rules: []domain.EventRule{rule}, levels: map[string]int{}}
+	output := &fakeOverlay{}
+	engine := New(repo, output, fakeMonitor{}, domain.CapabilitySet{domain.TriggerFollow: true})
+	if err := engine.Refresh(context.Background()); err != nil {
+		t.Fatal(err)
+	}
+	event := domain.NormalizedEvent{ProviderMessageID: 42, SessionID: "room", ReceivedAt: time.Now(), Trigger: domain.TriggerFollow, User: domain.UserContext{ID: "u1", UniqueID: "simulated_user"}}
+	engine.Process(context.Background(), event)
+	engine.Process(context.Background(), event)
+	if output.count() != 1 {
+		t.Fatalf("expected one job, got %d", output.count())
+	}
+	if output.first().Volume != 100 {
+		t.Fatalf("expected Action volume in overlay job, got %d", output.first().Volume)
+	}
+	if output.first().Settings["alertText"] != "Hello {username}!" || output.first().Context["username"] == "" {
+		t.Fatalf("simulator job lost Alert settings or user context: %+v", output.first())
+	}
+}
+
+func TestPCOnlyEffectDoesNotEnterOverlayQueue(t *testing.T) {
+	action := domain.Action{ID: "tts", Name: "Speak", Enabled: true, Effects: []domain.EffectType{domain.EffectTTS}, Screen: 1, Duration: 1, Volume: 100}
+	rule := domain.EventRule{ID: "rule", Active: true, Audience: domain.AudienceEveryone, Trigger: domain.TriggerFollow, AllActionIDs: []string{"tts"}}
+	repo := &fakeRepo{enabled: true, actions: []domain.Action{action}, rules: []domain.EventRule{rule}, levels: map[string]int{}}
+	output := &fakeOverlay{}
+	executed := 0
+	engine := New(repo, output, fakeMonitor{}, domain.CapabilitySet{domain.TriggerFollow: true})
+	engine.SetEffectExecutor(func(_ context.Context, job domain.ExecutionJob) error {
+		executed++
+		if len(job.Effects) != 1 || job.Effects[0] != domain.EffectTTS {
+			t.Fatalf("local executor received wrong effects: %v", job.Effects)
+		}
+		return nil
+	})
+	if err := engine.Refresh(context.Background()); err != nil {
+		t.Fatal(err)
+	}
+	engine.Process(context.Background(), domain.NormalizedEvent{ProviderMessageID: 1, SessionID: "room", Trigger: domain.TriggerFollow, User: domain.UserContext{ID: "user"}})
+	if output.count() != 0 || executed != 1 {
+		t.Fatalf("overlay jobs=%d local executions=%d", output.count(), executed)
+	}
+}
+
+func TestAudioAndMinecraftEffectsRunOnlyOnLocalExecutor(t *testing.T) {
+	action := domain.Action{ID: "mixed", Name: "Sound and command", Enabled: true, Effects: []domain.EffectType{domain.EffectAudio, domain.EffectMinecraft}, Screen: 2, Duration: 1, Volume: 75}
+	rule := domain.EventRule{ID: "rule", Active: true, Audience: domain.AudienceEveryone, Trigger: domain.TriggerFollow, AllActionIDs: []string{"mixed"}}
+	repo := &fakeRepo{enabled: true, actions: []domain.Action{action}, rules: []domain.EventRule{rule}, levels: map[string]int{}}
+	output := &fakeOverlay{}
+	engine := New(repo, output, fakeMonitor{}, domain.CapabilitySet{domain.TriggerFollow: true})
+	executed := 0
+	engine.SetEffectExecutor(func(_ context.Context, job domain.ExecutionJob) error {
+		executed++
+		if !reflect.DeepEqual(job.Effects, []domain.EffectType{domain.EffectAudio, domain.EffectMinecraft}) {
+			t.Fatalf("local executor received wrong effects: %v", job.Effects)
+		}
+		return nil
+	})
+	if err := engine.Refresh(context.Background()); err != nil {
+		t.Fatal(err)
+	}
+	engine.Process(context.Background(), domain.NormalizedEvent{ProviderMessageID: 2, SessionID: "room", Trigger: domain.TriggerFollow, User: domain.UserContext{ID: "user"}})
+	if output.count() != 0 || executed != 1 {
+		t.Fatalf("overlay jobs=%d local executions=%d", output.count(), executed)
+	}
+}
+
+func TestGiftWaitsForComboUnlessRepeatEnabled(t *testing.T) {
+	base := domain.Action{ID: "final", Name: "Final", Enabled: true, Effects: []domain.EffectType{domain.EffectAlert}, Screen: 1, Duration: 1, Volume: 100}
+	repeat := base
+	repeat.ID = "repeat"
+	repeat.Name = "Repeat"
+	repeat.RepeatGiftCombo = true
+	rule := domain.EventRule{ID: "gift", Active: true, Audience: domain.AudienceEveryone, Trigger: domain.TriggerGiftSpecific, Condition: "Rose", AllActionIDs: []string{"final", "repeat"}}
+	repo := &fakeRepo{enabled: true, actions: []domain.Action{base, repeat}, rules: []domain.EventRule{rule}, levels: map[string]int{}}
+	output := &fakeOverlay{}
+	engine := New(repo, output, fakeMonitor{}, domain.CapabilitySet{domain.TriggerGiftSpecific: true})
+	if err := engine.Refresh(context.Background()); err != nil {
+		t.Fatal(err)
+	}
+	nonFinal := domain.NormalizedEvent{ProviderMessageID: 1, SessionID: "room", Trigger: domain.TriggerGiftSpecific, GiftName: "Rose", GiftGroupID: 10, GiftCount: 1, GiftCoins: 1, GiftFinal: false, User: domain.UserContext{ID: "u1"}}
+	engine.Process(context.Background(), nonFinal)
+	if output.count() != 1 {
+		t.Fatalf("expected only repeat action before final, got %d", output.count())
+	}
+	second := nonFinal
+	second.ProviderMessageID = 2
+	second.GiftCoins = 2
+	engine.Process(context.Background(), second)
+	if output.count() != 2 {
+		t.Fatalf("expected repeat action for the second combo increment, got %d", output.count())
+	}
+	final := nonFinal
+	final.ProviderMessageID = 3
+	final.GiftFinal = true
+	final.GiftCount = 0
+	final.GiftCoins = 2
+	engine.Process(context.Background(), final)
+	if output.count() != 3 {
+		t.Fatalf("expected only non-repeat action on zero-delta final marker, total jobs=%d", output.count())
+	}
+}
+
+func TestRepeatGiftComboExecutesNewGiftIncludedInFinalEvent(t *testing.T) {
+	action := domain.Action{ID: "repeat", Name: "Repeat", Enabled: true, Effects: []domain.EffectType{domain.EffectAlert}, Screen: 1, Duration: 1, Volume: 100, RepeatGiftCombo: true}
+	rule := domain.EventRule{ID: "gift", Active: true, Audience: domain.AudienceEveryone, Trigger: domain.TriggerGiftSpecific, Condition: "Rose", AllActionIDs: []string{action.ID}}
+	repo := &fakeRepo{enabled: true, actions: []domain.Action{action}, rules: []domain.EventRule{rule}, levels: map[string]int{}}
+	output := &fakeOverlay{}
+	engine := New(repo, output, fakeMonitor{}, domain.CapabilitySet{domain.TriggerGiftSpecific: true})
+	if err := engine.Refresh(context.Background()); err != nil {
+		t.Fatal(err)
+	}
+	engine.Process(context.Background(), domain.NormalizedEvent{ProviderMessageID: 1, SessionID: "room", Trigger: domain.TriggerGiftSpecific, GiftName: "Rose", GiftGroupID: 10, GiftCount: 1, GiftCoins: 2, GiftFinal: true, User: domain.UserContext{ID: "u1"}})
+	if output.count() != 1 {
+		t.Fatalf("expected final event containing a new gift to execute once, got %d", output.count())
+	}
+}
+
+func TestFirstActivityOnlyMatchesOncePerUser(t *testing.T) {
+	action := domain.Action{ID: "a", Name: "First", Enabled: true, Effects: []domain.EffectType{domain.EffectAlert}, Screen: 1, Duration: 1, Volume: 100}
+	rule := domain.EventRule{ID: "r", Active: true, Audience: domain.AudienceEveryone, Trigger: domain.TriggerFirstActivity, AllActionIDs: []string{"a"}}
+	repo := &fakeRepo{enabled: true, actions: []domain.Action{action}, rules: []domain.EventRule{rule}, levels: map[string]int{}}
+	output := &fakeOverlay{}
+	engine := New(repo, output, fakeMonitor{}, domain.CapabilitySet{domain.TriggerFirstActivity: true})
+	_ = engine.Refresh(context.Background())
+	engine.Process(context.Background(), domain.NormalizedEvent{ProviderMessageID: 1, SessionID: "s", Trigger: domain.TriggerFollow, User: domain.UserContext{ID: "u"}})
+	engine.Process(context.Background(), domain.NormalizedEvent{ProviderMessageID: 2, SessionID: "s", Trigger: domain.TriggerShare, User: domain.UserContext{ID: "u"}})
+	if output.count() != 1 {
+		t.Fatalf("expected one first-activity job, got %d", output.count())
+	}
+}
+
+func TestAutomaticPointsUsesSubscriberBonusAndFractionCarry(t *testing.T) {
+	settings := domain.DefaultSetupSettings()
+	settings.PointsPerShareEnabled = true
+	settings.PointsPerShare = 1.5
+	settings.SubscriberBonusPercent = 100
+	repo := &fakeRepo{enabled: true, balances: map[string]int64{}, levels: map[string]int{}, setup: settings}
+	engine := New(repo, &fakeOverlay{}, fakeMonitor{}, domain.CapabilitySet{domain.TriggerShare: true})
+	if err := engine.Refresh(context.Background()); err != nil {
+		t.Fatal(err)
+	}
+	event := domain.NormalizedEvent{ProviderMessageID: 1, SessionID: "s", Trigger: domain.TriggerShare, User: domain.UserContext{ID: "subscriber", Subscriber: true}}
+	engine.Process(context.Background(), event)
+	if repo.balances["subscriber"] != 3 {
+		t.Fatalf("expected subscriber to receive 3 points, got %d", repo.balances["subscriber"])
+	}
+	settings.SubscriberBonusPercent = 0
+	settings.PointsPerShare = 0.5
+	repo.setup = settings
+	if err := engine.Refresh(context.Background()); err != nil {
+		t.Fatal(err)
+	}
+	event.User = domain.UserContext{ID: "fractional"}
+	event.ProviderMessageID = 2
+	engine.Process(context.Background(), event)
+	event.ProviderMessageID = 3
+	engine.Process(context.Background(), event)
+	if repo.balances["fractional"] != 1 {
+		t.Fatalf("expected fractional carry to award one point, got %d", repo.balances["fractional"])
+	}
+}

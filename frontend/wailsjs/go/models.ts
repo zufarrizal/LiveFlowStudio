@@ -1,0 +1,473 @@
+export namespace domain {
+	
+	export class Action {
+	    id: string;
+	    name: string;
+	    description: string;
+	    enabled: boolean;
+	    effects: string[];
+	    screen: number;
+	    duration: number;
+	    pointsAdd: number;
+	    pointsRemove: number;
+	    volume: number;
+	    globalCooldown: number;
+	    userCooldown: number;
+	    fade: boolean;
+	    repeatGiftCombo: boolean;
+	    skipOnNext: boolean;
+	    effectSettings?: Record<string, any>;
+	    // Go type: time
+	    createdAt: any;
+	    // Go type: time
+	    updatedAt: any;
+	
+	    static createFrom(source: any = {}) {
+	        return new Action(source);
+	    }
+	
+	    constructor(source: any = {}) {
+	        if ('string' === typeof source) source = JSON.parse(source);
+	        this.id = source["id"];
+	        this.name = source["name"];
+	        this.description = source["description"];
+	        this.enabled = source["enabled"];
+	        this.effects = source["effects"];
+	        this.screen = source["screen"];
+	        this.duration = source["duration"];
+	        this.pointsAdd = source["pointsAdd"];
+	        this.pointsRemove = source["pointsRemove"];
+	        this.volume = source["volume"];
+	        this.globalCooldown = source["globalCooldown"];
+	        this.userCooldown = source["userCooldown"];
+	        this.fade = source["fade"];
+	        this.repeatGiftCombo = source["repeatGiftCombo"];
+	        this.skipOnNext = source["skipOnNext"];
+	        this.effectSettings = source["effectSettings"];
+	        this.createdAt = this.convertValues(source["createdAt"], null);
+	        this.updatedAt = this.convertValues(source["updatedAt"], null);
+	    }
+	
+		convertValues(a: any, classs: any, asMap: boolean = false): any {
+		    if (!a) {
+		        return a;
+		    }
+		    if (a.slice && a.map) {
+		        return (a as any[]).map(elem => this.convertValues(elem, classs));
+		    } else if ("object" === typeof a) {
+		        if (asMap) {
+		            for (const key of Object.keys(a)) {
+		                a[key] = new classs(a[key]);
+		            }
+		            return a;
+		        }
+		        return new classs(a);
+		    }
+		    return a;
+		}
+	}
+	export class BackendStatus {
+	    ready: boolean;
+	    databasePath: string;
+	    overlayAddress: string;
+	    live: boolean;
+	    liveUsername: string;
+	    sessionId: string;
+	    actionsEnabled: boolean;
+	    capabilities: Record<string, boolean>;
+	    ingestQueueSize: number;
+	
+	    static createFrom(source: any = {}) {
+	        return new BackendStatus(source);
+	    }
+	
+	    constructor(source: any = {}) {
+	        if ('string' === typeof source) source = JSON.parse(source);
+	        this.ready = source["ready"];
+	        this.databasePath = source["databasePath"];
+	        this.overlayAddress = source["overlayAddress"];
+	        this.live = source["live"];
+	        this.liveUsername = source["liveUsername"];
+	        this.sessionId = source["sessionId"];
+	        this.actionsEnabled = source["actionsEnabled"];
+	        this.capabilities = source["capabilities"];
+	        this.ingestQueueSize = source["ingestQueueSize"];
+	    }
+	}
+	export class ConnectionTestResult {
+	    service: string;
+	    success: boolean;
+	    message: string;
+	    latencyMs: number;
+	
+	    static createFrom(source: any = {}) {
+	        return new ConnectionTestResult(source);
+	    }
+	
+	    constructor(source: any = {}) {
+	        if ('string' === typeof source) source = JSON.parse(source);
+	        this.service = source["service"];
+	        this.success = source["success"];
+	        this.message = source["message"];
+	        this.latencyMs = source["latencyMs"];
+	    }
+	}
+	export class EventRule {
+	    id: string;
+	    active: boolean;
+	    audience: string;
+	    audienceValue: string;
+	    trigger: string;
+	    condition: string;
+	    allActionIds: string[];
+	    randomActionIds: string[];
+	    teamLevel: number;
+	    pointsLevel: number;
+	    priority: number;
+	    // Go type: time
+	    createdAt: any;
+	    // Go type: time
+	    updatedAt: any;
+	
+	    static createFrom(source: any = {}) {
+	        return new EventRule(source);
+	    }
+	
+	    constructor(source: any = {}) {
+	        if ('string' === typeof source) source = JSON.parse(source);
+	        this.id = source["id"];
+	        this.active = source["active"];
+	        this.audience = source["audience"];
+	        this.audienceValue = source["audienceValue"];
+	        this.trigger = source["trigger"];
+	        this.condition = source["condition"];
+	        this.allActionIds = source["allActionIds"];
+	        this.randomActionIds = source["randomActionIds"];
+	        this.teamLevel = source["teamLevel"];
+	        this.pointsLevel = source["pointsLevel"];
+	        this.priority = source["priority"];
+	        this.createdAt = this.convertValues(source["createdAt"], null);
+	        this.updatedAt = this.convertValues(source["updatedAt"], null);
+	    }
+	
+		convertValues(a: any, classs: any, asMap: boolean = false): any {
+		    if (!a) {
+		        return a;
+		    }
+		    if (a.slice && a.map) {
+		        return (a as any[]).map(elem => this.convertValues(elem, classs));
+		    } else if ("object" === typeof a) {
+		        if (asMap) {
+		            for (const key of Object.keys(a)) {
+		                a[key] = new classs(a[key]);
+		            }
+		            return a;
+		        }
+		        return new classs(a);
+		    }
+		    return a;
+		}
+	}
+	export class ImportResult {
+	    path: string;
+	    actions: number;
+	    eventRules: number;
+	    timers: number;
+	    screens: number;
+	
+	    static createFrom(source: any = {}) {
+	        return new ImportResult(source);
+	    }
+	
+	    constructor(source: any = {}) {
+	        if ('string' === typeof source) source = JSON.parse(source);
+	        this.path = source["path"];
+	        this.actions = source["actions"];
+	        this.eventRules = source["eventRules"];
+	        this.timers = source["timers"];
+	        this.screens = source["screens"];
+	    }
+	}
+	export class MonitorItem {
+	    id: string;
+	    kind: string;
+	    title: string;
+	    detail: string;
+	    status: string;
+	    // Go type: time
+	    createdAt: any;
+	
+	    static createFrom(source: any = {}) {
+	        return new MonitorItem(source);
+	    }
+	
+	    constructor(source: any = {}) {
+	        if ('string' === typeof source) source = JSON.parse(source);
+	        this.id = source["id"];
+	        this.kind = source["kind"];
+	        this.title = source["title"];
+	        this.detail = source["detail"];
+	        this.status = source["status"];
+	        this.createdAt = this.convertValues(source["createdAt"], null);
+	    }
+	
+		convertValues(a: any, classs: any, asMap: boolean = false): any {
+		    if (!a) {
+		        return a;
+		    }
+		    if (a.slice && a.map) {
+		        return (a as any[]).map(elem => this.convertValues(elem, classs));
+		    } else if ("object" === typeof a) {
+		        if (asMap) {
+		            for (const key of Object.keys(a)) {
+		                a[key] = new classs(a[key]);
+		            }
+		            return a;
+		        }
+		        return new classs(a);
+		    }
+		    return a;
+		}
+	}
+	export class OverlayScreen {
+	    id: number;
+	    queueLimit: number;
+	    status: string;
+	    queueDepth: number;
+	    url: string;
+	
+	    static createFrom(source: any = {}) {
+	        return new OverlayScreen(source);
+	    }
+	
+	    constructor(source: any = {}) {
+	        if ('string' === typeof source) source = JSON.parse(source);
+	        this.id = source["id"];
+	        this.queueLimit = source["queueLimit"];
+	        this.status = source["status"];
+	        this.queueDepth = source["queueDepth"];
+	        this.url = source["url"];
+	    }
+	}
+	export class SetupSettings {
+	    tiktokUsername: string;
+	    currencyName: string;
+	    pointsPerCoinEnabled: boolean;
+	    pointsPerCoin: number;
+	    pointsPerShareEnabled: boolean;
+	    pointsPerShare: number;
+	    pointsPerChatMinuteEnabled: boolean;
+	    pointsPerChatMinute: number;
+	    subscriberBonusPercent: number;
+	    levelPoints: number;
+	    levelMultiplier: number;
+	    obsAddress: string;
+	    obsPort: number;
+	    obsPassword: string;
+	    streamerbotAddress: string;
+	    streamerbotPort: number;
+	    streamerbotEndpoint: string;
+	    streamerbotPassword: string;
+	    minecraftPlayer: string;
+	    minecraftAddress: string;
+	    minecraftPort: number;
+	    minecraftKey: string;
+	    publicOverlayURL: string;
+	    useLocalizedGiftNames: boolean;
+	    useDisplayNames: boolean;
+	    processFirstEmoteOnly: boolean;
+	    queueKeystrokesByScreen: boolean;
+	    tiktokLanguage: string;
+	
+	    static createFrom(source: any = {}) {
+	        return new SetupSettings(source);
+	    }
+	
+	    constructor(source: any = {}) {
+	        if ('string' === typeof source) source = JSON.parse(source);
+	        this.tiktokUsername = source["tiktokUsername"];
+	        this.currencyName = source["currencyName"];
+	        this.pointsPerCoinEnabled = source["pointsPerCoinEnabled"];
+	        this.pointsPerCoin = source["pointsPerCoin"];
+	        this.pointsPerShareEnabled = source["pointsPerShareEnabled"];
+	        this.pointsPerShare = source["pointsPerShare"];
+	        this.pointsPerChatMinuteEnabled = source["pointsPerChatMinuteEnabled"];
+	        this.pointsPerChatMinute = source["pointsPerChatMinute"];
+	        this.subscriberBonusPercent = source["subscriberBonusPercent"];
+	        this.levelPoints = source["levelPoints"];
+	        this.levelMultiplier = source["levelMultiplier"];
+	        this.obsAddress = source["obsAddress"];
+	        this.obsPort = source["obsPort"];
+	        this.obsPassword = source["obsPassword"];
+	        this.streamerbotAddress = source["streamerbotAddress"];
+	        this.streamerbotPort = source["streamerbotPort"];
+	        this.streamerbotEndpoint = source["streamerbotEndpoint"];
+	        this.streamerbotPassword = source["streamerbotPassword"];
+	        this.minecraftPlayer = source["minecraftPlayer"];
+	        this.minecraftAddress = source["minecraftAddress"];
+	        this.minecraftPort = source["minecraftPort"];
+	        this.minecraftKey = source["minecraftKey"];
+	        this.publicOverlayURL = source["publicOverlayURL"];
+	        this.useLocalizedGiftNames = source["useLocalizedGiftNames"];
+	        this.useDisplayNames = source["useDisplayNames"];
+	        this.processFirstEmoteOnly = source["processFirstEmoteOnly"];
+	        this.queueKeystrokesByScreen = source["queueKeystrokesByScreen"];
+	        this.tiktokLanguage = source["tiktokLanguage"];
+	    }
+	}
+	export class SoundLibraryItem {
+	    id: string;
+	    name: string;
+	    pageUrl: string;
+	    audioUrl: string;
+	
+	    static createFrom(source: any = {}) {
+	        return new SoundLibraryItem(source);
+	    }
+	
+	    constructor(source: any = {}) {
+	        if ('string' === typeof source) source = JSON.parse(source);
+	        this.id = source["id"];
+	        this.name = source["name"];
+	        this.pageUrl = source["pageUrl"];
+	        this.audioUrl = source["audioUrl"];
+	    }
+	}
+	export class TikTokCatalogItem {
+	    id: string;
+	    name: string;
+	    coins: number;
+	    imageUrl: string;
+	
+	    static createFrom(source: any = {}) {
+	        return new TikTokCatalogItem(source);
+	    }
+	
+	    constructor(source: any = {}) {
+	        if ('string' === typeof source) source = JSON.parse(source);
+	        this.id = source["id"];
+	        this.name = source["name"];
+	        this.coins = source["coins"];
+	        this.imageUrl = source["imageUrl"];
+	    }
+	}
+	export class TikTokEventCatalog {
+	    username: string;
+	    roomId: string;
+	    online: boolean;
+	    gifts: TikTokCatalogItem[];
+	    subscriberEmotes: TikTokCatalogItem[];
+	    fanStickers: TikTokCatalogItem[];
+	    // Go type: time
+	    updatedAt: any;
+	
+	    static createFrom(source: any = {}) {
+	        return new TikTokEventCatalog(source);
+	    }
+	
+	    constructor(source: any = {}) {
+	        if ('string' === typeof source) source = JSON.parse(source);
+	        this.username = source["username"];
+	        this.roomId = source["roomId"];
+	        this.online = source["online"];
+	        this.gifts = this.convertValues(source["gifts"], TikTokCatalogItem);
+	        this.subscriberEmotes = this.convertValues(source["subscriberEmotes"], TikTokCatalogItem);
+	        this.fanStickers = this.convertValues(source["fanStickers"], TikTokCatalogItem);
+	        this.updatedAt = this.convertValues(source["updatedAt"], null);
+	    }
+	
+		convertValues(a: any, classs: any, asMap: boolean = false): any {
+		    if (!a) {
+		        return a;
+		    }
+		    if (a.slice && a.map) {
+		        return (a as any[]).map(elem => this.convertValues(elem, classs));
+		    } else if ("object" === typeof a) {
+		        if (asMap) {
+		            for (const key of Object.keys(a)) {
+		                a[key] = new classs(a[key]);
+		            }
+		            return a;
+		        }
+		        return new classs(a);
+		    }
+		    return a;
+		}
+	}
+	export class TikTokProfile {
+	    username: string;
+	    nickname: string;
+	    avatarUrl: string;
+	
+	    static createFrom(source: any = {}) {
+	        return new TikTokProfile(source);
+	    }
+	
+	    constructor(source: any = {}) {
+	        if ('string' === typeof source) source = JSON.parse(source);
+	        this.username = source["username"];
+	        this.nickname = source["nickname"];
+	        this.avatarUrl = source["avatarUrl"];
+	    }
+	}
+	export class TikTokUsernameAccessResult {
+	    username: string;
+	    allowed: boolean;
+	    message: string;
+	
+	    static createFrom(source: any = {}) {
+	        return new TikTokUsernameAccessResult(source);
+	    }
+	
+	    constructor(source: any = {}) {
+	        if ('string' === typeof source) source = JSON.parse(source);
+	        this.username = source["username"];
+	        this.allowed = source["allowed"];
+	        this.message = source["message"];
+	    }
+	}
+	export class TimerRule {
+	    id: string;
+	    active: boolean;
+	    interval: number;
+	    actionId: string;
+	    // Go type: time
+	    createdAt: any;
+	    // Go type: time
+	    updatedAt: any;
+	
+	    static createFrom(source: any = {}) {
+	        return new TimerRule(source);
+	    }
+	
+	    constructor(source: any = {}) {
+	        if ('string' === typeof source) source = JSON.parse(source);
+	        this.id = source["id"];
+	        this.active = source["active"];
+	        this.interval = source["interval"];
+	        this.actionId = source["actionId"];
+	        this.createdAt = this.convertValues(source["createdAt"], null);
+	        this.updatedAt = this.convertValues(source["updatedAt"], null);
+	    }
+	
+		convertValues(a: any, classs: any, asMap: boolean = false): any {
+		    if (!a) {
+		        return a;
+		    }
+		    if (a.slice && a.map) {
+		        return (a as any[]).map(elem => this.convertValues(elem, classs));
+		    } else if ("object" === typeof a) {
+		        if (asMap) {
+		            for (const key of Object.keys(a)) {
+		                a[key] = new classs(a[key]);
+		            }
+		            return a;
+		        }
+		        return new classs(a);
+		    }
+		    return a;
+		}
+	}
+
+}
+

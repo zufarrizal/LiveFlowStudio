@@ -1,0 +1,1038 @@
+package runtime
+
+import (
+	"context"
+	"encoding/json"
+	"errors"
+	"fmt"
+	"io"
+	"net/url"
+	"os"
+	"path/filepath"
+	"strconv"
+	"strings"
+	"sync"
+	"sync/atomic"
+	"time"
+
+	"LiveFlowStudio/internal/accesscontrol"
+	"LiveFlowStudio/internal/domain"
+	"LiveFlowStudio/internal/engine"
+	"LiveFlowStudio/internal/integrations"
+	"LiveFlowStudio/internal/mediaassets"
+	"LiveFlowStudio/internal/monitor"
+	"LiveFlowStudio/internal/overlay"
+	"LiveFlowStudio/internal/soundlibrary"
+	"LiveFlowStudio/internal/store"
+	"LiveFlowStudio/internal/tiktok"
+	"LiveFlowStudio/internal/timers"
+	"github.com/google/uuid"
+)
+
+type EmitFunc func(topic string, data interface{})
+
+type localAudioPlayback struct {
+	URL    string `json:"url"`
+	Volume int    `json:"volume"`
+}
+
+type Options struct {
+	DatabasePath           string
+	OverlayAddress         string
+	SupabaseURL            string
+	SupabasePublishableKey string
+}
+
+type Service struct {
+	ctx              context.Context
+	cancel           context.CancelFunc
+	store            *store.Store
+	monitor          *monitor.Monitor
+	overlay          *overlay.Server
+	engine           *engine.Engine
+	tiktok           *tiktok.Adapter
+	timers           *timers.Manager
+	ingest           chan domain.NormalizedEvent
+	emit             EmitFunc
+	mu               sync.RWMutex
+	live             bool
+	liveUsername     string
+	sessionID        string
+	eventCatalog     domain.TikTokEventCatalog
+	catalogVersion   uint64
+	connectorCancel  context.CancelFunc
+	connectorDone    chan struct{}
+	simulatedID      atomic.Int64
+	minecraftKey     string
+	soundLibrary     *soundlibrary.Client
+	usernameAccess   *accesscontrol.Supabase
+	audioDirectory   string
+	pictureDirectory string
+	videoDirectory   string
+}
+
+func New(parent context.Context, emit EmitFunc) (*Service, error) {
+	projectURL := strings.TrimSpace(os.Getenv("LIVEFLOW_SUPABASE_URL"))
+	if projectURL == "" {
+		projectURL = accesscontrol.DefaultProjectURL
+	}
+	publishableKey := strings.TrimSpace(os.Getenv("LIVEFLOW_SUPABASE_PUBLISHABLE_KEY"))
+	if publishableKey == "" {
+		publishableKey = accesscontrol.DefaultPublishableKey
+	}
+	return NewWithOptions(parent, emit, Options{SupabaseURL: projectURL, SupabasePublishableKey: publishableKey})
+}
+
+func NewWithOptions(parent context.Context, emit EmitFunc, options Options) (*Service, error) {
+	ctx, cancel := context.WithCancel(parent)
+	var usernameAccess *accesscontrol.Supabase
+	if strings.TrimSpace(options.SupabaseURL) != "" || strings.TrimSpace(options.SupabasePublishableKey) != "" {
+		var err error
+		usernameAccess, err = accesscontrol.NewSupabase(options.SupabaseURL, options.SupabasePublishableKey)
+		if err != nil {
+			cancel()
+			return nil, err
+		}
+	}
+	repo, err := store.Open(options.DatabasePath)
+	if err != nil {
+		cancel()
+		return nil, err
+	}
+	s := &Service{ctx: ctx, cancel: cancel, store: repo, ingest: make(chan domain.NormalizedEvent, 10000), emit: emit,
+		eventCatalog: emptyEventCatalog(), soundLibrary: soundlibrary.New(), usernameAccess: usernameAccess,
+		audioDirectory:   filepath.Join(filepath.Dir(repo.Path()), "media", "audio"),
+		pictureDirectory: filepath.Join(filepath.Dir(repo.Path()), "media", "pictures"),
+		videoDirectory:   filepath.Join(filepath.Dir(repo.Path()), "media", "videos")}
+	s.monitor = monitor.New(500, func(item domain.MonitorItem) { s.publish("runtime.monitor", item) })
+	screens, err := repo.ListOverlayScreens(ctx)
+	if err != nil {
+		repo.Close()
+		cancel()
+		return nil, err
+	}
+	setup, err := repo.SetupSettings(ctx)
+	if err != nil {
+		repo.Close()
+		cancel()
+		return nil, err
+	}
+	if setup.PublicOverlayURL != "" {
+		setup.PublicOverlayURL = ""
+		if _, err := repo.SaveSetupSettings(ctx, setup); err != nil {
+			repo.Close()
+			cancel()
+			return nil, err
+		}
+	}
+	overlayAddress := options.OverlayAddress
+	if overlayAddress == "" {
+		overlayAddress = "127.0.0.1:18080"
+	}
+	s.overlay, err = overlay.NewConfigured(overlayAddress, screens, func(screen domain.OverlayScreen) { s.publish("overlay.status", screen) }, func(job domain.ExecutionJob, state string) {
+		s.monitor.Add("overlay", "Overlay "+state, job.Name, "success")
+	})
+	if err != nil {
+		repo.Close()
+		cancel()
+		return nil, err
+	}
+	s.overlay.SetAudioDirectory(s.audioDirectory)
+	s.overlay.SetPictureDirectory(s.pictureDirectory)
+	s.overlay.SetVideoDirectory(s.videoDirectory)
+	if err := s.overlay.Start(); err != nil {
+		repo.Close()
+		cancel()
+		return nil, err
+	}
+	s.monitor.Add("overlay", "Local overlay ready", "http://"+s.overlay.Address(), "success")
+	s.engine = engine.New(repo, s.overlay, s.monitor, tiktok.Capabilities())
+	s.engine.SetEffectExecutor(s.executeEffects)
+	if err := s.engine.Refresh(ctx); err != nil {
+		s.overlay.Close(context.Background())
+		repo.Close()
+		cancel()
+		return nil, err
+	}
+	s.tiktok = tiktok.New(s.handleLifecycle)
+	s.timers = timers.New(repo, s.engine, s.monitor)
+	if err := s.timers.Reload(ctx); err != nil {
+		s.Close()
+		return nil, err
+	}
+	go s.ingestLoop()
+	startupUsername := strings.TrimSpace(strings.TrimPrefix(strings.TrimSpace(setup.TikTokUsername), "@"))
+	if startupUsername != "" {
+		s.mu.Lock()
+		s.catalogVersion++
+		version := s.catalogVersion
+		s.eventCatalog.Username = startupUsername
+		s.mu.Unlock()
+		go s.loadGiftCatalogForUsername(startupUsername, version)
+	}
+	s.monitor.Add("system", "Backend ready", "TikPirate memory-only pipeline started", "success")
+	return s, nil
+}
+
+func (s *Service) publish(topic string, data interface{}) {
+	if s.emit != nil {
+		s.emit(topic, data)
+	}
+}
+func (s *Service) ingestLoop() {
+	for {
+		select {
+		case <-s.ctx.Done():
+			return
+		case event := <-s.ingest:
+			s.observeCatalog(event)
+			s.engine.Process(s.ctx, event)
+		}
+	}
+}
+
+func (s *Service) Close() error {
+	s.cancel()
+	s.DisconnectLive()
+	if s.timers != nil {
+		s.timers.Close()
+	}
+	ctx, cancel := context.WithTimeout(context.Background(), 3*time.Second)
+	defer cancel()
+	var errs []error
+	if s.overlay != nil {
+		if err := s.overlay.Close(ctx); err != nil {
+			errs = append(errs, err)
+		}
+	}
+	if s.store != nil {
+		if err := s.store.Close(); err != nil {
+			errs = append(errs, err)
+		}
+	}
+	return errors.Join(errs...)
+}
+
+func (s *Service) handleLifecycle(lifecycle tiktok.Lifecycle) {
+	s.mu.Lock()
+	switch lifecycle.State {
+	case "connected":
+		s.live = true
+		s.sessionID = lifecycle.SessionID
+	case "ended", "disconnected", "error":
+		s.live = false
+		if lifecycle.State == "ended" {
+			s.sessionID = ""
+		}
+	}
+	live := s.live
+	s.mu.Unlock()
+	if lifecycle.State == "connected" {
+		s.engine.ResetSession()
+	}
+	s.timers.SetLive(live)
+	status := "neutral"
+	if lifecycle.State == "connected" {
+		status = "success"
+	} else if lifecycle.State == "error" {
+		status = "warning"
+	}
+	s.monitor.Add("live", "TikTok "+lifecycle.State, lifecycle.Detail, status)
+	s.publish("live.status", lifecycle)
+}
+
+func (s *Service) ConnectLive(username string) error {
+	username = accesscontrol.NormalizeTikTokUsername(username)
+	if username == "" {
+		return errors.New("tiktok username is required")
+	}
+	if err := s.requireTikTokUsernameAccess(s.ctx, username); err != nil {
+		return err
+	}
+	s.DisconnectLive()
+	connectorCtx, cancel := context.WithCancel(s.ctx)
+	done := make(chan struct{})
+	s.mu.Lock()
+	s.connectorCancel = cancel
+	s.connectorDone = done
+	s.liveUsername = username
+	s.mu.Unlock()
+	go func() {
+		defer close(done)
+		attempt := 0
+		for {
+			err := s.tiktok.Run(connectorCtx, username, s.ingest)
+			if connectorCtx.Err() != nil || errors.Is(err, tiktok.ErrLiveEnded) {
+				break
+			}
+			attempt++
+			delay := time.Duration(1<<min(attempt, 5)) * time.Second
+			s.monitor.Add("live", "Connector supervisor retry", fmt.Sprintf("retry in %s", delay), "warning")
+			select {
+			case <-time.After(delay):
+			case <-connectorCtx.Done():
+				return
+			}
+		}
+		s.mu.Lock()
+		if s.connectorDone == done {
+			s.connectorCancel = nil
+			s.connectorDone = nil
+			s.live = false
+		}
+		s.mu.Unlock()
+		s.timers.SetLive(false)
+	}()
+	return nil
+}
+
+func (s *Service) DisconnectLive() {
+	s.mu.Lock()
+	cancel := s.connectorCancel
+	done := s.connectorDone
+	s.connectorCancel = nil
+	s.connectorDone = nil
+	s.live = false
+	s.sessionID = ""
+	s.liveUsername = ""
+	s.eventCatalog.Online = false
+	s.mu.Unlock()
+	s.publish("tiktok.catalog", s.EventCatalog())
+	if cancel != nil {
+		cancel()
+	}
+	if done != nil {
+		select {
+		case <-done:
+		case <-time.After(2 * time.Second):
+		}
+	}
+	if s.timers != nil {
+		s.timers.SetLive(false)
+	}
+	if s.engine != nil {
+		s.engine.ResetSession()
+	}
+}
+
+func (s *Service) Status(ctx context.Context) (domain.BackendStatus, error) {
+	enabled, err := s.store.ActionsEnabled(ctx)
+	if err != nil {
+		return domain.BackendStatus{}, err
+	}
+	s.mu.RLock()
+	status := domain.BackendStatus{Ready: true, DatabasePath: s.store.Path(), OverlayAddress: s.overlay.Address(), Live: s.live, LiveUsername: s.liveUsername, SessionID: s.sessionID, ActionsEnabled: enabled, Capabilities: tiktok.Capabilities(), IngestQueueSize: len(s.ingest)}
+	s.mu.RUnlock()
+	return status, nil
+}
+
+func (s *Service) ListActions(ctx context.Context) ([]domain.Action, error) {
+	return s.store.ListActions(ctx)
+}
+
+func (s *Service) EventCatalog() domain.TikTokEventCatalog {
+	s.mu.RLock()
+	defer s.mu.RUnlock()
+	catalog := s.eventCatalog
+	catalog.Gifts = append([]domain.TikTokCatalogItem(nil), catalog.Gifts...)
+	catalog.SubscriberEmotes = append([]domain.TikTokCatalogItem(nil), catalog.SubscriberEmotes...)
+	catalog.FanStickers = append([]domain.TikTokCatalogItem(nil), catalog.FanStickers...)
+	return catalog
+}
+
+func emptyEventCatalog() domain.TikTokEventCatalog {
+	return domain.TikTokEventCatalog{
+		Gifts: []domain.TikTokCatalogItem{}, SubscriberEmotes: []domain.TikTokCatalogItem{}, FanStickers: []domain.TikTokCatalogItem{},
+	}
+}
+
+func (s *Service) loadGiftCatalogForUsername(username string, version uint64) {
+	if err := s.requireTikTokUsernameAccess(s.ctx, username); err != nil {
+		s.monitor.Add("access", "TikTok username denied", err.Error(), "warning")
+		return
+	}
+	result, err := tiktok.FetchGiftCatalogForUsername(username)
+	if err != nil {
+		s.monitor.Add("live", "Gift catalog unavailable", err.Error(), "warning")
+		return
+	}
+	s.mu.Lock()
+	if s.catalogVersion != version || s.eventCatalog.Username != username {
+		s.mu.Unlock()
+		return
+	}
+	s.eventCatalog.Username = result.Username
+	s.eventCatalog.RoomID = result.RoomID
+	s.eventCatalog.Online = result.Online
+	s.eventCatalog.Gifts = result.Gifts
+	s.eventCatalog.UpdatedAt = time.Now().UTC()
+	catalog := copyEventCatalog(s.eventCatalog)
+	s.mu.Unlock()
+	state := "offline"
+	if result.Online {
+		state = "LIVE"
+	}
+	s.monitor.Add("live", "Gift catalog loaded", fmt.Sprintf("%d gifts for @%s (%s)", len(result.Gifts), result.Username, state), "success")
+	s.publish("tiktok.catalog", catalog)
+}
+
+// RefreshEventCatalog loads gift metadata using the active username, or the
+// username explicitly saved on Setup when disconnected. Incoming events and
+// discovered emotes remain memory-only.
+func (s *Service) RefreshEventCatalog(ctx context.Context) (domain.TikTokEventCatalog, error) {
+	s.mu.Lock()
+	s.catalogVersion++
+	username := s.liveUsername
+	roomID := s.sessionID
+	s.mu.Unlock()
+	if username == "" {
+		settings, err := s.store.SetupSettings(ctx)
+		if err != nil {
+			return domain.TikTokEventCatalog{}, err
+		}
+		username = strings.TrimSpace(strings.TrimPrefix(strings.TrimSpace(settings.TikTokUsername), "@"))
+	}
+	if username == "" {
+		return domain.TikTokEventCatalog{}, errors.New("TikTok username is required: enter and save it on Setup first")
+	}
+	if err := s.requireTikTokUsernameAccess(ctx, username); err != nil {
+		return domain.TikTokEventCatalog{}, err
+	}
+
+	var result tiktok.GiftCatalogResult
+	if roomID != "" {
+		gifts, err := tiktok.FetchGiftCatalog(roomID)
+		if err != nil {
+			return domain.TikTokEventCatalog{}, err
+		}
+		result = tiktok.GiftCatalogResult{Username: username, RoomID: roomID, Online: true, Gifts: gifts}
+	} else {
+		loaded, err := tiktok.FetchGiftCatalogForUsername(username)
+		if err != nil {
+			return domain.TikTokEventCatalog{}, err
+		}
+		result = loaded
+	}
+
+	s.mu.Lock()
+	s.eventCatalog.Username = result.Username
+	s.eventCatalog.RoomID = result.RoomID
+	s.eventCatalog.Online = result.Online
+	s.eventCatalog.Gifts = result.Gifts
+	s.eventCatalog.UpdatedAt = time.Now().UTC()
+	catalog := copyEventCatalog(s.eventCatalog)
+	s.mu.Unlock()
+	s.publish("tiktok.catalog", catalog)
+	return catalog, nil
+}
+
+func copyEventCatalog(catalog domain.TikTokEventCatalog) domain.TikTokEventCatalog {
+	catalog.Gifts = append([]domain.TikTokCatalogItem(nil), catalog.Gifts...)
+	catalog.SubscriberEmotes = append([]domain.TikTokCatalogItem(nil), catalog.SubscriberEmotes...)
+	catalog.FanStickers = append([]domain.TikTokCatalogItem(nil), catalog.FanStickers...)
+	return catalog
+}
+
+func (s *Service) observeCatalog(event domain.NormalizedEvent) {
+	var kind string
+	var item domain.TikTokCatalogItem
+	switch event.Trigger {
+	case domain.TriggerGiftSpecific:
+		if event.GiftID == 0 {
+			return
+		}
+		kind = "gift"
+		item = domain.TikTokCatalogItem{ID: strconv.FormatInt(event.GiftID, 10), Name: event.GiftName, ImageURL: event.GiftImageURL}
+	case domain.TriggerSubscriberEmote:
+		if event.EmoteID == "" {
+			return
+		}
+		kind = "subscriber-emote"
+		item = domain.TikTokCatalogItem{ID: event.EmoteID, Name: "Subscriber emote " + event.EmoteID, ImageURL: event.EmoteImageURL}
+	case domain.TriggerFanSticker:
+		if event.EmoteID == "" {
+			return
+		}
+		kind = "fan-sticker"
+		item = domain.TikTokCatalogItem{ID: event.EmoteID, Name: "Fan club sticker " + event.EmoteID, ImageURL: event.EmoteImageURL}
+	default:
+		return
+	}
+	s.mu.Lock()
+	s.eventCatalog.Online = true
+	s.eventCatalog.RoomID = event.SessionID
+	s.eventCatalog.UpdatedAt = time.Now().UTC()
+	switch kind {
+	case "gift":
+		s.eventCatalog.Gifts = upsertCatalogItem(s.eventCatalog.Gifts, item)
+	case "subscriber-emote":
+		s.eventCatalog.SubscriberEmotes = upsertCatalogItem(s.eventCatalog.SubscriberEmotes, item)
+	case "fan-sticker":
+		s.eventCatalog.FanStickers = upsertCatalogItem(s.eventCatalog.FanStickers, item)
+	}
+	catalog := copyEventCatalog(s.eventCatalog)
+	s.mu.Unlock()
+	s.publish("tiktok.catalog", catalog)
+}
+
+func upsertCatalogItem(items []domain.TikTokCatalogItem, item domain.TikTokCatalogItem) []domain.TikTokCatalogItem {
+	for index := range items {
+		if items[index].ID == item.ID {
+			if item.Name != "" {
+				items[index].Name = item.Name
+			}
+			if item.Coins > 0 {
+				items[index].Coins = item.Coins
+			}
+			if item.ImageURL != "" {
+				items[index].ImageURL = item.ImageURL
+			}
+			return items
+		}
+	}
+	return append(items, item)
+}
+func (s *Service) SaveAction(ctx context.Context, action domain.Action) (domain.Action, error) {
+	if action.ID == "" {
+		action.ID = uuid.NewString()
+	}
+	if action.EffectSettings == nil {
+		action.EffectSettings = make(map[string]interface{})
+	} else {
+		action.EffectSettings = cloneInterfaceMap(action.EffectSettings)
+	}
+	if actionHasEffect(action, domain.EffectAudio) {
+		sourceURL := settingText(action.EffectSettings, "audioSourceURL")
+		asset := settingText(action.EffectSettings, "audioAsset")
+		if sourceURL == "" && asset == "" {
+			return action, errors.New("choose an audio file from Sound Library before saving")
+		}
+		if sourceURL != "" {
+			downloaded, err := s.soundLibrary.Download(ctx, sourceURL, s.audioDirectory)
+			if err != nil {
+				return action, fmt.Errorf("save audio locally: %w", err)
+			}
+			action.EffectSettings["audioAsset"] = downloaded
+		}
+	}
+	if actionHasEffect(action, domain.EffectPicture) {
+		sourcePath := settingText(action.EffectSettings, "pictureSourcePath")
+		asset := settingText(action.EffectSettings, "pictureAsset")
+		if sourcePath == "" && asset == "" {
+			return action, errors.New("choose a Picture or GIF file before saving")
+		}
+		if sourcePath != "" {
+			copiedAsset, originalName, err := mediaassets.CopyPicture(sourcePath, s.pictureDirectory)
+			if err != nil {
+				if asset == "" {
+					return action, fmt.Errorf("save picture locally: %w", err)
+				}
+			} else {
+				action.EffectSettings["pictureAsset"] = copiedAsset
+				action.EffectSettings["pictureName"] = originalName
+			}
+		}
+	}
+	if actionHasEffect(action, domain.EffectVideo) {
+		sourcePath := settingText(action.EffectSettings, "videoSourcePath")
+		asset := settingText(action.EffectSettings, "videoAsset")
+		if sourcePath == "" && asset == "" {
+			return action, errors.New("choose a video file before saving")
+		}
+		if sourcePath != "" {
+			copiedAsset, originalName, err := mediaassets.CopyVideo(sourcePath, s.videoDirectory)
+			if err != nil {
+				if asset == "" {
+					return action, fmt.Errorf("save video locally: %w", err)
+				}
+			} else {
+				action.EffectSettings["videoAsset"] = copiedAsset
+				action.EffectSettings["videoName"] = originalName
+			}
+		}
+	}
+	if actionHasEffect(action, domain.EffectAlert) {
+		if settingText(action.EffectSettings, "alertText") == "" {
+			action.EffectSettings["alertText"] = "Thanks for {giftname}!"
+		}
+		if settingText(action.EffectSettings, "alertColor") == "" {
+			action.EffectSettings["alertColor"] = "#dfdfdf"
+		}
+	}
+	saved, err := s.store.SaveAction(ctx, action)
+	if err == nil {
+		err = s.engine.Refresh(ctx)
+	}
+	return saved, err
+}
+
+func (s *Service) SearchSoundLibrary(ctx context.Context, query string) ([]domain.SoundLibraryItem, error) {
+	return s.soundLibrary.Search(ctx, query)
+}
+
+func (s *Service) LoadSoundPreview(ctx context.Context, audioURL string) (string, error) {
+	return s.soundLibrary.PreviewDataURL(ctx, audioURL)
+}
+
+func actionHasEffect(action domain.Action, wanted domain.EffectType) bool {
+	for _, effect := range action.Effects {
+		if effect == wanted {
+			return true
+		}
+	}
+	return false
+}
+
+func settingText(settings map[string]interface{}, key string) string {
+	value, _ := settings[key].(string)
+	return strings.TrimSpace(value)
+}
+
+func cloneInterfaceMap(source map[string]interface{}) map[string]interface{} {
+	result := make(map[string]interface{}, len(source))
+	for key, value := range source {
+		result[key] = value
+	}
+	return result
+}
+func (s *Service) DeleteAction(ctx context.Context, id string) error {
+	if err := s.store.DeleteAction(ctx, id); err != nil {
+		return err
+	}
+	return s.engine.Refresh(ctx)
+}
+func (s *Service) SetActionsEnabled(ctx context.Context, enabled bool) error {
+	if err := s.store.SetActionsEnabled(ctx, enabled); err != nil {
+		return err
+	}
+	s.engine.SetEnabled(enabled)
+	return nil
+}
+
+func (s *Service) ListEventRules(ctx context.Context) ([]domain.EventRule, error) {
+	return s.store.ListEventRules(ctx)
+}
+func (s *Service) SaveEventRule(ctx context.Context, rule domain.EventRule) (domain.EventRule, error) {
+	if rule.ID == "" {
+		rule.ID = uuid.NewString()
+	}
+	saved, err := s.store.SaveEventRule(ctx, rule, tiktok.Capabilities())
+	if err == nil {
+		err = s.engine.Refresh(ctx)
+	}
+	return saved, err
+}
+func (s *Service) DeleteEventRule(ctx context.Context, id string) error {
+	if err := s.store.DeleteEventRule(ctx, id); err != nil {
+		return err
+	}
+	return s.engine.Refresh(ctx)
+}
+
+func (s *Service) ListTimers(ctx context.Context) ([]domain.TimerRule, error) {
+	return s.store.ListTimers(ctx)
+}
+func (s *Service) SaveTimer(ctx context.Context, timer domain.TimerRule) (domain.TimerRule, error) {
+	if timer.ID == "" {
+		timer.ID = uuid.NewString()
+	}
+	saved, err := s.store.SaveTimer(ctx, timer)
+	if err == nil {
+		err = s.timers.Reload(ctx)
+	}
+	return saved, err
+}
+func (s *Service) DeleteTimer(ctx context.Context, id string) error {
+	if err := s.store.DeleteTimer(ctx, id); err != nil {
+		return err
+	}
+	return s.timers.Reload(ctx)
+}
+
+func (s *Service) ListOverlayScreens() []domain.OverlayScreen { return s.overlay.Screens() }
+func (s *Service) SetOverlayQueueLimit(ctx context.Context, id, limit int) error {
+	if err := s.store.SetOverlayQueueLimit(ctx, id, limit); err != nil {
+		return err
+	}
+	return s.overlay.SetQueueLimit(id, limit)
+}
+
+func (s *Service) MonitorItems() []domain.MonitorItem { return s.monitor.List() }
+func (s *Service) ClearMonitor()                      { s.monitor.Clear() }
+
+func (s *Service) SetupSettings(ctx context.Context) (domain.SetupSettings, error) {
+	return s.store.SetupSettings(ctx)
+}
+
+func (s *Service) SaveSetupSettings(ctx context.Context, settings domain.SetupSettings) (domain.SetupSettings, error) {
+	settings.PublicOverlayURL = ""
+	settings.TikTokUsername = accesscontrol.NormalizeTikTokUsername(settings.TikTokUsername)
+	if settings.TikTokUsername != "" {
+		if err := s.requireTikTokUsernameAccess(ctx, settings.TikTokUsername); err != nil {
+			return settings, err
+		}
+	}
+	saved, err := s.store.SaveSetupSettings(ctx, settings)
+	if err == nil {
+		err = s.engine.Refresh(ctx)
+	}
+	if err == nil {
+		s.mu.Lock()
+		if s.liveUsername == "" && s.eventCatalog.Username != "" && s.eventCatalog.Username != saved.TikTokUsername {
+			s.catalogVersion++
+			s.eventCatalog = emptyEventCatalog()
+		}
+		catalog := copyEventCatalog(s.eventCatalog)
+		s.mu.Unlock()
+		s.publish("tiktok.catalog", catalog)
+		s.publish("setup.updated", saved)
+	}
+	return saved, err
+}
+
+func (s *Service) TikTokProfile(ctx context.Context, username string) (domain.TikTokProfile, error) {
+	username = accesscontrol.NormalizeTikTokUsername(username)
+	settings, err := s.store.SetupSettings(ctx)
+	if err != nil {
+		return domain.TikTokProfile{}, err
+	}
+	if username == "" || accesscontrol.NormalizeTikTokUsername(settings.TikTokUsername) != username {
+		return domain.TikTokProfile{}, errors.New("TikTok profile is only available for the username saved on Setup")
+	}
+	return tiktok.FetchProfile(username)
+}
+
+func (s *Service) CheckTikTokUsernameAccess(ctx context.Context, username string) (domain.TikTokUsernameAccessResult, error) {
+	username = accesscontrol.NormalizeTikTokUsername(username)
+	result := domain.TikTokUsernameAccessResult{Username: username}
+	if username == "" {
+		result.Message = "Enter a TikTok username first."
+		return result, nil
+	}
+	if s.usernameAccess == nil {
+		result.Allowed = true
+		result.Message = "Supabase access control is disabled in this runtime."
+		return result, nil
+	}
+	allowed, err := s.usernameAccess.IsTikTokUsernameAllowed(ctx, username)
+	if err != nil {
+		return result, fmt.Errorf("Supabase could not verify @%s: %w", username, err)
+	}
+	result.Allowed = allowed
+	if allowed {
+		result.Message = "This TikTok username is allowed by Admin."
+	} else {
+		result.Message = "This TikTok username is not enabled in Supabase."
+	}
+	return result, nil
+}
+
+func (s *Service) requireTikTokUsernameAccess(ctx context.Context, username string) error {
+	result, err := s.CheckTikTokUsernameAccess(ctx, username)
+	if err != nil {
+		return err
+	}
+	if !result.Allowed {
+		return fmt.Errorf("TikTok username @%s is not allowed to use LiveFlowStudio", result.Username)
+	}
+	return nil
+}
+
+func (s *Service) TestOBSConnection(ctx context.Context, address string, port int, password string) domain.ConnectionTestResult {
+	result := integrations.TestOBS(ctx, address, port, password)
+	s.monitor.Add("integration", "OBS connection test", result.Message, connectionStatus(result.Success))
+	return result
+}
+
+func (s *Service) TestStreamerbotConnection(ctx context.Context, address string, port int, endpoint string) domain.ConnectionTestResult {
+	result := integrations.TestStreamerbot(ctx, address, port, endpoint)
+	s.monitor.Add("integration", "Streamer.bot connection test", result.Message, connectionStatus(result.Success))
+	return result
+}
+
+func (s *Service) TestMinecraftConnection(ctx context.Context, address string, port int, password string) domain.ConnectionTestResult {
+	result := integrations.TestMinecraft(ctx, address, port, password)
+	if result.Success {
+		s.mu.Lock()
+		s.minecraftKey = strings.TrimSpace(password)
+		s.mu.Unlock()
+	}
+	s.monitor.Add("integration", "Minecraft connection test", result.Message, connectionStatus(result.Success))
+	return result
+}
+
+func (s *Service) executeEffects(ctx context.Context, job domain.ExecutionJob) error {
+	for _, effect := range job.Effects {
+		switch effect {
+		case domain.EffectAudio:
+			if err := s.playAudioInApp(job); err != nil {
+				return err
+			}
+		case domain.EffectMinecraft:
+			rawCommand, ok := job.Settings[string(domain.EffectMinecraft)]
+			if !ok {
+				rawCommand = job.Settings["minecraft"]
+			}
+			command := strings.TrimSpace(fmt.Sprint(rawCommand))
+			if command == "" || command == "<nil>" {
+				return errors.New("Minecraft command is empty")
+			}
+			for key, value := range job.Context {
+				command = strings.ReplaceAll(command, "{"+key+"}", value)
+			}
+			settings, err := s.store.SetupSettings(ctx)
+			if err != nil {
+				return fmt.Errorf("load Minecraft settings: %w", err)
+			}
+			s.mu.RLock()
+			key := s.minecraftKey
+			s.mu.RUnlock()
+			if key == "" {
+				key = strings.TrimSpace(settings.MinecraftKey)
+			}
+			if key == "" {
+				return errors.New("Minecraft ServerTap key is empty: save it in Setup or test the connection first")
+			}
+			if _, err := integrations.ExecuteMinecraftCommand(ctx, settings.MinecraftAddress, settings.MinecraftPort, key, command); err != nil {
+				return fmt.Errorf("Minecraft command failed: %w", err)
+			}
+			s.monitor.Add("integration", "Minecraft command executed", job.Name, "success")
+		}
+	}
+	return nil
+}
+
+func (s *Service) playAudioInApp(job domain.ExecutionJob) error {
+	asset := settingText(job.Settings, "audioAsset")
+	if asset == "" {
+		return errors.New("local audio file is not selected")
+	}
+	if asset != filepath.Base(asset) {
+		return errors.New("local audio file name is invalid")
+	}
+	extension := strings.ToLower(filepath.Ext(asset))
+	if extension != ".mp3" && extension != ".wav" && extension != ".ogg" && extension != ".m4a" {
+		return fmt.Errorf("unsupported local audio format %q", extension)
+	}
+	info, err := os.Stat(filepath.Join(s.audioDirectory, asset))
+	if err != nil || !info.Mode().IsRegular() {
+		return fmt.Errorf("local audio file %q was not found", asset)
+	}
+	volume := job.Volume
+	if volume < 0 {
+		volume = 0
+	} else if volume > 100 {
+		volume = 100
+	}
+	s.publish("local.audio.play", localAudioPlayback{
+		URL:    "http://" + s.overlay.Address() + "/media/audio/" + url.PathEscape(asset),
+		Volume: volume,
+	})
+	s.monitor.Add("audio", "Local audio playback requested", job.Name, "success")
+	return nil
+}
+
+func connectionStatus(success bool) string {
+	if success {
+		return "success"
+	}
+	return "warning"
+}
+
+func (s *Service) ExportSettings(ctx context.Context, path string) (string, error) {
+	archive, err := s.store.ExportConfig(ctx)
+	if err != nil {
+		return "", err
+	}
+	path = strings.TrimSpace(path)
+	if path == "" {
+		return "", errors.New("export path is required")
+	}
+	if filepath.Ext(path) == "" {
+		path += ".json"
+	}
+	if err := os.MkdirAll(filepath.Dir(path), 0o700); err != nil {
+		return "", err
+	}
+	temporary, err := os.CreateTemp(filepath.Dir(path), ".liveflow-export-*.tmp")
+	if err != nil {
+		return "", err
+	}
+	temporaryPath := temporary.Name()
+	defer os.Remove(temporaryPath)
+	if err := temporary.Chmod(0o600); err != nil {
+		temporary.Close()
+		return "", err
+	}
+	encoder := json.NewEncoder(temporary)
+	encoder.SetIndent("", "  ")
+	if err := encoder.Encode(archive); err != nil {
+		temporary.Close()
+		return "", err
+	}
+	if err := temporary.Sync(); err != nil {
+		temporary.Close()
+		return "", err
+	}
+	if err := temporary.Close(); err != nil {
+		return "", err
+	}
+	if err := os.Rename(temporaryPath, path); err != nil {
+		if removeErr := os.Remove(path); removeErr != nil && !errors.Is(removeErr, os.ErrNotExist) {
+			return "", err
+		}
+		if err := os.Rename(temporaryPath, path); err != nil {
+			return "", err
+		}
+	}
+	s.monitor.Add("config", "Settings exported", filepath.Base(path), "success")
+	return path, nil
+}
+
+func (s *Service) ImportSettings(ctx context.Context, path string) (domain.ImportResult, error) {
+	result := domain.ImportResult{Path: path}
+	file, err := os.Open(path)
+	if err != nil {
+		return result, err
+	}
+	defer file.Close()
+	decoder := json.NewDecoder(io.LimitReader(file, 16<<20))
+	decoder.DisallowUnknownFields()
+	var archive domain.ConfigArchive
+	if err := decoder.Decode(&archive); err != nil {
+		return result, fmt.Errorf("decode configuration: %w", err)
+	}
+	archive.Setup.PublicOverlayURL = ""
+	archive.Setup.TikTokUsername = accesscontrol.NormalizeTikTokUsername(archive.Setup.TikTokUsername)
+	if archive.Setup.TikTokUsername != "" {
+		if err := s.requireTikTokUsernameAccess(ctx, archive.Setup.TikTokUsername); err != nil {
+			return result, err
+		}
+	}
+	var trailing interface{}
+	if err := decoder.Decode(&trailing); !errors.Is(err, io.EOF) {
+		return result, errors.New("configuration file contains trailing data")
+	}
+	if err := s.store.ImportConfig(ctx, archive, tiktok.Capabilities()); err != nil {
+		return result, err
+	}
+	if err := s.engine.Refresh(ctx); err != nil {
+		return result, err
+	}
+	if err := s.timers.Reload(ctx); err != nil {
+		return result, err
+	}
+	screens, err := s.store.ListOverlayScreens(ctx)
+	if err != nil {
+		return result, err
+	}
+	for _, screen := range screens {
+		if err := s.overlay.SetQueueLimit(screen.ID, screen.QueueLimit); err != nil {
+			return result, err
+		}
+	}
+	result.Actions = len(archive.Actions)
+	result.EventRules = len(archive.EventRules)
+	result.Timers = len(archive.Timers)
+	result.Screens = len(archive.Screens)
+	s.monitor.Add("config", "Settings imported", filepath.Base(path), "success")
+	return result, nil
+}
+
+func (s *Service) ResetAllPoints(ctx context.Context) error {
+	if err := s.store.ResetAllPoints(ctx); err != nil {
+		return err
+	}
+	s.monitor.Add("points", "Points reset", "All current point balances and levels were reset", "warning")
+	return nil
+}
+
+func (s *Service) Simulate(trigger domain.TriggerType, condition string) error {
+	if !tiktok.Capabilities().Supports(trigger) && trigger != domain.TriggerFanSticker && trigger != domain.TriggerShopPurchase {
+		return fmt.Errorf("unsupported simulator trigger %q", trigger)
+	}
+	id := -s.simulatedID.Add(1)
+	event := domain.NormalizedEvent{ProviderMessageID: id, SessionID: "simulator", ReceivedAt: time.Now().UTC(), Trigger: trigger, Simulated: true, User: domain.UserContext{ID: "simulated-user", UniqueID: "simulated_user", Nickname: "Simulated User", Follower: true, Subscriber: true, Moderator: true, Gifter: true, TeamLevel: 50}}
+	switch trigger {
+	case domain.TriggerLikes:
+		event.LikeCount = 15
+		if condition != "" {
+			if value, err := strconv.Atoi(condition); err == nil {
+				event.LikeCount = value
+			}
+		}
+	case domain.TriggerChat:
+		event.Comment = condition
+	case domain.TriggerCommand:
+		event.Trigger = domain.TriggerChat
+		event.Comment = strings.TrimSpace(condition)
+		if event.Comment == "" {
+			event.Comment = "!command"
+		}
+	case domain.TriggerGiftMinimum:
+		event.Trigger = domain.TriggerGiftSpecific
+		event.GiftID = 1
+		event.GiftName = "Simulated gift"
+		event.GiftCoins = 1
+		if value, err := strconv.ParseInt(strings.TrimSpace(condition), 10, 64); err == nil && value > 0 {
+			event.GiftCoins = value
+		}
+		event.GiftCount = 1
+		event.GiftFinal = true
+	case domain.TriggerGiftSpecific:
+		event.Trigger = domain.TriggerGiftSpecific
+		gift := s.simulatorGift(condition)
+		event.GiftID, _ = strconv.ParseInt(gift.ID, 10, 64)
+		event.GiftName = gift.Name
+		event.GiftImageURL = gift.ImageURL
+		event.GiftCoins = int64(gift.Coins)
+		event.GiftCount = 1
+		event.GiftFinal = true
+	case domain.TriggerSubscriberEmote, domain.TriggerFanSticker:
+		event.EmoteID = condition
+	}
+	select {
+	case s.ingest <- event:
+		return nil
+	case <-s.ctx.Done():
+		return s.ctx.Err()
+	}
+}
+
+// simulatorGift resolves the transient TikTok catalog item selected by the UI.
+// The catalog is deliberately kept in memory and is never written to SQLite.
+func (s *Service) simulatorGift(condition string) domain.TikTokCatalogItem {
+	wanted := strings.TrimSpace(condition)
+	s.mu.RLock()
+	gifts := append([]domain.TikTokCatalogItem(nil), s.eventCatalog.Gifts...)
+	s.mu.RUnlock()
+	for _, gift := range gifts {
+		if gift.ID == wanted || strings.EqualFold(gift.Name, wanted) {
+			if gift.Coins <= 0 {
+				gift.Coins = 1
+			}
+			return gift
+		}
+	}
+	if wanted == "" && len(gifts) > 0 {
+		gift := gifts[0]
+		if gift.Coins <= 0 {
+			gift.Coins = 1
+		}
+		return gift
+	}
+	if wanted == "" {
+		return domain.TikTokCatalogItem{ID: "5655", Name: "Rose", Coins: 1}
+	}
+	if _, err := strconv.ParseInt(wanted, 10, 64); err == nil {
+		return domain.TikTokCatalogItem{ID: wanted, Name: wanted, Coins: 1}
+	}
+	return domain.TikTokCatalogItem{ID: "5655", Name: wanted, Coins: 1}
+}
+
+func min(a, b int) int {
+	if a < b {
+		return a
+	}
+	return b
+}

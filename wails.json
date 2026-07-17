@@ -1,0 +1,21 @@
+{
+  "$schema": "https://wails.io/schemas/config.v2.json",
+  "name": "LiveFlowStudio",
+  "outputfilename": "LiveFlowStudio",
+  "frontend:install": "npm install",
+  "frontend:build": "npm run build",
+  "frontend:dev:watcher": "npm run dev",
+  "frontend:dev:serverUrl": "auto",
+  "nsisType": "multiple",
+  "info": {
+    "companyName": "Walet Agensi",
+    "productName": "LiveFlow Studio",
+    "productVersion": "1.0.0",
+    "copyright": "Copyright (c) 2026 Walet Agensi. All rights reserved.",
+    "comments": "Desktop automation for TikTok LIVE interactions."
+  },
+  "author": {
+    "name": "Zufar Rizal",
+    "email": "masjuple96@gmail.com"
+  }
+}

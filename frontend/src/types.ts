@@ -1,0 +1,169 @@
+export type EffectType =
+  | 'animation'
+  | 'picture'
+  | 'audio'
+  | 'video'
+  | 'youtube'
+  | 'alert'
+  | 'tts'
+  | 'chatbot'
+  | 'obs-scene'
+  | 'obs-source'
+  | 'webhook'
+  | 'minecraft'
+  | 'keystroke'
+  | 'third-party'
+  | 'goal'
+  | 'voicemod'
+  | 'streamerbot'
+  | 'timer-control';
+
+export const overlayEffectTypes = new Set<EffectType>([
+  'animation', 'picture', 'video', 'youtube', 'alert',
+]);
+
+export const usesOverlayScreen = (effects: EffectType[]) => effects.some((effect) => overlayEffectTypes.has(effect));
+
+export type ActionItem = {
+  id: string;
+  name: string;
+  description: string;
+  enabled: boolean;
+  effects: EffectType[];
+  screen: number;
+  duration: number;
+  pointsAdd: number;
+  pointsRemove: number;
+  volume: number;
+  globalCooldown: number;
+  userCooldown: number;
+  fade: boolean;
+  repeatGiftCombo: boolean;
+  skipOnNext: boolean;
+  effectSettings?: Record<string, string | number | boolean>;
+  createdAt?: unknown;
+  updatedAt?: unknown;
+};
+
+export type SoundLibraryItem = {
+  id: string;
+  name: string;
+  pageUrl: string;
+  audioUrl: string;
+};
+
+export type AudienceType =
+  | 'everyone'
+  | 'follower'
+  | 'subscriber'
+  | 'moderator'
+  | 'top-gifter'
+  | 'specific-user';
+
+export type TriggerType =
+  | 'join'
+  | 'first-activity'
+  | 'share'
+  | 'follow'
+  | 'subscribe'
+  | 'likes'
+  | 'chat'
+  | 'command'
+  | 'gift-minimum'
+  | 'gift-specific'
+  | 'subscriber-emote'
+  | 'fan-sticker';
+
+export type EventRule = {
+  id: string;
+  active: boolean;
+  audience: AudienceType;
+  audienceValue: string;
+  trigger: TriggerType;
+  condition: string;
+  allActionIds: string[];
+  randomActionIds: string[];
+  teamLevel?: number;
+  pointsLevel?: number;
+  priority?: number;
+  createdAt?: unknown;
+  updatedAt?: unknown;
+};
+
+export type TikTokCatalogItem = {
+  id: string;
+  name: string;
+  coins: number;
+  imageUrl: string;
+};
+
+export type TikTokEventCatalog = {
+  username: string;
+  roomId: string;
+  online: boolean;
+  gifts: TikTokCatalogItem[];
+  subscriberEmotes: TikTokCatalogItem[];
+  fanStickers: TikTokCatalogItem[];
+  updatedAt?: string;
+};
+
+export type OverlayScreen = {
+  id: number;
+  queueLimit: number;
+  status: 'ready' | 'offline' | 'playing';
+  queueDepth: number;
+  url: string;
+};
+
+export type TimerRule = {
+  id: string;
+  active: boolean;
+  interval: number;
+  actionId: string;
+};
+
+export type ActivityItem = {
+  id: string;
+  kind: 'event' | 'action' | 'system';
+  title: string;
+  detail: string;
+  status: 'success' | 'neutral' | 'warning';
+  time: string;
+};
+
+export type ToastItem = {
+  id: string;
+  title: string;
+  detail: string;
+};
+
+export type SetupSettings = {
+  tiktokUsername: string;
+  currencyName: string;
+  pointsPerCoinEnabled: boolean;
+  pointsPerCoin: number;
+  pointsPerShareEnabled: boolean;
+  pointsPerShare: number;
+  pointsPerChatMinuteEnabled: boolean;
+  pointsPerChatMinute: number;
+  subscriberBonusPercent: number;
+  levelPoints: number;
+  levelMultiplier: number;
+  obsAddress: string;
+  obsPort: number;
+  obsPassword: string;
+  streamerbotAddress: string;
+  streamerbotPort: number;
+  streamerbotEndpoint: string;
+  streamerbotPassword: string;
+  minecraftPlayer: string;
+  minecraftAddress: string;
+  minecraftPort: number;
+  minecraftKey: string;
+  publicOverlayURL: string;
+  useLocalizedGiftNames: boolean;
+  useDisplayNames: boolean;
+  processFirstEmoteOnly: boolean;
+  queueKeystrokesByScreen: boolean;
+  tiktokLanguage: string;
+};

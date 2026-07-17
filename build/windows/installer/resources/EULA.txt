@@ -1,0 +1,44 @@
+PERJANJIAN LISENSI PENGGUNA AKHIR (EULA)
+LIVEFLOW STUDIO 1.0.0
+
+Terakhir diperbarui: 18 Juli 2026
+
+Perjanjian ini dibuat antara Walet Agensi ("Pemberi Lisensi") dan pembeli atau pengguna LiveFlow Studio ("Pengguna"). Dengan memasang atau menggunakan aplikasi, Pengguna menyetujui ketentuan berikut.
+
+1. PEMBERIAN LISENSI
+Pemberi Lisensi memberikan lisensi terbatas, non-eksklusif, tidak dapat dipindahtangankan, dan tidak dapat disublisensikan untuk menggunakan LiveFlow Studio bagi kebutuhan pribadi atau usaha Pengguna yang sah. Kepemilikan aplikasi dan source code tidak berpindah kepada Pengguna.
+
+2. AKTIVASI
+Fitur TikTok LIVE memerlukan TikTok username yang diaktifkan oleh Admin melalui sistem Walet Agensi. Aktivasi hanya berlaku untuk username yang disetujui. Perubahan username dapat memerlukan verifikasi atau biaya administrasi sesuai ketentuan penjualan yang berlaku.
+
+3. LARANGAN
+Pengguna tidak boleh membagikan, menjual ulang, menyewakan, mempublikasikan, atau mendistribusikan installer maupun salinan aplikasi kepada pihak lain. Pengguna tidak boleh menghapus pemberitahuan hak cipta, melewati pemeriksaan aktivasi, atau melakukan reverse engineering kecuali sejauh yang secara tegas diizinkan oleh hukum yang berlaku.
+
+4. LAYANAN DAN KONTEN PIHAK KETIGA
+LiveFlow Studio berinteraksi dengan layanan pihak ketiga, termasuk TikTok, Supabase, OBS, Streamer.bot, Minecraft, MyInstants, dan Microsoft WebView2. Pemberi Lisensi tidak mengendalikan ketersediaan, kebijakan, API, atau perubahan teknis layanan tersebut dan tidak menjamin integrasi akan selalu tersedia. LiveFlow Studio tidak berafiliasi, disponsori, atau didukung oleh TikTok, ByteDance, Microsoft, OBS Project, Streamer.bot, Mojang, Microsoft Minecraft, Supabase, atau MyInstants.
+
+5. TANGGUNG JAWAB KONTEN
+Pengguna bertanggung jawab memastikan bahwa audio, gambar, video, perintah, dan konten lain yang digunakan memiliki izin yang diperlukan. Aplikasi tidak memberikan hak atas konten dari TikTok, MyInstants, atau sumber pihak ketiga lainnya.
+
+6. DATA
+Pengolahan data dijelaskan dalam dokumen PRIVACY.txt yang dipasang bersama aplikasi. Pengguna bertanggung jawab atas backup konfigurasi dan media lokalnya.
+
+7. UPDATE DAN DUKUNGAN
+Jangka waktu update, dukungan, penggantian username, serta kebijakan refund mengikuti invoice atau ketentuan penjualan yang diterima Pengguna. Tidak ada kewajiban menyediakan fitur baru kecuali disepakati secara tertulis.
+
+8. TANPA JAMINAN
+SEJAUH DIIZINKAN HUKUM, APLIKASI DISEDIAKAN "SEBAGAIMANA ADANYA" DAN "SEBAGAIMANA TERSEDIA" TANPA JAMINAN BAHWA KONEKSI TIKTOK LIVE ATAU LAYANAN PIHAK KETIGA AKAN SELALU BERFUNGSI TANPA GANGGUAN.
+
+9. BATAS TANGGUNG JAWAB
+SEJAUH DIIZINKAN HUKUM, PEMBERI LISENSI TIDAK BERTANGGUNG JAWAB ATAS KEHILANGAN PENDAPATAN, DATA, SIARAN, ATAU KERUGIAN TIDAK LANGSUNG. TOTAL TANGGUNG JAWAB PEMBERI LISENSI DIBATASI SEBESAR JUMLAH YANG DIBAYARKAN PENGGUNA UNTUK LISENSI YANG MENIMBULKAN KLAIM.
+
+10. PENGAKHIRAN
+Lisensi dapat dinonaktifkan jika Pengguna melanggar perjanjian ini, melakukan penipuan pembayaran, atau mendistribusikan aplikasi tanpa izin. Setelah lisensi berakhir, Pengguna harus berhenti menggunakan dan menghapus aplikasi.
+
+11. HUKUM YANG BERLAKU
+Perjanjian ini tunduk pada hukum Republik Indonesia. Ketentuan wajib perlindungan konsumen yang berlaku tetap tidak dikesampingkan.
+
+12. KONTAK
+Walet Agensi
+Email: masjuple96@gmail.com
+

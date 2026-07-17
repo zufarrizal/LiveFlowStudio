@@ -1,0 +1,497 @@
+import {useCallback, useEffect, useMemo, useRef, useState} from 'react';
+import {FontAwesomeIcon} from '@fortawesome/react-fontawesome';
+import {
+  faBolt, faCommentDots, faHeart, faRightToBracket, faShareNodes, faStar, faTerminal, faUserPlus,
+} from '@fortawesome/free-solid-svg-icons';
+import type {IconDefinition} from '@fortawesome/fontawesome-svg-core';
+import {Check, Clipboard, LoaderCircle, Pencil, Plus, RefreshCw, Save, Search, Trash2, TriangleAlert, X} from 'lucide-react';
+import './App.css';
+import {ActionEditorModal} from './components/ActionEditorModal';
+import {AppShell} from './components/AppShell';
+import {CatalogIcon, CatalogItemSelect} from './components/CatalogItemSelect';
+import {EventEditorModal} from './components/EventEditorModal';
+import {SetupPage} from './pages/SetupPage';
+import {initialScreens, initialTimers} from './mockData';
+import type {ActionItem, AudienceType, EffectType, EventRule, OverlayScreen, SetupSettings, TikTokEventCatalog, TimerRule, ToastItem, TriggerType} from './types';
+import {usesOverlayScreen} from './types';
+import {
+  ConnectLive, DeleteAction, DeleteEventRule, DisconnectLive, GetBackendStatus, GetSetupSettings, GetTikTokEventCatalog,
+  GetTikTokProfile, ListActions, ListEventRules, ListOverlayScreens, RefreshTikTokEventCatalog, SaveAction, SaveEventRule,
+  SetActionsEnabled, SetOverlayQueueLimit, SimulateEvent,
+} from '../wailsjs/go/main/App';
+import {domain} from '../wailsjs/go/models';
+import {EventsOn} from '../wailsjs/runtime/runtime';
+
+const hasWailsRuntime = () => Boolean((window as typeof window & {go?: unknown}).go);
+const emptyCatalog = (): TikTokEventCatalog => ({username: '', roomId: '', online: false, gifts: [], subscriberEmotes: [], fanStickers: []});
+const normaliseCatalog = (catalog?: Partial<TikTokEventCatalog>): TikTokEventCatalog => ({
+  username: catalog?.username || '', roomId: catalog?.roomId || '', online: Boolean(catalog?.online),
+  gifts: catalog?.gifts || [], subscriberEmotes: catalog?.subscriberEmotes || [], fanStickers: catalog?.fanStickers || [],
+  updatedAt: catalog?.updatedAt,
+});
+
+const fromBackendAction = (action: domain.Action): ActionItem => ({
+  id: action.id, name: action.name, description: action.description, enabled: action.enabled,
+  effects: (action.effects || []) as EffectType[], screen: action.screen, duration: action.duration,
+  pointsAdd: action.pointsAdd, pointsRemove: action.pointsRemove, volume: action.volume,
+  globalCooldown: action.globalCooldown, userCooldown: action.userCooldown, fade: action.fade,
+  repeatGiftCombo: action.repeatGiftCombo, skipOnNext: action.skipOnNext,
+  effectSettings: action.effectSettings || {}, createdAt: action.createdAt, updatedAt: action.updatedAt,
+});
+
+const fromBackendEvent = (event: domain.EventRule): EventRule => ({
+  id: event.id, active: event.active, audience: event.audience as AudienceType,
+  audienceValue: event.audienceValue, trigger: event.trigger as TriggerType,
+  condition: event.condition, allActionIds: event.allActionIds || [], randomActionIds: event.randomActionIds || [],
+  teamLevel: event.teamLevel, pointsLevel: event.pointsLevel, priority: event.priority,
+  createdAt: event.createdAt, updatedAt: event.updatedAt,
+});
+
+const fromBackendScreen = (screen: domain.OverlayScreen): OverlayScreen => ({
+  id: screen.id,
+  queueLimit: screen.queueLimit,
+  status: screen.status as OverlayScreen['status'],
+  queueDepth: screen.queueDepth,
+  url: screen.url,
+});
+
+const triggerLabels: Record<TriggerType, string> = {
+  join: 'Join', 'first-activity': 'First user activity', share: 'Share', follow: 'Follow', subscribe: 'Subscribe',
+  likes: 'Sending likes (taps)', chat: 'Chat (any comment)', command: 'Commenting a command',
+  'gift-minimum': 'Gift with min. coins value', 'gift-specific': 'Specific gift',
+  'subscriber-emote': 'Subscriber emote', 'fan-sticker': 'Fan club sticker',
+};
+
+const triggerIcons: Partial<Record<TriggerType, IconDefinition>> = {
+  join: faRightToBracket,
+  'first-activity': faBolt,
+  share: faShareNodes,
+  follow: faUserPlus,
+  subscribe: faStar,
+  likes: faHeart,
+  chat: faCommentDots,
+  command: faTerminal,
+};
+
+const audienceLabels: Record<string, string> = {
+  everyone: 'Everyone', follower: 'Any Follower', subscriber: 'Any Subscriber', moderator: 'Any Moderator',
+  'top-gifter': 'Top Gifter', 'specific-user': 'A specific User',
+};
+
+const queueLimitsByScreen = (screens: OverlayScreen[]) => Object.fromEntries(screens.map((screen) => [screen.id, screen.queueLimit])) as Record<number, number>;
+type ShellProfile = {username: string; nickname: string; avatarUrl: string};
+
+function ActionsEventsPage({onNavigate}: {onNavigate: (module: string) => void}) {
+  const [enabled, setEnabled] = useState(true);
+  const [actions, setActions] = useState<ActionItem[]>([]);
+  const [events, setEvents] = useState<EventRule[]>([]);
+  const [screens, setScreens] = useState<OverlayScreen[]>(initialScreens);
+  const [savedQueueLimits, setSavedQueueLimits] = useState<Record<number, number>>(() => queueLimitsByScreen(initialScreens));
+  const [savingOverlaySettings, setSavingOverlaySettings] = useState(false);
+  const [timers, setTimers] = useState<TimerRule[]>(initialTimers);
+  const [loadingConfiguration, setLoadingConfiguration] = useState(hasWailsRuntime());
+  const [actionSearch, setActionSearch] = useState('');
+  const [eventSearch, setEventSearch] = useState('');
+  const [actionEditor, setActionEditor] = useState<ActionItem | 'new' | null>(null);
+  const [eventEditor, setEventEditor] = useState<EventRule | 'new' | null>(null);
+  const [gift, setGift] = useState('');
+  const [simulatorCatalog, setSimulatorCatalog] = useState<TikTokEventCatalog>(emptyCatalog);
+  const [catalogLoading, setCatalogLoading] = useState(hasWailsRuntime());
+  const [catalogError, setCatalogError] = useState('');
+  const [simulating, setSimulating] = useState('');
+  const [toasts, setToasts] = useState<ToastItem[]>([]);
+  const overlaySettingsDirty = screens.some((screen) => savedQueueLimits[screen.id] !== screen.queueLimit);
+
+  const giftCatalogByCondition = useMemo(() => {
+    const indexed = new Map<string, TikTokEventCatalog['gifts'][number]>();
+    simulatorCatalog.gifts.forEach((item) => {
+      indexed.set(item.id, item);
+      if (item.name) indexed.set(item.name.trim().toLowerCase(), item);
+    });
+    return indexed;
+  }, [simulatorCatalog.gifts]);
+  const giftForCondition = (condition: string) => giftCatalogByCondition.get(condition) || giftCatalogByCondition.get(condition.trim().toLowerCase());
+  const filteredActions = useMemo(() => actions.filter((action) => `${action.name} ${action.description}`.toLowerCase().includes(actionSearch.toLowerCase())), [actions, actionSearch]);
+  const filteredEvents = useMemo(() => events.filter((event) => {
+    const giftName = event.trigger === 'gift-specific' ? giftCatalogByCondition.get(event.condition)?.name || giftCatalogByCondition.get(event.condition.trim().toLowerCase())?.name || '' : '';
+    return `${audienceLabels[event.audience]} ${triggerLabels[event.trigger]} ${event.condition} ${giftName}`.toLowerCase().includes(eventSearch.toLowerCase());
+  }), [events, eventSearch, giftCatalogByCondition]);
+  const simulatorGifts = useMemo(() => [...simulatorCatalog.gifts].sort((left, right) => left.coins - right.coins || left.name.localeCompare(right.name) || left.id.localeCompare(right.id)), [simulatorCatalog.gifts]);
+  const actionName = (id: string) => actions.find((action) => action.id === id)?.name ?? 'Unknown Action';
+  const eventTrigger = (event: EventRule) => {
+    if (event.trigger === 'gift-specific') {
+      const selectedGift = giftForCondition(event.condition);
+      return <span className="event-trigger-content event-gift-trigger"><CatalogIcon item={selectedGift}/><span>{selectedGift?.name || (catalogLoading ? 'Loading gift...' : event.condition || 'Unknown gift')}</span></span>;
+    }
+    const icon = triggerIcons[event.trigger];
+    if (!icon) return <>{triggerLabels[event.trigger]}{event.condition ? `: ${event.condition}` : ''}</>;
+    return <span className="event-trigger-content"><span className={`event-trigger-fa event-trigger-fa-${event.trigger}`}><FontAwesomeIcon fixedWidth icon={icon}/></span><span>{triggerLabels[event.trigger]}{event.condition ? `: ${event.condition}` : ''}</span></span>;
+  };
+
+  const notify = useCallback((title: string, detail: string) => {
+    const toast = {id: crypto.randomUUID(), title, detail};
+    setToasts((old) => [...old, toast]);
+    window.setTimeout(() => setToasts((old) => old.filter((item) => item.id !== toast.id)), 2800);
+  }, []);
+
+  useEffect(() => {
+    if (!hasWailsRuntime()) {
+      setLoadingConfiguration(false);
+      return;
+    }
+    let cancelled = false;
+    const loadConfiguration = async () => {
+      try {
+        const [storedActions, storedEvents, storedScreens, status] = await Promise.all([ListActions(), ListEventRules(), ListOverlayScreens(), GetBackendStatus()]);
+        if (!cancelled) {
+          setActions(storedActions.map(fromBackendAction));
+          setEvents(storedEvents.map(fromBackendEvent));
+          const loadedScreens = storedScreens.map(fromBackendScreen);
+          setScreens(loadedScreens);
+          setSavedQueueLimits(queueLimitsByScreen(loadedScreens));
+          setEnabled(status.actionsEnabled);
+        }
+      } catch (error) {
+        if (!cancelled) notify('Configuration load failed', error instanceof Error ? error.message : String(error));
+      } finally {
+        if (!cancelled) setLoadingConfiguration(false);
+      }
+    };
+    void loadConfiguration();
+    const cancelOverlayListener = EventsOn('overlay.status', (screen: domain.OverlayScreen) => {
+      if (cancelled) return;
+      const next = fromBackendScreen(screen);
+      setScreens((current) => current.map((item) => item.id === next.id ? {...next, queueLimit: item.queueLimit} : item));
+    });
+    return () => {cancelled = true; cancelOverlayListener();};
+  }, [notify]);
+
+  const refreshSimulatorCatalog = useCallback(async () => {
+    if (!hasWailsRuntime()) {
+      setCatalogLoading(false);
+      setCatalogError('Gift data is only available inside the desktop app.');
+      return;
+    }
+    setCatalogLoading(true);
+    setCatalogError('');
+    try {
+      setSimulatorCatalog(normaliseCatalog(await RefreshTikTokEventCatalog()));
+    } catch (error) {
+      setCatalogError(error instanceof Error ? error.message : String(error));
+    } finally {
+      setCatalogLoading(false);
+    }
+  }, []);
+
+  useEffect(() => {
+    if (!hasWailsRuntime()) {
+      setCatalogLoading(false);
+      return;
+    }
+    let cancelled = false;
+    const loadCatalog = async () => {
+      try {
+        const current = normaliseCatalog(await GetTikTokEventCatalog());
+        if (!cancelled) {
+          setSimulatorCatalog(current);
+          setCatalogLoading(false);
+        }
+      } catch (error) {
+        if (!cancelled) {
+          setCatalogError(error instanceof Error ? error.message : String(error));
+          setCatalogLoading(false);
+        }
+      }
+    };
+    void loadCatalog();
+    const cancelCatalogListener = EventsOn('tiktok.catalog', (loaded: TikTokEventCatalog) => {
+      if (cancelled) return;
+      setSimulatorCatalog(normaliseCatalog(loaded));
+      setCatalogError('');
+      setCatalogLoading(false);
+    });
+    return () => {cancelled = true; cancelCatalogListener();};
+  }, []);
+
+  const upsertAction = (action: ActionItem) => setActions((old) => old.some((item) => item.id === action.id) ? old.map((item) => item.id === action.id ? action : item) : [...old, action]);
+  const upsertEvent = (event: EventRule) => setEvents((old) => old.some((item) => item.id === event.id) ? old.map((item) => item.id === event.id ? event : item) : [...old, event]);
+
+  const saveAction = async (action: ActionItem) => {
+    try {
+      const saved = hasWailsRuntime() ? fromBackendAction(await SaveAction(new domain.Action(action))) : action;
+      upsertAction(saved);
+      setActionEditor(null);
+      notify('Action saved to SQLite', saved.name);
+    } catch (error) {
+      notify('Action was not saved', error instanceof Error ? error.message : String(error));
+    }
+  };
+  const saveEvent = async (event: EventRule) => {
+    try {
+      const saved = hasWailsRuntime() ? fromBackendEvent(await SaveEventRule(new domain.EventRule(event))) : event;
+      upsertEvent(saved);
+      setEventEditor(null);
+      notify('Event saved to SQLite', `${triggerLabels[saved.trigger]} rule persisted`);
+    } catch (error) {
+      notify('Event was not saved', error instanceof Error ? error.message : String(error));
+    }
+  };
+  const toggleActionsEnabled = async (value: boolean) => {
+    try {
+      if (hasWailsRuntime()) await SetActionsEnabled(value);
+      setEnabled(value);
+      notify(value ? 'Actions enabled' : 'Actions disabled', 'Global state saved to SQLite');
+    } catch (error) {
+      notify('Global state was not saved', error instanceof Error ? error.message : String(error));
+    }
+  };
+  const toggleAction = async (action: ActionItem, value: boolean) => {
+    try {
+      const changed = {...action, enabled: value};
+      const saved = hasWailsRuntime() ? fromBackendAction(await SaveAction(new domain.Action(changed))) : changed;
+      upsertAction(saved);
+    } catch (error) {
+      notify('Action was not updated', error instanceof Error ? error.message : String(error));
+    }
+  };
+  const toggleEvent = async (event: EventRule, value: boolean) => {
+    try {
+      const changed = {...event, active: value};
+      const saved = hasWailsRuntime() ? fromBackendEvent(await SaveEventRule(new domain.EventRule(changed))) : changed;
+      upsertEvent(saved);
+    } catch (error) {
+      notify('Event was not updated', error instanceof Error ? error.message : String(error));
+    }
+  };
+  const deleteAction = async (action: ActionItem) => {
+    try {
+      if (hasWailsRuntime()) await DeleteAction(action.id);
+      setActions((old) => old.filter((item) => item.id !== action.id));
+      notify('Action deleted', action.name);
+    } catch (error) {
+      notify('Action was not deleted', error instanceof Error ? error.message : String(error));
+    }
+  };
+  const deleteEvent = async (event: EventRule) => {
+    try {
+      if (hasWailsRuntime()) await DeleteEventRule(event.id);
+      setEvents((old) => old.filter((item) => item.id !== event.id));
+      notify('Event deleted', triggerLabels[event.trigger]);
+    } catch (error) {
+      notify('Event was not deleted', error instanceof Error ? error.message : String(error));
+    }
+  };
+  const updateQueue = (id: number, value: number) => setScreens((old) => old.map((screen) => screen.id === id ? {...screen, queueLimit: Math.max(0, Math.min(1000, value || 0))} : screen));
+  const saveOverlaySettings = async () => {
+    const changed = screens.filter((screen) => savedQueueLimits[screen.id] !== screen.queueLimit);
+    if (!changed.length) return;
+    setSavingOverlaySettings(true);
+    try {
+      if (hasWailsRuntime()) {
+        for (const screen of changed) await SetOverlayQueueLimit(screen.id, screen.queueLimit);
+      }
+      setSavedQueueLimits(queueLimitsByScreen(screens));
+      notify('Overlay settings saved to SQLite', `${changed.length} screen queue setting(s) updated`);
+    } catch (error) {
+      notify('Overlay settings were not saved', error instanceof Error ? error.message : String(error));
+    } finally {
+      setSavingOverlaySettings(false);
+    }
+  };
+  const overlayUrl = (screen: OverlayScreen) => screen.url || 'Local overlay is starting...';
+  const copyUrl = async (screen: OverlayScreen) => {try {await navigator.clipboard.writeText(overlayUrl(screen));} catch {/* preview clipboard may be unavailable */} notify(`Screen ${screen.id} URL copied`, 'Paste it into OBS or LIVE Studio');};
+  const simulate = async (trigger: TriggerType, condition: string, label: string) => {
+    const simulationKey = `${trigger}:${condition}`;
+    setSimulating(simulationKey);
+    try {
+      if (!hasWailsRuntime()) throw new Error('Run the Wails desktop app to execute simulated events.');
+      await SimulateEvent(trigger, condition);
+      notify(`${label} simulated`, 'Sent through the backend rule engine and discarded after processing');
+    } catch (error) {
+      notify(`${label} simulation failed`, error instanceof Error ? error.message : String(error));
+    } finally {
+      setSimulating('');
+    }
+  };
+
+  return (
+    <>
+      <div className="reference-page">
+        <header className="page-intro">
+          <h1>Actions &amp; Events</h1>
+          <p>Here you can define your custom actions and events (triggers). For example, you can show a video or animation on a certain gift.</p>
+          <p>For this you must first define the action and then the event. The <a href="#overlay-settings">My Actions Overlay</a> is only required for visual effects in OBS/LIVE Studio; audio plays directly in this app.</p>
+          <p>Build an action first, then connect it to one or more live triggers below.</p>
+        </header>
+
+        <div className="setup-warning"><TriangleAlert size={17}/><span>Please run the <button onClick={() => onNavigate('Setup')} type="button">Setup</button> first to create your free LiveFlow account!</span></div>
+
+        <section className="reference-section actions-section">
+          <h2>Actions</h2>
+          <p>What do you want to happen? Here you can create new actions and edit the existing ones.</p>
+          <p>You can link these actions to events below.</p>
+          <div className="grid-toolbar">
+            <button className="create-button" disabled={loadingConfiguration} onClick={() => setActionEditor('new')} type="button"><Plus size={20}/> Create new Action</button>
+            <label className="enabled-check"><input type="checkbox" checked={enabled} disabled={loadingConfiguration} onChange={(e) => void toggleActionsEnabled(e.target.checked)}/><span>Enabled</span></label>
+            <label className="grid-search"><Search size={18}/><input aria-label="Search existing actions" value={actionSearch} onChange={(e) => setActionSearch(e.target.value)} placeholder="Search existing actions..."/>{actionSearch && <button aria-label="Clear action search" onClick={() => setActionSearch('')} type="button"><X size={14}/></button>}</label>
+          </div>
+          <div className="data-grid action-grid">
+            <table><thead><tr><th/><th>Name</th><th>Screen</th><th>Duration (sec.)</th><th>Points +/-</th><th>Animation</th><th>Picture</th><th>Sound</th><th>Video</th><th>Description</th><th/></tr></thead>
+              <tbody>{filteredActions.map((action) => <tr key={action.id}><td><input aria-label={`Enable ${action.name}`} type="checkbox" checked={action.enabled} onChange={(e) => void toggleAction(action, e.target.checked)}/></td><td>{action.name}</td><td>{usesOverlayScreen(action.effects) ? action.screen : 'Local PC'}</td><td>{action.duration}</td><td>{action.pointsAdd ? `+${action.pointsAdd}` : action.pointsRemove ? `-${action.pointsRemove}` : ''}</td><td>{action.effects.includes('animation') ? '✓' : ''}</td><td>{action.effects.includes('picture') ? '✓' : ''}</td><td>{action.effects.includes('audio') ? '✓' : ''}</td><td>{action.effects.some((e) => e === 'video' || e === 'youtube') ? '✓' : ''}</td><td>{action.description}</td><td><span className="row-buttons"><button aria-label={`Edit ${action.name}`} onClick={() => setActionEditor(action)} type="button"><Pencil size={15}/></button><button aria-label={`Delete ${action.name}`} onClick={() => void deleteAction(action)} type="button"><Trash2 size={15}/></button></span></td></tr>)}</tbody>
+            </table>
+            {!filteredActions.length && <div className="grid-empty">{loadingConfiguration ? 'Loading Actions from SQLite...' : actionSearch ? 'No matching Actions' : 'No Actions defined'}</div>}
+          </div>
+        </section>
+
+        <section className="reference-section">
+          <h2>Events</h2><p>Here you can define what will trigger your actions.</p>
+          <div className="grid-toolbar"><button className="create-button" disabled={loadingConfiguration} onClick={() => setEventEditor('new')} type="button"><Plus size={20}/> Create new Event</button><label className="grid-search"><Search size={18}/><input aria-label="Search existing events" value={eventSearch} onChange={(e) => setEventSearch(e.target.value)} placeholder="Search existing events..."/>{eventSearch && <button aria-label="Clear event search" onClick={() => setEventSearch('')} type="button"><X size={14}/></button>}</label></div>
+          <div className="data-grid event-grid"><table><thead><tr><th>Active</th><th>User</th><th>Trigger</th><th>Action(s)</th><th/></tr></thead><tbody>{filteredEvents.map((event) => <tr key={event.id}><td><input aria-label="Event active" type="checkbox" checked={event.active} onChange={(e) => void toggleEvent(event, e.target.checked)}/></td><td>{audienceLabels[event.audience]}{event.audienceValue ? `: ${event.audienceValue}` : ''}</td><td>{eventTrigger(event)}</td><td>{[...event.allActionIds.map(actionName), ...event.randomActionIds.map((id) => `${actionName(id)} (random)`)].join(', ')}</td><td><span className="row-buttons"><button aria-label="Edit event" onClick={() => setEventEditor(event)} type="button"><Pencil size={15}/></button><button aria-label="Delete event" onClick={() => void deleteEvent(event)} type="button"><Trash2 size={15}/></button></span></td></tr>)}</tbody></table>{!filteredEvents.length && <div className="grid-empty">{loadingConfiguration ? 'Loading Events from SQLite...' : eventSearch ? 'No matching Events' : 'No Events defined'}</div>}</div>
+        </section>
+
+        <section className="reference-section" id="overlay-settings">
+          <div className="reference-section-title"><h2>Overlay Screen Settings</h2><button className="save-settings-button" disabled={!overlaySettingsDirty || savingOverlaySettings || loadingConfiguration} onClick={() => void saveOverlaySettings()} type="button">{savingOverlaySettings ? <LoaderCircle className="spin" size={16}/> : <Save size={16}/>}Save settings</button></div>
+          <p>To make your actions visible in OBS or Live Studio you need to include at least one overlay screen (widget).</p>
+          <p>Only these effects are sent to Overlay Screens:</p>
+          <div className="overlay-effect-list"><span>Show Animation</span><span>Show Picture / GIF</span><span>Play Video File</span><span>Play YouTube Video</span><span>Show Alert (User + Text)</span></div>
+          <p>All other effects run locally on the PC and do not enter the Overlay queue.</p>
+          <p>Overlay runs locally on this PC. Copy the localhost URL into OBS or LIVE Studio and adjust the maximum queue size for each screen.</p>
+          <div className="data-grid overlay-table"><table><thead><tr><th>Screen Name</th><th>Screen URL (widget for OBS or Live Studio)</th><th>Max. queue length</th><th>Status</th></tr></thead><tbody>{screens.map((screen) => <tr key={screen.id}><td>Screen {screen.id}</td><td><button className="url-button" disabled={!screen.url || loadingConfiguration} onClick={() => copyUrl(screen)} title="Copy URL" type="button">{overlayUrl(screen)} <Clipboard size={13}/></button></td><td><input aria-label={`Screen ${screen.id} queue length`} type="number" min="0" max="1000" step="1" value={screen.queueLimit} onChange={(e) => updateQueue(screen.id, Number(e.target.value))}/></td><td><span className={`screen-status ${screen.status}`}>{screen.status === 'offline' ? 'Offline' : 'Ready'}</span></td></tr>)}</tbody></table></div>
+        </section>
+
+        <section className="reference-section">
+          <h2>Timer</h2><p>You can execute your actions in adjustable time intervals.</p><p>The timer starts as soon as you are live.</p>
+          <div className="grid-toolbar"><button className="create-button" onClick={() => setTimers((old) => [...old, {id: crypto.randomUUID(), active: true, interval: 5, actionId: ''}])} type="button"><Plus size={20}/> Create new Timer</button></div>
+          <div className="data-grid timer-grid"><table><thead><tr><th/><th>Active</th><th>Interval (minutes)</th><th>Action to execute</th><th/></tr></thead><tbody>{timers.map((timer) => <tr key={timer.id}><td/><td><input aria-label="Timer active" type="checkbox" checked={timer.active} onChange={(e) => setTimers((old) => old.map((item) => item.id === timer.id ? {...item, active: e.target.checked} : item))}/></td><td><input aria-label="Timer interval" type="number" min="1" value={timer.interval} onChange={(e) => setTimers((old) => old.map((item) => item.id === timer.id ? {...item, interval: Number(e.target.value)} : item))}/></td><td><select value={timer.actionId} onChange={(e) => setTimers((old) => old.map((item) => item.id === timer.id ? {...item, actionId: e.target.value} : item))}><option value="">Select...</option>{actions.map((action) => <option key={action.id} value={action.id}>{action.name}</option>)}</select></td><td><button className="table-delete" aria-label="Delete timer" onClick={() => setTimers((old) => old.filter((item) => item.id !== timer.id))} type="button"><Trash2 size={15}/></button></td></tr>)}</tbody></table>{!timers.length && <div className="grid-empty small-empty">No Timers defined</div>}</div>
+        </section>
+
+        <section className="reference-section simulator-section">
+          <h2>Event Simulator</h2><p>Simulated events use the same backend pipeline and active Event Rules as real TikTok events.</p>
+          <div className="simulator-row"><button disabled={!enabled || Boolean(simulating)} onClick={() => void simulate('follow', '', 'Follow')} type="button">Simulate Follow</button><button disabled={!enabled || Boolean(simulating)} onClick={() => void simulate('share', '', 'Share')} type="button">Simulate Share</button><button disabled={!enabled || Boolean(simulating)} onClick={() => void simulate('subscribe', '', 'Subscribe / Super Fan')} type="button">Simulate Subscribe / Super Fan</button><button disabled={!enabled || Boolean(simulating)} onClick={() => void simulate('likes', '15', '15 Likes')} type="button">Simulate 15 Likes</button></div>
+          <div className="gift-row"><CatalogItemSelect ariaLabel="Select gift" value={gift} items={simulatorGifts} placeholder={catalogLoading ? 'Loading gifts from TikTok...' : 'Select gift...'} disabled={catalogLoading} onChange={setGift}/><button className="refresh-catalog-button" disabled={catalogLoading || Boolean(simulating)} onClick={() => void refreshSimulatorCatalog()} type="button"><RefreshCw className={catalogLoading ? 'spin' : ''} size={15}/> Refresh gifts</button><button disabled={!enabled || !gift || catalogLoading || Boolean(simulating)} onClick={() => {const selected = simulatorGifts.find((item) => item.id === gift); void simulate('gift-specific', gift, `${selected?.name || gift} Gift`);}} type="button">Simulate Gift</button></div>
+          <div className={`simulator-catalog-status${catalogError ? ' error' : ''}`}>{catalogError || (simulatorGifts.length > 0 ? `${simulatorGifts.length} gifts loaded for @${simulatorCatalog.username || 'unknown'} (${simulatorCatalog.online ? 'LIVE' : 'offline catalog'}), sorted from the lowest diamond value.` : 'No gifts loaded. Save a valid TikTok username on Setup, then refresh.')}</div>
+          {!enabled && <div className="simulator-catalog-status error">Enable Actions before running the simulator.</div>}
+        </section>
+      </div>
+
+      {actionEditor && <ActionEditorModal action={actionEditor === 'new' ? undefined : actionEditor} onClose={() => setActionEditor(null)} onSave={saveAction}/>} 
+      {eventEditor && <EventEditorModal rule={eventEditor === 'new' ? undefined : eventEditor} actions={actions} onClose={() => setEventEditor(null)} onSave={saveEvent}/>} 
+      <div className="toast-stack" aria-live="polite">{toasts.map((toast) => <div className="toast" key={toast.id}><Check size={16}/><span><strong>{toast.title}</strong><small>{toast.detail}</small></span><button aria-label="Dismiss notification" onClick={() => setToasts((old) => old.filter((item) => item.id !== toast.id))} type="button"><X size={14}/></button></div>)}</div>
+    </>
+  );
+}
+
+function App() {
+  const [module, setModule] = useState('Setup');
+  const [live, setLive] = useState(false);
+  const [connecting, setConnecting] = useState(false);
+  const [profile, setProfile] = useState<ShellProfile>({username: '', nickname: '', avatarUrl: ''});
+  const activeAudio = useRef<Set<HTMLAudioElement>>(new Set());
+  const profileRequest = useRef(0);
+
+  const refreshProfile = useCallback(async (username: string) => {
+    const clean = username.trim().replace(/^@+/, '').toLowerCase();
+    const request = ++profileRequest.current;
+    setProfile((current) => current.username === clean ? current : {username: clean, nickname: '', avatarUrl: ''});
+    if (!clean || !hasWailsRuntime()) return;
+    try {
+      const loaded = await GetTikTokProfile(clean);
+      if (profileRequest.current === request) {
+        setProfile({username: loaded.username || clean, nickname: loaded.nickname || '', avatarUrl: loaded.avatarUrl || ''});
+      }
+    } catch (error) {
+      console.error(`TikTok profile for @${clean} could not be loaded`, error);
+    }
+  }, []);
+
+  useEffect(() => {
+    if (!hasWailsRuntime()) return;
+    let cancelled = false;
+    void Promise.all([GetSetupSettings(), GetBackendStatus()]).then(([settings, status]) => {
+      if (cancelled) return;
+      setLive(status.live);
+      void refreshProfile(settings.tiktokUsername);
+    }).catch((error) => console.error('Shared application layout could not be initialised', error));
+    const cancelSetup = EventsOn('setup.updated', (settings: SetupSettings) => void refreshProfile(settings.tiktokUsername));
+    const cancelLive = EventsOn('live.status', (status: {state?: string}) => {
+      if (status.state === 'connected') setLive(true);
+      if (status.state === 'ended' || status.state === 'disconnected' || status.state === 'error') setLive(false);
+    });
+    const timer = window.setInterval(() => {
+      void GetBackendStatus().then((status) => setLive(status.live)).catch(() => undefined);
+    }, 1500);
+    return () => {
+      cancelled = true;
+      cancelSetup();
+      cancelLive();
+      window.clearInterval(timer);
+    };
+  }, [refreshProfile]);
+
+  const toggleLive = useCallback(async () => {
+    if (connecting) return;
+    if (!profile.username) throw new Error('Save your TikTok username on Setup first.');
+    setConnecting(true);
+    try {
+      if (live) {
+        await DisconnectLive();
+        setLive(false);
+        return;
+      }
+      await ConnectLive(profile.username);
+      let status = await GetBackendStatus();
+      for (let attempt = 0; attempt < 40 && !status.live; attempt += 1) {
+        await new Promise((resolve) => window.setTimeout(resolve, 250));
+        status = await GetBackendStatus();
+      }
+      if (!status.live) throw new Error(`TikTok did not confirm the LIVE connection for @${profile.username}.`);
+      setLive(true);
+    } finally {
+      setConnecting(false);
+    }
+  }, [connecting, live, profile.username]);
+
+  useEffect(() => {
+    if (!hasWailsRuntime()) return;
+    const cancelAudioListener = EventsOn('local.audio.play', (payload: {url?: string; volume?: number}) => {
+      if (!payload?.url) return;
+      const audio = new Audio(payload.url);
+      const volume = Number(payload.volume ?? 100);
+      audio.volume = Math.max(0, Math.min(1, volume / 100));
+      audio.preload = 'auto';
+      activeAudio.current.add(audio);
+
+      const release = () => {
+        audio.removeEventListener('ended', release);
+        audio.removeEventListener('error', release);
+        activeAudio.current.delete(audio);
+      };
+      audio.addEventListener('ended', release);
+      audio.addEventListener('error', release);
+      void audio.play().catch((error) => {
+        console.error('Local audio playback failed', error);
+        release();
+      });
+    });
+    return () => {
+      cancelAudioListener();
+      activeAudio.current.forEach((audio) => {
+        audio.pause();
+        audio.removeAttribute('src');
+        audio.load();
+      });
+      activeAudio.current.clear();
+    };
+  }, []);
+
+  const location = module === 'Actions' ? 'Actions & Events' : module;
+  const page = module === 'Setup'
+    ? <SetupPage connecting={connecting} live={live} onLiveToggle={toggleLive} onSettingsSaved={(settings) => void refreshProfile(settings.tiktokUsername)}/>
+    : module === 'Actions'
+      ? <ActionsEventsPage onNavigate={setModule}/>
+      : <div className="module-placeholder"><h1>{module}</h1><p>This module uses the shared LiveFlow header and navigation. Its feature page will be implemented in a later stage.</p></div>;
+
+  return <AppShell activeModule={module} avatarUrl={profile.avatarUrl} connecting={connecting} live={live} location={location} nickname={profile.nickname} onLiveToggle={() => void toggleLive().catch((error) => console.error('TikTok connection failed', error))} onNavigate={setModule} username={profile.username}>{page}</AppShell>;
+}
+
+export default App;

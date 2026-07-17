@@ -1,0 +1,53 @@
+LIVEFLOW STUDIO 1.0.0 - PANDUAN MULAI
+
+KEBUTUHAN
+- Windows 10 atau Windows 11 64-bit.
+- Koneksi internet untuk verifikasi username, TikTok LIVE, gift catalog, dan Sound Library.
+- TikTok username yang sudah diaktifkan oleh Admin.
+- OBS 28+ jika menggunakan integrasi OBS.
+
+1. INSTALASI
+Jalankan LiveFlowStudio-Setup-1.0.0-x64.exe, setujui EULA, pilih folder instalasi, lalu selesaikan instalasi. Installer akan memasang Microsoft WebView2 Runtime bila belum tersedia.
+
+2. AKTIVASI TIKTOK USERNAME
+- Buka Setup.
+- Isi Your TikTok Name tanpa perlu tanda @.
+- Klik Save settings.
+- Pastikan status menyatakan username diizinkan oleh Admin.
+- Saat akun sedang LIVE, klik Connect to TikTok LIVE.
+
+3. MEMBUAT ACTION DAN EVENT
+- Buka Actions.
+- Buat Action dan tentukan efek yang akan dijalankan.
+- Buat Event, pilih trigger TikTok, kemudian hubungkan Action.
+- Gunakan Event Simulator untuk menguji rule sebelum dipakai pada LIVE sebenarnya.
+
+4. OVERLAY OBS
+- Buka Overlays dan pilih Screen.
+- Salin URL lokal yang ditampilkan aplikasi.
+- Di OBS, tambahkan Browser Source lalu tempel URL tersebut.
+- Gunakan resolusi yang sesuai dengan canvas OBS.
+- LiveFlow Studio harus tetap berjalan ketika overlay digunakan.
+
+5. OBS, STREAMER.BOT, DAN MINECRAFT
+- Masukkan Address, Port, dan credential di Setup.
+- Klik Test Connection.
+- Setelah berhasil, klik Save settings.
+- Minecraft memerlukan server/plugin yang kompatibel, misalnya ServerTap, jika menggunakan koneksi server.
+
+6. DATA DAN BACKUP
+Semua konfigurasi dan media lokal berada di:
+%LOCALAPPDATA%\LiveFlowStudio\
+
+Tutup aplikasi sebelum menyalin folder tersebut untuk backup. Jangan membagikan app.db karena dapat berisi credential koneksi lokal.
+
+7. TROUBLESHOOTING
+- Username ditolak: hubungi Admin dan pastikan ejaan username sama.
+- TikTok tidak connect: pastikan akun sedang LIVE dan koneksi internet aktif.
+- Overlay kosong: pastikan LiveFlow Studio berjalan dan URL Browser Source menggunakan 127.0.0.1:18080.
+- Port gagal: tutup aplikasi lain yang memakai port yang sama dan jalankan hanya satu instance LiveFlow Studio.
+- SmartScreen muncul: periksa bahwa installer berasal langsung dari Walet Agensi dan cocokkan checksum SHA-256 yang diberikan.
+
+DUKUNGAN
+Email: masjuple96@gmail.com
+

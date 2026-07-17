@@ -1,0 +1,612 @@
+package runtime
+
+import (
+	"context"
+	"encoding/json"
+	"net"
+	"net/http"
+	"net/http/httptest"
+	"net/url"
+	"os"
+	"path/filepath"
+	"strconv"
+	"strings"
+	"testing"
+	"time"
+
+	"LiveFlowStudio/internal/domain"
+)
+
+func TestServiceProcessesSimulatedEventWithoutPersistingEvents(t *testing.T) {
+	databasePath := filepath.Join(t.TempDir(), "app.db")
+	service, err := NewWithOptions(context.Background(), nil, Options{
+		DatabasePath:   databasePath,
+		OverlayAddress: "127.0.0.1:0",
+	})
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer service.Close()
+
+	status, err := service.Status(context.Background())
+	if err != nil {
+		t.Fatal(err)
+	}
+	if !status.Ready || status.DatabasePath != databasePath {
+		t.Fatalf("unexpected backend status: %+v", status)
+	}
+	if strings.HasSuffix(status.OverlayAddress, ":0") {
+		t.Fatalf("overlay did not publish its bound address: %s", status.OverlayAddress)
+	}
+
+	action, err := service.SaveAction(context.Background(), domain.Action{
+		Name:       "Follow Alert",
+		Enabled:    true,
+		Effects:    []domain.EffectType{domain.EffectAlert},
+		Screen:     1,
+		Duration:   1,
+		Volume:     100,
+		PointsAdd:  10,
+		Fade:       true,
+		SkipOnNext: true,
+	})
+	if err != nil {
+		t.Fatal(err)
+	}
+	_, err = service.SaveEventRule(context.Background(), domain.EventRule{
+		Active:       true,
+		Audience:     domain.AudienceEveryone,
+		Trigger:      domain.TriggerFollow,
+		AllActionIDs: []string{action.ID},
+	})
+	if err != nil {
+		t.Fatal(err)
+	}
+	if err := service.Simulate(domain.TriggerFollow, ""); err != nil {
+		t.Fatal(err)
+	}
+
+	deadline := time.Now().Add(2 * time.Second)
+	for time.Now().Before(deadline) {
+		for _, item := range service.MonitorItems() {
+			if item.Title == "Action executed" && item.Detail == action.Name {
+				screens := service.ListOverlayScreens()
+				if screens[0].QueueDepth != 1 {
+					t.Fatalf("expected one in-memory overlay job, got %+v", screens[0])
+				}
+				return
+			}
+		}
+		time.Sleep(10 * time.Millisecond)
+	}
+	t.Fatal("simulated follow event was not processed")
+}
+
+func TestAudioEffectPublishesPlaybackToDesktopApp(t *testing.T) {
+	audioEvents := make(chan localAudioPlayback, 1)
+	service, err := NewWithOptions(context.Background(), func(topic string, data interface{}) {
+		if topic != "local.audio.play" {
+			return
+		}
+		playback, ok := data.(localAudioPlayback)
+		if ok {
+			audioEvents <- playback
+		}
+	}, Options{
+		DatabasePath:   filepath.Join(t.TempDir(), "audio.db"),
+		OverlayAddress: "127.0.0.1:0",
+	})
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer service.Close()
+
+	if err := os.MkdirAll(service.audioDirectory, 0o700); err != nil {
+		t.Fatal(err)
+	}
+	if err := os.WriteFile(filepath.Join(service.audioDirectory, "test sound.mp3"), []byte("ID3-local-audio"), 0o600); err != nil {
+		t.Fatal(err)
+	}
+	if err := service.executeEffects(context.Background(), domain.ExecutionJob{
+		Name: "Play test sound", Effects: []domain.EffectType{domain.EffectAudio}, Volume: 42,
+		Settings: map[string]interface{}{"audioAsset": "test sound.mp3"},
+	}); err != nil {
+		t.Fatal(err)
+	}
+
+	select {
+	case playback := <-audioEvents:
+		if playback.Volume != 42 || !strings.HasSuffix(playback.URL, "/media/audio/test%20sound.mp3") {
+			t.Fatalf("unexpected local audio payload: %+v", playback)
+		}
+		response, err := http.Get(playback.URL)
+		if err != nil {
+			t.Fatal(err)
+		}
+		defer response.Body.Close()
+		if response.StatusCode != http.StatusOK {
+			t.Fatalf("local audio URL returned %s", response.Status)
+		}
+	case <-time.After(time.Second):
+		t.Fatal("desktop app did not receive the local audio playback event")
+	}
+}
+
+func TestAlertDefaultsArePersistedForSimulatorJobs(t *testing.T) {
+	databasePath := filepath.Join(t.TempDir(), "alert.db")
+	service, err := NewWithOptions(context.Background(), nil, Options{DatabasePath: databasePath, OverlayAddress: "127.0.0.1:0"})
+	if err != nil {
+		t.Fatal(err)
+	}
+	saved, err := service.SaveAction(context.Background(), domain.Action{
+		Name: "Saved Alert", Enabled: true, Effects: []domain.EffectType{domain.EffectAlert},
+		Screen: 1, Duration: 1, Volume: 100,
+	})
+	if err != nil {
+		service.Close()
+		t.Fatal(err)
+	}
+	if saved.EffectSettings["alertText"] != "Thanks for {giftname}!" || saved.EffectSettings["alertColor"] != "#dfdfdf" {
+		service.Close()
+		t.Fatalf("alert defaults were not saved: %+v", saved.EffectSettings)
+	}
+	if err := service.Close(); err != nil {
+		t.Fatal(err)
+	}
+	reopened, err := NewWithOptions(context.Background(), nil, Options{DatabasePath: databasePath, OverlayAddress: "127.0.0.1:0"})
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer reopened.Close()
+	actions, err := reopened.ListActions(context.Background())
+	if err != nil {
+		t.Fatal(err)
+	}
+	if len(actions) != 1 || actions[0].EffectSettings["alertText"] != "Thanks for {giftname}!" {
+		t.Fatalf("alert text did not survive SQLite reload: %+v", actions)
+	}
+}
+
+func TestServiceForcesOverlayBackToLocalMode(t *testing.T) {
+	service, err := NewWithOptions(context.Background(), nil, Options{
+		DatabasePath: filepath.Join(t.TempDir(), "app.db"), OverlayAddress: "127.0.0.1:0",
+	})
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer service.Close()
+	settings, err := service.SetupSettings(context.Background())
+	if err != nil {
+		t.Fatal(err)
+	}
+	settings.PublicOverlayURL = "https://overlay.example.com/"
+	saved, err := service.SaveSetupSettings(context.Background(), settings)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if saved.PublicOverlayURL != "" {
+		t.Fatalf("public overlay URL was not cleared: %q", saved.PublicOverlayURL)
+	}
+	screens := service.ListOverlayScreens()
+	if len(screens) != 8 || !strings.HasPrefix(screens[0].URL, "http://127.0.0.1:") || strings.Contains(screens[0].URL, "overlay.example.com") {
+		t.Fatalf("unexpected local overlay screen: %+v", screens)
+	}
+}
+
+func TestSupabaseControlsSavedTikTokUsername(t *testing.T) {
+	server := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		if r.URL.Path != "/rest/v1/rpc/is_tiktok_username_allowed" || r.Header.Get("apikey") != "publishable-test-key" {
+			http.Error(w, "unexpected access request", http.StatusBadRequest)
+			return
+		}
+		var payload map[string]string
+		if err := json.NewDecoder(r.Body).Decode(&payload); err != nil {
+			http.Error(w, err.Error(), http.StatusBadRequest)
+			return
+		}
+		if payload["input_username"] == "waletagensi" {
+			_, _ = w.Write([]byte("true"))
+			return
+		}
+		_, _ = w.Write([]byte("false"))
+	}))
+	defer server.Close()
+
+	service, err := NewWithOptions(context.Background(), nil, Options{
+		DatabasePath: filepath.Join(t.TempDir(), "access.db"), OverlayAddress: "127.0.0.1:0",
+		SupabaseURL: server.URL, SupabasePublishableKey: "publishable-test-key",
+	})
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer service.Close()
+
+	settings := domain.DefaultSetupSettings()
+	settings.TikTokUsername = "@WaletAgensi"
+	saved, err := service.SaveSetupSettings(context.Background(), settings)
+	if err != nil || saved.TikTokUsername != "waletagensi" {
+		t.Fatalf("allowed username was not saved: saved=%+v err=%v", saved, err)
+	}
+
+	settings.TikTokUsername = "not-allowed"
+	if _, err := service.SaveSetupSettings(context.Background(), settings); err == nil || !strings.Contains(err.Error(), "not allowed") {
+		t.Fatalf("expected denied username error, got %v", err)
+	}
+	stored, err := service.SetupSettings(context.Background())
+	if err != nil || stored.TikTokUsername != "waletagensi" {
+		t.Fatalf("denied username replaced SQLite value: stored=%+v err=%v", stored, err)
+	}
+	if err := service.ConnectLive("not-allowed"); err == nil || !strings.Contains(err.Error(), "not allowed") {
+		t.Fatalf("denied username connected to TikTok: %v", err)
+	}
+}
+
+func TestDisconnectKeepsStartupGiftCatalogInMemory(t *testing.T) {
+	service, err := NewWithOptions(context.Background(), nil, Options{
+		DatabasePath: filepath.Join(t.TempDir(), "app.db"), OverlayAddress: "127.0.0.1:0",
+	})
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer service.Close()
+	service.mu.Lock()
+	service.live = true
+	service.liveUsername = "creator"
+	service.eventCatalog = domain.TikTokEventCatalog{
+		Username: "creator", RoomID: "123", Online: true,
+		Gifts: []domain.TikTokCatalogItem{{ID: "5655", Name: "Rose", Coins: 1}},
+	}
+	service.mu.Unlock()
+
+	service.DisconnectLive()
+	catalog := service.EventCatalog()
+	if catalog.Online || catalog.Username != "creator" || len(catalog.Gifts) != 1 || catalog.Gifts[0].ID != "5655" {
+		t.Fatalf("disconnect discarded the startup gift catalog: %+v", catalog)
+	}
+}
+
+func TestServiceSimulatesSelectedGiftUsingTransientCatalogMetadata(t *testing.T) {
+	service, err := NewWithOptions(context.Background(), nil, Options{
+		DatabasePath: filepath.Join(t.TempDir(), "app.db"), OverlayAddress: "127.0.0.1:0",
+	})
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer service.Close()
+
+	service.observeCatalog(domain.NormalizedEvent{
+		SessionID: "room-1", Trigger: domain.TriggerGiftSpecific, GiftID: 777,
+		GiftName: "Test Galaxy", GiftCoins: 25, GiftImageURL: "https://example.test/gift.png",
+	})
+	action, err := service.SaveAction(context.Background(), domain.Action{
+		Name: "Catalog Gift Alert", Enabled: true, Effects: []domain.EffectType{domain.EffectAlert},
+		Screen: 1, Duration: 1, Volume: 100,
+	})
+	if err != nil {
+		t.Fatal(err)
+	}
+	_, err = service.SaveEventRule(context.Background(), domain.EventRule{
+		Active: true, Audience: domain.AudienceEveryone, Trigger: domain.TriggerGiftSpecific,
+		Condition: "777", AllActionIDs: []string{action.ID},
+	})
+	if err != nil {
+		t.Fatal(err)
+	}
+	if err := service.Simulate(domain.TriggerGiftSpecific, "777"); err != nil {
+		t.Fatal(err)
+	}
+
+	deadline := time.Now().Add(2 * time.Second)
+	for time.Now().Before(deadline) {
+		for _, item := range service.MonitorItems() {
+			if item.Title == "Action executed" && item.Detail == action.Name {
+				return
+			}
+		}
+		time.Sleep(10 * time.Millisecond)
+	}
+	t.Fatal("selected catalog gift did not match its persisted event rule")
+}
+
+func TestSimulatedGiftExecutesMinecraftCommandEndToEnd(t *testing.T) {
+	commands := make(chan string, 1)
+	minecraftServer := httptest.NewServer(http.HandlerFunc(func(writer http.ResponseWriter, request *http.Request) {
+		if request.Header.Get("key") != "test-key" {
+			writer.WriteHeader(http.StatusUnauthorized)
+			return
+		}
+		switch request.URL.Path {
+		case "/v1/server":
+			writer.Header().Set("Content-Type", "application/json")
+			_, _ = writer.Write([]byte(`{"name":"Paper","version":"26.1.2-test","bukkitVersion":"test"}`))
+		case "/v1/server/exec":
+			if err := request.ParseForm(); err != nil {
+				writer.WriteHeader(http.StatusBadRequest)
+				return
+			}
+			commands <- request.Form.Get("command")
+			_, _ = writer.Write([]byte("ok"))
+		default:
+			http.NotFound(writer, request)
+		}
+	}))
+	defer minecraftServer.Close()
+	parsed, err := url.Parse(minecraftServer.URL)
+	if err != nil {
+		t.Fatal(err)
+	}
+	host, portText, err := net.SplitHostPort(parsed.Host)
+	if err != nil {
+		t.Fatal(err)
+	}
+	port, err := strconv.Atoi(portText)
+	if err != nil {
+		t.Fatal(err)
+	}
+
+	service, err := NewWithOptions(context.Background(), nil, Options{
+		DatabasePath: filepath.Join(t.TempDir(), "app.db"), OverlayAddress: "127.0.0.1:0",
+	})
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer service.Close()
+	settings := domain.DefaultSetupSettings()
+	settings.MinecraftAddress = host
+	settings.MinecraftPort = port
+	settings.MinecraftKey = "test-key"
+	if _, err := service.SaveSetupSettings(context.Background(), settings); err != nil {
+		t.Fatal(err)
+	}
+	action, err := service.SaveAction(context.Background(), domain.Action{
+		Name: "Minecraft Gift", Enabled: true, Effects: []domain.EffectType{domain.EffectMinecraft},
+		EffectSettings: map[string]interface{}{"minecraft": "say Gift {giftname} from {username}"},
+		Screen:         1, Duration: 1, Volume: 100,
+	})
+	if err != nil {
+		t.Fatal(err)
+	}
+	_, err = service.SaveEventRule(context.Background(), domain.EventRule{
+		Active: true, Audience: domain.AudienceEveryone, Trigger: domain.TriggerGiftSpecific,
+		Condition: "777", AllActionIDs: []string{action.ID},
+	})
+	if err != nil {
+		t.Fatal(err)
+	}
+	service.observeCatalog(domain.NormalizedEvent{SessionID: "room-1", Trigger: domain.TriggerGiftSpecific, GiftID: 777, GiftName: "Test Galaxy", GiftCoins: 25})
+	if err := service.Simulate(domain.TriggerGiftSpecific, "777"); err != nil {
+		t.Fatal(err)
+	}
+	select {
+	case command := <-commands:
+		if command != "say Gift Test Galaxy from simulated_user" {
+			t.Fatalf("unexpected rendered Minecraft command %q", command)
+		}
+	case <-time.After(2 * time.Second):
+		t.Fatal("simulated gift did not execute the Minecraft command")
+	}
+}
+
+func TestServiceExportsAndImportsConfigurationOnly(t *testing.T) {
+	directory := t.TempDir()
+	service, err := NewWithOptions(context.Background(), nil, Options{DatabasePath: filepath.Join(directory, "app.db"), OverlayAddress: "127.0.0.1:0"})
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer service.Close()
+	ctx := context.Background()
+	settings := domain.DefaultSetupSettings()
+	settings.CurrencyName = "Stars"
+	if _, err := service.SaveSetupSettings(ctx, settings); err != nil {
+		t.Fatal(err)
+	}
+	action, err := service.SaveAction(ctx, domain.Action{Name: "Exported Alert", Enabled: true, Effects: []domain.EffectType{domain.EffectAlert}, Screen: 1, Duration: 1, Volume: 100})
+	if err != nil {
+		t.Fatal(err)
+	}
+	path, err := service.ExportSettings(ctx, filepath.Join(directory, "settings.json"))
+	if err != nil {
+		t.Fatal(err)
+	}
+	data, err := os.ReadFile(path)
+	if err != nil {
+		t.Fatal(err)
+	}
+	text := strings.ToLower(string(data))
+	for _, forbidden := range []string{"points_balances", "normalizedevent", "eventhistory", "executionhistory"} {
+		if strings.Contains(text, forbidden) {
+			t.Fatalf("export contains forbidden runtime data %q", forbidden)
+		}
+	}
+	if err := service.DeleteAction(ctx, action.ID); err != nil {
+		t.Fatal(err)
+	}
+	result, err := service.ImportSettings(ctx, path)
+	if err != nil {
+		t.Fatal(err)
+	}
+	actions, _ := service.ListActions(ctx)
+	loaded, _ := service.SetupSettings(ctx)
+	if result.Actions != 1 || len(actions) != 1 || loaded.CurrencyName != "Stars" {
+		t.Fatalf("import mismatch: result=%+v actions=%d settings=%+v", result, len(actions), loaded)
+	}
+}
+
+func TestEventCatalogStaysInMemory(t *testing.T) {
+	databasePath := filepath.Join(t.TempDir(), "catalog.db")
+	service, err := NewWithOptions(context.Background(), nil, Options{DatabasePath: databasePath, OverlayAddress: "127.0.0.1:0"})
+	if err != nil {
+		t.Fatal(err)
+	}
+	service.observeCatalog(domain.NormalizedEvent{SessionID: "room-1", Trigger: domain.TriggerGiftSpecific, GiftID: 5655, GiftName: "Rose", GiftCoins: 1})
+	service.observeCatalog(domain.NormalizedEvent{SessionID: "room-1", Trigger: domain.TriggerSubscriberEmote, EmoteID: "wave"})
+	service.observeCatalog(domain.NormalizedEvent{SessionID: "room-1", Trigger: domain.TriggerFanSticker, EmoteID: "fan-1"})
+	catalog := service.EventCatalog()
+	if len(catalog.Gifts) != 1 || len(catalog.SubscriberEmotes) != 1 || len(catalog.FanStickers) != 1 {
+		t.Fatalf("unexpected in-memory catalog: %+v", catalog)
+	}
+	if err := service.Close(); err != nil {
+		t.Fatal(err)
+	}
+
+	reopened, err := NewWithOptions(context.Background(), nil, Options{DatabasePath: databasePath, OverlayAddress: "127.0.0.1:0"})
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer reopened.Close()
+	loaded := reopened.EventCatalog()
+	if len(loaded.Gifts) != 0 || len(loaded.SubscriberEmotes) != 0 || len(loaded.FanStickers) != 0 {
+		t.Fatalf("catalog must not persist: %+v", loaded)
+	}
+}
+
+func TestRefreshEventCatalogRequiresUsernameSavedOnSetup(t *testing.T) {
+	service, err := NewWithOptions(context.Background(), nil, Options{
+		DatabasePath: filepath.Join(t.TempDir(), "catalog.db"), OverlayAddress: "127.0.0.1:0",
+	})
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer service.Close()
+
+	_, err = service.RefreshEventCatalog(context.Background())
+	if err == nil || !strings.Contains(err.Error(), "enter and save it on Setup") {
+		t.Fatalf("expected Setup username error, got %v", err)
+	}
+}
+
+func TestActionsAndEventsPersistAcrossServiceRestart(t *testing.T) {
+	databasePath := filepath.Join(t.TempDir(), "configuration.db")
+	service, err := NewWithOptions(context.Background(), nil, Options{DatabasePath: databasePath, OverlayAddress: "127.0.0.1:0"})
+	if err != nil {
+		t.Fatal(err)
+	}
+	action, err := service.SaveAction(context.Background(), domain.Action{
+		Name: "Persistent Alert", Enabled: true, Effects: []domain.EffectType{domain.EffectAlert},
+		Screen: 1, Duration: 5, Volume: 100,
+	})
+	if err != nil {
+		t.Fatal(err)
+	}
+	rule, err := service.SaveEventRule(context.Background(), domain.EventRule{
+		Active: true, Audience: domain.AudienceEveryone, Trigger: domain.TriggerFollow,
+		AllActionIDs: []string{action.ID},
+	})
+	if err != nil {
+		t.Fatal(err)
+	}
+	if err := service.Close(); err != nil {
+		t.Fatal(err)
+	}
+
+	reopened, err := NewWithOptions(context.Background(), nil, Options{DatabasePath: databasePath, OverlayAddress: "127.0.0.1:0"})
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer reopened.Close()
+	actions, err := reopened.ListActions(context.Background())
+	if err != nil {
+		t.Fatal(err)
+	}
+	rules, err := reopened.ListEventRules(context.Background())
+	if err != nil {
+		t.Fatal(err)
+	}
+	if len(actions) != 1 || actions[0].ID != action.ID || len(rules) != 1 || rules[0].ID != rule.ID {
+		t.Fatalf("configuration did not survive restart: actions=%+v rules=%+v", actions, rules)
+	}
+}
+
+func TestPictureActionCopiesFileAndPersistsAssetSettings(t *testing.T) {
+	directory := t.TempDir()
+	source := filepath.Join(directory, "selected.gif")
+	if err := os.WriteFile(source, []byte("GIF89a-persistent-picture"), 0o600); err != nil {
+		t.Fatal(err)
+	}
+	databasePath := filepath.Join(directory, "picture.db")
+	service, err := NewWithOptions(context.Background(), nil, Options{DatabasePath: databasePath, OverlayAddress: "127.0.0.1:0"})
+	if err != nil {
+		t.Fatal(err)
+	}
+	saved, err := service.SaveAction(context.Background(), domain.Action{
+		Name: "Persistent Picture", Enabled: true, Effects: []domain.EffectType{domain.EffectPicture},
+		Screen: 1, Duration: 5, Volume: 100,
+		EffectSettings: map[string]interface{}{"pictureSourcePath": source, "pictureName": "selected.gif"},
+	})
+	if err != nil {
+		service.Close()
+		t.Fatal(err)
+	}
+	asset, _ := saved.EffectSettings["pictureAsset"].(string)
+	if asset == "" {
+		service.Close()
+		t.Fatalf("picture asset was not stored: %+v", saved.EffectSettings)
+	}
+	if _, err := os.Stat(filepath.Join(directory, "media", "pictures", asset)); err != nil {
+		service.Close()
+		t.Fatal(err)
+	}
+	if err := service.Close(); err != nil {
+		t.Fatal(err)
+	}
+
+	reopened, err := NewWithOptions(context.Background(), nil, Options{DatabasePath: databasePath, OverlayAddress: "127.0.0.1:0"})
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer reopened.Close()
+	actions, err := reopened.ListActions(context.Background())
+	if err != nil {
+		t.Fatal(err)
+	}
+	if len(actions) != 1 || actions[0].EffectSettings["pictureAsset"] != asset {
+		t.Fatalf("picture settings did not persist: %+v", actions)
+	}
+}
+
+func TestVideoActionCopiesFileAndPersistsAssetSettings(t *testing.T) {
+	directory := t.TempDir()
+	source := filepath.Join(directory, "selected.mp4")
+	if err := os.WriteFile(source, []byte("persistent-local-video"), 0o600); err != nil {
+		t.Fatal(err)
+	}
+	databasePath := filepath.Join(directory, "video.db")
+	service, err := NewWithOptions(context.Background(), nil, Options{DatabasePath: databasePath, OverlayAddress: "127.0.0.1:0"})
+	if err != nil {
+		t.Fatal(err)
+	}
+	saved, err := service.SaveAction(context.Background(), domain.Action{
+		Name: "Persistent Video", Enabled: true, Effects: []domain.EffectType{domain.EffectVideo},
+		Screen: 1, Duration: 5, Volume: 100,
+		EffectSettings: map[string]interface{}{"videoSourcePath": source, "videoName": "selected.mp4"},
+	})
+	if err != nil {
+		service.Close()
+		t.Fatal(err)
+	}
+	asset, _ := saved.EffectSettings["videoAsset"].(string)
+	if asset == "" {
+		service.Close()
+		t.Fatalf("video asset was not stored: %+v", saved.EffectSettings)
+	}
+	if _, err := os.Stat(filepath.Join(directory, "media", "videos", asset)); err != nil {
+		service.Close()
+		t.Fatal(err)
+	}
+	if err := service.Close(); err != nil {
+		t.Fatal(err)
+	}
+
+	reopened, err := NewWithOptions(context.Background(), nil, Options{DatabasePath: databasePath, OverlayAddress: "127.0.0.1:0"})
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer reopened.Close()
+	actions, err := reopened.ListActions(context.Background())
+	if err != nil {
+		t.Fatal(err)
+	}
+	if len(actions) != 1 || actions[0].EffectSettings["videoAsset"] != asset || actions[0].EffectSettings["videoName"] != "selected.mp4" {
+		t.Fatalf("video settings did not persist: %+v", actions)
+	}
+}

@@ -1,0 +1,164 @@
+import {useState} from 'react';
+import {usesOverlayScreen} from '../types';
+import type {ActionItem, EffectType} from '../types';
+import {Modal} from './Modal';
+import {SoundLibraryModal} from './SoundLibraryModal';
+import {SelectPictureFile, SelectVideoFile} from '../../wailsjs/go/main/App';
+
+type Props = {action?: ActionItem; onClose: () => void; onSave: (action: ActionItem) => void | Promise<void>};
+
+const defaultAlertText = 'Thanks for {giftname}!';
+const defaultAlertColor = '#dfdfdf';
+
+const effects: {id: EffectType; label: string}[] = [
+  {id: 'animation', label: 'Show Animation'},
+  {id: 'picture', label: 'Show Picture / GIF'},
+  {id: 'audio', label: 'Play Audio'},
+  {id: 'video', label: 'Play Video File'},
+  {id: 'youtube', label: 'Play YouTube Video'},
+  {id: 'alert', label: 'Show Alert (User + Text)'},
+  {id: 'tts', label: 'Read Text (TTS)'},
+  {id: 'chatbot', label: 'Send Chatbot Message'},
+  {id: 'obs-scene', label: 'Switch OBS Scene'},
+  {id: 'obs-source', label: 'Activate OBS Source'},
+  {id: 'webhook', label: 'Trigger WebHook'},
+  {id: 'minecraft', label: 'Exec Minecraft Command'},
+  {id: 'keystroke', label: 'Simulate Keystrokes'},
+  {id: 'third-party', label: 'Third-Party Action'},
+  {id: 'goal', label: 'Control Custom Goal'},
+  {id: 'voicemod', label: 'Set Voicemod Voice'},
+  {id: 'streamerbot', label: 'Streamer.bot Action'},
+  {id: 'timer-control', label: 'Control Timer'},
+];
+
+const blank = (): ActionItem => ({
+  id: `action-${crypto.randomUUID()}`, name: '', description: '', enabled: true, effects: [],
+  screen: 1, duration: 10, pointsAdd: 0, pointsRemove: 0, volume: 100,
+  globalCooldown: 0, userCooldown: 0, fade: true, repeatGiftCombo: false,
+  skipOnNext: false, effectSettings: {},
+});
+
+export function ActionEditorModal({action, onClose, onSave}: Props) {
+  const [form, setForm] = useState<ActionItem>(() => action ? {...action, effects: [...action.effects], effectSettings: {...action.effectSettings}} : blank());
+  const [soundLibraryOpen, setSoundLibraryOpen] = useState(false);
+  const [saving, setSaving] = useState(false);
+  const [selectingPicture, setSelectingPicture] = useState(false);
+  const [pictureError, setPictureError] = useState('');
+  const [selectingVideo, setSelectingVideo] = useState(false);
+  const [videoError, setVideoError] = useState('');
+  const settings = form.effectSettings ?? {};
+  const update = <K extends keyof ActionItem>(key: K, value: ActionItem[K]) => setForm((old) => ({...old, [key]: value}));
+  const setSetting = (key: string, value: string | number | boolean) => update('effectSettings', {...settings, [key]: value});
+  const toggle = (id: EffectType) => setForm((old) => {
+    const selected = old.effects.includes(id);
+    const effectSettings = {...(old.effectSettings ?? {})};
+    if (!selected && id === 'alert') {
+      if (effectSettings.alertText == null) effectSettings.alertText = defaultAlertText;
+      if (effectSettings.alertColor == null) effectSettings.alertColor = defaultAlertColor;
+    }
+    return {...old, effects: selected ? old.effects.filter((effect) => effect !== id) : [...old.effects, id], effectSettings};
+  });
+  const choosePicture = async () => {
+    setSelectingPicture(true);
+    setPictureError('');
+    try {
+      const selectedPath = await SelectPictureFile();
+      if (!selectedPath) return;
+      const name = selectedPath.split(/[\\/]/).pop() || selectedPath;
+      update('effectSettings', {...settings, pictureSourcePath: selectedPath, pictureName: name, pictureAsset: ''});
+    } catch (error) {
+      setPictureError(error instanceof Error ? error.message : String(error));
+    } finally {
+      setSelectingPicture(false);
+    }
+  };
+  const chooseVideo = async () => {
+    setSelectingVideo(true);
+    setVideoError('');
+    try {
+      const selectedPath = await SelectVideoFile();
+      if (!selectedPath) return;
+      const name = selectedPath.split(/[\\/]/).pop() || selectedPath;
+      update('effectSettings', {...settings, videoSourcePath: selectedPath, videoName: name, videoAsset: ''});
+    } catch (error) {
+      setVideoError(error instanceof Error ? error.message : String(error));
+    } finally {
+      setSelectingVideo(false);
+    }
+  };
+
+  const config = (id: EffectType) => {
+    if (!form.effects.includes(id)) return null;
+    switch (id) {
+      case 'animation': return <div className="conditional-config"><label>Animation<select value={String(settings.animation ?? '')} onChange={(e) => setSetting('animation', e.target.value)}><option value="">Select animation...</option><option>Confetti</option><option>Fireworks</option><option>Hearts</option></select></label><button className="field-button" type="button">Open Animation Library</button></div>;
+      case 'picture': return <div className="conditional-config"><label>Picture / GIF file<input readOnly value={String(settings.pictureName ?? '')} placeholder="Choose PNG, JPG, GIF, or WebP..."/><small className={`audio-save-hint${pictureError ? ' error' : ''}`}>{pictureError || (settings.pictureAsset ? 'The picture is saved locally.' : settings.pictureSourcePath ? 'The picture will be copied locally when you save.' : 'No picture selected.')}</small></label><button className="field-button" disabled={selectingPicture} onClick={() => void choosePicture()} type="button">{selectingPicture ? 'Opening...' : 'Browse...'}</button></div>;
+      case 'audio': return <div className="conditional-config"><label>Selected audio<input readOnly value={String(settings.audioName ?? '')} placeholder="Choose a sound from the library..."/><small className="audio-save-hint">{settings.audioAsset ? 'Downloaded audio is available locally.' : settings.audioSourceURL ? 'This audio will be downloaded when you save.' : 'No audio selected.'}</small></label><button className="field-button" onClick={() => setSoundLibraryOpen(true)} type="button">Open Sound Library</button></div>;
+      case 'video': return <div className="conditional-config"><label>Video file<input readOnly value={String(settings.videoName ?? '')} placeholder="Choose MP4, WebM, OGV, or M4V..."/><small className={`audio-save-hint${videoError ? ' error' : ''}`}>{videoError || (settings.videoAsset ? 'The video is saved locally.' : settings.videoSourcePath ? 'The video will be copied locally when you save.' : 'No video selected.')}</small></label><button className="field-button" disabled={selectingVideo} onClick={() => void chooseVideo()} type="button">{selectingVideo ? 'Opening...' : 'Browse...'}</button></div>;
+      case 'youtube': return <div className="conditional-config"><label>YouTube URL<input value={String(settings.youtube ?? '')} onChange={(e) => setSetting('youtube', e.target.value)} placeholder="https://www.youtube.com/watch?v=..."/></label></div>;
+      case 'alert': return <div className="conditional-config"><label>Alert Text<input value={String(settings.alertText ?? defaultAlertText)} onChange={(e) => setSetting('alertText', e.target.value)}/></label><label>Text Color<input type="color" value={String(settings.alertColor ?? defaultAlertColor)} onChange={(e) => setSetting('alertColor', e.target.value)}/></label><button className="field-button" type="button">Global Overlay Settings</button></div>;
+      case 'tts': return <div className="conditional-config stacked"><label>Text to read<input value={String(settings.ttsText ?? 'Welcome {username}!')} onChange={(e) => setSetting('ttsText', e.target.value)}/></label><label>Voice<select><option>Default Voice</option><option>English Female</option><option>English Male</option></select></label><label>Voice speed <output>{String(settings.ttsSpeed ?? 50)}</output><input type="range" min="0" max="100" value={Number(settings.ttsSpeed ?? 50)} onChange={(e) => setSetting('ttsSpeed', Number(e.target.value))}/></label><label>Voice pitch <output>{String(settings.ttsPitch ?? 50)}</output><input type="range" min="0" max="100" value={Number(settings.ttsPitch ?? 50)} onChange={(e) => setSetting('ttsPitch', Number(e.target.value))}/></label><label className="simple-check"><input type="checkbox"/> Random Voice</label><button className="field-button" type="button">Test</button></div>;
+      case 'chatbot': return <div className="conditional-config"><label>Chatbot Message<input value={String(settings.chatbot ?? 'Welcome to my broadcast!')} onChange={(e) => setSetting('chatbot', e.target.value)}/></label></div>;
+      case 'obs-scene': return <div className="conditional-config"><label>OBS Scene<select><option>Select...</option><option>Main Scene</option><option>BRB Scene</option></select></label><button className="field-button" type="button">OBS Settings</button></div>;
+      case 'obs-source': return <div className="conditional-config"><label>OBS Source<select><option>Select...</option><option>Webcam</option><option>Gift Overlay</option></select></label></div>;
+      case 'webhook': return <div className="conditional-config"><label>WebHook URL<input value={String(settings.webhook ?? '')} onChange={(e) => setSetting('webhook', e.target.value)} placeholder="https://..."/></label></div>;
+      case 'minecraft': return <div className="conditional-config stacked"><label>Minecraft Command<textarea value={String(settings.minecraft ?? '')} onChange={(e) => setSetting('minecraft', e.target.value)} placeholder="say Welcome {username}"/></label><button className="field-button" type="button">Import Code from Template</button></div>;
+      case 'keystroke': return <div className="conditional-config"><label>Keystrokes<input value={String(settings.keystroke ?? '')} onChange={(e) => setSetting('keystroke', e.target.value)} placeholder="CTRL + SHIFT + 1"/></label><button className="field-button" type="button">Select Keystroke</button></div>;
+      case 'third-party': return <div className="conditional-config"><label>Category<select><option>Select...</option><option>Lighting</option><option>Streaming</option></select></label><label>Action<select><option>Select...</option></select></label><button className="field-button" type="button">Test</button></div>;
+      case 'goal': return <div className="conditional-config"><label>Goal<select><option>Goal 1</option><option>Goal 2</option></select></label><label>Operation<select><option>Increase Progress by</option><option>Decrease Progress by</option><option>Set Progress to</option></select></label><label>Value<input type="number" defaultValue="1"/></label></div>;
+      case 'voicemod': return <div className="conditional-config"><label>Voice<select><option>Select...</option></select></label><label>Duration (sec.)<input type="number" defaultValue="10"/></label><button className="field-button" type="button">Test</button></div>;
+      case 'streamerbot': return <div className="conditional-config"><label>Streamer.bot Action<select><option>Select...</option></select></label></div>;
+      case 'timer-control': return <div className="conditional-config"><label>Timer<select><option>Select...</option><option>Timer 1</option></select></label><label>Command<select><option>Start</option><option>Pause</option><option>Reset</option><option>Add time</option></select></label><label>Seconds<input type="number" defaultValue="0"/></label></div>;
+    }
+  };
+
+  const audioMissing = form.effects.includes('audio') && !settings.audioSourceURL && !settings.audioAsset;
+  const pictureMissing = form.effects.includes('picture') && !settings.pictureSourcePath && !settings.pictureAsset;
+  const videoMissing = form.effects.includes('video') && !settings.videoSourcePath && !settings.videoAsset;
+  const alertMissing = form.effects.includes('alert') && !String(settings.alertText ?? defaultAlertText).trim();
+  const usesOverlay = usesOverlayScreen(form.effects);
+  const save = async () => {
+    setSaving(true);
+    try {
+      const effectSettings = {...settings};
+      if (form.effects.includes('alert')) {
+        effectSettings.alertText = String(effectSettings.alertText ?? defaultAlertText).trim();
+        effectSettings.alertColor = String(effectSettings.alertColor ?? defaultAlertColor);
+      }
+      await onSave({...form, name: form.name.trim(), effectSettings});
+    } finally {
+      setSaving(false);
+    }
+  };
+  const footer = <><button className="modal-button muted" disabled={saving} onClick={onClose} type="button">Cancel</button><button className="modal-button save" disabled={saving || !form.name.trim() || !form.effects.length || audioMissing || pictureMissing || videoMissing || alertMissing} onClick={() => void save()} type="button">{saving ? 'Saving media...' : 'Save'}</button></>;
+
+  return (
+    <Modal title={action ? 'Edit Action' : 'New Action'} onClose={onClose} footer={footer} className="reference-modal">
+      <div className="reference-form">
+        <label className="question-field"><span>What is the name of the action?</span><input autoFocus value={form.name} onChange={(e) => update('name', e.target.value)} placeholder="e.g. Subscription Animation"/></label>
+        <div className="form-question">What should happen? (multiple options selectable)</div>
+        <div className="effect-list">
+          {effects.map((effect) => <div className="effect-option" key={effect.id}><label><input type="checkbox" checked={form.effects.includes(effect.id)} onChange={() => toggle(effect.id)}/><span>{effect.label}</span></label>{config(effect.id)}</div>)}
+        </div>
+
+        <div className="settings-title">General Action Settings</div>
+        <div className="settings-form">
+          <label><span>Display duration</span><span className="input-suffix"><input type="number" min="1" value={form.duration} onChange={(e) => update('duration', Number(e.target.value))}/><em>sec.</em></span></label>
+          <label className="checkbox-setting"><span>Add points</span><span><input type="checkbox" checked={form.pointsAdd > 0} onChange={(e) => update('pointsAdd', e.target.checked ? 1 : 0)}/><input type="number" min="0" value={form.pointsAdd} onChange={(e) => update('pointsAdd', Number(e.target.value))}/></span></label>
+          <label className="checkbox-setting"><span>Remove points</span><span><input type="checkbox" checked={form.pointsRemove > 0} onChange={(e) => update('pointsRemove', e.target.checked ? 1 : 0)}/><input type="number" min="0" value={form.pointsRemove} onChange={(e) => update('pointsRemove', Number(e.target.value))}/></span></label>
+          <label><span>Media sound volume</span><span className="range-row"><input type="range" min="0" max="100" value={form.volume} onChange={(e) => update('volume', Number(e.target.value))}/><output>{form.volume}</output></span></label>
+          {usesOverlay ? <label><span>Overlay Screen</span><select value={form.screen} onChange={(e) => update('screen', Number(e.target.value))}>{Array.from({length: 8}, (_, index) => <option key={index} value={index + 1}>Screen {index + 1}</option>)}</select></label> : <div className="local-action-note">This Action runs on the local PC and is not sent to an Overlay Screen.</div>}
+          <label><span>Global Cooldown</span><span className="input-suffix"><input type="number" min="0" value={form.globalCooldown} onChange={(e) => update('globalCooldown', Number(e.target.value))}/><em>seconds</em></span></label>
+          <label><span>User Cooldown</span><span className="input-suffix"><input type="number" min="0" value={form.userCooldown} onChange={(e) => update('userCooldown', Number(e.target.value))}/><em>seconds</em></span></label>
+          <label className="plain-setting"><span>Enable Fade-In/Out</span><input type="checkbox" checked={form.fade} onChange={(e) => update('fade', e.target.checked)}/></label>
+          <label className="plain-setting"><span>Repeat with gift combos</span><input type="checkbox" checked={form.repeatGiftCombo} onChange={(e) => update('repeatGiftCombo', e.target.checked)}/></label>
+          <label className="plain-setting"><span>Skip on next action</span><input type="checkbox" checked={form.skipOnNext} onChange={(e) => update('skipOnNext', e.target.checked)}/></label>
+          <label><span>Description</span><textarea value={form.description} onChange={(e) => update('description', e.target.value)} placeholder="Optional description"/></label>
+        </div>
+      </div>
+      {soundLibraryOpen && <SoundLibraryModal selectedURL={String(settings.audioSourceURL ?? '')} onClose={() => setSoundLibraryOpen(false)} onSelect={(sound) => {
+        update('effectSettings', {...settings, audioName: sound.name, audioSourceURL: sound.audioUrl, audioPageURL: sound.pageUrl, audioAsset: ''});
+        setSoundLibraryOpen(false);
+      }}/>} 
+    </Modal>
+  );
+}

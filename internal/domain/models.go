@@ -1,0 +1,437 @@
+package domain
+
+import (
+	"errors"
+	"fmt"
+	"net/url"
+	"strings"
+	"time"
+)
+
+type EffectType string
+
+const (
+	EffectAnimation    EffectType = "animation"
+	EffectPicture      EffectType = "picture"
+	EffectAudio        EffectType = "audio"
+	EffectVideo        EffectType = "video"
+	EffectYouTube      EffectType = "youtube"
+	EffectAlert        EffectType = "alert"
+	EffectTTS          EffectType = "tts"
+	EffectChatbot      EffectType = "chatbot"
+	EffectOBSScene     EffectType = "obs-scene"
+	EffectOBSSource    EffectType = "obs-source"
+	EffectWebhook      EffectType = "webhook"
+	EffectMinecraft    EffectType = "minecraft"
+	EffectKeystroke    EffectType = "keystroke"
+	EffectThirdParty   EffectType = "third-party"
+	EffectGoal         EffectType = "goal"
+	EffectVoicemod     EffectType = "voicemod"
+	EffectStreamerbot  EffectType = "streamerbot"
+	EffectTimerControl EffectType = "timer-control"
+)
+
+var validEffects = map[EffectType]struct{}{
+	EffectAnimation: {}, EffectPicture: {}, EffectAudio: {}, EffectVideo: {}, EffectYouTube: {},
+	EffectAlert: {}, EffectTTS: {}, EffectChatbot: {}, EffectOBSScene: {}, EffectOBSSource: {},
+	EffectWebhook: {}, EffectMinecraft: {}, EffectKeystroke: {}, EffectThirdParty: {}, EffectGoal: {},
+	EffectVoicemod: {}, EffectStreamerbot: {}, EffectTimerControl: {},
+}
+
+func IsOverlayEffect(effect EffectType) bool {
+	switch effect {
+	case EffectAnimation, EffectPicture, EffectVideo, EffectYouTube, EffectAlert:
+		return true
+	default:
+		return false
+	}
+}
+
+func OverlayEffects(effects []EffectType) []EffectType {
+	result := make([]EffectType, 0, len(effects))
+	for _, effect := range effects {
+		if IsOverlayEffect(effect) {
+			result = append(result, effect)
+		}
+	}
+	return result
+}
+
+type Action struct {
+	ID              string                 `json:"id"`
+	Name            string                 `json:"name"`
+	Description     string                 `json:"description"`
+	Enabled         bool                   `json:"enabled"`
+	Effects         []EffectType           `json:"effects"`
+	Screen          int                    `json:"screen"`
+	Duration        int                    `json:"duration"`
+	PointsAdd       int64                  `json:"pointsAdd"`
+	PointsRemove    int64                  `json:"pointsRemove"`
+	Volume          int                    `json:"volume"`
+	GlobalCooldown  int                    `json:"globalCooldown"`
+	UserCooldown    int                    `json:"userCooldown"`
+	Fade            bool                   `json:"fade"`
+	RepeatGiftCombo bool                   `json:"repeatGiftCombo"`
+	SkipOnNext      bool                   `json:"skipOnNext"`
+	EffectSettings  map[string]interface{} `json:"effectSettings,omitempty"`
+	CreatedAt       time.Time              `json:"createdAt"`
+	UpdatedAt       time.Time              `json:"updatedAt"`
+}
+
+func (a *Action) Validate() error {
+	a.Name = strings.TrimSpace(a.Name)
+	if a.ID == "" {
+		return errors.New("action id is required")
+	}
+	if len(a.Name) == 0 || len(a.Name) > 100 {
+		return errors.New("action name must contain 1-100 characters")
+	}
+	if len(a.Effects) == 0 {
+		return errors.New("at least one effect is required")
+	}
+	for _, effect := range a.Effects {
+		if _, ok := validEffects[effect]; !ok {
+			return fmt.Errorf("unsupported effect %q", effect)
+		}
+	}
+	if a.Screen < 1 || a.Screen > 8 {
+		return errors.New("overlay screen must be between 1 and 8")
+	}
+	if a.Duration <= 0 {
+		return errors.New("duration must be greater than zero")
+	}
+	if a.Volume < 0 || a.Volume > 100 {
+		return errors.New("volume must be between 0 and 100")
+	}
+	if a.PointsAdd < 0 || a.PointsRemove < 0 || a.GlobalCooldown < 0 || a.UserCooldown < 0 {
+		return errors.New("points and cooldown values cannot be negative")
+	}
+	return nil
+}
+
+type AudienceType string
+
+const (
+	AudienceEveryone     AudienceType = "everyone"
+	AudienceFollower     AudienceType = "follower"
+	AudienceSubscriber   AudienceType = "subscriber"
+	AudienceModerator    AudienceType = "moderator"
+	AudienceTopGifter    AudienceType = "top-gifter"
+	AudienceSpecificUser AudienceType = "specific-user"
+)
+
+type TriggerType string
+
+const (
+	TriggerJoin            TriggerType = "join"
+	TriggerFirstActivity   TriggerType = "first-activity"
+	TriggerShare           TriggerType = "share"
+	TriggerFollow          TriggerType = "follow"
+	TriggerSubscribe       TriggerType = "subscribe"
+	TriggerLikes           TriggerType = "likes"
+	TriggerChat            TriggerType = "chat"
+	TriggerCommand         TriggerType = "command"
+	TriggerGiftMinimum     TriggerType = "gift-minimum"
+	TriggerGiftSpecific    TriggerType = "gift-specific"
+	TriggerSubscriberEmote TriggerType = "subscriber-emote"
+	TriggerFanSticker      TriggerType = "fan-sticker"
+	TriggerShopPurchase    TriggerType = "shop-purchase"
+)
+
+var validAudiences = map[AudienceType]struct{}{AudienceEveryone: {}, AudienceFollower: {}, AudienceSubscriber: {}, AudienceModerator: {}, AudienceTopGifter: {}, AudienceSpecificUser: {}}
+var validTriggers = map[TriggerType]struct{}{TriggerJoin: {}, TriggerFirstActivity: {}, TriggerShare: {}, TriggerFollow: {}, TriggerSubscribe: {}, TriggerLikes: {}, TriggerChat: {}, TriggerCommand: {}, TriggerGiftMinimum: {}, TriggerGiftSpecific: {}, TriggerSubscriberEmote: {}, TriggerFanSticker: {}, TriggerShopPurchase: {}}
+
+type EventRule struct {
+	ID              string       `json:"id"`
+	Active          bool         `json:"active"`
+	Audience        AudienceType `json:"audience"`
+	AudienceValue   string       `json:"audienceValue"`
+	Trigger         TriggerType  `json:"trigger"`
+	Condition       string       `json:"condition"`
+	AllActionIDs    []string     `json:"allActionIds"`
+	RandomActionIDs []string     `json:"randomActionIds"`
+	TeamLevel       int          `json:"teamLevel"`
+	PointsLevel     int          `json:"pointsLevel"`
+	Priority        int          `json:"priority"`
+	CreatedAt       time.Time    `json:"createdAt"`
+	UpdatedAt       time.Time    `json:"updatedAt"`
+}
+
+func (r *EventRule) Validate(capabilities CapabilitySet) error {
+	if r.ID == "" {
+		return errors.New("event rule id is required")
+	}
+	if _, ok := validAudiences[r.Audience]; !ok {
+		return fmt.Errorf("unsupported audience %q", r.Audience)
+	}
+	if _, ok := validTriggers[r.Trigger]; !ok {
+		return fmt.Errorf("unsupported trigger %q", r.Trigger)
+	}
+	if r.Audience == AudienceSpecificUser && strings.TrimSpace(r.AudienceValue) == "" {
+		return errors.New("specific user is required")
+	}
+	if r.TeamLevel < 0 || r.PointsLevel < 0 {
+		return errors.New("level constraints cannot be negative")
+	}
+	if r.Active && !capabilities.Supports(r.Trigger) {
+		return fmt.Errorf("trigger %q is not supported by the connector", r.Trigger)
+	}
+	return nil
+}
+
+type TimerRule struct {
+	ID        string    `json:"id"`
+	Active    bool      `json:"active"`
+	Interval  int       `json:"interval"`
+	ActionID  string    `json:"actionId"`
+	CreatedAt time.Time `json:"createdAt"`
+	UpdatedAt time.Time `json:"updatedAt"`
+}
+
+func (t *TimerRule) Validate() error {
+	if t.ID == "" {
+		return errors.New("timer id is required")
+	}
+	if t.Interval <= 0 {
+		return errors.New("timer interval must be greater than zero")
+	}
+	if t.ActionID == "" {
+		return errors.New("timer action is required")
+	}
+	return nil
+}
+
+type OverlayScreen struct {
+	ID         int    `json:"id"`
+	QueueLimit int    `json:"queueLimit"`
+	Status     string `json:"status"`
+	QueueDepth int    `json:"queueDepth"`
+	URL        string `json:"url"`
+}
+
+type UserContext struct {
+	ID         string `json:"id"`
+	UniqueID   string `json:"uniqueId"`
+	Nickname   string `json:"nickname"`
+	Follower   bool   `json:"follower"`
+	Subscriber bool   `json:"subscriber"`
+	Moderator  bool   `json:"moderator"`
+	Gifter     bool   `json:"gifter"`
+	TeamLevel  int    `json:"teamLevel"`
+}
+
+// NormalizedEvent is transient by design. It must never be passed to a repository.
+type NormalizedEvent struct {
+	ProviderMessageID int64
+	SessionID         string
+	ReceivedAt        time.Time
+	Trigger           TriggerType
+	User              UserContext
+	Comment           string
+	LikeCount         int
+	GiftID            int64
+	GiftName          string
+	GiftCount         int
+	GiftCoins         int64
+	GiftGroupID       int64
+	GiftFinal         bool
+	GiftImageURL      string
+	EmoteID           string
+	EmoteImageURL     string
+	ProductName       string
+	Simulated         bool
+}
+
+// TikTokCatalogItem is transient metadata discovered or fetched for the active
+// LIVE room. Catalog items are never written to SQLite.
+type TikTokCatalogItem struct {
+	ID       string `json:"id"`
+	Name     string `json:"name"`
+	Coins    int    `json:"coins"`
+	ImageURL string `json:"imageUrl"`
+}
+
+type TikTokEventCatalog struct {
+	Username         string              `json:"username"`
+	RoomID           string              `json:"roomId"`
+	Online           bool                `json:"online"`
+	Gifts            []TikTokCatalogItem `json:"gifts"`
+	SubscriberEmotes []TikTokCatalogItem `json:"subscriberEmotes"`
+	FanStickers      []TikTokCatalogItem `json:"fanStickers"`
+	UpdatedAt        time.Time           `json:"updatedAt"`
+}
+
+type SoundLibraryItem struct {
+	ID       string `json:"id"`
+	Name     string `json:"name"`
+	PageURL  string `json:"pageUrl"`
+	AudioURL string `json:"audioUrl"`
+}
+
+type CapabilitySet map[TriggerType]bool
+
+func (c CapabilitySet) Supports(trigger TriggerType) bool { return c[trigger] }
+
+type ExecutionJob struct {
+	ID        string                 `json:"id"`
+	ActionID  string                 `json:"actionId"`
+	Name      string                 `json:"name"`
+	Screen    int                    `json:"screen"`
+	Duration  int                    `json:"duration"`
+	Volume    int                    `json:"volume"`
+	Effects   []EffectType           `json:"effects"`
+	Settings  map[string]interface{} `json:"settings,omitempty"`
+	Context   map[string]string      `json:"context,omitempty"`
+	CreatedAt time.Time              `json:"createdAt"`
+}
+
+type MonitorItem struct {
+	ID        string    `json:"id"`
+	Kind      string    `json:"kind"`
+	Title     string    `json:"title"`
+	Detail    string    `json:"detail"`
+	Status    string    `json:"status"`
+	CreatedAt time.Time `json:"createdAt"`
+}
+
+type BackendStatus struct {
+	Ready           bool          `json:"ready"`
+	DatabasePath    string        `json:"databasePath"`
+	OverlayAddress  string        `json:"overlayAddress"`
+	Live            bool          `json:"live"`
+	LiveUsername    string        `json:"liveUsername"`
+	SessionID       string        `json:"sessionId"`
+	ActionsEnabled  bool          `json:"actionsEnabled"`
+	Capabilities    CapabilitySet `json:"capabilities"`
+	IngestQueueSize int           `json:"ingestQueueSize"`
+}
+
+type SetupSettings struct {
+	TikTokUsername             string  `json:"tiktokUsername"`
+	CurrencyName               string  `json:"currencyName"`
+	PointsPerCoinEnabled       bool    `json:"pointsPerCoinEnabled"`
+	PointsPerCoin              float64 `json:"pointsPerCoin"`
+	PointsPerShareEnabled      bool    `json:"pointsPerShareEnabled"`
+	PointsPerShare             float64 `json:"pointsPerShare"`
+	PointsPerChatMinuteEnabled bool    `json:"pointsPerChatMinuteEnabled"`
+	PointsPerChatMinute        float64 `json:"pointsPerChatMinute"`
+	SubscriberBonusPercent     int     `json:"subscriberBonusPercent"`
+	LevelPoints                int     `json:"levelPoints"`
+	LevelMultiplier            float64 `json:"levelMultiplier"`
+	OBSAddress                 string  `json:"obsAddress"`
+	OBSPort                    int     `json:"obsPort"`
+	OBSPassword                string  `json:"obsPassword"`
+	StreamerbotAddress         string  `json:"streamerbotAddress"`
+	StreamerbotPort            int     `json:"streamerbotPort"`
+	StreamerbotEndpoint        string  `json:"streamerbotEndpoint"`
+	StreamerbotPassword        string  `json:"streamerbotPassword"`
+	MinecraftPlayer            string  `json:"minecraftPlayer"`
+	MinecraftAddress           string  `json:"minecraftAddress"`
+	MinecraftPort              int     `json:"minecraftPort"`
+	MinecraftKey               string  `json:"minecraftKey"`
+	PublicOverlayURL           string  `json:"publicOverlayURL"`
+	UseLocalizedGiftNames      bool    `json:"useLocalizedGiftNames"`
+	UseDisplayNames            bool    `json:"useDisplayNames"`
+	ProcessFirstEmoteOnly      bool    `json:"processFirstEmoteOnly"`
+	QueueKeystrokesByScreen    bool    `json:"queueKeystrokesByScreen"`
+	TikTokLanguage             string  `json:"tiktokLanguage"`
+}
+
+type ConnectionTestResult struct {
+	Service   string `json:"service"`
+	Success   bool   `json:"success"`
+	Message   string `json:"message"`
+	LatencyMS int64  `json:"latencyMs"`
+}
+
+type TikTokUsernameAccessResult struct {
+	Username string `json:"username"`
+	Allowed  bool   `json:"allowed"`
+	Message  string `json:"message"`
+}
+
+type TikTokProfile struct {
+	Username  string `json:"username"`
+	Nickname  string `json:"nickname"`
+	AvatarURL string `json:"avatarUrl"`
+}
+
+type ConfigArchive struct {
+	FormatVersion  int             `json:"formatVersion"`
+	ExportedAt     time.Time       `json:"exportedAt"`
+	ActionsEnabled bool            `json:"actionsEnabled"`
+	Setup          SetupSettings   `json:"setup"`
+	Actions        []Action        `json:"actions"`
+	EventRules     []EventRule     `json:"eventRules"`
+	Timers         []TimerRule     `json:"timers"`
+	Screens        []OverlayScreen `json:"screens"`
+}
+
+type ImportResult struct {
+	Path       string `json:"path"`
+	Actions    int    `json:"actions"`
+	EventRules int    `json:"eventRules"`
+	Timers     int    `json:"timers"`
+	Screens    int    `json:"screens"`
+}
+
+func DefaultSetupSettings() SetupSettings {
+	return SetupSettings{
+		CurrencyName: "Points", PointsPerCoinEnabled: true, PointsPerCoin: 1,
+		PointsPerShare: 3, PointsPerChatMinute: 0.5, LevelPoints: 50, LevelMultiplier: 1,
+		OBSAddress: "127.0.0.1", OBSPort: 4455, StreamerbotAddress: "127.0.0.1",
+		StreamerbotPort: 8080, StreamerbotEndpoint: "/", MinecraftPlayer: "@a",
+		MinecraftAddress: "127.0.0.1", MinecraftPort: 4567, UseLocalizedGiftNames: true,
+		UseDisplayNames: true, ProcessFirstEmoteOnly: true, QueueKeystrokesByScreen: true,
+		TikTokLanguage: "en-US",
+	}
+}
+
+func (s *SetupSettings) Validate() error {
+	s.TikTokUsername = strings.TrimSpace(strings.TrimPrefix(strings.TrimSpace(s.TikTokUsername), "@"))
+	s.CurrencyName = strings.TrimSpace(s.CurrencyName)
+	s.OBSAddress = strings.TrimSpace(s.OBSAddress)
+	s.OBSPassword = strings.TrimSpace(s.OBSPassword)
+	s.StreamerbotAddress = strings.TrimSpace(s.StreamerbotAddress)
+	s.StreamerbotEndpoint = strings.TrimSpace(s.StreamerbotEndpoint)
+	s.StreamerbotPassword = strings.TrimSpace(s.StreamerbotPassword)
+	s.MinecraftAddress = strings.TrimSpace(s.MinecraftAddress)
+	s.MinecraftPlayer = strings.TrimSpace(s.MinecraftPlayer)
+	s.MinecraftKey = strings.TrimSpace(s.MinecraftKey)
+	s.PublicOverlayURL = strings.TrimRight(strings.TrimSpace(s.PublicOverlayURL), "/")
+	s.TikTokLanguage = strings.TrimSpace(s.TikTokLanguage)
+	if s.CurrencyName == "" || len(s.CurrencyName) > 40 {
+		return errors.New("currency name must contain 1-40 characters")
+	}
+	if s.PointsPerCoin < 0 || s.PointsPerShare < 0 || s.PointsPerChatMinute < 0 {
+		return errors.New("point rates cannot be negative")
+	}
+	if s.SubscriberBonusPercent < 0 || s.SubscriberBonusPercent > 1000 {
+		return errors.New("subscriber bonus must be between 0 and 1000 percent")
+	}
+	if s.LevelPoints <= 0 || s.LevelMultiplier < 1 {
+		return errors.New("level points must be positive and multiplier must be at least 1")
+	}
+	if s.OBSPort < 1 || s.OBSPort > 65535 || s.StreamerbotPort < 1 || s.StreamerbotPort > 65535 || s.MinecraftPort < 1 || s.MinecraftPort > 65535 {
+		return errors.New("connection ports must be between 1 and 65535")
+	}
+	if s.OBSAddress == "" || s.StreamerbotAddress == "" || s.MinecraftAddress == "" {
+		return errors.New("connection addresses are required")
+	}
+	if !strings.HasPrefix(s.StreamerbotEndpoint, "/") {
+		return errors.New("streamer.bot endpoint must start with /")
+	}
+	if s.PublicOverlayURL != "" {
+		parsed, err := url.ParseRequestURI(s.PublicOverlayURL)
+		if err != nil || parsed.Host == "" || (parsed.Scheme != "http" && parsed.Scheme != "https") {
+			return errors.New("public overlay URL must be an absolute http:// or https:// URL")
+		}
+		if parsed.User != nil || parsed.RawQuery != "" || parsed.Fragment != "" {
+			return errors.New("public overlay URL cannot contain credentials, query parameters, or a fragment")
+		}
+	}
+	if len(s.TikTokLanguage) != 5 || s.TikTokLanguage[2] != '-' {
+		return errors.New("TikTok language must use a language-country code such as en-US")
+	}
+	return nil
+}

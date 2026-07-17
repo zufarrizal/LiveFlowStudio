@@ -1,0 +1,254 @@
+package store
+
+import (
+	"context"
+	"path/filepath"
+	"reflect"
+	"testing"
+
+	"LiveFlowStudio/internal/domain"
+)
+
+func TestStoreCRUDAndNoEventPersistenceTables(t *testing.T) {
+	ctx := context.Background()
+	dbPath := filepath.Join(t.TempDir(), "test.db")
+	repo, err := Open(dbPath)
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer repo.Close()
+	action := domain.Action{ID: "action-1", Name: "Welcome", Enabled: true, Effects: []domain.EffectType{domain.EffectAlert}, Screen: 1, Duration: 5, Volume: 100, Fade: true, EffectSettings: map[string]interface{}{"alertText": "Welcome"}}
+	if _, err := repo.SaveAction(ctx, action); err != nil {
+		t.Fatal(err)
+	}
+	actions, err := repo.ListActions(ctx)
+	if err != nil || len(actions) != 1 {
+		t.Fatalf("actions=%d err=%v", len(actions), err)
+	}
+	capabilities := domain.CapabilitySet{domain.TriggerFollow: true}
+	rule := domain.EventRule{ID: "rule-1", Active: true, Audience: domain.AudienceEveryone, Trigger: domain.TriggerFollow, AllActionIDs: []string{action.ID}}
+	if _, err := repo.SaveEventRule(ctx, rule, capabilities); err != nil {
+		t.Fatal(err)
+	}
+	timer := domain.TimerRule{ID: "timer-1", Active: true, Interval: 5, ActionID: action.ID}
+	if _, err := repo.SaveTimer(ctx, timer); err != nil {
+		t.Fatal(err)
+	}
+	if err := repo.DeleteAction(ctx, action.ID); err == nil {
+		t.Fatal("expected referenced action deletion to fail")
+	}
+	if balance, err := repo.AdjustPoints(ctx, "user-1", 10, 3, false); err != nil || balance != 7 {
+		t.Fatalf("balance=%d err=%v", balance, err)
+	}
+	rows, err := repo.db.QueryContext(ctx, `SELECT name FROM sqlite_master WHERE type='table'`)
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer rows.Close()
+	allowed := map[string]bool{"settings": true, "actions": true, "event_rules": true, "timers": true, "overlay_screens": true, "points_balances": true}
+	for rows.Next() {
+		var name string
+		if err := rows.Scan(&name); err != nil {
+			t.Fatal(err)
+		}
+		if !allowed[name] {
+			t.Fatalf("unexpected persistence table %q", name)
+		}
+	}
+}
+
+func TestUnsupportedActiveTriggerRejected(t *testing.T) {
+	repo, err := Open(filepath.Join(t.TempDir(), "test.db"))
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer repo.Close()
+	rule := domain.EventRule{ID: "shop", Active: true, Audience: domain.AudienceEveryone, Trigger: domain.TriggerShopPurchase}
+	if _, err := repo.SaveEventRule(context.Background(), rule, domain.CapabilitySet{}); err == nil {
+		t.Fatal("expected unsupported active trigger to be rejected")
+	}
+}
+
+func TestSetupSettingsRequireExplicitSave(t *testing.T) {
+	repo, err := Open(filepath.Join(t.TempDir(), "test.db"))
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer repo.Close()
+	ctx := context.Background()
+	settings, err := repo.SetupSettings(ctx)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if settings.CurrencyName != "Points" || settings.OBSPort != 4455 {
+		t.Fatalf("unexpected defaults: %+v", settings)
+	}
+	settings.TikTokUsername = "@creator"
+	settings.CurrencyName = "Stars"
+	saved, err := repo.SaveSetupSettings(ctx, settings)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if saved.TikTokUsername != "creator" {
+		t.Fatalf("username was not normalized: %q", saved.TikTokUsername)
+	}
+	loaded, err := repo.SetupSettings(ctx)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if loaded.CurrencyName != "Stars" || loaded.TikTokUsername != "creator" {
+		t.Fatalf("saved settings not loaded: %+v", loaded)
+	}
+}
+
+func TestOverlayTokenPersistsInSQLite(t *testing.T) {
+	databasePath := filepath.Join(t.TempDir(), "test.db")
+	ctx := context.Background()
+	repo, err := Open(databasePath)
+	if err != nil {
+		t.Fatal(err)
+	}
+	first, err := repo.OverlayToken(ctx)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if len(first) < 24 {
+		t.Fatalf("overlay token is unexpectedly short: %q", first)
+	}
+	if err := repo.Close(); err != nil {
+		t.Fatal(err)
+	}
+	reopened, err := Open(databasePath)
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer reopened.Close()
+	second, err := reopened.OverlayToken(ctx)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if second != first {
+		t.Fatalf("overlay token changed after reopen: %q != %q", second, first)
+	}
+}
+
+func TestSetupSettingsRoundTripsEveryFrontendField(t *testing.T) {
+	repo, err := Open(filepath.Join(t.TempDir(), "test.db"))
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer repo.Close()
+	ctx := context.Background()
+	settings := domain.SetupSettings{
+		TikTokUsername:             "creator",
+		CurrencyName:               "Stars",
+		PointsPerCoinEnabled:       false,
+		PointsPerCoin:              1.5,
+		PointsPerShareEnabled:      true,
+		PointsPerShare:             2.5,
+		PointsPerChatMinuteEnabled: true,
+		PointsPerChatMinute:        0.75,
+		SubscriberBonusPercent:     25,
+		LevelPoints:                75,
+		LevelMultiplier:            1.25,
+		OBSAddress:                 "localhost",
+		OBSPort:                    4456,
+		OBSPassword:                "obs-secret",
+		StreamerbotAddress:         "127.0.0.1",
+		StreamerbotPort:            8081,
+		StreamerbotEndpoint:        "/ws",
+		StreamerbotPassword:        "streamer-secret",
+		MinecraftPlayer:            "@p",
+		MinecraftAddress:           "localhost",
+		MinecraftPort:              4568,
+		MinecraftKey:               "server-tap-secret",
+		PublicOverlayURL:           "https://overlay.example.com",
+		UseLocalizedGiftNames:      false,
+		UseDisplayNames:            false,
+		ProcessFirstEmoteOnly:      false,
+		QueueKeystrokesByScreen:    false,
+		TikTokLanguage:             "id-ID",
+	}
+	saved, err := repo.SaveSetupSettings(ctx, settings)
+	if err != nil {
+		t.Fatal(err)
+	}
+	loaded, err := repo.SetupSettings(ctx)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if !reflect.DeepEqual(loaded, saved) {
+		t.Fatalf("setup settings round trip mismatch:\nsaved:  %+v\nloaded: %+v", saved, loaded)
+	}
+}
+
+func TestAdjustPointsRecalculatesLevel(t *testing.T) {
+	repo, err := Open(filepath.Join(t.TempDir(), "test.db"))
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer repo.Close()
+	ctx := context.Background()
+	settings := domain.DefaultSetupSettings()
+	settings.LevelPoints = 10
+	settings.LevelMultiplier = 2
+	if _, err := repo.SaveSetupSettings(ctx, settings); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := repo.AdjustPoints(ctx, "viewer", 31, 0, false); err != nil {
+		t.Fatal(err)
+	}
+	level, err := repo.PointLevel(ctx, "viewer")
+	if err != nil || level != 2 {
+		t.Fatalf("level=%d err=%v", level, err)
+	}
+}
+
+func TestConfigArchiveRoundTripAndValidation(t *testing.T) {
+	repo, err := Open(filepath.Join(t.TempDir(), "test.db"))
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer repo.Close()
+	ctx := context.Background()
+	action := domain.Action{ID: "action", Name: "Alert", Enabled: true, Effects: []domain.EffectType{domain.EffectAlert}, Screen: 1, Duration: 2, Volume: 100}
+	if _, err := repo.SaveAction(ctx, action); err != nil {
+		t.Fatal(err)
+	}
+	rule := domain.EventRule{ID: "rule", Active: true, Audience: domain.AudienceEveryone, Trigger: domain.TriggerFollow, AllActionIDs: []string{action.ID}}
+	capabilities := domain.CapabilitySet{domain.TriggerFollow: true}
+	if _, err := repo.SaveEventRule(ctx, rule, capabilities); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := repo.SaveTimer(ctx, domain.TimerRule{ID: "timer", Active: true, Interval: 5, ActionID: action.ID}); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := repo.AdjustPoints(ctx, "viewer", 25, 0, false); err != nil {
+		t.Fatal(err)
+	}
+	archive, err := repo.ExportConfig(ctx)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if archive.FormatVersion != 1 || len(archive.Actions) != 1 || len(archive.EventRules) != 1 || len(archive.Timers) != 1 || len(archive.Screens) != 8 {
+		t.Fatalf("unexpected archive: %+v", archive)
+	}
+	invalid := archive
+	invalid.Actions = nil
+	if err := repo.ImportConfig(ctx, invalid, capabilities); err == nil {
+		t.Fatal("expected missing action reference to reject import")
+	}
+	actions, _ := repo.ListActions(ctx)
+	if len(actions) != 1 {
+		t.Fatal("invalid import changed existing configuration")
+	}
+	archive.Setup.CurrencyName = "Stars"
+	if err := repo.ImportConfig(ctx, archive, capabilities); err != nil {
+		t.Fatal(err)
+	}
+	settings, _ := repo.SetupSettings(ctx)
+	balance, _ := repo.PointBalance(ctx, "viewer")
+	if settings.CurrencyName != "Stars" || balance != 25 {
+		t.Fatalf("round trip lost settings or point balance: settings=%+v balance=%d", settings, balance)
+	}
+}

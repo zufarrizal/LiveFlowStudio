@@ -1,0 +1,31 @@
+PEMBERITAHUAN PRIVASI LIVEFLOW STUDIO
+
+Terakhir diperbarui: 18 Juli 2026
+
+1. DATA YANG DISIMPAN LOKAL
+LiveFlow Studio menyimpan pengaturan, Actions, Events, timer, overlay, point balance, serta media yang dipilih atau diunduh di komputer Pengguna. Lokasi utama:
+
+%LOCALAPPDATA%\LiveFlowStudio\
+
+Database utama adalah app.db. TikTok event mentah dan riwayat eksekusi tidak disimpan ke database; event masuk diproses di memori lalu dibuang.
+
+2. DATA YANG DIKIRIM MELALUI INTERNET
+- TikTok username yang dinormalisasi dikirim ke Supabase untuk pemeriksaan izin penggunaan.
+- Permintaan koneksi dan metadata LIVE dikirim ke endpoint TikTok yang diperlukan agar fitur berfungsi.
+- Ketika Sound Library digunakan, pencarian dan preview dapat menghubungi MyInstants. Audio hanya disimpan lokal setelah Pengguna memilih dan menyimpan Action.
+- Penyedia jaringan dapat memproses alamat IP dan metadata koneksi sesuai kebijakan mereka sendiri.
+
+LiveFlow Studio tidak menggunakan Supabase untuk menyimpan event TikTok mentah, Actions, Events, password koneksi lokal, atau media Pengguna.
+
+3. KONEKSI JARINGAN LOKAL
+Pengaturan OBS, Streamer.bot, Minecraft, dan Overlay Screen menggunakan alamat atau port yang ditentukan Pengguna. Overlay lokal secara default tersedia di 127.0.0.1:18080 dan hanya ditujukan untuk komputer yang sama.
+
+4. PENGHAPUSAN DAN BACKUP
+Pengguna dapat menghapus data dengan menghapus folder %LOCALAPPDATA%\LiveFlowStudio\. Uninstaller akan menawarkan pilihan untuk menghapus data tersebut. Buat backup folder ini sebelum uninstall jika konfigurasi ingin dipertahankan.
+
+5. KEAMANAN
+Credential OBS, Streamer.bot, dan Minecraft disimpan sebagai teks biasa di SQLite sesuai desain aplikasi lokal. Jangan gunakan credential yang sama dengan akun penting lain dan jangan membagikan app.db.
+
+6. KONTAK
+Pertanyaan privasi dapat dikirim ke masjuple96@gmail.com.
+
