@@ -51,6 +51,24 @@ func TestOverlayServerRunsLocallyAndKeepsQueueInMemory(t *testing.T) {
 	}
 }
 
+func TestOverlayServerCanCloseImmediatelyAfterStart(t *testing.T) {
+	for index := 0; index < 50; index++ {
+		server, err := New("127.0.0.1:0", nil, nil, nil)
+		if err != nil {
+			t.Fatal(err)
+		}
+		if err := server.Start(); err != nil {
+			t.Fatal(err)
+		}
+		ctx, cancel := context.WithTimeout(context.Background(), time.Second)
+		if err := server.Close(ctx); err != nil {
+			cancel()
+			t.Fatal(err)
+		}
+		cancel()
+	}
+}
+
 func TestOverlayURLAlwaysUsesLocalServerAndSameOrigin(t *testing.T) {
 	server, err := NewConfigured("127.0.0.1:18080", nil, nil, nil)
 	if err != nil {

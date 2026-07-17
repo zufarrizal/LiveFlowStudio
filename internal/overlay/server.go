@@ -190,8 +190,9 @@ func (s *Server) Start() error {
 	}
 	s.listener = listener
 	s.address = listener.Addr().String()
-	s.server = &http.Server{Handler: securityHeaders(mux), ReadHeaderTimeout: 5 * time.Second}
-	go func() { _ = s.server.Serve(listener) }()
+	server := &http.Server{Handler: securityHeaders(mux), ReadHeaderTimeout: 5 * time.Second}
+	s.server = server
+	go func() { _ = server.Serve(listener) }()
 	return nil
 }
 
