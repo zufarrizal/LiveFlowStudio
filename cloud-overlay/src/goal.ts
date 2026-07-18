@@ -3,6 +3,11 @@ import type {GoalMetric, GoalState} from './types';
 const numberFormat = new Intl.NumberFormat('en-US');
 
 export function renderGoal(stage: HTMLElement, goal: GoalState): void {
+  const previousMetric = stage.dataset.goalMetric;
+  const previousStyle = Number(stage.dataset.goalStyle);
+  const storedProgress = Number(stage.dataset.goalProgress);
+  const hasPreviousProgress = previousMetric === goal.metric && Number.isFinite(storedProgress);
+  const wasHidden = stage.dataset.goalHidden === 'true';
   stage.replaceChildren();
   stage.dataset.mode = 'goal';
   if (goal.hidden) {
@@ -12,8 +17,13 @@ export function renderGoal(stage: HTMLElement, goal: GoalState): void {
   delete stage.dataset.goalHidden;
 
   const percentage = Math.min(100, Math.max(0, goal.current / Math.max(1, goal.target) * 100));
+  const progressChanged = wasHidden || !hasPreviousProgress || Math.abs(storedProgress - percentage) > 0.001;
+  const styleChanged = previousStyle !== goal.style;
+  stage.dataset.goalMetric = goal.metric;
+  stage.dataset.goalStyle = String(goal.style);
+  stage.dataset.goalProgress = String(percentage);
   const widget = document.createElement('section');
-  widget.className = `goal-widget goal-style-${goal.style}${goal.appearance.parallelogram ? ' goal-parallelogram' : ''}`;
+  widget.className = `goal-widget goal-style-${goal.style}${goal.appearance.parallelogram ? ' goal-parallelogram' : ''}${progressChanged || styleChanged ? ' goal-updating' : ''}`;
   widget.style.setProperty('--goal-background', goal.appearance.backgroundColor);
   widget.style.setProperty('--goal-font', goal.appearance.font);
   widget.style.setProperty('--goal-font-color', goal.appearance.fontColor);
@@ -58,7 +68,7 @@ export function renderGoal(stage: HTMLElement, goal: GoalState): void {
   progress.className = 'goal-progress';
   const fill = document.createElement('div');
   fill.className = 'goal-progress-fill';
-  fill.style.width = `${percentage}%`;
+  fill.style.width = `${progressChanged ? (hasPreviousProgress ? storedProgress : 0) : percentage}%`;
   const percent = document.createElement('strong');
   percent.className = 'goal-percentage';
   percent.textContent = `${Math.round(percentage)}%`;
@@ -66,6 +76,11 @@ export function renderGoal(stage: HTMLElement, goal: GoalState): void {
 
   widget.append(header, progress);
   stage.append(widget);
+  if (progressChanged) {
+    requestAnimationFrame(() => requestAnimationFrame(() => {
+      fill.style.width = `${percentage}%`;
+    }));
+  }
 }
 
 export function demoGoal(metric: GoalMetric): GoalState {

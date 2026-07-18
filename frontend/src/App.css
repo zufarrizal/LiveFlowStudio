@@ -328,7 +328,8 @@
 .goal-preview-data { flex: 0 0 auto; display: flex; align-items: baseline; gap: 3px; white-space: nowrap; line-height: 1; }
 .goal-preview-data b, .goal-preview-data i, .goal-preview-data small { font-size: 17px; }.goal-preview-data i { opacity: .6; }.goal-preview-data small { margin-left: 3px; opacity: .8; }
 .goal-preview-track { position: relative; height: 23px; overflow: hidden; border: 2px solid rgb(255 255 255 / 25%); border-radius: 5px; background: var(--preview-remaining); }
-.goal-preview-track i { position: absolute; inset: 0 auto 0 0; background: var(--preview-progress); }
+.goal-preview-track i { position: absolute; inset: 0 auto 0 0; overflow: hidden; background: var(--preview-progress); transition: width .8s cubic-bezier(.16,1,.3,1); }
+.goal-preview-track i::after { content: ''; position: absolute; inset: 0; background: linear-gradient(110deg,transparent 18%,rgb(255 255 255 / 46%) 50%,transparent 82%); animation: goal-preview-shimmer 2.4s ease-in-out infinite; transform: translateX(-120%); }
 .goal-preview-track span { position: absolute; inset: 0; display: grid; place-items: center; color: white; font-size: 15px; font-style: normal; font-weight: 800; text-shadow: 0 1px 4px #000; }
 .preview-parallelogram .goal-preview-track { margin-inline: 6px; transform: skewX(-9deg); }
 .preview-parallelogram .goal-preview-track span { transform: skewX(9deg); }
@@ -342,6 +343,8 @@
 .preview-style-6 { padding-inline: 18px; border-radius: 999px; }
 .preview-style-6 .goal-preview-track { height: 18px; border-radius: 999px; }
 .preview-style-7 { border-radius: 3px 20px; background: linear-gradient(135deg,var(--preview-background),var(--preview-progress)); }
+@keyframes goal-preview-shimmer { 0%,32% { transform: translateX(-120%); } 68%,100% { transform: translateX(120%); } }
+@media (prefers-reduced-motion: reduce) { .goal-preview-track i, .goal-preview-track i::after { animation: none; transition-duration: 1ms; } }
 .custom-goals-heading { margin: 34px 0 20px; }
 .goal-general-settings { margin-top: 14px; padding: 15px 18px; display: grid; grid-template-columns: minmax(0,1fr) auto; gap: 10px 20px; border: 1px solid #3e3e3e; background: #232323; }
 .goal-general-settings h3 { grid-column: 1 / -1; margin: 0 0 3px; color: #ccc; font-size: 13px; }
