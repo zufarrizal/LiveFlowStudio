@@ -254,6 +254,8 @@
 .conditional-config output { float: right; color: var(--accent); }
 .conditional-config .simple-check { flex-direction: row; align-items: center; }
 .field-button { min-height: 34px; align-self: end; padding: 6px 10px; border: 1px solid #555; border-radius: 3px; color: #ddd; background: #333; cursor: pointer; font-size: 11px; }
+.conditional-config.media-config { grid-template-columns: minmax(0,1fr) 122px; }
+.conditional-config.media-config .field-button { width: 100%; align-self: start; margin-top: 18px; }
 .audio-save-hint { color: #8f8f8f; font-size: 10px; line-height: 1.35; }
 .audio-save-hint.error { color: #e07083; }
 .field-button:disabled { opacity: .55; cursor: wait; }
