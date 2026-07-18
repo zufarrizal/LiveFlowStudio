@@ -1,0 +1,309 @@
+package cloudoverlay
+
+import (
+	"context"
+	"errors"
+	"fmt"
+	"net/http"
+	"net/url"
+	"strings"
+	"sync"
+	"time"
+
+	"LiveFlowStudio/internal/domain"
+	"github.com/gorilla/websocket"
+)
+
+var ErrRealtimeUnavailable = errors.New("Cloudflare realtime publisher is unavailable")
+
+type RealtimeStatus struct {
+	Connected bool
+	Username  string
+	Detail    string
+}
+
+type realtimeRequest struct {
+	ctx      context.Context
+	username string
+	payload  interface{}
+	result   chan error
+}
+
+type RealtimePublisher struct {
+	ctx         context.Context
+	cancel      context.CancelFunc
+	baseURL     string
+	token       string
+	dialer      *websocket.Dialer
+	requests    chan realtimeRequest
+	wake        chan struct{}
+	done        chan struct{}
+	onStatus    func(RealtimeStatus)
+	onConnected func(string)
+
+	mu             sync.RWMutex
+	username       string
+	connected      bool
+	statusReported bool
+}
+
+func NewRealtimePublisher(parent context.Context, baseURL, token string, onStatus func(RealtimeStatus), onConnected func(string)) (*RealtimePublisher, error) {
+	baseURL = strings.TrimRight(strings.TrimSpace(baseURL), "/")
+	token = strings.TrimSpace(token)
+	if err := validateHTTPSOrLocal(baseURL, "cloud overlay URL"); err != nil {
+		return nil, err
+	}
+	if token == "" {
+		return nil, errors.New("Cloudflare publisher token is required")
+	}
+	ctx, cancel := context.WithCancel(parent)
+	publisher := &RealtimePublisher{
+		ctx: ctx, cancel: cancel, baseURL: baseURL, token: token,
+		dialer: websocket.DefaultDialer, requests: make(chan realtimeRequest, 256),
+		wake: make(chan struct{}, 1), done: make(chan struct{}), onStatus: onStatus, onConnected: onConnected,
+	}
+	go publisher.run()
+	return publisher, nil
+}
+
+func (p *RealtimePublisher) SetUsername(username string) {
+	username = NormalizeUsername(username)
+	p.mu.Lock()
+	changed := p.username != username
+	p.username = username
+	p.mu.Unlock()
+	if changed {
+		select {
+		case p.wake <- struct{}{}:
+		default:
+		}
+	}
+}
+
+func (p *RealtimePublisher) Connected() bool {
+	p.mu.RLock()
+	defer p.mu.RUnlock()
+	return p.connected
+}
+
+func (p *RealtimePublisher) ScreenURL(username string, screen int) string {
+	username = NormalizeUsername(username)
+	if username == "" || screen < 1 || screen > 8 {
+		return ""
+	}
+	return p.baseURL + "/" + url.PathEscape(username) + "/screen/" + fmt.Sprint(screen)
+}
+
+func (p *RealtimePublisher) GoalURL(username string, metric domain.GoalMetric) string {
+	username = NormalizeUsername(username)
+	if username == "" || !validGoalMetric(metric) {
+		return ""
+	}
+	return p.baseURL + "/" + url.PathEscape(username) + "/goal/" + url.PathEscape(string(metric))
+}
+
+func (p *RealtimePublisher) Close() error {
+	p.cancel()
+	select {
+	case <-p.done:
+		return nil
+	case <-time.After(3 * time.Second):
+		return errors.New("timeout closing Cloudflare realtime publisher")
+	}
+}
+
+func (p *RealtimePublisher) PublishGoals(ctx context.Context, username string, goals []domain.GoalOverlay) error {
+	indexed := make(map[string]domain.GoalOverlay, len(goals))
+	for _, goal := range goals {
+		if validGoalMetric(goal.Metric) {
+			indexed[string(goal.Metric)] = goal
+		}
+	}
+	return p.publish(ctx, username, map[string]interface{}{"type": "goals.sync", "goals": indexed})
+}
+
+func (p *RealtimePublisher) PublishGoal(ctx context.Context, username string, goal domain.GoalOverlay) error {
+	if !validGoalMetric(goal.Metric) {
+		return fmt.Errorf("unsupported cloud goal metric %q", goal.Metric)
+	}
+	return p.publish(ctx, username, map[string]interface{}{"type": "goal.update", "metric": goal.Metric, "goal": goal})
+}
+
+func (p *RealtimePublisher) Publish(ctx context.Context, username string, job domain.ExecutionJob, queueLimit int) error {
+	if _, err := Topic(username, job.Screen); err != nil {
+		return err
+	}
+	queueLimit = max(0, min(1000, queueLimit))
+	return p.publish(ctx, username, map[string]interface{}{
+		"type": "overlay.job", "screen": job.Screen, "job": job, "queueLimit": queueLimit,
+	})
+}
+
+func (p *RealtimePublisher) Clear(ctx context.Context, username string, screen int) error {
+	if _, err := Topic(username, screen); err != nil {
+		return err
+	}
+	return p.publish(ctx, username, map[string]interface{}{"type": "overlay.clear", "screen": screen})
+}
+
+func (p *RealtimePublisher) publish(ctx context.Context, username string, payload interface{}) error {
+	username = NormalizeUsername(username)
+	if username == "" {
+		return errors.New("TikTok username is required for Cloudflare realtime")
+	}
+	p.SetUsername(username)
+	request := realtimeRequest{ctx: ctx, username: username, payload: payload, result: make(chan error, 1)}
+	select {
+	case p.requests <- request:
+	case <-ctx.Done():
+		return ctx.Err()
+	case <-p.ctx.Done():
+		return ErrRealtimeUnavailable
+	}
+	select {
+	case err := <-request.result:
+		return err
+	case <-ctx.Done():
+		return ctx.Err()
+	case <-p.ctx.Done():
+		return ErrRealtimeUnavailable
+	}
+}
+
+func (p *RealtimePublisher) run() {
+	defer close(p.done)
+	backoff := time.Second
+	for {
+		username, ok := p.waitForUsername()
+		if !ok {
+			return
+		}
+		connection, _, err := p.dialer.DialContext(p.ctx, p.publisherURL(username), http.Header{
+			"Authorization": []string{"Bearer " + p.token},
+			"User-Agent":    []string{"LiveFlowStudio/1.0"},
+		})
+		if err != nil {
+			p.setConnectionStatus(false, username, err.Error())
+			if !p.waitRetry(backoff) {
+				return
+			}
+			backoff = min(30*time.Second, backoff*2)
+			continue
+		}
+
+		backoff = time.Second
+		p.setConnectionStatus(true, username, "Connected to Cloudflare realtime")
+		if p.onConnected != nil {
+			go p.onConnected(username)
+		}
+		err = p.serveConnection(connection, username)
+		_ = connection.Close()
+		if p.ctx.Err() != nil {
+			return
+		}
+		p.setConnectionStatus(false, username, err.Error())
+	}
+}
+
+func (p *RealtimePublisher) waitForUsername() (string, bool) {
+	for {
+		p.mu.RLock()
+		username := p.username
+		p.mu.RUnlock()
+		if username != "" {
+			return username, true
+		}
+		select {
+		case <-p.ctx.Done():
+			return "", false
+		case <-p.wake:
+		}
+	}
+}
+
+func (p *RealtimePublisher) waitRetry(delay time.Duration) bool {
+	timer := time.NewTimer(delay)
+	defer timer.Stop()
+	select {
+	case <-p.ctx.Done():
+		return false
+	case <-p.wake:
+		return true
+	case <-timer.C:
+		return true
+	}
+}
+
+func (p *RealtimePublisher) serveConnection(connection *websocket.Conn, username string) error {
+	readErrors := make(chan error, 1)
+	go func() {
+		for {
+			if _, _, err := connection.ReadMessage(); err != nil {
+				readErrors <- err
+				return
+			}
+		}
+	}()
+
+	heartbeat := time.NewTicker(20 * time.Second)
+	defer heartbeat.Stop()
+	for {
+		select {
+		case <-p.ctx.Done():
+			return p.ctx.Err()
+		case <-p.wake:
+			p.mu.RLock()
+			changed := p.username != username
+			p.mu.RUnlock()
+			if changed {
+				return errors.New("publisher username changed")
+			}
+		case err := <-readErrors:
+			return err
+		case request := <-p.requests:
+			if request.ctx.Err() != nil {
+				request.result <- request.ctx.Err()
+				continue
+			}
+			if request.username != username {
+				request.result <- errors.New("publisher username changed before delivery")
+				continue
+			}
+			_ = connection.SetWriteDeadline(time.Now().Add(5 * time.Second))
+			err := connection.WriteJSON(request.payload)
+			request.result <- err
+			if err != nil {
+				return err
+			}
+		case <-heartbeat.C:
+			_ = connection.SetWriteDeadline(time.Now().Add(5 * time.Second))
+			if err := connection.WriteJSON(map[string]string{"type": "ping"}); err != nil {
+				return err
+			}
+		}
+	}
+}
+
+func (p *RealtimePublisher) publisherURL(username string) string {
+	parsed, _ := url.Parse(p.baseURL)
+	if parsed.Scheme == "https" {
+		parsed.Scheme = "wss"
+	} else {
+		parsed.Scheme = "ws"
+	}
+	parsed.Path = strings.TrimRight(parsed.Path, "/") + "/ws/users/" + url.PathEscape(username) + "/publisher"
+	parsed.RawQuery = ""
+	parsed.Fragment = ""
+	return parsed.String()
+}
+
+func (p *RealtimePublisher) setConnectionStatus(connected bool, username, detail string) {
+	p.mu.Lock()
+	changed := !p.statusReported || p.connected != connected
+	p.connected = connected
+	p.statusReported = true
+	p.mu.Unlock()
+	if changed && p.onStatus != nil {
+		p.onStatus(RealtimeStatus{Connected: connected, Username: username, Detail: detail})
+	}
+}

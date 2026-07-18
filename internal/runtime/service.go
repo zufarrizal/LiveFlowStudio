@@ -43,6 +43,7 @@ type Options struct {
 	SupabaseURL            string
 	SupabasePublishableKey string
 	CloudOverlayURL        string
+	CloudPublisherToken    string
 }
 
 type Service struct {
@@ -73,6 +74,7 @@ type Service struct {
 	videoDirectory   string
 	giftDirectory    string
 	cloudOverlay     *cloudoverlay.Publisher
+	cloudRealtime    *cloudoverlay.RealtimePublisher
 	setupUsername    string
 }
 
@@ -85,7 +87,10 @@ func New(parent context.Context, emit EmitFunc) (*Service, error) {
 	if publishableKey == "" {
 		publishableKey = accesscontrol.DefaultPublishableKey
 	}
-	return NewWithOptions(parent, emit, Options{SupabaseURL: projectURL, SupabasePublishableKey: publishableKey, CloudOverlayURL: cloudoverlay.DefaultBaseURL})
+	return NewWithOptions(parent, emit, Options{
+		SupabaseURL: projectURL, SupabasePublishableKey: publishableKey, CloudOverlayURL: cloudoverlay.DefaultBaseURL,
+		CloudPublisherToken: strings.TrimSpace(os.Getenv("LIVEFLOW_CLOUD_PUBLISHER_TOKEN")),
+	})
 }
 
 func NewWithOptions(parent context.Context, emit EmitFunc, options Options) (*Service, error) {
@@ -131,6 +136,7 @@ func NewWithOptions(parent context.Context, emit EmitFunc, options Options) (*Se
 			return nil, err
 		}
 	}
+	s.setupUsername = accesscontrol.NormalizeTikTokUsername(setup.TikTokUsername)
 	if setup.PublicOverlayURL != "" && strings.TrimSpace(options.SupabaseURL) != "" && strings.TrimSpace(options.SupabasePublishableKey) != "" {
 		s.cloudOverlay, err = cloudoverlay.New(options.SupabaseURL, options.SupabasePublishableKey, setup.PublicOverlayURL)
 		if err != nil {
@@ -139,7 +145,25 @@ func NewWithOptions(parent context.Context, emit EmitFunc, options Options) (*Se
 			return nil, err
 		}
 	}
-	s.setupUsername = accesscontrol.NormalizeTikTokUsername(setup.TikTokUsername)
+	if setup.PublicOverlayURL != "" && strings.TrimSpace(options.CloudPublisherToken) != "" {
+		s.cloudRealtime, err = cloudoverlay.NewRealtimePublisher(s.ctx, setup.PublicOverlayURL, options.CloudPublisherToken, func(status cloudoverlay.RealtimeStatus) {
+			level := "warning"
+			title := "Cloudflare realtime disconnected"
+			if status.Connected {
+				level = "success"
+				title = "Cloudflare realtime connected"
+			}
+			s.monitor.Add("overlay", title, fmt.Sprintf("@%s · %s", status.Username, status.Detail), level)
+		}, func(username string) {
+			go s.syncRealtimeGoals(username)
+		})
+		if err != nil {
+			repo.Close()
+			cancel()
+			return nil, err
+		}
+		s.cloudRealtime.SetUsername(s.setupUsername)
+	}
 	overlayAddress := options.OverlayAddress
 	if overlayAddress == "" {
 		overlayAddress = "127.0.0.1:18080"
@@ -221,6 +245,11 @@ func (s *Service) Close() error {
 	ctx, cancel := context.WithTimeout(context.Background(), 3*time.Second)
 	defer cancel()
 	var errs []error
+	if s.cloudRealtime != nil {
+		if err := s.cloudRealtime.Close(); err != nil {
+			errs = append(errs, err)
+		}
+	}
 	if s.overlay != nil {
 		if err := s.overlay.Close(ctx); err != nil {
 			errs = append(errs, err)
@@ -288,7 +317,11 @@ func (s *Service) ConnectLive(username string) error {
 	s.connectorCancel = cancel
 	s.connectorDone = done
 	s.liveUsername = username
+	realtime := s.cloudRealtime
 	s.mu.Unlock()
+	if realtime != nil {
+		realtime.SetUsername(username)
+	}
 	go func() {
 		defer close(done)
 		attempt := 0
@@ -327,8 +360,13 @@ func (s *Service) DisconnectLive() {
 	s.live = false
 	s.sessionID = ""
 	s.liveUsername = ""
+	setupUsername := s.setupUsername
+	realtime := s.cloudRealtime
 	s.eventCatalog.Online = false
 	s.mu.Unlock()
+	if realtime != nil {
+		realtime.SetUsername(setupUsername)
+	}
 	s.publish("tiktok.catalog", s.EventCatalog())
 	if cancel != nil {
 		cancel()
@@ -732,12 +770,13 @@ func (s *Service) DeleteTimer(ctx context.Context, id string) error {
 func (s *Service) Enqueue(job domain.ExecutionJob) error {
 	s.mu.RLock()
 	publisher := s.cloudOverlay
+	realtime := s.cloudRealtime
 	username := s.liveUsername
 	if username == "" {
 		username = s.setupUsername
 	}
 	s.mu.RUnlock()
-	if publisher == nil || username == "" {
+	if (publisher == nil && realtime == nil) || username == "" {
 		return s.overlay.Enqueue(job)
 	}
 	queueLimit := 20
@@ -747,8 +786,25 @@ func (s *Service) Enqueue(job domain.ExecutionJob) error {
 			break
 		}
 	}
-	if err := publisher.Publish(s.ctx, username, job, queueLimit); err != nil {
-		s.monitor.Add("overlay", "Cloud overlay delivery failed", err.Error(), "warning")
+	delivered := false
+	if realtime != nil {
+		ctx, cancel := context.WithTimeout(s.ctx, 1500*time.Millisecond)
+		err := realtime.Publish(ctx, username, job, queueLimit)
+		cancel()
+		if err != nil {
+			s.monitor.Add("overlay", "Cloudflare realtime fallback", err.Error(), "warning")
+		} else {
+			delivered = true
+		}
+	}
+	if publisher != nil {
+		if err := publisher.Publish(s.ctx, username, job, queueLimit); err != nil {
+			s.monitor.Add("overlay", "Supabase overlay delivery failed", err.Error(), "warning")
+		} else {
+			delivered = true
+		}
+	}
+	if !delivered {
 		return nil
 	}
 	s.monitor.Add("overlay", "Cloud overlay job sent", fmt.Sprintf("@%s · Screen %d", username, job.Screen), "success")
@@ -775,6 +831,15 @@ func (s *Service) ListGoals(ctx context.Context) ([]domain.GoalOverlay, error) {
 		for index := range goals {
 			goals[index].URL = publisher.GoalURL(username, goals[index].Metric)
 		}
+	} else if username != "" {
+		s.mu.RLock()
+		realtime := s.cloudRealtime
+		s.mu.RUnlock()
+		if realtime != nil {
+			for index := range goals {
+				goals[index].URL = realtime.GoalURL(username, goals[index].Metric)
+			}
+		}
 	}
 	return goals, nil
 }
@@ -794,9 +859,17 @@ func (s *Service) SaveGoal(ctx context.Context, goal domain.GoalOverlay) (domain
 		return saved, err
 	}
 	go s.broadcastGoals(true)
+	go s.publishRealtimeGoal(saved, true)
 	username, publisher := s.goalUsername()
 	if publisher != nil {
 		saved.URL = publisher.GoalURL(username, saved.Metric)
+	} else {
+		s.mu.RLock()
+		realtime := s.cloudRealtime
+		s.mu.RUnlock()
+		if realtime != nil {
+			saved.URL = realtime.GoalURL(username, saved.Metric)
+		}
 	}
 	return saved, nil
 }
@@ -836,11 +909,26 @@ func (s *Service) TestGoal(ctx context.Context, metric domain.GoalMetric) error 
 		return fmt.Errorf("goal %q was not found", metric)
 	}
 	username, publisher := s.goalUsername()
-	if publisher == nil || username == "" {
+	s.mu.RLock()
+	realtime := s.cloudRealtime
+	s.mu.RUnlock()
+	if (publisher == nil && realtime == nil) || username == "" {
 		return errors.New("save a TikTok username in Setup before testing a cloud goal")
 	}
-	if err := publisher.PublishGoals(ctx, username, goals); err != nil {
-		return err
+	if realtime != nil {
+		for _, goal := range goals {
+			if goal.Metric == metric {
+				if err := realtime.PublishGoal(ctx, username, goal); err != nil && publisher == nil {
+					return err
+				}
+				break
+			}
+		}
+	}
+	if publisher != nil {
+		if err := publisher.PublishGoals(ctx, username, goals); err != nil {
+			return err
+		}
 	}
 	s.monitor.Add("goals", "Cloud goal test sent", fmt.Sprintf("@%s · %s", username, metric), "success")
 	return nil
@@ -892,6 +980,7 @@ func (s *Service) adjustGoal(ctx context.Context, adjustment domain.GoalAdjustme
 		}
 	}
 	go s.broadcastGoals(true)
+	go s.publishRealtimeGoal(goal, true)
 	if reached && goal.ActionID != "" && s.engine != nil {
 		if err := s.engine.ExecuteAction(ctx, goal.ActionID, event); err != nil {
 			s.monitor.Add("goals", "Goal action failed", err.Error(), "warning")
@@ -941,6 +1030,55 @@ func (s *Service) broadcastGoals(reportFailure bool) {
 	}
 }
 
+func (s *Service) syncRealtimeGoals(username string) {
+	if s.ctx.Err() != nil {
+		return
+	}
+	s.mu.RLock()
+	realtime := s.cloudRealtime
+	activeUsername := s.liveUsername
+	if activeUsername == "" {
+		activeUsername = s.setupUsername
+	}
+	s.mu.RUnlock()
+	if realtime == nil || username == "" || username != activeUsername {
+		return
+	}
+	goals, err := s.store.ListGoals(s.ctx)
+	if err != nil {
+		s.monitor.Add("goals", "Cloudflare goal sync failed", err.Error(), "warning")
+		return
+	}
+	ctx, cancel := context.WithTimeout(s.ctx, 5*time.Second)
+	defer cancel()
+	if err := realtime.PublishGoals(ctx, username, goals); err != nil {
+		s.monitor.Add("goals", "Cloudflare goal sync failed", err.Error(), "warning")
+		return
+	}
+	s.monitor.Add("goals", "Cloudflare goals synced", fmt.Sprintf("@%s · %d goals", username, len(goals)), "success")
+}
+
+func (s *Service) publishRealtimeGoal(goal domain.GoalOverlay, reportFailure bool) {
+	if s.ctx.Err() != nil {
+		return
+	}
+	s.mu.RLock()
+	realtime := s.cloudRealtime
+	username := s.liveUsername
+	if username == "" {
+		username = s.setupUsername
+	}
+	s.mu.RUnlock()
+	if realtime == nil || username == "" {
+		return
+	}
+	ctx, cancel := context.WithTimeout(s.ctx, 2*time.Second)
+	defer cancel()
+	if err := realtime.PublishGoal(ctx, username, goal); err != nil && reportFailure {
+		s.monitor.Add("goals", "Cloudflare goal update failed", err.Error(), "warning")
+	}
+}
+
 func (s *Service) ListOverlayScreens() []domain.OverlayScreen {
 	screens := s.overlay.Screens()
 	for index := range screens {
@@ -952,15 +1090,20 @@ func (s *Service) ListOverlayScreens() []domain.OverlayScreen {
 func (s *Service) displayOverlayScreen(screen domain.OverlayScreen) domain.OverlayScreen {
 	s.mu.RLock()
 	publisher := s.cloudOverlay
+	realtime := s.cloudRealtime
 	username := s.liveUsername
 	if username == "" {
 		username = s.setupUsername
 	}
 	s.mu.RUnlock()
-	if publisher == nil || username == "" {
+	if (publisher == nil && realtime == nil) || username == "" {
 		return screen
 	}
-	screen.URL = publisher.ScreenURL(username, screen.ID)
+	if publisher != nil {
+		screen.URL = publisher.ScreenURL(username, screen.ID)
+	} else {
+		screen.URL = realtime.ScreenURL(username, screen.ID)
+	}
 	screen.Status = "ready"
 	screen.QueueDepth = 0
 	return screen
@@ -981,7 +1124,7 @@ func (s *Service) SetupSettings(ctx context.Context) (domain.SetupSettings, erro
 
 func (s *Service) SaveSetupSettings(ctx context.Context, settings domain.SetupSettings) (domain.SetupSettings, error) {
 	s.mu.RLock()
-	publisherConfigured := s.cloudOverlay != nil
+	publisherConfigured := s.cloudOverlay != nil || s.cloudRealtime != nil
 	s.mu.RUnlock()
 	if publisherConfigured && settings.PublicOverlayURL == "" {
 		settings.PublicOverlayURL = cloudoverlay.DefaultBaseURL
@@ -999,12 +1142,17 @@ func (s *Service) SaveSetupSettings(ctx context.Context, settings domain.SetupSe
 	if err == nil {
 		s.mu.Lock()
 		s.setupUsername = saved.TikTokUsername
+		realtime := s.cloudRealtime
+		activeUsername := s.liveUsername
 		if s.liveUsername == "" && s.eventCatalog.Username != "" && s.eventCatalog.Username != saved.TikTokUsername {
 			s.catalogVersion++
 			s.eventCatalog = emptyEventCatalog()
 		}
 		catalog := copyEventCatalog(s.eventCatalog)
 		s.mu.Unlock()
+		if realtime != nil && activeUsername == "" {
+			realtime.SetUsername(saved.TikTokUsername)
+		}
 		s.publish("tiktok.catalog", catalog)
 		s.publish("setup.updated", saved)
 		for _, screen := range s.ListOverlayScreens() {
@@ -1290,7 +1438,12 @@ func (s *Service) ImportSettings(ctx context.Context, path string) (domain.Impor
 	}
 	s.mu.Lock()
 	s.setupUsername = archive.Setup.TikTokUsername
+	realtime := s.cloudRealtime
+	activeUsername := s.liveUsername
 	s.mu.Unlock()
+	if realtime != nil && activeUsername == "" {
+		realtime.SetUsername(archive.Setup.TikTokUsername)
+	}
 	if err := s.timers.Reload(ctx); err != nil {
 		return result, err
 	}

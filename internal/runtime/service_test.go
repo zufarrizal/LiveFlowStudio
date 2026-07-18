@@ -15,6 +15,7 @@ import (
 	"time"
 
 	"LiveFlowStudio/internal/domain"
+	"github.com/gorilla/websocket"
 )
 
 func TestServiceProcessesSimulatedEventWithoutPersistingEvents(t *testing.T) {
@@ -404,6 +405,83 @@ func TestServiceUsesCloudOverlayURLAndBroadcastsBySavedUsername(t *testing.T) {
 	}
 	if broadcastPath != "/realtime/v1/api/broadcast/overlay:waletagensi:screen:1/events/overlay.job" {
 		t.Fatalf("unexpected cloud broadcast path: %q", broadcastPath)
+	}
+}
+
+func TestServicePublishesCloudflareRealtimeAlongsideSupabase(t *testing.T) {
+	supabaseJobs := make(chan string, 1)
+	realtimeMessages := make(chan map[string]interface{}, 16)
+	server := httptest.NewServer(http.HandlerFunc(func(writer http.ResponseWriter, request *http.Request) {
+		switch {
+		case request.URL.Path == "/rest/v1/rpc/is_tiktok_username_allowed":
+			_, _ = writer.Write([]byte("true"))
+		case request.URL.Path == "/ws/users/waletagensi/publisher":
+			if request.Header.Get("Authorization") != "Bearer publisher-secret" {
+				http.Error(writer, "unauthorized", http.StatusUnauthorized)
+				return
+			}
+			connection, err := (&websocket.Upgrader{CheckOrigin: func(*http.Request) bool { return true }}).Upgrade(writer, request, nil)
+			if err != nil {
+				return
+			}
+			defer connection.Close()
+			_ = connection.WriteJSON(map[string]string{"type": "publisher.ready"})
+			for {
+				var message map[string]interface{}
+				if err := connection.ReadJSON(&message); err != nil {
+					return
+				}
+				realtimeMessages <- message
+			}
+		case strings.HasPrefix(request.URL.Path, "/realtime/v1/api/broadcast/overlay:"):
+			supabaseJobs <- request.URL.Path
+			writer.WriteHeader(http.StatusAccepted)
+		case strings.HasPrefix(request.URL.Path, "/realtime/v1/api/broadcast/goals:"):
+			writer.WriteHeader(http.StatusAccepted)
+		default:
+			http.NotFound(writer, request)
+		}
+	}))
+	defer server.Close()
+
+	service, err := NewWithOptions(context.Background(), nil, Options{
+		DatabasePath: filepath.Join(t.TempDir(), "realtime.db"), OverlayAddress: "127.0.0.1:0",
+		SupabaseURL: server.URL, SupabasePublishableKey: "publishable-test-key", CloudOverlayURL: server.URL,
+		CloudPublisherToken: "publisher-secret",
+	})
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer service.Close()
+	settings, err := service.SetupSettings(context.Background())
+	if err != nil {
+		t.Fatal(err)
+	}
+	settings.TikTokUsername = "waletagensi"
+	if _, err := service.SaveSetupSettings(context.Background(), settings); err != nil {
+		t.Fatal(err)
+	}
+	if err := service.Enqueue(domain.ExecutionJob{ID: "realtime-job", Screen: 2, Effects: []domain.EffectType{domain.EffectAlert}}); err != nil {
+		t.Fatal(err)
+	}
+
+	select {
+	case path := <-supabaseJobs:
+		if !strings.Contains(path, "overlay:waletagensi:screen:2") {
+			t.Fatalf("unexpected Supabase path: %s", path)
+		}
+	case <-time.After(3 * time.Second):
+		t.Fatal("timed out waiting for Supabase fallback broadcast")
+	}
+	foundRealtimeJob := false
+	deadline := time.After(3 * time.Second)
+	for !foundRealtimeJob {
+		select {
+		case message := <-realtimeMessages:
+			foundRealtimeJob = message["type"] == "overlay.job" && message["screen"] == float64(2)
+		case <-deadline:
+			t.Fatal("timed out waiting for Cloudflare realtime job")
+		}
 	}
 }
 

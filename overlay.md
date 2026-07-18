@@ -173,10 +173,12 @@ Request dari aplikasi desktop harus memakai token publisher per username. Token 
 
 ### Status implementasi
 
-- Tahap 1 selesai di kode: binding SQLite Durable Object per username, route health, WebSocket publisher, WebSocket Goal, WebSocket Screen, autentikasi publisher, penyimpanan state Goal terakhir, dan broadcast job Screen.
-- Jalur baru berjalan paralel. Browser overlay dan aplikasi desktop masih memakai Supabase Realtime sampai tahap publisher Go dan subscriber browser selesai.
+- Tahap 1 selesai: binding SQLite Durable Object per username, route health, WebSocket publisher, WebSocket Goal, WebSocket Screen, autentikasi publisher, penyimpanan state Goal terakhir, dan broadcast job Screen.
+- Tahap 2 selesai di kode: publisher WebSocket backend Go, reconnect dengan backoff, heartbeat, pergantian username Setup/LIVE, initial `goals.sync`, delta `goal.update`, `overlay.job`, `overlay.clear`, dan fallback Supabase.
+- Jalur baru berjalan paralel. Aplikasi desktop mengirim ke Cloudflare dan Supabase ketika token tersedia, sementara browser overlay masih membaca Supabase sampai subscriber browser pada tahap berikutnya selesai.
 - Secret `PUBLISHER_TOKENS_JSON` harus dipasang pada Cloudflare sebelum aplikasi Go dapat membuka koneksi publisher.
-- Tahap berikutnya: tambahkan publisher WebSocket pada backend Go, reconnect/heartbeat, dan kirim `goals.sync`, `goal.update`, `overlay.job`, serta `overlay.clear`.
+- Aplikasi desktop sementara membaca token yang sama dari environment `LIVEFLOW_CLOUD_PUBLISHER_TOKEN`. Setelah Supabase Auth diterapkan, credential publisher harus diprovisikan otomatis dan tidak meminta pembeli mengatur environment.
+- Tahap berikutnya: pindahkan subscriber Screen dan Goal pada browser overlay dari Supabase ke WebSocket Cloudflare, lalu uji jalur end-to-end.
 
 ## Media cloud
 

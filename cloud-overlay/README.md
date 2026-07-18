@@ -40,9 +40,9 @@ The publishable key is intended for browser use. Never add a Supabase secret key
 
 The current desktop integration sends transient jobs through the public Realtime Broadcast REST endpoint using the project's publishable key. Broadcast payloads are delivered to connected overlays and are not inserted into an application event table. Full private-channel authorization requires the planned Supabase Auth login stage.
 
-## Cloudflare realtime migration: stage 1
+## Cloudflare realtime migration
 
-The Worker now also exposes a SQLite-backed Durable Object per username. This is a parallel migration path; the browser overlay continues using Supabase Realtime until the Go publisher and browser subscribers are switched in later stages.
+The Worker exposes a SQLite-backed Durable Object per username. The Go desktop publisher is implemented with reconnect, heartbeat, initial Goal sync, Goal deltas, and Screen jobs. This remains a parallel migration path; the browser overlay continues using Supabase Realtime until its subscribers are switched in the next stage.
 
 Available routes:
 
@@ -66,6 +66,16 @@ Secret value example (do not commit a real token):
 ```
 
 For local Worker development, copy `.dev.vars.example` to `.dev.vars` and replace its sample token. Subscriber routes do not expose publisher credentials. A newly connected publisher replaces the previous publisher for that username.
+
+The desktop application reads the matching token from `LIVEFLOW_CLOUD_PUBLISHER_TOKEN`. Publisher messages currently supported by the Durable Object are:
+
+```text
+goals.sync
+goal.update
+overlay.job
+overlay.clear
+ping
+```
 
 ## URLs
 

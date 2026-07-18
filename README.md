@@ -9,14 +9,23 @@ The Go backend currently provides:
 - direct TikPirate LIVE ingestion with reconnect supervision;
 - an in-memory-only event pipeline, deduplication, rule matching, cooldowns, points, and gift-combo handling;
 - SQLite persistence for settings, actions, event rules, timers, overlay screens, and current point balances only;
-- eight HTTPS cloud overlay screens over Cloudflare Workers and Supabase Realtime Broadcast, with a loopback media server retained for local audio and fallback;
+- eight HTTPS cloud overlay screens over Cloudflare Workers, with a Durable Object WebSocket publisher running in parallel with Supabase Realtime during migration and a loopback media server retained for local audio and fallback;
 - in-memory Live Monitor, timer execution, and Event Simulator;
 - automatic gift/share/chat-minute points, subscriber multipliers, fractional carry, and level recalculation;
 - loopback-only OBS, Streamer.bot, and Minecraft connection tests;
 - configuration-only JSON import/export that excludes events, execution history, and point balances;
 - Wails bindings for the desktop frontend.
 
-TikTok event payloads and execution history are never written to SQLite, JSONL, or another file. Visual Action jobs are delivered transiently through Supabase Realtime Broadcast; TikTok username access is checked through a Supabase RPC, while application settings and automations remain local.
+TikTok event payloads and execution history are never written to SQLite, JSONL, or another file. Visual Action jobs are delivered transiently through the Cloudflare publisher and the temporary Supabase Realtime fallback; TikTok username access is checked through a Supabase RPC, while application settings and automations remain local.
+
+During the Cloudflare migration, the desktop publisher can be enabled without committing a secret:
+
+```powershell
+$env:LIVEFLOW_CLOUD_PUBLISHER_TOKEN="the-token-configured-for-this-username"
+.\build\bin\LiveFlowStudio.exe
+```
+
+The token must match the username entry in the Worker's encrypted `PUBLISHER_TOKENS_JSON` secret. This environment variable is an interim provisioning mechanism until Supabase Auth supplies the publisher credential automatically.
 
 ## Frontend development
 

@@ -101,7 +101,7 @@ export class LiveFlowUserHub implements DurableObject {
         await this.updateGoal(payload.metric, payload.goal);
         return;
       case 'overlay.job':
-        this.publishScreenJob(payload.screen, payload.job);
+        this.publishScreenJob(payload.screen, payload.job, payload.queueLimit);
         return;
       case 'overlay.clear':
         this.clearScreen(payload.screen);
@@ -127,9 +127,12 @@ export class LiveFlowUserHub implements DurableObject {
     this.broadcast(`goal:${metric}`, {type: 'goal.state', metric, goal});
   }
 
-  private publishScreenJob(screenValue: unknown, job: unknown): void {
+  private publishScreenJob(screenValue: unknown, job: unknown, queueLimitValue: unknown): void {
     if (!validScreen(screenValue) || !isRecord(job)) return;
-    this.broadcast(`screen:${screenValue}`, {type: 'overlay.job', screen: screenValue, job});
+    const queueLimit = typeof queueLimitValue === 'number' && Number.isFinite(queueLimitValue)
+      ? Math.max(0, Math.min(1000, Math.trunc(queueLimitValue)))
+      : 20;
+    this.broadcast(`screen:${screenValue}`, {type: 'overlay.job', screen: screenValue, job, queueLimit});
   }
 
   private clearScreen(screenValue: unknown): void {
