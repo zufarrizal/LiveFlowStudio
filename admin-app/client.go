@@ -133,6 +133,13 @@ func (c *adminClient) updateUser(ctx context.Context, input UpdateAdminUserInput
 	if strings.TrimSpace(input.ID) == "" {
 		return errors.New("user ID is required")
 	}
+	email := strings.ToLower(strings.TrimSpace(input.Email))
+	if email == "" {
+		return errors.New("email is required")
+	}
+	if input.Password != "" && len(input.Password) < 8 {
+		return errors.New("password must contain at least 8 characters")
+	}
 	username, err := normalizeAdminUsername(input.TikTokUsername)
 	if err != nil {
 		return err
@@ -149,6 +156,19 @@ func (c *adminClient) updateUser(ctx context.Context, input UpdateAdminUserInput
 		_ = c.restoreAllowedUser(ctx, username, previousAllowed)
 		return err
 	}
+	authPayload := map[string]interface{}{"email": email, "email_confirm": true}
+	if input.Password != "" {
+		authPayload["password"] = input.Password
+	}
+	if err := c.request(ctx, http.MethodPut, "/auth/v1/admin/users/"+url.PathEscape(input.ID), authPayload, nil); err != nil {
+		if current == nil {
+			_ = c.deleteMapping(ctx, input.ID)
+		} else {
+			_ = c.upsertMapping(ctx, current.UserID, current.TikTokUsername, current.Active)
+		}
+		_ = c.restoreAllowedUser(ctx, username, previousAllowed)
+		return fmt.Errorf("update Supabase Auth user (username mapping was rolled back): %w", err)
+	}
 	if current != nil && current.TikTokUsername != "" && current.TikTokUsername != username {
 		if err := c.deleteAllowedUser(ctx, current.TikTokUsername); err != nil {
 			return fmt.Errorf("new username was saved but old allowlist entry could not be removed: %w", err)
@@ -160,6 +180,11 @@ func (c *adminClient) updateUser(ctx context.Context, input UpdateAdminUserInput
 func (c *adminClient) upsertMapping(ctx context.Context, userID, username string, active bool) error {
 	payload := []accountMapping{{UserID: userID, TikTokUsername: username, Active: active}}
 	return c.requestWithHeaders(ctx, http.MethodPost, "/rest/v1/liveflow_accounts?on_conflict=user_id", payload, nil, map[string]string{"Prefer": "resolution=merge-duplicates,return=minimal"})
+}
+
+func (c *adminClient) deleteMapping(ctx context.Context, userID string) error {
+	path := "/rest/v1/liveflow_accounts?user_id=eq." + url.QueryEscape(userID)
+	return c.requestWithHeaders(ctx, http.MethodDelete, path, nil, nil, map[string]string{"Prefer": "return=minimal"})
 }
 
 func (c *adminClient) mappingForUser(ctx context.Context, userID string) (*accountMapping, error) {

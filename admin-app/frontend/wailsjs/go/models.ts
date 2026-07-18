@@ -76,6 +76,8 @@ export namespace main {
 	}
 	export class UpdateAdminUserInput {
 	    id: string;
+	    email: string;
+	    password: string;
 	    tiktokUsername: string;
 	    active: boolean;
 
@@ -86,6 +88,8 @@ export namespace main {
 	    constructor(source: any = {}) {
 	        if ('string' === typeof source) source = JSON.parse(source);
 	        this.id = source["id"];
+	        this.email = source["email"];
+	        this.password = source["password"];
 	        this.tiktokUsername = source["tiktokUsername"];
 	        this.active = source["active"];
 	    }

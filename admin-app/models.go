@@ -25,6 +25,8 @@ type CreateAdminUserInput struct {
 
 type UpdateAdminUserInput struct {
 	ID             string `json:"id"`
+	Email          string `json:"email"`
+	Password       string `json:"password"`
 	TikTokUsername string `json:"tiktokUsername"`
 	Active         bool   `json:"active"`
 }

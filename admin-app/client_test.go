@@ -119,6 +119,59 @@ func TestCreateUserWritesAuthAllowlistAndAccountMapping(t *testing.T) {
 	}
 }
 
+func TestUpdateUserUpdatesAuthAndAccountMapping(t *testing.T) {
+	for _, test := range []struct {
+		name         string
+		password     string
+		wantPassword bool
+	}{
+		{name: "custom password", password: "Changed@123", wantPassword: true},
+		{name: "keep password", password: "", wantPassword: false},
+	} {
+		t.Run(test.name, func(t *testing.T) {
+			var authPayload map[string]interface{}
+			mappingWritten := false
+			server := httptest.NewServer(http.HandlerFunc(func(response http.ResponseWriter, request *http.Request) {
+				switch {
+				case request.Method == http.MethodGet && request.URL.Path == "/rest/v1/liveflow_accounts":
+					_ = json.NewEncoder(response).Encode([]accountMapping{{UserID: "user-1", TikTokUsername: "waletagensi", Active: true}})
+				case request.Method == http.MethodGet && request.URL.Path == "/rest/v1/allowed_tiktok_users":
+					_ = json.NewEncoder(response).Encode([]allowedTikTokUser{{ID: "allowed-1", Username: "waletagensi", NormalizedUsername: "waletagensi", Enabled: true}})
+				case request.Method == http.MethodPatch && request.URL.Path == "/rest/v1/allowed_tiktok_users":
+					response.WriteHeader(http.StatusNoContent)
+				case request.Method == http.MethodPost && request.URL.Path == "/rest/v1/liveflow_accounts":
+					mappingWritten = true
+					response.WriteHeader(http.StatusCreated)
+				case request.Method == http.MethodPut && request.URL.Path == "/auth/v1/admin/users/user-1":
+					if err := json.NewDecoder(request.Body).Decode(&authPayload); err != nil {
+						t.Fatal(err)
+					}
+					response.WriteHeader(http.StatusOK)
+				default:
+					http.NotFound(response, request)
+				}
+			}))
+			defer server.Close()
+
+			client := &adminClient{projectURL: server.URL, secretKey: "sb_secret_test", httpClient: server.Client()}
+			err := client.updateUser(context.Background(), UpdateAdminUserInput{
+				ID: "user-1", Email: " Buyer@Example.com ", Password: test.password,
+				TikTokUsername: "@WaletAgensi", Active: true,
+			})
+			if err != nil {
+				t.Fatal(err)
+			}
+			if !mappingWritten || authPayload["email"] != "buyer@example.com" || authPayload["email_confirm"] != true {
+				t.Fatalf("unexpected update writes: mapping=%v auth=%+v", mappingWritten, authPayload)
+			}
+			password, hasPassword := authPayload["password"]
+			if hasPassword != test.wantPassword || (test.wantPassword && password != test.password) {
+				t.Fatalf("unexpected password payload: %+v", authPayload)
+			}
+		})
+	}
+}
+
 func TestDeleteUserDisablesGeneratedAllowlistWithoutUpdatingNormalizedUsername(t *testing.T) {
 	authDeleted := false
 	allowlistDeleted := false
