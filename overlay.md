@@ -1,6 +1,6 @@
 # Cloud Overlay LiveFlow Studio
 
-Status: frontend Cloudflare Workers dan publisher Go sudah diterapkan.
+Status: publisher Go, Durable Object, dan subscriber browser Cloudflare sudah diterapkan serta dideploy ke production.
 
 ## URL production
 
@@ -180,7 +180,7 @@ Request dari aplikasi desktop harus memakai token publisher per username. Token 
 - Supabase Auth selesai di kode: login email/password invite-only, pemulihan sesi otomatis, refresh token di Windows Credential Manager, dan penguncian username berdasarkan tabel `liveflow_accounts`.
 - Worker memverifikasi access token melalui JWKS Supabase lalu memanggil `get_my_tiktok_username()` menggunakan JWT user. `service_role` tidak digunakan.
 - Aplikasi desktop memasok access token tersebut ke publisher secara otomatis. `PUBLISHER_TOKENS_JSON` dan `LIVEFLOW_CLOUD_PUBLISHER_TOKEN` hanya dipertahankan sebagai fallback migrasi dan tidak perlu dikonfigurasi untuk pembeli.
-- Tahap berikutnya: deploy Worker, uji jalur end-to-end pada URL production, lalu hapus publisher Supabase Realtime dari aplikasi setelah jalur Cloudflare terverifikasi.
+- Bundle browser production dan WebSocket Screen/Goal sudah diverifikasi. Tahap berikutnya: login melalui portable terbaru, uji satu Goal dan satu Action Screen dari aplikasi, lalu hapus publisher Supabase Realtime lama setelah jalur publisher terautentikasi terverifikasi.
 
 ## Media cloud
 
@@ -279,5 +279,7 @@ Pengembang tetap perlu:
 - Unit test Go publisher menggunakan server mock.
 - Unit test TypeScript memvalidasi route, payload, visual effect filtering, dan queue limit.
 - Integration test opsional mengirim Broadcast nyata ke Supabase.
-- Browser test telah membuktikan alert dan animasi diterima pada topic `waletagensi/screen/1`.
+- Bundle production telah terverifikasi memakai subscriber Cloudflare tanpa Supabase client.
+- WebSocket production Screen 1 dan Goal Likes telah terverifikasi menerima heartbeat `pong`.
+- Goal subscriber berhasil menerima state Durable Object `likes` sebesar `0 / 10000`; pengujian publisher terautentikasi berikutnya memerlukan login tersimpan pada portable terbaru.
 - Integration test media memverifikasi binary chunk, HTTP Range, seek video, timeout, dan penghentian stream ketika overlay ditutup.
