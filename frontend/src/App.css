@@ -252,6 +252,13 @@
 .conditional-config textarea { min-height: 58px; resize: vertical; }
 .conditional-config output { float: right; color: var(--accent); }
 .conditional-config .simple-check { flex-direction: row; align-items: center; }
+.minecraft-variable-help { padding: 10px 11px; border: 1px solid #454545; border-radius: 4px; background: #202020; }
+.minecraft-variable-help > strong { display: block; margin-bottom: 8px; color: #d1d1d1; font-size: 11px; }
+.minecraft-variable-list { display: grid; grid-template-columns: repeat(2,minmax(0,1fr)); gap: 6px 12px; }
+.minecraft-variable-list > div { min-width: 0; display: grid; grid-template-columns: max-content minmax(0,1fr); align-items: center; gap: 7px; }
+.minecraft-variable-list code { padding: 3px 6px; border: 1px solid #35677a; border-radius: 3px; color: #7bd4f0; background: #243740; font-family: Consolas,monospace; font-size: 10px; }
+.minecraft-variable-list span { overflow: hidden; color: #999; font-size: 10px; text-overflow: ellipsis; white-space: nowrap; }
+.minecraft-variable-help > small { display: block; margin-top: 8px; color: #777; font-size: 9px; line-height: 1.4; }
 .field-button { min-height: 34px; align-self: end; padding: 6px 10px; border: 1px solid #555; border-radius: 3px; color: #ddd; background: #333; cursor: pointer; font-size: 11px; }
 .conditional-config.media-config { grid-template-columns: minmax(0,1fr) 122px; }
 .conditional-config.media-config .field-button { width: 100%; align-self: start; margin-top: 18px; }
