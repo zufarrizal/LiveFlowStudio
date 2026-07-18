@@ -1,5 +1,5 @@
 import {describe, expect, it} from 'vitest';
-import {extractOverlayJob} from './payload';
+import {extractOverlayJob, extractQueueLimit} from './payload';
 
 describe('overlay payload', () => {
   it('keeps only visual effects and accepts the broadcast envelope', () => {
@@ -13,5 +13,10 @@ describe('overlay payload', () => {
 
   it('rejects jobs without a supported visual effect', () => {
     expect(extractOverlayJob({id: 'job-2', screen: 1, duration: 1, effects: ['minecraft']})).toBeNull();
+  });
+
+  it('reads and clamps the screen queue limit from the broadcast envelope', () => {
+    expect(extractQueueLimit({payload: {queueLimit: 12}})).toBe(12);
+    expect(extractQueueLimit({payload: {queueLimit: 5000}})).toBe(1000);
   });
 });

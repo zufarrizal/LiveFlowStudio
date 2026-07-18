@@ -154,6 +154,44 @@ func TestPictureAssetIsServedFromLocalOverlayWithoutToken(t *testing.T) {
 	}
 }
 
+func TestGiftIconIsServedFromLocalMediaCache(t *testing.T) {
+	directory := t.TempDir()
+	if err := os.WriteFile(filepath.Join(directory, "gift.webp"), []byte("RIFFxxxxWEBP-local-gift"), 0o600); err != nil {
+		t.Fatal(err)
+	}
+	server, err := NewConfigured("127.0.0.1:0", nil, nil, nil)
+	if err != nil {
+		t.Fatal(err)
+	}
+	server.SetGiftDirectory(directory)
+	if err := server.Start(); err != nil {
+		t.Fatal(err)
+	}
+	defer server.Close(context.Background())
+
+	response, err := http.Get("http://" + server.Address() + "/media/gift/gift.webp")
+	if err != nil {
+		t.Fatal(err)
+	}
+	body, _ := io.ReadAll(response.Body)
+	response.Body.Close()
+	if response.StatusCode != http.StatusOK || string(body) != "RIFFxxxxWEBP-local-gift" {
+		t.Fatalf("status=%d body=%q", response.StatusCode, body)
+	}
+	if !strings.Contains(response.Header.Get("Cache-Control"), "immutable") {
+		t.Fatalf("gift icon is not cacheable: %q", response.Header.Get("Cache-Control"))
+	}
+
+	invalid, err := http.Get("http://" + server.Address() + "/media/gift/not-an-image.exe")
+	if err != nil {
+		t.Fatal(err)
+	}
+	invalid.Body.Close()
+	if invalid.StatusCode != http.StatusNotFound {
+		t.Fatalf("expected invalid gift asset to be rejected, got %d", invalid.StatusCode)
+	}
+}
+
 func TestVideoAssetIsServedFromLocalOverlay(t *testing.T) {
 	directory := t.TempDir()
 	if err := os.WriteFile(filepath.Join(directory, "video.mp4"), []byte("local-video"), 0o600); err != nil {

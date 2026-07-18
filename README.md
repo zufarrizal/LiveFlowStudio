@@ -9,14 +9,14 @@ The Go backend currently provides:
 - direct TikPirate LIVE ingestion with reconnect supervision;
 - an in-memory-only event pipeline, deduplication, rule matching, cooldowns, points, and gift-combo handling;
 - SQLite persistence for settings, actions, event rules, timers, overlay screens, and current point balances only;
-- eight local overlay screens over HTTP/WebSocket;
+- eight HTTPS cloud overlay screens over Cloudflare Workers and Supabase Realtime Broadcast, with a loopback media server retained for local audio and fallback;
 - in-memory Live Monitor, timer execution, and Event Simulator;
 - automatic gift/share/chat-minute points, subscriber multipliers, fractional carry, and level recalculation;
 - loopback-only OBS, Streamer.bot, and Minecraft connection tests;
 - configuration-only JSON import/export that excludes events, execution history, and point balances;
 - Wails bindings for the desktop frontend.
 
-TikTok event payloads and execution history are never written to SQLite, JSONL, or another file. TikTok username access is checked through a Supabase RPC; application settings and automations remain local.
+TikTok event payloads and execution history are never written to SQLite, JSONL, or another file. Visual Action jobs are delivered transiently through Supabase Realtime Broadcast; TikTok username access is checked through a Supabase RPC, while application settings and automations remain local.
 
 ## Frontend development
 

@@ -1,5 +1,5 @@
 import {createClient, type RealtimeChannel} from '@supabase/supabase-js';
-import {extractOverlayJob} from './payload';
+import {extractOverlayJob, extractQueueLimit} from './payload';
 import {OverlayQueue} from './queue';
 import {parseOverlayRoute} from './route';
 import type {OverlayJob} from './types';
@@ -15,6 +15,9 @@ const parameters = new URLSearchParams(location.search);
 const debugEnabled = parameters.get('debug') === '1';
 const demoEnabled = parameters.get('demo') === '1';
 document.documentElement.dataset.debug = String(debugEnabled);
+
+const defaultSupabaseURL = 'https://aarxesjnparsdpzrjbpt.supabase.co';
+const defaultSupabasePublishableKey = 'sb_publishable_UB0QbjR7W_uQS3dNxpy4ww_Xe7d7y_P';
 
 function setStatus(status: string): void {
   debug.textContent = status;
@@ -35,9 +38,9 @@ if (!route) {
 }
 
 async function connectRealtime(topic: string, username: string, queue: OverlayQueue): Promise<void> {
-  const projectURL = String(import.meta.env.VITE_SUPABASE_URL ?? '').trim().replace(/\/$/, '');
-  const publishableKey = String(import.meta.env.VITE_SUPABASE_PUBLISHABLE_KEY ?? '').trim();
-  const privateChannel = String(import.meta.env.VITE_SUPABASE_PRIVATE_CHANNEL ?? 'true').toLowerCase() !== 'false';
+  const projectURL = String(import.meta.env.VITE_SUPABASE_URL ?? defaultSupabaseURL).trim().replace(/\/$/, '');
+  const publishableKey = String(import.meta.env.VITE_SUPABASE_PUBLISHABLE_KEY ?? defaultSupabasePublishableKey).trim();
+  const privateChannel = false;
   if (!/^https:\/\/[^/]+\.supabase\.co$/.test(projectURL) || !publishableKey) {
     setStatus('Supabase environment variables are missing or invalid.');
     return;
@@ -52,21 +55,12 @@ async function connectRealtime(topic: string, username: string, queue: OverlayQu
     },
   });
 
-  if (privateChannel) {
-    const {data: sessionData} = await supabase.auth.getSession();
-    if (!sessionData.session) {
-      const {error} = await supabase.auth.signInAnonymously();
-      if (error) {
-        setStatus(`Overlay authentication failed: ${error.message}`);
-        return;
-      }
-    }
-  }
-
   const channel = supabase.channel(topic, {
     config: {private: privateChannel, broadcast: {ack: false, self: false}},
   });
   const acceptJob = (message: unknown): void => {
+	const queueLimit = extractQueueLimit(message);
+	if (queueLimit != null) queue.setLimit(queueLimit);
     const job = extractOverlayJob(message);
     if (job) queue.enqueue(job);
   };

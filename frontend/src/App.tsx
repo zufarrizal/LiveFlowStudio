@@ -355,7 +355,7 @@ function ActionsEventsPage({onNavigate}: {onNavigate: (module: string) => void})
           <p>Only these effects are sent to Overlay Screens:</p>
           <div className="overlay-effect-list"><span>Show Animation</span><span>Show Picture / GIF</span><span>Play Video File</span><span>Play YouTube Video</span><span>Show Alert (User + Text)</span></div>
           <p>All other effects run locally on the PC and do not enter the Overlay queue.</p>
-          <p>Overlay runs locally on this PC. Copy the localhost URL into OBS or LIVE Studio and adjust the maximum queue size for each screen.</p>
+          <p>Overlay uses a public HTTPS Cloudflare URL assigned to your saved TikTok username. Copy it into OBS or LIVE Studio and adjust the maximum queue size for each screen.</p>
           <div className="data-grid overlay-table"><table><thead><tr><th>Screen Name</th><th>Screen URL (widget for OBS or Live Studio)</th><th>Max. queue length</th><th>Status</th></tr></thead><tbody>{screens.map((screen) => <tr key={screen.id}><td>Screen {screen.id}</td><td><button className="url-button" disabled={!screen.url || loadingConfiguration} onClick={() => copyUrl(screen)} title="Copy URL" type="button">{overlayUrl(screen)} <Clipboard size={13}/></button></td><td><input aria-label={`Screen ${screen.id} queue length`} type="number" min="0" max="1000" step="1" value={screen.queueLimit} onChange={(e) => updateQueue(screen.id, Number(e.target.value))}/></td><td><span className={`screen-status ${screen.status}`}>{screen.status === 'offline' ? 'Offline' : 'Ready'}</span></td></tr>)}</tbody></table></div>
         </section>
 

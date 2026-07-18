@@ -243,7 +243,8 @@ type NormalizedEvent struct {
 }
 
 // TikTokCatalogItem is transient metadata discovered or fetched for the active
-// LIVE room. Catalog items are never written to SQLite.
+// LIVE room. Catalog items are never written to SQLite; gift image files may
+// be cached on disk and exposed through the local media server.
 type TikTokCatalogItem struct {
 	ID       string `json:"id"`
 	Name     string `json:"name"`

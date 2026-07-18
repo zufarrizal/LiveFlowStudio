@@ -134,6 +134,7 @@ type Server struct {
 	audioDirectory   string
 	pictureDirectory string
 	videoDirectory   string
+	giftDirectory    string
 	server           *http.Server
 	listener         net.Listener
 	screens          map[int]*screenState
@@ -179,6 +180,7 @@ func (s *Server) Start() error {
 	mux.HandleFunc("/media/audio/", s.handleAudio)
 	mux.HandleFunc("/media/picture/", s.handlePicture)
 	mux.HandleFunc("/media/video/", s.handleVideo)
+	mux.HandleFunc("/media/gift/", s.handleGift)
 	mux.HandleFunc("/ws", s.handleWebSocket)
 	mux.HandleFunc("/health", func(w http.ResponseWriter, _ *http.Request) {
 		w.Header().Set("Content-Type", "application/json")
@@ -245,6 +247,12 @@ func (s *Server) SetPictureDirectory(directory string) {
 func (s *Server) SetVideoDirectory(directory string) {
 	s.mu.Lock()
 	s.videoDirectory = filepath.Clean(strings.TrimSpace(directory))
+	s.mu.Unlock()
+}
+
+func (s *Server) SetGiftDirectory(directory string) {
+	s.mu.Lock()
+	s.giftDirectory = filepath.Clean(strings.TrimSpace(directory))
 	s.mu.Unlock()
 }
 
@@ -326,6 +334,34 @@ func (s *Server) handleVideo(w http.ResponseWriter, r *http.Request) {
 		http.NotFound(w, r)
 		return
 	}
+	http.ServeFile(w, r, filePath)
+}
+
+func (s *Server) handleGift(w http.ResponseWriter, r *http.Request) {
+	name := strings.TrimPrefix(r.URL.Path, "/media/gift/")
+	if name == "" || name != filepath.Base(name) {
+		http.NotFound(w, r)
+		return
+	}
+	ext := strings.ToLower(filepath.Ext(name))
+	if ext != ".png" && ext != ".jpg" && ext != ".gif" && ext != ".webp" {
+		http.NotFound(w, r)
+		return
+	}
+	s.mu.Lock()
+	directory := s.giftDirectory
+	s.mu.Unlock()
+	if directory == "" {
+		http.NotFound(w, r)
+		return
+	}
+	filePath := filepath.Join(directory, name)
+	info, err := os.Stat(filePath)
+	if err != nil || !info.Mode().IsRegular() {
+		http.NotFound(w, r)
+		return
+	}
+	w.Header().Set("Cache-Control", "public, max-age=31536000, immutable")
 	http.ServeFile(w, r, filePath)
 }
 

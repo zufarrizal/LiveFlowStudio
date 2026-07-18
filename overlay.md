@@ -1,142 +1,64 @@
-# Rencana Supabase Overlay
+# Cloud Overlay LiveFlow Studio
 
-Status: **rencana untuk implementasi berikutnya — belum diterapkan**.
+Status: frontend Cloudflare Workers dan publisher Go sudah diterapkan.
 
-## Tujuan
-
-Menyediakan URL Overlay berbasis domain Supabase yang dapat digunakan sebagai Browser Source di OBS atau LIVE Studio, tanpa memindahkan koneksi TikTok LIVE dari aplikasi desktop.
-
-Contoh URL yang dituju:
+## URL production
 
 ```text
-https://aarxesjnparsdpzrjbpt.supabase.co/functions/v1/overlay?screen=1
+https://liveflow-overlay.liveflowstudio.workers.dev/<username>/screen/<1-8>
 ```
 
-## Arsitektur
+Contoh:
 
 ```text
-TikTok LIVE
-    ↓
-Backend Go desktop (TikPirate/live-go)
-    ↓
-Action Engine
-    ├── Efek PC lokal: Audio, Minecraft, keystroke, dan integrasi lokal
-    └── Efek visual: Animation, Picture/GIF, Video, YouTube, dan Alert
-            ↓
-       Supabase Realtime Broadcast
-            ↓
-       Halaman Overlay
-            ↓
-       OBS / LIVE Studio
+https://liveflow-overlay.liveflowstudio.workers.dev/waletagensi/screen/1
 ```
 
-## Pembagian tanggung jawab
+Tambahkan `?demo=1` hanya untuk pengujian visual mandiri. URL permanen di TikTok LIVE Studio tidak menggunakan parameter demo atau debug.
 
-### Aplikasi desktop Go
-
-- Menjaga koneksi jangka panjang ke TikTok LIVE.
-- Menerima dan menormalisasi event TikTok.
-- Mencocokkan event dengan Event Rules dan Actions.
-- Menjalankan efek lokal langsung di PC.
-- Mengirim hanya efek visual ke Supabase Realtime Broadcast.
-- Tidak menyimpan event TikTok ke database.
-
-Koneksi TikTok tidak dipindahkan ke Supabase Edge Functions karena proses tersebut harus hidup terus-menerus, sedangkan Edge Functions memiliki batas waktu worker.
-
-### Supabase Realtime
-
-- Menjadi jalur pengiriman Action visual dari aplikasi desktop ke Overlay.
-- Mengirim pesan menggunakan Broadcast melalui WebSocket atau REST.
-- Tidak digunakan sebagai penyimpanan histori event.
-- Menggunakan private channel, bukan public channel.
-- Topik dipisahkan berdasarkan installation ID dan nomor screen.
-
-Contoh topik:
+## Alur runtime
 
 ```text
-overlay:<installation-id>:screen:1
+TikTok LIVE / Event Simulator
+    -> Backend Go desktop
+    -> Action Engine
+       -> efek PC dijalankan lokal
+       -> efek visual dikirim ke Supabase Realtime Broadcast
+    -> Cloudflare Worker overlay
+    -> TikTok LIVE Studio / OBS
 ```
 
-Contoh payload:
+Efek visual yang masuk cloud overlay:
 
-```json
-{
-  "jobId": "uuid",
-  "screen": 1,
-  "duration": 5,
-  "effects": ["alert", "animation"],
-  "settings": {
-    "alertText": "Thanks {username}!",
-    "animation": "hearts"
-  },
-  "context": {
-    "username": "viewer_name",
-    "giftname": "Rose",
-    "giftcount": "1"
-  }
-}
-```
+- Show Animation
+- Show Picture / GIF
+- Play Video File
+- Play YouTube Video
+- Show Alert (User + Text)
 
-### Halaman Overlay
+Audio, Minecraft, keystroke, OBS command, Streamer.bot, dan integrasi PC lainnya tetap berjalan di aplikasi lokal.
 
-- Dapat dikirim sebagai HTML dari Supabase Edge Function.
-- Menghubungkan JavaScript ke Supabase Realtime.
-- Berlangganan pada channel sesuai installation ID dan screen.
-- Menyimpan antrean Action hanya di memori browser.
-- Mengatur durasi, pergantian job, dan pembersihan efek setelah selesai.
-- Tidak menampilkan judul Action secara otomatis.
-- Hanya merender:
-  - Show Animation
-  - Show Picture / GIF
-  - Play Video File
-  - Play YouTube Video
-  - Show Alert (User + Text)
+## Event dan database
 
-Audio tetap dimainkan langsung oleh aplikasi desktop dan tidak masuk Overlay.
+- Payload Action dikirim secara sementara melalui endpoint REST Broadcast Supabase.
+- Overlay menerima payload melalui WebSocket Realtime.
+- Raw event TikTok dan execution history tidak dimasukkan ke SQLite maupun tabel event Supabase.
+- Topic dipisahkan berdasarkan username dan screen: `overlay:<username>:screen:<1-8>`.
+- Antrean overlay hanya hidup di memori halaman browser.
 
-### Supabase Storage
+## Mode akses saat ini
 
-- Menyimpan Picture/GIF dan video yang harus diakses oleh Overlay HTTPS.
-- Aplikasi desktop mengunggah media saat Action disimpan.
-- Action menyimpan object path atau public/signed URL, bukan path file Windows.
-- Aturan bucket dan masa berlaku signed URL perlu ditentukan sebelum implementasi.
+Versi awal memakai public Realtime channel karena aplikasi desktop belum memiliki login Supabase Auth dan hanya mempunyai publishable key. Ini memungkinkan integrasi langsung tanpa secret key di EXE.
 
-Media lokal dari `127.0.0.1` tidak digunakan oleh Overlay Supabase karena halaman HTTPS tidak seharusnya bergantung pada server HTTP lokal.
+Tahap hardening berikutnya adalah Supabase Auth dan private Realtime channel dengan otorisasi publisher per akun. Secret key atau `service_role` tidak boleh dimasukkan ke repository, frontend, ataupun executable desktop.
 
-## Keamanan
+## Media cloud
 
-- Publishable key boleh berada di aplikasi desktop dan halaman Overlay.
-- Secret key dan service-role key tidak boleh dimasukkan ke frontend atau EXE.
-- Gunakan Supabase Auth/JWT untuk private Realtime channel.
-- Gunakan installation ID acak agar setiap instalasi memiliki ruang terpisah.
-- Terapkan Realtime Authorization/RLS agar pengguna hanya dapat bergabung ke channel miliknya.
-- Backend desktop hanya boleh mengirim payload Overlay setelah username disetujui Admin.
-- Jangan memakai channel publik karena pengguna lain dapat menebak channel atau mengirim payload palsu.
+Animation, YouTube, dan Alert sudah dapat dikirim sepenuhnya. Picture/GIF dan video lokal masih memerlukan upload ke Supabase Storage agar dapat dibaca dari halaman HTTPS. File lokal `127.0.0.1` tidak dapat digunakan oleh overlay cloud.
 
-## Keterbatasan domain Supabase
+## Verifikasi
 
-Custom domain Supabase ditujukan terutama untuk API, bukan hosting frontend umum. Edge Function secara teknis dapat mengembalikan HTML Overlay, tetapi fungsi tersebut hanya digunakan untuk menyajikan halaman. Koneksi realtime dilakukan langsung dari JavaScript Overlay ke Supabase Realtime, bukan dengan mempertahankan WebSocket di dalam Edge Function.
-
-Jika hosting melalui Edge Function kurang stabil atau sulit dikelola, alternatif yang direkomendasikan adalah hosting halaman Overlay di Cloudflare Pages/Vercel dan tetap memakai Supabase Realtime serta Storage.
-
-## Tahapan implementasi nanti
-
-1. Tambahkan Supabase Auth atau token instalasi untuk Overlay.
-2. Buat kebijakan private Realtime channel per installation ID.
-3. Buat publisher Broadcast di backend Go.
-4. Buat Edge Function yang mengirim HTML/JavaScript Overlay.
-5. Pindahkan antrean Overlay dari server Go ke JavaScript halaman Overlay.
-6. Buat bucket Storage untuk gambar dan video.
-7. Tambahkan upload media dari aplikasi desktop ke Storage.
-8. Ubah URL pada Overlay Screen Settings menjadi URL Supabase.
-9. Uji delapan screen secara terpisah.
-10. Uji reconnect, duplicate job, queue limit, media gagal, dan Action campuran lokal/Overlay.
-11. Pertahankan fallback Overlay lokal `127.0.0.1:18080` selama migrasi.
-
-## Referensi resmi
-
-- [Supabase Realtime Broadcast](https://supabase.com/docs/guides/realtime/broadcast)
-- [Supabase Realtime Limits](https://supabase.com/docs/guides/realtime/limits)
-- [Supabase Edge Functions](https://supabase.com/docs/guides/functions)
-- [Edge Functions WebSocket timeouts](https://supabase.com/docs/guides/troubleshooting/edge-functions-worker-timeouts-and-websocket-drops)
-- [Supabase Custom Domains](https://supabase.com/docs/guides/platform/custom-domains)
+- Unit test Go publisher menggunakan server mock.
+- Unit test TypeScript memvalidasi route, payload, visual effect filtering, dan queue limit.
+- Integration test opsional mengirim Broadcast nyata ke Supabase.
+- Browser test telah membuktikan alert dan animasi diterima pada topic `waletagensi/screen/1`.

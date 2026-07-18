@@ -34,3 +34,10 @@ export function extractOverlayJob(message: unknown): OverlayJob | null {
     createdAt: candidate.createdAt == null ? undefined : String(candidate.createdAt),
   };
 }
+
+export function extractQueueLimit(message: unknown): number | null {
+  if (!isRecord(message)) return null;
+  const outer = isRecord(message.payload) ? message.payload : message;
+  const value = Number(outer.queueLimit);
+  return Number.isFinite(value) ? Math.min(1000, Math.max(0, Math.trunc(value))) : null;
+}

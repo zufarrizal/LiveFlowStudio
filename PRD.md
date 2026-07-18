@@ -1,7 +1,9 @@
 # Product Requirements Document — Actions & Events untuk TikTok LIVE
 
 **Status:** Draft siap implementasi  
-**Versi:** 1.3 — Go Desktop, TikPirate Connector, Supabase Auth Only  
+**Versi:** 1.4 — Go Desktop, TikPirate Connector, Supabase Cloud Overlay
+
+> Amendemen v1.4: ketentuan "Supabase Auth Only" pada bagian lama digantikan khusus untuk fitur Overlay. Visual Action jobs boleh dikirim secara transient melalui Supabase Realtime Broadcast ke `https://liveflow-overlay.liveflowstudio.workers.dev/<username>/screen/<screen>`. Event tidak disimpan dalam tabel Supabase. Versi awal memakai public channel dengan publishable key; private channel dan kepemilikan topic diterapkan setelah login Supabase Auth tersedia. Picture/GIF dan video cloud memerlukan Supabase Storage pada tahap berikutnya. Semua perintah PC dan audio tetap lokal.
 **Tanggal riset:** 17 Juli 2026  
 **Halaman referensi:** <https://tikfinity.zerody.one/tiktok/actionsandevents>  
 **Sumber connector:** snapshot repository `third_party/live-go`, module `github.com/PirateTok/live-go`, berbasis commit `6697c56ac4809c581d075b2d0aeb70a6fb55e108`  

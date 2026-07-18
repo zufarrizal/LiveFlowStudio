@@ -82,6 +82,43 @@ func TestServiceProcessesSimulatedEventWithoutPersistingEvents(t *testing.T) {
 	t.Fatal("simulated follow event was not processed")
 }
 
+func TestGiftCatalogImageURLIsReplacedWithLocalMediaURL(t *testing.T) {
+	imageServer := httptest.NewServer(http.HandlerFunc(func(writer http.ResponseWriter, _ *http.Request) {
+		writer.Header().Set("Content-Type", "image/png")
+		_, _ = writer.Write([]byte("\x89PNG\r\n\x1a\nlocal-catalog-gift"))
+	}))
+	defer imageServer.Close()
+
+	directory := t.TempDir()
+	service, err := NewWithOptions(context.Background(), nil, Options{
+		DatabasePath:   filepath.Join(directory, "gift-cache.db"),
+		OverlayAddress: "127.0.0.1:0",
+	})
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer service.Close()
+
+	localized := service.localizeGiftImages(context.Background(), []domain.TikTokCatalogItem{{
+		ID: "5655", Name: "Rose", Coins: 1, ImageURL: imageServer.URL + "/rose.png",
+	}})
+	if len(localized) != 1 || !strings.HasPrefix(localized[0].ImageURL, "http://"+service.overlay.Address()+"/media/gift/") {
+		t.Fatalf("gift image URL was not localized: %+v", localized)
+	}
+	response, err := http.Get(localized[0].ImageURL)
+	if err != nil {
+		t.Fatal(err)
+	}
+	response.Body.Close()
+	if response.StatusCode != http.StatusOK {
+		t.Fatalf("localized gift image returned HTTP %d", response.StatusCode)
+	}
+	files, err := os.ReadDir(filepath.Join(directory, "media", "gifts"))
+	if err != nil || len(files) != 1 {
+		t.Fatalf("expected one local gift image, files=%v err=%v", files, err)
+	}
+}
+
 func TestAudioEffectPublishesPlaybackToDesktopApp(t *testing.T) {
 	audioEvents := make(chan localAudioPlayback, 1)
 	service, err := NewWithOptions(context.Background(), func(topic string, data interface{}) {
@@ -167,9 +204,23 @@ func TestAlertDefaultsArePersistedForSimulatorJobs(t *testing.T) {
 	}
 }
 
-func TestServiceForcesOverlayBackToLocalMode(t *testing.T) {
+func TestServiceUsesCloudOverlayURLAndBroadcastsBySavedUsername(t *testing.T) {
+	var broadcastPath string
+	server := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		switch {
+		case r.URL.Path == "/rest/v1/rpc/is_tiktok_username_allowed":
+			_, _ = w.Write([]byte("true"))
+		case strings.HasPrefix(r.URL.Path, "/realtime/v1/api/broadcast/"):
+			broadcastPath = r.URL.Path
+			w.WriteHeader(http.StatusAccepted)
+		default:
+			http.NotFound(w, r)
+		}
+	}))
+	defer server.Close()
 	service, err := NewWithOptions(context.Background(), nil, Options{
 		DatabasePath: filepath.Join(t.TempDir(), "app.db"), OverlayAddress: "127.0.0.1:0",
+		SupabaseURL: server.URL, SupabasePublishableKey: "publishable-test-key", CloudOverlayURL: "https://liveflow-overlay.example.com",
 	})
 	if err != nil {
 		t.Fatal(err)
@@ -179,17 +230,23 @@ func TestServiceForcesOverlayBackToLocalMode(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	settings.PublicOverlayURL = "https://overlay.example.com/"
+	settings.TikTokUsername = "@WaletAgensi"
 	saved, err := service.SaveSetupSettings(context.Background(), settings)
 	if err != nil {
 		t.Fatal(err)
 	}
-	if saved.PublicOverlayURL != "" {
-		t.Fatalf("public overlay URL was not cleared: %q", saved.PublicOverlayURL)
+	if saved.PublicOverlayURL != "https://liveflow-overlay.example.com" || saved.TikTokUsername != "waletagensi" {
+		t.Fatalf("cloud overlay settings were not saved: %+v", saved)
 	}
 	screens := service.ListOverlayScreens()
-	if len(screens) != 8 || !strings.HasPrefix(screens[0].URL, "http://127.0.0.1:") || strings.Contains(screens[0].URL, "overlay.example.com") {
-		t.Fatalf("unexpected local overlay screen: %+v", screens)
+	if len(screens) != 8 || screens[0].URL != "https://liveflow-overlay.example.com/waletagensi/screen/1" || screens[0].Status != "ready" {
+		t.Fatalf("unexpected cloud overlay screen: %+v", screens)
+	}
+	if err := service.Enqueue(domain.ExecutionJob{ID: "cloud-job", Screen: 1, Effects: []domain.EffectType{domain.EffectAlert}}); err != nil {
+		t.Fatal(err)
+	}
+	if broadcastPath != "/realtime/v1/api/broadcast/overlay:waletagensi:screen:1/events/overlay.job" {
+		t.Fatalf("unexpected cloud broadcast path: %q", broadcastPath)
 	}
 }
 

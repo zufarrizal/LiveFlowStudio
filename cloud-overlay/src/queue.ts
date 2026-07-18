@@ -10,13 +10,21 @@ export class OverlayQueue {
   constructor(
     private readonly stage: HTMLElement,
     private readonly screen: number,
-    private readonly limit = 20,
+    private limit = 20,
     private readonly onState?: (state: string) => void,
   ) {}
 
+  setLimit(limit: number): void {
+	if (!Number.isFinite(limit)) return;
+	this.limit = Math.min(1000, Math.max(0, Math.trunc(limit)));
+	const maximumWaiting = this.limit === 0 ? 1 : this.limit;
+	while (this.items.length > maximumWaiting) this.items.shift();
+  }
+
   enqueue(job: OverlayJob): void {
     if (job.screen !== this.screen || this.isDuplicate(job.id)) return;
-    if (this.items.length >= this.limit) this.items.shift();
+    const maximumWaiting = this.limit === 0 ? 1 : this.limit;
+    if (this.items.length >= maximumWaiting) this.items.shift();
     this.items.push(job);
     this.onState?.(`Queued ${this.items.length}`);
     this.playNext();

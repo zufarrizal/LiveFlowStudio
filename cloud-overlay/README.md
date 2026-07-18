@@ -30,18 +30,15 @@ Add these build environment variables:
 ```text
 VITE_SUPABASE_URL=https://aarxesjnparsdpzrjbpt.supabase.co
 VITE_SUPABASE_PUBLISHABLE_KEY=<the project's publishable key>
-VITE_SUPABASE_PRIVATE_CHANNEL=true
 ```
+
+These are optional overrides. The current Supabase project URL and publishable browser key are compiled as defaults so a clean Cloudflare deployment connects immediately.
 
 The publishable key is intended for browser use. Never add a Supabase secret key or `service_role` key to Cloudflare build variables prefixed with `VITE_`.
 
-## Supabase preparation
+## Supabase Realtime mode
 
-1. Open Authentication > Providers and enable Anonymous Sign-Ins.
-2. Run `supabase-realtime.sql` in the SQL Editor.
-3. Keep Realtime private channels enabled.
-
-The included policy lets anonymous overlay viewers receive messages but does not let them publish. A server-side publisher will be added separately; its secret must stay in a Supabase Edge Function or Cloudflare Worker secret.
+The current desktop integration sends transient jobs through the public Realtime Broadcast REST endpoint using the project's publishable key. Broadcast payloads are delivered to connected overlays and are not inserted into an application event table. Full private-channel authorization requires the planned Supabase Auth login stage.
 
 ## URLs
 

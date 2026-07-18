@@ -16,6 +16,7 @@ import (
 	"time"
 
 	"LiveFlowStudio/internal/accesscontrol"
+	"LiveFlowStudio/internal/cloudoverlay"
 	"LiveFlowStudio/internal/domain"
 	"LiveFlowStudio/internal/engine"
 	"LiveFlowStudio/internal/integrations"
@@ -41,6 +42,7 @@ type Options struct {
 	OverlayAddress         string
 	SupabaseURL            string
 	SupabasePublishableKey string
+	CloudOverlayURL        string
 }
 
 type Service struct {
@@ -69,6 +71,9 @@ type Service struct {
 	audioDirectory   string
 	pictureDirectory string
 	videoDirectory   string
+	giftDirectory    string
+	cloudOverlay     *cloudoverlay.Publisher
+	setupUsername    string
 }
 
 func New(parent context.Context, emit EmitFunc) (*Service, error) {
@@ -80,7 +85,7 @@ func New(parent context.Context, emit EmitFunc) (*Service, error) {
 	if publishableKey == "" {
 		publishableKey = accesscontrol.DefaultPublishableKey
 	}
-	return NewWithOptions(parent, emit, Options{SupabaseURL: projectURL, SupabasePublishableKey: publishableKey})
+	return NewWithOptions(parent, emit, Options{SupabaseURL: projectURL, SupabasePublishableKey: publishableKey, CloudOverlayURL: cloudoverlay.DefaultBaseURL})
 }
 
 func NewWithOptions(parent context.Context, emit EmitFunc, options Options) (*Service, error) {
@@ -103,7 +108,8 @@ func NewWithOptions(parent context.Context, emit EmitFunc, options Options) (*Se
 		eventCatalog: emptyEventCatalog(), soundLibrary: soundlibrary.New(), usernameAccess: usernameAccess,
 		audioDirectory:   filepath.Join(filepath.Dir(repo.Path()), "media", "audio"),
 		pictureDirectory: filepath.Join(filepath.Dir(repo.Path()), "media", "pictures"),
-		videoDirectory:   filepath.Join(filepath.Dir(repo.Path()), "media", "videos")}
+		videoDirectory:   filepath.Join(filepath.Dir(repo.Path()), "media", "videos"),
+		giftDirectory:    filepath.Join(filepath.Dir(repo.Path()), "media", "gifts")}
 	s.monitor = monitor.New(500, func(item domain.MonitorItem) { s.publish("runtime.monitor", item) })
 	screens, err := repo.ListOverlayScreens(ctx)
 	if err != nil {
@@ -117,19 +123,28 @@ func NewWithOptions(parent context.Context, emit EmitFunc, options Options) (*Se
 		cancel()
 		return nil, err
 	}
-	if setup.PublicOverlayURL != "" {
-		setup.PublicOverlayURL = ""
+	if strings.TrimSpace(options.CloudOverlayURL) != "" && setup.PublicOverlayURL == "" {
+		setup.PublicOverlayURL = strings.TrimRight(strings.TrimSpace(options.CloudOverlayURL), "/")
 		if _, err := repo.SaveSetupSettings(ctx, setup); err != nil {
 			repo.Close()
 			cancel()
 			return nil, err
 		}
 	}
+	if setup.PublicOverlayURL != "" && strings.TrimSpace(options.SupabaseURL) != "" && strings.TrimSpace(options.SupabasePublishableKey) != "" {
+		s.cloudOverlay, err = cloudoverlay.New(options.SupabaseURL, options.SupabasePublishableKey, setup.PublicOverlayURL)
+		if err != nil {
+			repo.Close()
+			cancel()
+			return nil, err
+		}
+	}
+	s.setupUsername = accesscontrol.NormalizeTikTokUsername(setup.TikTokUsername)
 	overlayAddress := options.OverlayAddress
 	if overlayAddress == "" {
 		overlayAddress = "127.0.0.1:18080"
 	}
-	s.overlay, err = overlay.NewConfigured(overlayAddress, screens, func(screen domain.OverlayScreen) { s.publish("overlay.status", screen) }, func(job domain.ExecutionJob, state string) {
+	s.overlay, err = overlay.NewConfigured(overlayAddress, screens, func(screen domain.OverlayScreen) { s.publish("overlay.status", s.displayOverlayScreen(screen)) }, func(job domain.ExecutionJob, state string) {
 		s.monitor.Add("overlay", "Overlay "+state, job.Name, "success")
 	})
 	if err != nil {
@@ -140,13 +155,14 @@ func NewWithOptions(parent context.Context, emit EmitFunc, options Options) (*Se
 	s.overlay.SetAudioDirectory(s.audioDirectory)
 	s.overlay.SetPictureDirectory(s.pictureDirectory)
 	s.overlay.SetVideoDirectory(s.videoDirectory)
+	s.overlay.SetGiftDirectory(s.giftDirectory)
 	if err := s.overlay.Start(); err != nil {
 		repo.Close()
 		cancel()
 		return nil, err
 	}
-	s.monitor.Add("overlay", "Local overlay ready", "http://"+s.overlay.Address(), "success")
-	s.engine = engine.New(repo, s.overlay, s.monitor, tiktok.Capabilities())
+	s.monitor.Add("overlay", "Local media server ready", "http://"+s.overlay.Address(), "success")
+	s.engine = engine.New(repo, s, s.monitor, tiktok.Capabilities())
 	s.engine.SetEffectExecutor(s.executeEffects)
 	if err := s.engine.Refresh(ctx); err != nil {
 		s.overlay.Close(context.Background())
@@ -356,6 +372,7 @@ func (s *Service) loadGiftCatalogForUsername(username string, version uint64) {
 		s.monitor.Add("live", "Gift catalog unavailable", err.Error(), "warning")
 		return
 	}
+	result.Gifts = s.localizeGiftImages(s.ctx, result.Gifts)
 	s.mu.Lock()
 	if s.catalogVersion != version || s.eventCatalog.Username != username {
 		s.mu.Unlock()
@@ -413,6 +430,7 @@ func (s *Service) RefreshEventCatalog(ctx context.Context) (domain.TikTokEventCa
 		}
 		result = loaded
 	}
+	result.Gifts = s.localizeGiftImages(ctx, result.Gifts)
 
 	s.mu.Lock()
 	s.eventCatalog.Username = result.Username
@@ -424,6 +442,52 @@ func (s *Service) RefreshEventCatalog(ctx context.Context) (domain.TikTokEventCa
 	s.mu.Unlock()
 	s.publish("tiktok.catalog", catalog)
 	return catalog, nil
+}
+
+func (s *Service) localizeGiftImages(ctx context.Context, gifts []domain.TikTokCatalogItem) []domain.TikTokCatalogItem {
+	localized := append([]domain.TikTokCatalogItem(nil), gifts...)
+	if len(localized) == 0 {
+		return localized
+	}
+	workers := 8
+	if len(localized) < workers {
+		workers = len(localized)
+	}
+	jobs := make(chan int)
+	var wait sync.WaitGroup
+	var failed atomic.Int64
+	for worker := 0; worker < workers; worker++ {
+		wait.Add(1)
+		go func() {
+			defer wait.Done()
+			for index := range jobs {
+				if localized[index].ImageURL == "" {
+					continue
+				}
+				asset, err := mediaassets.CacheRemoteImage(ctx, localized[index].ImageURL, "gift:"+localized[index].ID, s.giftDirectory)
+				if err != nil {
+					failed.Add(1)
+					continue
+				}
+				localized[index].ImageURL = "http://" + s.overlay.Address() + "/media/gift/" + url.PathEscape(asset)
+			}
+		}()
+	}
+	for index := range localized {
+		select {
+		case jobs <- index:
+		case <-ctx.Done():
+			close(jobs)
+			wait.Wait()
+			return localized
+		}
+	}
+	close(jobs)
+	wait.Wait()
+	if count := failed.Load(); count > 0 {
+		s.monitor.Add("live", "Some gift icons use TikTok CDN", fmt.Sprintf("%d of %d gift icons could not be cached locally", count, len(localized)), "warning")
+	}
+	return localized
 }
 
 func copyEventCatalog(catalog domain.TikTokEventCatalog) domain.TikTokEventCatalog {
@@ -649,7 +713,56 @@ func (s *Service) DeleteTimer(ctx context.Context, id string) error {
 	return s.timers.Reload(ctx)
 }
 
-func (s *Service) ListOverlayScreens() []domain.OverlayScreen { return s.overlay.Screens() }
+func (s *Service) Enqueue(job domain.ExecutionJob) error {
+	s.mu.RLock()
+	publisher := s.cloudOverlay
+	username := s.liveUsername
+	if username == "" {
+		username = s.setupUsername
+	}
+	s.mu.RUnlock()
+	if publisher == nil || username == "" {
+		return s.overlay.Enqueue(job)
+	}
+	queueLimit := 20
+	for _, screen := range s.overlay.Screens() {
+		if screen.ID == job.Screen {
+			queueLimit = screen.QueueLimit
+			break
+		}
+	}
+	if err := publisher.Publish(s.ctx, username, job, queueLimit); err != nil {
+		s.monitor.Add("overlay", "Cloud overlay delivery failed", err.Error(), "warning")
+		return nil
+	}
+	s.monitor.Add("overlay", "Cloud overlay job sent", fmt.Sprintf("@%s · Screen %d", username, job.Screen), "success")
+	return nil
+}
+
+func (s *Service) ListOverlayScreens() []domain.OverlayScreen {
+	screens := s.overlay.Screens()
+	for index := range screens {
+		screens[index] = s.displayOverlayScreen(screens[index])
+	}
+	return screens
+}
+
+func (s *Service) displayOverlayScreen(screen domain.OverlayScreen) domain.OverlayScreen {
+	s.mu.RLock()
+	publisher := s.cloudOverlay
+	username := s.liveUsername
+	if username == "" {
+		username = s.setupUsername
+	}
+	s.mu.RUnlock()
+	if publisher == nil || username == "" {
+		return screen
+	}
+	screen.URL = publisher.ScreenURL(username, screen.ID)
+	screen.Status = "ready"
+	screen.QueueDepth = 0
+	return screen
+}
 func (s *Service) SetOverlayQueueLimit(ctx context.Context, id, limit int) error {
 	if err := s.store.SetOverlayQueueLimit(ctx, id, limit); err != nil {
 		return err
@@ -665,7 +778,12 @@ func (s *Service) SetupSettings(ctx context.Context) (domain.SetupSettings, erro
 }
 
 func (s *Service) SaveSetupSettings(ctx context.Context, settings domain.SetupSettings) (domain.SetupSettings, error) {
-	settings.PublicOverlayURL = ""
+	s.mu.RLock()
+	publisherConfigured := s.cloudOverlay != nil
+	s.mu.RUnlock()
+	if publisherConfigured && settings.PublicOverlayURL == "" {
+		settings.PublicOverlayURL = cloudoverlay.DefaultBaseURL
+	}
 	settings.TikTokUsername = accesscontrol.NormalizeTikTokUsername(settings.TikTokUsername)
 	if settings.TikTokUsername != "" {
 		if err := s.requireTikTokUsernameAccess(ctx, settings.TikTokUsername); err != nil {
@@ -678,6 +796,7 @@ func (s *Service) SaveSetupSettings(ctx context.Context, settings domain.SetupSe
 	}
 	if err == nil {
 		s.mu.Lock()
+		s.setupUsername = saved.TikTokUsername
 		if s.liveUsername == "" && s.eventCatalog.Username != "" && s.eventCatalog.Username != saved.TikTokUsername {
 			s.catalogVersion++
 			s.eventCatalog = emptyEventCatalog()
@@ -686,6 +805,9 @@ func (s *Service) SaveSetupSettings(ctx context.Context, settings domain.SetupSe
 		s.mu.Unlock()
 		s.publish("tiktok.catalog", catalog)
 		s.publish("setup.updated", saved)
+		for _, screen := range s.ListOverlayScreens() {
+			s.publish("overlay.status", screen)
+		}
 	}
 	return saved, err
 }
@@ -902,7 +1024,11 @@ func (s *Service) ImportSettings(ctx context.Context, path string) (domain.Impor
 	if err := decoder.Decode(&archive); err != nil {
 		return result, fmt.Errorf("decode configuration: %w", err)
 	}
-	archive.Setup.PublicOverlayURL = ""
+	currentSetup, err := s.store.SetupSettings(ctx)
+	if err != nil {
+		return result, err
+	}
+	archive.Setup.PublicOverlayURL = currentSetup.PublicOverlayURL
 	archive.Setup.TikTokUsername = accesscontrol.NormalizeTikTokUsername(archive.Setup.TikTokUsername)
 	if archive.Setup.TikTokUsername != "" {
 		if err := s.requireTikTokUsernameAccess(ctx, archive.Setup.TikTokUsername); err != nil {
@@ -919,6 +1045,9 @@ func (s *Service) ImportSettings(ctx context.Context, path string) (domain.Impor
 	if err := s.engine.Refresh(ctx); err != nil {
 		return result, err
 	}
+	s.mu.Lock()
+	s.setupUsername = archive.Setup.TikTokUsername
+	s.mu.Unlock()
 	if err := s.timers.Reload(ctx); err != nil {
 		return result, err
 	}
