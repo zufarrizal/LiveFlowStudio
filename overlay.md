@@ -173,7 +173,95 @@ Request dari aplikasi desktop harus memakai token publisher per username. Token 
 
 ## Media cloud
 
-Animation, YouTube, dan Alert sudah dapat dikirim sepenuhnya. Picture/GIF dan video lokal masih memerlukan upload ke Supabase Storage agar dapat dibaca dari halaman HTTPS. File lokal `127.0.0.1` tidak dapat digunakan oleh overlay cloud.
+### Target: media lokal tanpa Supabase Storage
+
+Picture/GIF, audio, dan video tetap disimpan di komputer pengguna. File tidak diunggah permanen ke Supabase Storage. Cloudflare Worker + Durable Object bertindak sebagai relay sementara agar media lokal dapat dibuka melalui URL HTTPS `workers.dev`.
+
+Contoh URL publik:
+
+```text
+https://liveflow-overlay.liveflowstudio.workers.dev/<username>/media/<asset-id>
+```
+
+URL hanya memakai `asset-id`; nama folder dan lokasi file asli pada komputer tidak boleh dikirim ke browser atau dicatat di log Cloudflare.
+
+### Alur pengiriman media
+
+```text
+Cloud Overlay / TikTok Studio
+    -> GET workers.dev/<username>/media/<asset-id>
+    -> Worker meneruskan permintaan ke Durable Object username
+    -> Durable Object mengirim media.request melalui WebSocket publisher
+    -> Aplikasi Go membaca file lokal berdasarkan asset-id
+    -> Aplikasi mengirim metadata dan binary chunk melalui WebSocket
+    -> Worker melakukan streaming response HTTPS ke overlay
+```
+
+Aplikasi desktop membuka satu koneksi publisher keluar melalui `wss://`. Karena koneksi berasal dari aplikasi menuju Cloudflare, pengguna tidak perlu membuka port router, memasang `cloudflared`, memiliki domain sendiri, atau menjalankan aplikasi tambahan.
+
+### Kontrak publisher media
+
+Pesan permintaan dari Durable Object ke aplikasi:
+
+```json
+{
+  "type": "media.request",
+  "requestId": "unique-request-id",
+  "assetId": "local-asset-id",
+  "range": "bytes=0-1048575"
+}
+```
+
+Balasan metadata dari aplikasi:
+
+```json
+{
+  "type": "media.response",
+  "requestId": "unique-request-id",
+  "status": 206,
+  "contentType": "video/mp4",
+  "contentLength": 1048576,
+  "contentRange": "bytes 0-1048575/7340032"
+}
+```
+
+Setelah metadata, aplikasi mengirim binary chunk yang dikaitkan dengan `requestId`. Chunk harus dikirim dengan backpressure agar penggunaan memori aplikasi dan Worker tetap terkendali.
+
+### Ketentuan video dan audio
+
+- Worker harus mendukung header HTTP `Range` dan response `206 Partial Content` supaya video dapat diputar, dicari, dan dilanjutkan oleh browser.
+- Response media harus mengirim `Content-Type`, `Content-Length`, `Accept-Ranges`, dan `Content-Range` yang benar.
+- Terapkan ukuran chunk, batas jumlah stream bersamaan, timeout, pembatalan request, dan respons yang jelas ketika aplikasi sedang offline.
+- Gunakan `Cache-Control: no-store` untuk tahap awal agar media tidak tersimpan permanen di edge cache.
+- Audio yang memang dijalankan langsung oleh aplikasi desktop tidak perlu melewati overlay. Relay audio hanya digunakan jika audio harus terdengar dari browser overlay.
+
+### Keamanan
+
+- Koneksi publisher memakai token rahasia per username dan token tidak diletakkan pada URL overlay.
+- Durable Object hanya menerima satu publisher aktif yang sah untuk username tersebut.
+- Validasi `asset-id`, jenis media, ukuran file, range, origin, dan jumlah request.
+- Jangan menerima path file dari browser. Pemetaan `asset-id` ke path hanya berada di SQLite/aplikasi lokal.
+- Gunakan `requestId`, `sessionId`, sequence, dan masa berlaku permintaan untuk mencegah replay atau respons tertukar.
+
+### Batasan operasional
+
+- Aplikasi desktop harus tetap berjalan dan terhubung ke internet selama media digunakan.
+- Kecepatan pemutaran bergantung pada kecepatan upload komputer pengguna.
+- Media dikirim kembali setiap kali diminta dan tidak tersedia saat aplikasi offline.
+- Cloudflare Workers dan Durable Objects tetap memiliki batas request, durasi, WebSocket, dan bandwidth sesuai paket Cloudflare yang dipakai.
+- Untuk file besar atau penonton banyak, penyimpanan objek seperti R2 dapat menjadi opsi lanjutan, tetapi tidak diwajibkan untuk rancangan awal.
+
+### Kebutuhan implementasi
+
+Tidak ada aplikasi tambahan yang perlu dipasang oleh pembeli. Dukungan publisher WebSocket, pembacaan file, chunking, Range, reconnect, dan autentikasi dikompilasi langsung ke `LiveFlowStudio.exe`.
+
+Pengembang tetap perlu:
+
+1. Menambahkan Durable Object, route media, dan binding pada konfigurasi Worker.
+2. Menyimpan publisher secret sebagai Cloudflare secret, bukan di repository.
+3. Menambahkan publisher WebSocket dan registry asset lokal pada backend Go.
+4. Mengubah renderer cloud agar URL media menggunakan route HTTPS `workers.dev`.
+5. Menguji Picture/GIF, video seek, reconnect, aplikasi offline, dan beberapa request bersamaan.
 
 ## Verifikasi
 
@@ -181,3 +269,4 @@ Animation, YouTube, dan Alert sudah dapat dikirim sepenuhnya. Picture/GIF dan vi
 - Unit test TypeScript memvalidasi route, payload, visual effect filtering, dan queue limit.
 - Integration test opsional mengirim Broadcast nyata ke Supabase.
 - Browser test telah membuktikan alert dan animasi diterima pada topic `waletagensi/screen/1`.
+- Integration test media memverifikasi binary chunk, HTTP Range, seek video, timeout, dan penghentian stream ketika overlay ditutup.
