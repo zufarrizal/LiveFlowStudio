@@ -324,9 +324,9 @@
 .goal-preview-row > span { min-width: 64px; color: #aaa; font-size: 10px; }
 .goal-preview { --preview-progress: #941e41; --preview-remaining: #5ab1d6; --preview-background: rgb(23 139 189 / 60%); --preview-font: #d6eaff; min-height: 70px; padding: 8px 12px; overflow: hidden; border-radius: 7px; color: var(--preview-font); background: var(--preview-background); font-size: 12px; }
 .goal-preview-header { min-width: 0; margin-bottom: 6px; display: flex; align-items: baseline; justify-content: space-between; gap: 14px; }
-.goal-preview-header > strong { min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; font-size: 13px; }
+.goal-preview-header > strong { min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; font-size: 17px; }
 .goal-preview-data { flex: 0 0 auto; display: flex; align-items: baseline; gap: 3px; white-space: nowrap; line-height: 1; }
-.goal-preview-data b:first-child { font-size: 22px; }.goal-preview-data b:not(:first-child) { font-size: 17px; }.goal-preview-data i { opacity: .6; font-size: 14px; }.goal-preview-data small { margin-left: 3px; font-size: 9px; opacity: .8; }
+.goal-preview-data b, .goal-preview-data i, .goal-preview-data small { font-size: 17px; }.goal-preview-data i { opacity: .6; }.goal-preview-data small { margin-left: 3px; opacity: .8; }
 .goal-preview-track { position: relative; height: 23px; overflow: hidden; border: 2px solid rgb(255 255 255 / 25%); border-radius: 5px; background: var(--preview-remaining); }
 .goal-preview-track i { position: absolute; inset: 0 auto 0 0; background: var(--preview-progress); }
 .goal-preview-track span { position: absolute; inset: 0; display: grid; place-items: center; color: white; font-size: 15px; font-style: normal; font-weight: 800; text-shadow: 0 1px 4px #000; }

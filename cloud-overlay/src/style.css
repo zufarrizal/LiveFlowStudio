@@ -62,7 +62,7 @@ body,
   overflow: hidden;
   text-overflow: ellipsis;
   white-space: nowrap;
-  font-size: clamp(17px, calc(var(--goal-font-size) * .5), 30px);
+  font-size: clamp(23px, calc(var(--goal-font-size) * .82), 56px);
   line-height: 1;
   text-shadow: 0 2px 8px rgb(0 0 0 / 40%);
 }
@@ -101,17 +101,19 @@ body,
   align-items: baseline;
   gap: .16em;
   white-space: nowrap;
-  font-size: clamp(28px, var(--goal-font-size), 68px);
+  font-size: clamp(23px, calc(var(--goal-font-size) * .82), 56px);
   font-weight: 800;
   line-height: .86;
   text-align: right;
   text-shadow: 0 2px 8px rgb(0 0 0 / 45%);
 }
 
-.goal-current { font-size: 1.12em; }
-.goal-separator { font-size: .7em; opacity: .62; }
-.goal-target { font-size: .82em; opacity: .92; }
-.goal-unit { margin-left: .25em; font-size: .34em; font-weight: 700; opacity: .84; }
+.goal-current,
+.goal-separator,
+.goal-target { font-size: 1em; }
+.goal-separator { opacity: .62; }
+.goal-target { opacity: .92; }
+.goal-unit { margin-left: .25em; font-size: 1em; font-weight: 700; opacity: .84; }
 
 .goal-parallelogram .goal-progress {
   margin-inline: 12px;
