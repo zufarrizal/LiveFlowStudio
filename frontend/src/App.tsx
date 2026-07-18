@@ -4,7 +4,7 @@ import {
   faBolt, faCommentDots, faHeart, faRightToBracket, faShareNodes, faStar, faTerminal, faUserPlus,
 } from '@fortawesome/free-solid-svg-icons';
 import type {IconDefinition} from '@fortawesome/fontawesome-svg-core';
-import {Check, Clipboard, LoaderCircle, Pencil, Plus, RefreshCw, Save, Search, Trash2, TriangleAlert, X} from 'lucide-react';
+import {Check, ChevronDown, Clipboard, LoaderCircle, Pencil, Plus, RefreshCw, Save, Search, Trash2, TriangleAlert, X} from 'lucide-react';
 import './App.css';
 import {ActionEditorModal} from './components/ActionEditorModal';
 import {AppShell} from './components/AppShell';
@@ -103,6 +103,8 @@ function ActionsEventsPage({onNavigate}: {onNavigate: (module: string) => void})
   const [presets, setPresets] = useState<ActionPreset[]>([]);
   const [presetBusy, setPresetBusy] = useState(false);
   const [presetEditor, setPresetEditor] = useState<{mode: 'create' | 'rename'; name: string} | null>(null);
+  const [presetDropdownOpen, setPresetDropdownOpen] = useState(false);
+  const presetDropdownRef = useRef<HTMLDivElement>(null);
   const [actions, setActions] = useState<ActionItem[]>([]);
   const [events, setEvents] = useState<EventRule[]>([]);
   const [screens, setScreens] = useState<OverlayScreen[]>(initialScreens);
@@ -122,6 +124,22 @@ function ActionsEventsPage({onNavigate}: {onNavigate: (module: string) => void})
   const [toasts, setToasts] = useState<ToastItem[]>([]);
   const overlaySettingsDirty = screens.some((screen) => savedQueueLimits[screen.id] !== screen.queueLimit);
   const activePreset = presets.find((preset) => preset.active);
+
+  useEffect(() => {
+    if (!presetDropdownOpen) return;
+    const closeDropdown = (event: MouseEvent) => {
+      if (!presetDropdownRef.current?.contains(event.target as Node)) setPresetDropdownOpen(false);
+    };
+    const closeOnEscape = (event: KeyboardEvent) => {
+      if (event.key === 'Escape') setPresetDropdownOpen(false);
+    };
+    document.addEventListener('mousedown', closeDropdown);
+    document.addEventListener('keydown', closeOnEscape);
+    return () => {
+      document.removeEventListener('mousedown', closeDropdown);
+      document.removeEventListener('keydown', closeOnEscape);
+    };
+  }, [presetDropdownOpen]);
 
   const giftCatalogByCondition = useMemo(() => {
     const indexed = new Map<string, TikTokEventCatalog['gifts'][number]>();
@@ -252,6 +270,7 @@ function ActionsEventsPage({onNavigate}: {onNavigate: (module: string) => void})
   };
 
   const selectPreset = async (id: string) => {
+    setPresetDropdownOpen(false);
     if (!hasWailsRuntime() || id === activePreset?.id) return;
     setPresetBusy(true);
     try {
@@ -287,14 +306,15 @@ function ActionsEventsPage({onNavigate}: {onNavigate: (module: string) => void})
     }
   };
 
-  const deletePreset = async () => {
-    if (!activePreset || presets.length <= 1 || !hasWailsRuntime()) return;
-    if (!window.confirm(`Delete preset "${activePreset.name}" and all of its Actions and Events?`)) return;
+  const deletePreset = async (preset: ActionPreset) => {
+    if (presets.length <= 1 || !hasWailsRuntime()) return;
+    setPresetDropdownOpen(false);
+    if (!window.confirm(`Delete preset "${preset.name}" and all of its Actions and Events?`)) return;
     setPresetBusy(true);
     try {
-      await DeleteActionPreset(activePreset.id);
+      await DeleteActionPreset(preset.id);
       await reloadActivePreset();
-      notify('Preset deleted', activePreset.name);
+      notify('Preset deleted', preset.name);
     } catch (error) {
       notify('Preset was not deleted', error instanceof Error ? error.message : String(error));
     } finally {
@@ -420,17 +440,27 @@ function ActionsEventsPage({onNavigate}: {onNavigate: (module: string) => void})
             <strong>{activePreset?.name || (loadingConfiguration ? 'Loading...' : 'No preset')}</strong>
             <small>{activePreset ? `${activePreset.actionCount} Actions · ${activePreset.eventCount} Events` : 'Actions and Events are grouped together'}</small>
           </div>
-          <label className="preset-select">
-            <span>Preset</span>
-            <select disabled={loadingConfiguration || presetBusy || presets.length === 0} value={activePreset?.id || ''} onChange={(event) => void selectPreset(event.target.value)}>
-              {presets.map((preset) => <option key={preset.id} value={preset.id}>{preset.name}</option>)}
-            </select>
-          </label>
-          <span className="preset-limit">{presets.length} / 10</span>
-          <div className="preset-actions">
-            <button disabled={loadingConfiguration || presetBusy || presets.length >= 10} onClick={() => setPresetEditor({mode: 'create', name: ''})} type="button"><Plus size={15}/> New</button>
-            <button disabled={!activePreset || loadingConfiguration || presetBusy} onClick={() => setPresetEditor({mode: 'rename', name: activePreset?.name || ''})} type="button"><Pencil size={14}/> Rename</button>
-            <button className="danger" disabled={!activePreset || presets.length <= 1 || loadingConfiguration || presetBusy} onClick={() => void deletePreset()} type="button"><Trash2 size={14}/> Delete</button>
+          <div className="preset-controls">
+            <div className="preset-picker" ref={presetDropdownRef}>
+              <span className="preset-picker-label">Preset</span>
+              <button className="preset-picker-trigger" aria-expanded={presetDropdownOpen} disabled={loadingConfiguration || presetBusy || presets.length === 0} onClick={() => setPresetDropdownOpen((open) => !open)} type="button">
+                <span>{activePreset?.name || 'Select preset'}</span><ChevronDown className={presetDropdownOpen ? 'open' : ''} size={16}/>
+              </button>
+              {presetDropdownOpen && <div className="preset-dropdown" role="listbox" aria-label="Available presets">
+                {presets.map((preset) => <div className={`preset-dropdown-row${preset.active ? ' active' : ''}`} key={preset.id}>
+                  <button className="preset-dropdown-option" aria-selected={preset.active} onClick={() => void selectPreset(preset.id)} role="option" type="button">
+                    <span><strong>{preset.name}</strong><small>{preset.actionCount} Actions · {preset.eventCount} Events</small></span>
+                    {preset.active && <Check size={15}/>}
+                  </button>
+                  <button className="preset-dropdown-delete" aria-label={`Delete preset ${preset.name}`} disabled={presetBusy || presets.length <= 1} onClick={() => void deletePreset(preset)} title={presets.length <= 1 ? 'The last preset cannot be deleted' : `Delete ${preset.name}`} type="button"><Trash2 size={14}/></button>
+                </div>)}
+              </div>}
+            </div>
+            <span className="preset-limit">{presets.length} / 10</span>
+            <div className="preset-actions">
+              <button disabled={loadingConfiguration || presetBusy || presets.length >= 10} onClick={() => setPresetEditor({mode: 'create', name: ''})} type="button"><Plus size={15}/> New</button>
+              <button disabled={!activePreset || loadingConfiguration || presetBusy} onClick={() => setPresetEditor({mode: 'rename', name: activePreset?.name || ''})} type="button"><Pencil size={14}/> Rename</button>
+            </div>
           </div>
         </section>
 
