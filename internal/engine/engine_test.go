@@ -228,3 +228,19 @@ func TestAutomaticPointsUsesSubscriberBonusAndFractionCarry(t *testing.T) {
 		t.Fatalf("expected fractional carry to award one point, got %d", repo.balances["fractional"])
 	}
 }
+
+func TestPointsAwardedObserverIncludesActionPoints(t *testing.T) {
+	action := domain.Action{ID: "points", Name: "Award Points", Enabled: true, Effects: []domain.EffectType{domain.EffectTTS}, Screen: 1, Duration: 1, Volume: 100, PointsAdd: 5}
+	rule := domain.EventRule{ID: "follow-points", Active: true, Audience: domain.AudienceEveryone, Trigger: domain.TriggerFollow, AllActionIDs: []string{action.ID}}
+	repo := &fakeRepo{enabled: true, actions: []domain.Action{action}, rules: []domain.EventRule{rule}, balances: map[string]int64{}, levels: map[string]int{}}
+	engine := New(repo, &fakeOverlay{}, fakeMonitor{}, domain.CapabilitySet{domain.TriggerFollow: true})
+	var awarded int64
+	engine.SetPointsAwardedObserver(func(_ context.Context, value int64) { awarded += value })
+	if err := engine.Refresh(context.Background()); err != nil {
+		t.Fatal(err)
+	}
+	engine.Process(context.Background(), domain.NormalizedEvent{ProviderMessageID: 1, SessionID: "room", Trigger: domain.TriggerFollow, User: domain.UserContext{ID: "viewer"}})
+	if awarded != 5 {
+		t.Fatalf("points observer received %d, want 5", awarded)
+	}
+}

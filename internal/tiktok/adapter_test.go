@@ -32,6 +32,14 @@ func TestNormalizeGiftUsesGiftStreakTracker(t *testing.T) {
 	}
 }
 
+func TestNormalizeViewerCount(t *testing.T) {
+	msg := &pb.WebcastRoomUserSeqMessage{Common: &pb.Common{MsgId: 42}, Total: 321}
+	normalized, ok := normalize(events.Event{Type: events.EventRoomUserSeq, Data: msg}, "room", helpers.NewGiftStreakTracker(), helpers.NewLikeAccumulator())
+	if !ok || normalized.Trigger != domain.TriggerViewerCount || normalized.ViewerCount != 321 {
+		t.Fatalf("unexpected viewer event: %+v", normalized)
+	}
+}
+
 func TestSubscriberEmoteRequiresSubscriberIdentity(t *testing.T) {
 	message := &pb.WebcastEmoteChatMessage{Common: &pb.Common{MsgId: 1}, User: &pb.User{Id: 1}, EmoteList: []*pb.Emote{{EmoteId: "wave"}}}
 	if _, ok := normalize(events.Event{Type: events.EventEmoteChat, Data: message}, "room", helpers.NewGiftStreakTracker(), helpers.NewLikeAccumulator()); ok {

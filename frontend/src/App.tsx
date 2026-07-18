@@ -10,6 +10,7 @@ import {ActionEditorModal} from './components/ActionEditorModal';
 import {AppShell} from './components/AppShell';
 import {CatalogIcon, CatalogItemSelect} from './components/CatalogItemSelect';
 import {EventEditorModal} from './components/EventEditorModal';
+import {GoalsPage} from './components/GoalsPage';
 import {SetupPage} from './pages/SetupPage';
 import {initialScreens, initialTimers} from './mockData';
 import type {ActionItem, AudienceType, EffectType, EventRule, OverlayScreen, SetupSettings, TikTokEventCatalog, TimerRule, ToastItem, TriggerType} from './types';
@@ -484,11 +485,13 @@ function App() {
     };
   }, []);
 
-  const location = module === 'Actions' ? 'Actions & Events' : module;
+  const location = module === 'Actions' ? 'Actions & Events' : module === 'Overlays' ? 'Goal Overlays' : module;
   const page = module === 'Setup'
     ? <SetupPage connecting={connecting} live={live} onLiveToggle={toggleLive} onSettingsSaved={(settings) => void refreshProfile(settings.tiktokUsername)}/>
     : module === 'Actions'
       ? <ActionsEventsPage onNavigate={setModule}/>
+      : module === 'Overlays'
+        ? <GoalsPage/>
       : <div className="module-placeholder"><h1>{module}</h1><p>This module uses the shared LiveFlow header and navigation. Its feature page will be implemented in a later stage.</p></div>;
 
   return <AppShell activeModule={module} avatarUrl={profile.avatarUrl} connecting={connecting} live={live} location={location} nickname={profile.nickname} onLiveToggle={() => void toggleLive().catch((error) => console.error('TikTok connection failed', error))} onNavigate={setModule} username={profile.username}>{page}</AppShell>;

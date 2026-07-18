@@ -30,6 +30,10 @@ type broadcastPayload struct {
 	QueueLimit int                 `json:"queueLimit"`
 }
 
+type goalsBroadcastPayload struct {
+	Goals []domain.GoalOverlay `json:"goals"`
+}
+
 func New(projectURL, publishableKey, baseURL string) (*Publisher, error) {
 	projectURL = strings.TrimRight(strings.TrimSpace(projectURL), "/")
 	publishableKey = strings.TrimSpace(publishableKey)
@@ -81,6 +85,44 @@ func (p *Publisher) ScreenURL(username string, screen int) string {
 	return p.baseURL + "/" + url.PathEscape(username) + "/screen/" + strconv.Itoa(screen)
 }
 
+func GoalTopic(username string) (string, error) {
+	username = NormalizeUsername(username)
+	if username == "" {
+		return "", errors.New("TikTok username is required for cloud goals")
+	}
+	return "goals:" + username, nil
+}
+
+func validGoalMetric(metric domain.GoalMetric) bool {
+	switch metric {
+	case domain.GoalLikes, domain.GoalShares, domain.GoalFollows, domain.GoalViewers, domain.GoalCoins,
+		domain.GoalPoints, domain.GoalSubscribers, domain.GoalCustom1, domain.GoalCustom2, domain.GoalCustom3:
+		return true
+	default:
+		return false
+	}
+}
+
+func (p *Publisher) GoalURL(username string, metric domain.GoalMetric) string {
+	username = NormalizeUsername(username)
+	if username == "" || !validGoalMetric(metric) {
+		return ""
+	}
+	return p.baseURL + "/" + url.PathEscape(username) + "/goal/" + url.PathEscape(string(metric))
+}
+
+func (p *Publisher) PublishGoals(ctx context.Context, username string, goals []domain.GoalOverlay) error {
+	topic, err := GoalTopic(username)
+	if err != nil {
+		return err
+	}
+	body, err := json.Marshal(goalsBroadcastPayload{Goals: goals})
+	if err != nil {
+		return fmt.Errorf("encode cloud goals: %w", err)
+	}
+	return p.publishBroadcast(ctx, topic, "goals.state", body)
+}
+
 func (p *Publisher) Publish(ctx context.Context, username string, job domain.ExecutionJob, queueLimit int) error {
 	topic, err := Topic(username, job.Screen)
 	if err != nil {
@@ -95,10 +137,14 @@ func (p *Publisher) Publish(ctx context.Context, username string, job domain.Exe
 	if err != nil {
 		return fmt.Errorf("encode cloud overlay job: %w", err)
 	}
-	endpoint := p.projectURL + "/realtime/v1/api/broadcast/" + url.PathEscape(topic) + "/events/overlay.job"
+	return p.publishBroadcast(ctx, topic, "overlay.job", body)
+}
+
+func (p *Publisher) publishBroadcast(ctx context.Context, topic, event string, body []byte) error {
+	endpoint := p.projectURL + "/realtime/v1/api/broadcast/" + url.PathEscape(topic) + "/events/" + url.PathEscape(event)
 	request, err := http.NewRequestWithContext(ctx, http.MethodPost, endpoint, bytes.NewReader(body))
 	if err != nil {
-		return fmt.Errorf("create cloud overlay request: %w", err)
+		return fmt.Errorf("create cloud broadcast request: %w", err)
 	}
 	request.Header.Set("apikey", p.publishableKey)
 	request.Header.Set("Content-Type", "application/json")
@@ -106,15 +152,15 @@ func (p *Publisher) Publish(ctx context.Context, username string, job domain.Exe
 	request.Header.Set("User-Agent", "LiveFlowStudio/1.0")
 	response, err := p.httpClient.Do(request)
 	if err != nil {
-		return fmt.Errorf("send cloud overlay job: %w", err)
+		return fmt.Errorf("send cloud broadcast: %w", err)
 	}
 	defer response.Body.Close()
 	responseBody, readErr := io.ReadAll(io.LimitReader(response.Body, 64<<10))
 	if readErr != nil {
-		return fmt.Errorf("read cloud overlay response: %w", readErr)
+		return fmt.Errorf("read cloud broadcast response: %w", readErr)
 	}
 	if response.StatusCode < http.StatusOK || response.StatusCode >= http.StatusMultipleChoices {
-		return fmt.Errorf("cloud overlay returned HTTP %d: %s", response.StatusCode, strings.TrimSpace(string(responseBody)))
+		return fmt.Errorf("cloud broadcast returned HTTP %d: %s", response.StatusCode, strings.TrimSpace(string(responseBody)))
 	}
 	return nil
 }

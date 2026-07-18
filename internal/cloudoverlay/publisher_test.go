@@ -61,3 +61,35 @@ func TestPublisherReportsCloudFailure(t *testing.T) {
 		t.Fatalf("unexpected error: %v", err)
 	}
 }
+
+func TestPublisherBroadcastsAllGoalsToUsernameTopic(t *testing.T) {
+	server := httptest.NewServer(http.HandlerFunc(func(writer http.ResponseWriter, request *http.Request) {
+		if request.URL.Path != "/realtime/v1/api/broadcast/goals:waletagensi/events/goals.state" {
+			http.Error(writer, "unexpected path", http.StatusBadRequest)
+			return
+		}
+		var payload goalsBroadcastPayload
+		if err := json.NewDecoder(request.Body).Decode(&payload); err != nil {
+			http.Error(writer, err.Error(), http.StatusBadRequest)
+			return
+		}
+		if len(payload.Goals) != 1 || payload.Goals[0].Metric != domain.GoalLikes || payload.Goals[0].Current != 25 {
+			http.Error(writer, "unexpected goals", http.StatusBadRequest)
+			return
+		}
+		writer.WriteHeader(http.StatusAccepted)
+	}))
+	defer server.Close()
+	publisher, err := New(server.URL, "publishable-test", "https://overlay.example.com")
+	if err != nil {
+		t.Fatal(err)
+	}
+	goal := domain.DefaultGoalOverlays()[0]
+	goal.Current = 25
+	if err := publisher.PublishGoals(context.Background(), "@WaletAgensi", []domain.GoalOverlay{goal}); err != nil {
+		t.Fatal(err)
+	}
+	if got := publisher.GoalURL("@WaletAgensi", domain.GoalLikes); got != "https://overlay.example.com/waletagensi/goal/likes" {
+		t.Fatalf("unexpected goal URL: %s", got)
+	}
+}

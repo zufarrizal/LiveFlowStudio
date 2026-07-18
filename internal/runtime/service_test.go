@@ -82,6 +82,71 @@ func TestServiceProcessesSimulatedEventWithoutPersistingEvents(t *testing.T) {
 	t.Fatal("simulated follow event was not processed")
 }
 
+func TestGoalProgressFromSimulatorAndActionPersistsInSQLite(t *testing.T) {
+	databasePath := filepath.Join(t.TempDir(), "goals.db")
+	service, err := NewWithOptions(context.Background(), nil, Options{DatabasePath: databasePath, OverlayAddress: "127.0.0.1:0"})
+	if err != nil {
+		t.Fatal(err)
+	}
+
+	if err := service.Simulate(domain.TriggerLikes, "23"); err != nil {
+		service.Close()
+		t.Fatal(err)
+	}
+	deadline := time.Now().Add(2 * time.Second)
+	for {
+		goals, listErr := service.ListGoals(context.Background())
+		if listErr != nil {
+			service.Close()
+			t.Fatal(listErr)
+		}
+		for _, goal := range goals {
+			if goal.Metric == domain.GoalLikes && goal.Current == 23 {
+				goto likesUpdated
+			}
+		}
+		if time.Now().After(deadline) {
+			service.Close()
+			t.Fatal("simulated likes did not update the Like Goal")
+		}
+		time.Sleep(10 * time.Millisecond)
+	}
+
+likesUpdated:
+	if err := service.executeEffects(context.Background(), domain.ExecutionJob{
+		Name: "Increase Custom Goal", Effects: []domain.EffectType{domain.EffectGoal},
+		Settings: map[string]interface{}{"goalMetric": "custom2", "goalOperation": "add", "goalValue": float64(7)},
+	}); err != nil {
+		service.Close()
+		t.Fatal(err)
+	}
+	if err := service.Close(); err != nil {
+		t.Fatal(err)
+	}
+
+	reopened, err := NewWithOptions(context.Background(), nil, Options{DatabasePath: databasePath, OverlayAddress: "127.0.0.1:0"})
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer reopened.Close()
+	goals, err := reopened.ListGoals(context.Background())
+	if err != nil {
+		t.Fatal(err)
+	}
+	want := map[domain.GoalMetric]int64{domain.GoalLikes: 23, domain.GoalCustom2: 7}
+	for _, goal := range goals {
+		if value, ok := want[goal.Metric]; ok {
+			if goal.Current != value {
+				t.Fatalf("goal %s current=%d, want %d", goal.Metric, goal.Current, value)
+			}
+			delete(want, goal.Metric)
+		}
+	}
+	if len(want) != 0 {
+		t.Fatalf("persisted goals were not found: %+v", want)
+	}
+}
+
 func TestGiftCatalogImageURLIsReplacedWithLocalMediaURL(t *testing.T) {
 	imageServer := httptest.NewServer(http.HandlerFunc(func(writer http.ResponseWriter, _ *http.Request) {
 		writer.Header().Set("Content-Type", "image/png")

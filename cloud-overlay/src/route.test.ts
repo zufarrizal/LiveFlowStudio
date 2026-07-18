@@ -8,10 +8,18 @@ describe('overlay route', () => {
 
   it('creates a screen-specific Realtime topic', () => {
     expect(parseOverlayRoute('/waletagensi/screen/3')).toEqual({
+	  kind: 'screen',
       username: 'waletagensi',
       screen: 3,
       topic: 'overlay:waletagensi:screen:3',
     });
+  });
+
+  it('creates a username goal topic and validates the metric', () => {
+    expect(parseOverlayRoute('/waletagensi/goal/likes')).toEqual({
+      kind: 'goal', username: 'waletagensi', metric: 'likes', topic: 'goals:waletagensi',
+    });
+    expect(parseOverlayRoute('/waletagensi/goal/unknown')).toBeNull();
   });
 
   it('rejects invalid usernames and screens', () => {

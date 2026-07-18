@@ -1,5 +1,5 @@
 import {describe, expect, it} from 'vitest';
-import {extractOverlayJob, extractQueueLimit} from './payload';
+import {extractGoalState, extractOverlayJob, extractQueueLimit} from './payload';
 
 describe('overlay payload', () => {
   it('keeps only visual effects and accepts the broadcast envelope', () => {
@@ -18,5 +18,13 @@ describe('overlay payload', () => {
   it('reads and clamps the screen queue limit from the broadcast envelope', () => {
     expect(extractQueueLimit({payload: {queueLimit: 12}})).toBe(12);
     expect(extractQueueLimit({payload: {queueLimit: 5000}})).toBe(1000);
+  });
+
+  it('extracts one metric from a goal snapshot', () => {
+    expect(extractGoalState({payload: {goals: [{
+      metric: 'likes', title: 'Like Goal', current: 64, target: 100, style: 3,
+      appearance: {font: 'Nunito', showTitle: true},
+    }]}}, 'likes')).toMatchObject({metric: 'likes', current: 64, target: 100, style: 3});
+    expect(extractGoalState({payload: {goals: []}}, 'likes')).toBeNull();
   });
 });

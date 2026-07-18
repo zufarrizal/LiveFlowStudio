@@ -208,6 +208,54 @@ func (a *App) SetOverlayQueueLimit(screen, limit int) error {
 	return service.SetOverlayQueueLimit(a.ctx, screen, limit)
 }
 
+func (a *App) ListGoals() ([]domain.GoalOverlay, error) {
+	service, err := a.service()
+	if err != nil {
+		return nil, err
+	}
+	return service.ListGoals(a.ctx)
+}
+
+func (a *App) SaveGoal(goal domain.GoalOverlay) (domain.GoalOverlay, error) {
+	service, err := a.service()
+	if err != nil {
+		return goal, err
+	}
+	return service.SaveGoal(a.ctx, goal)
+}
+
+func (a *App) GetGoalSettings() (domain.GoalSettings, error) {
+	service, err := a.service()
+	if err != nil {
+		return domain.GoalSettings{}, err
+	}
+	return service.GoalSettings(a.ctx)
+}
+
+func (a *App) SaveGoalSettings(settings domain.GoalSettings) (domain.GoalSettings, error) {
+	service, err := a.service()
+	if err != nil {
+		return settings, err
+	}
+	return service.SaveGoalSettings(a.ctx, settings)
+}
+
+func (a *App) AdjustGoal(metric, operation string, value int64) (domain.GoalOverlay, error) {
+	service, err := a.service()
+	if err != nil {
+		return domain.GoalOverlay{}, err
+	}
+	return service.AdjustGoal(a.ctx, domain.GoalAdjustment{Metric: domain.GoalMetric(metric), Operation: operation, Value: value})
+}
+
+func (a *App) TestGoal(metric string) error {
+	service, err := a.service()
+	if err != nil {
+		return err
+	}
+	return service.TestGoal(a.ctx, domain.GoalMetric(metric))
+}
+
 func (a *App) SimulateEvent(trigger, condition string) error {
 	service, err := a.service()
 	if err != nil {

@@ -115,6 +115,46 @@ export type OverlayScreen = {
   url: string;
 };
 
+export type GoalMetric = 'likes' | 'shares' | 'follows' | 'viewers' | 'coins' | 'points' | 'subscribers' | 'custom1' | 'custom2' | 'custom3';
+export type GoalCompletion = 'keep' | 'increase' | 'double' | 'hide';
+
+export type GoalAppearance = {
+  font: string;
+  fontSize: number;
+  lineSpacing: number;
+  letterSpacing: number;
+  variation: string;
+  backgroundColor: string;
+  fontColor: string;
+  percentageColor: string;
+  progressColor: string;
+  remainingColor: string;
+  showTitle: boolean;
+  parallelogram: boolean;
+};
+
+export type GoalOverlay = {
+  metric: GoalMetric;
+  label: string;
+  unit: string;
+  title: string;
+  current: number;
+  target: number;
+  whenReached: GoalCompletion;
+  increaseBy: number;
+  actionId: string;
+  style: number;
+  appearance: GoalAppearance;
+  hidden: boolean;
+  url: string;
+  updatedAt?: unknown;
+};
+
+export type GoalSettings = {
+  resetCustomOnConnect: boolean;
+  pollMode: boolean;
+};
+
 export type TimerRule = {
   id: string;
   active: boolean;

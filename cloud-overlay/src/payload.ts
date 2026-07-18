@@ -1,4 +1,4 @@
-import {visualEffects, type OverlayJob, type VisualEffect} from './types';
+import {goalMetrics, visualEffects, type GoalAppearance, type GoalMetric, type GoalState, type OverlayJob, type VisualEffect} from './types';
 
 function isRecord(value: unknown): value is Record<string, unknown> {
   return typeof value === 'object' && value !== null && !Array.isArray(value);
@@ -40,4 +40,49 @@ export function extractQueueLimit(message: unknown): number | null {
   const outer = isRecord(message.payload) ? message.payload : message;
   const value = Number(outer.queueLimit);
   return Number.isFinite(value) ? Math.min(1000, Math.max(0, Math.trunc(value))) : null;
+}
+
+function finiteNumber(value: unknown, fallback: number): number {
+  const parsed = Number(value);
+  return Number.isFinite(parsed) ? parsed : fallback;
+}
+
+function goalAppearance(value: unknown): GoalAppearance {
+  const item = isRecord(value) ? value : {};
+  return {
+    font: String(item.font ?? 'Exo 2'),
+    fontSize: Math.min(160, Math.max(10, finiteNumber(item.fontSize, 50))),
+    lineSpacing: Math.min(200, Math.max(0, finiteNumber(item.lineSpacing, 80))),
+    letterSpacing: Math.min(200, Math.max(0, finiteNumber(item.letterSpacing, 50))),
+    variation: String(item.variation ?? 'default'),
+    backgroundColor: String(item.backgroundColor ?? 'rgba(23, 139, 189, 0.6)'),
+    fontColor: String(item.fontColor ?? '#d6eaff'),
+    percentageColor: String(item.percentageColor ?? '#d6eaff'),
+    progressColor: String(item.progressColor ?? '#941e41'),
+    remainingColor: String(item.remainingColor ?? '#5ab1d6'),
+    showTitle: item.showTitle !== false,
+    parallelogram: item.parallelogram !== false,
+  };
+}
+
+export function extractGoalState(message: unknown, wanted: GoalMetric): GoalState | null {
+  if (!isRecord(message)) return null;
+  const outer = isRecord(message.payload) ? message.payload : message;
+  if (!Array.isArray(outer.goals)) return null;
+  const candidate = outer.goals.find((item) => isRecord(item) && item.metric === wanted);
+  if (!isRecord(candidate)) return null;
+  const metric = String(candidate.metric) as GoalMetric;
+  const target = Math.max(1, Math.trunc(finiteNumber(candidate.target, 1)));
+  if (!goalMetrics.has(metric)) return null;
+  return {
+    metric,
+    label: String(candidate.label ?? metric),
+    unit: String(candidate.unit ?? ''),
+    title: String(candidate.title ?? candidate.label ?? metric),
+    current: Math.max(0, Math.trunc(finiteNumber(candidate.current, 0))),
+    target,
+    style: Math.min(7, Math.max(1, Math.trunc(finiteNumber(candidate.style, 1)))),
+    appearance: goalAppearance(candidate.appearance),
+    hidden: candidate.hidden === true,
+  };
 }

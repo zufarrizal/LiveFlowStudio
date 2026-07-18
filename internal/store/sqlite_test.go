@@ -45,7 +45,7 @@ func TestStoreCRUDAndNoEventPersistenceTables(t *testing.T) {
 		t.Fatal(err)
 	}
 	defer rows.Close()
-	allowed := map[string]bool{"settings": true, "actions": true, "event_rules": true, "timers": true, "overlay_screens": true, "points_balances": true}
+	allowed := map[string]bool{"settings": true, "actions": true, "event_rules": true, "timers": true, "overlay_screens": true, "goal_overlays": true, "points_balances": true}
 	for rows.Next() {
 		var name string
 		if err := rows.Scan(&name); err != nil {
@@ -54,6 +54,52 @@ func TestStoreCRUDAndNoEventPersistenceTables(t *testing.T) {
 		if !allowed[name] {
 			t.Fatalf("unexpected persistence table %q", name)
 		}
+	}
+}
+
+func TestGoalOverlaysPersistAndApplyCompletionBehavior(t *testing.T) {
+	databasePath := filepath.Join(t.TempDir(), "goals.db")
+	repo, err := Open(databasePath)
+	if err != nil {
+		t.Fatal(err)
+	}
+	ctx := context.Background()
+	goals, err := repo.ListGoals(ctx)
+	if err != nil || len(goals) != 10 {
+		t.Fatalf("goals=%d err=%v", len(goals), err)
+	}
+	goal := goals[0]
+	goal.Title = "Road to 100 likes"
+	goal.Target = 100
+	goal.WhenReached = domain.GoalIncrease
+	goal.IncreaseBy = 25
+	goal.Style = 4
+	if _, err := repo.SaveGoal(ctx, goal); err != nil {
+		t.Fatal(err)
+	}
+	updated, reached, err := repo.AdjustGoal(ctx, domain.GoalAdjustment{Metric: domain.GoalLikes, Operation: "add", Value: 100})
+	if err != nil || !reached || updated.Current != 100 || updated.Target != 125 {
+		t.Fatalf("unexpected adjusted goal: goal=%+v reached=%v err=%v", updated, reached, err)
+	}
+	settings := domain.GoalSettings{ResetCustomOnConnect: false, PollMode: true}
+	if _, err := repo.SaveGoalSettings(ctx, settings); err != nil {
+		t.Fatal(err)
+	}
+	if err := repo.Close(); err != nil {
+		t.Fatal(err)
+	}
+	repo, err = Open(databasePath)
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer repo.Close()
+	loaded, err := repo.Goal(ctx, domain.GoalLikes)
+	if err != nil || loaded.Title != goal.Title || loaded.Style != 4 || loaded.Current != 100 || loaded.Target != 125 {
+		t.Fatalf("goal did not persist: goal=%+v err=%v", loaded, err)
+	}
+	loadedSettings, err := repo.GoalSettings(ctx)
+	if err != nil || !loadedSettings.PollMode || loadedSettings.ResetCustomOnConnect {
+		t.Fatalf("goal settings did not persist: settings=%+v err=%v", loadedSettings, err)
 	}
 }
 

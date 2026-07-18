@@ -14,6 +14,20 @@ Contoh:
 https://liveflow-overlay.liveflowstudio.workers.dev/waletagensi/screen/1
 ```
 
+Goal Overlay memakai Worker yang sama dengan URL per username dan metric:
+
+```text
+https://liveflow-overlay.liveflowstudio.workers.dev/<username>/goal/<metric>
+```
+
+Metric yang tersedia: `likes`, `shares`, `follows`, `viewers`, `coins`, `points`, `subscribers`, `custom1`, `custom2`, dan `custom3`.
+
+Contoh:
+
+```text
+https://liveflow-overlay.liveflowstudio.workers.dev/waletagensi/goal/likes
+```
+
 Tambahkan `?demo=1` hanya untuk pengujian visual mandiri. URL permanen di TikTok LIVE Studio tidak menggunakan parameter demo atau debug.
 
 ## Alur runtime
@@ -24,6 +38,7 @@ TikTok LIVE / Event Simulator
     -> Action Engine
        -> efek PC dijalankan lokal
        -> efek visual dikirim ke Supabase Realtime Broadcast
+       -> progres Goal disimpan di SQLite dan snapshot-nya dikirim ke Realtime
     -> Cloudflare Worker overlay
     -> TikTok LIVE Studio / OBS
 ```
@@ -44,6 +59,9 @@ Audio, Minecraft, keystroke, OBS command, Streamer.bot, dan integrasi PC lainnya
 - Overlay menerima payload melalui WebSocket Realtime.
 - Raw event TikTok dan execution history tidak dimasukkan ke SQLite maupun tabel event Supabase.
 - Topic dipisahkan berdasarkan username dan screen: `overlay:<username>:screen:<1-8>`.
+- Seluruh Goal milik satu username dikirim sebagai snapshot pada topic `goals:<username>` dengan event `goals.state`.
+- Konfigurasi dan nilai Goal disimpan di SQLite lokal; raw event TikTok tetap tidak disimpan.
+- Snapshot Goal dikirim segera setelah perubahan dan diulang setiap 15 detik agar browser source yang baru dibuka menerima state terbaru.
 - Antrean overlay hanya hidup di memori halaman browser.
 
 ## Mode akses saat ini

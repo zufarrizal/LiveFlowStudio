@@ -151,6 +151,14 @@ func normalize(evt events.Event, sessionID string, gifts *helpers.GiftStreakTrac
 		n.User = toUser(msg.User, nil)
 		stats := likes.Process(msg)
 		n.LikeCount = int(stats.EventLikeCount)
+	case events.EventRoomUserSeq:
+		msg, ok := evt.Data.(*pb.WebcastRoomUserSeqMessage)
+		if !ok {
+			return n, false
+		}
+		common = msg.Common
+		n.Trigger = domain.TriggerViewerCount
+		n.ViewerCount = int(msg.Total)
 	case events.EventGift:
 		msg, ok := evt.Data.(*pb.WebcastGiftMessage)
 		if !ok {

@@ -164,6 +164,9 @@ func NewWithOptions(parent context.Context, emit EmitFunc, options Options) (*Se
 	s.monitor.Add("overlay", "Local media server ready", "http://"+s.overlay.Address(), "success")
 	s.engine = engine.New(repo, s, s.monitor, tiktok.Capabilities())
 	s.engine.SetEffectExecutor(s.executeEffects)
+	s.engine.SetPointsAwardedObserver(func(ctx context.Context, value int64) {
+		s.adjustGoalFromEvent(ctx, domain.GoalPoints, "add", value, domain.NormalizedEvent{})
+	})
 	if err := s.engine.Refresh(ctx); err != nil {
 		s.overlay.Close(context.Background())
 		repo.Close()
@@ -177,6 +180,7 @@ func NewWithOptions(parent context.Context, emit EmitFunc, options Options) (*Se
 		return nil, err
 	}
 	go s.ingestLoop()
+	go s.goalBroadcastLoop()
 	startupUsername := strings.TrimSpace(strings.TrimPrefix(strings.TrimSpace(setup.TikTokUsername), "@"))
 	if startupUsername != "" {
 		s.mu.Lock()
@@ -202,6 +206,7 @@ func (s *Service) ingestLoop() {
 			return
 		case event := <-s.ingest:
 			s.observeCatalog(event)
+			s.processGoalEvent(event)
 			s.engine.Process(s.ctx, event)
 		}
 	}
@@ -231,6 +236,7 @@ func (s *Service) Close() error {
 
 func (s *Service) handleLifecycle(lifecycle tiktok.Lifecycle) {
 	s.mu.Lock()
+	previousSession := s.sessionID
 	switch lifecycle.State {
 	case "connected":
 		s.live = true
@@ -245,6 +251,16 @@ func (s *Service) handleLifecycle(lifecycle tiktok.Lifecycle) {
 	s.mu.Unlock()
 	if lifecycle.State == "connected" {
 		s.engine.ResetSession()
+		if previousSession == "" || previousSession != lifecycle.SessionID {
+			settings, err := s.store.GoalSettings(s.ctx)
+			if err != nil {
+				s.monitor.Add("goals", "Goal reset failed", err.Error(), "warning")
+			} else if err := s.store.ResetSessionGoals(s.ctx, settings.ResetCustomOnConnect); err != nil {
+				s.monitor.Add("goals", "Goal reset failed", err.Error(), "warning")
+			} else {
+				go s.broadcastGoals(false)
+			}
+		}
 	}
 	s.timers.SetLive(live)
 	status := "neutral"
@@ -739,6 +755,189 @@ func (s *Service) Enqueue(job domain.ExecutionJob) error {
 	return nil
 }
 
+func (s *Service) goalUsername() (string, *cloudoverlay.Publisher) {
+	s.mu.RLock()
+	defer s.mu.RUnlock()
+	username := s.liveUsername
+	if username == "" {
+		username = s.setupUsername
+	}
+	return username, s.cloudOverlay
+}
+
+func (s *Service) ListGoals(ctx context.Context) ([]domain.GoalOverlay, error) {
+	goals, err := s.store.ListGoals(ctx)
+	if err != nil {
+		return nil, err
+	}
+	username, publisher := s.goalUsername()
+	if publisher != nil && username != "" {
+		for index := range goals {
+			goals[index].URL = publisher.GoalURL(username, goals[index].Metric)
+		}
+	}
+	return goals, nil
+}
+
+func (s *Service) SaveGoal(ctx context.Context, goal domain.GoalOverlay) (domain.GoalOverlay, error) {
+	current, err := s.store.Goal(ctx, goal.Metric)
+	if err != nil {
+		return goal, err
+	}
+	goal.Label = current.Label
+	goal.Unit = current.Unit
+	goal.Current = current.Current
+	goal.Hidden = current.Hidden
+	goal.URL = ""
+	saved, err := s.store.SaveGoal(ctx, goal)
+	if err != nil {
+		return saved, err
+	}
+	go s.broadcastGoals(true)
+	username, publisher := s.goalUsername()
+	if publisher != nil {
+		saved.URL = publisher.GoalURL(username, saved.Metric)
+	}
+	return saved, nil
+}
+
+func (s *Service) GoalSettings(ctx context.Context) (domain.GoalSettings, error) {
+	return s.store.GoalSettings(ctx)
+}
+
+func (s *Service) SaveGoalSettings(ctx context.Context, settings domain.GoalSettings) (domain.GoalSettings, error) {
+	saved, err := s.store.SaveGoalSettings(ctx, settings)
+	if err == nil {
+		s.publish("goals.settings", saved)
+	}
+	return saved, err
+}
+
+func (s *Service) AdjustGoal(ctx context.Context, adjustment domain.GoalAdjustment) (domain.GoalOverlay, error) {
+	event := domain.NormalizedEvent{ReceivedAt: time.Now().UTC(), Simulated: true, User: domain.UserContext{ID: "goal-control", UniqueID: "goal_control", Nickname: "Goal Control"}}
+	goal, _, err := s.adjustGoal(ctx, adjustment, event)
+	return goal, err
+}
+
+func (s *Service) TestGoal(ctx context.Context, metric domain.GoalMetric) error {
+	goals, err := s.store.ListGoals(ctx)
+	if err != nil {
+		return err
+	}
+	found := false
+	for index := range goals {
+		if goals[index].Metric == metric {
+			goals[index].Current = max(int64(1), goals[index].Target*64/100)
+			goals[index].Hidden = false
+			found = true
+		}
+	}
+	if !found {
+		return fmt.Errorf("goal %q was not found", metric)
+	}
+	username, publisher := s.goalUsername()
+	if publisher == nil || username == "" {
+		return errors.New("save a TikTok username in Setup before testing a cloud goal")
+	}
+	if err := publisher.PublishGoals(ctx, username, goals); err != nil {
+		return err
+	}
+	s.monitor.Add("goals", "Cloud goal test sent", fmt.Sprintf("@%s · %s", username, metric), "success")
+	return nil
+}
+
+func (s *Service) processGoalEvent(event domain.NormalizedEvent) {
+	switch event.Trigger {
+	case domain.TriggerLikes:
+		if event.LikeCount > 0 {
+			s.adjustGoalFromEvent(s.ctx, domain.GoalLikes, "add", int64(event.LikeCount), event)
+		}
+	case domain.TriggerShare:
+		s.adjustGoalFromEvent(s.ctx, domain.GoalShares, "add", 1, event)
+	case domain.TriggerFollow:
+		s.adjustGoalFromEvent(s.ctx, domain.GoalFollows, "add", 1, event)
+	case domain.TriggerSubscribe:
+		s.adjustGoalFromEvent(s.ctx, domain.GoalSubscribers, "add", 1, event)
+	case domain.TriggerGiftSpecific:
+		if event.GiftFinal && event.GiftCoins > 0 {
+			s.adjustGoalFromEvent(s.ctx, domain.GoalCoins, "add", event.GiftCoins, event)
+		}
+	case domain.TriggerViewerCount:
+		if event.ViewerCount >= 0 {
+			s.adjustGoalFromEvent(s.ctx, domain.GoalViewers, "set", int64(event.ViewerCount), event)
+		}
+	}
+}
+
+func (s *Service) adjustGoalFromEvent(ctx context.Context, metric domain.GoalMetric, operation string, value int64, event domain.NormalizedEvent) {
+	if _, _, err := s.adjustGoal(ctx, domain.GoalAdjustment{Metric: metric, Operation: operation, Value: value}, event); err != nil {
+		s.monitor.Add("goals", "Goal update failed", err.Error(), "warning")
+	}
+}
+
+func (s *Service) adjustGoal(ctx context.Context, adjustment domain.GoalAdjustment, event domain.NormalizedEvent) (domain.GoalOverlay, bool, error) {
+	goal, reached, err := s.store.AdjustGoal(ctx, adjustment)
+	if err != nil {
+		return goal, false, err
+	}
+	if reached && goal.Metric.IsCustom() {
+		settings, settingsErr := s.store.GoalSettings(ctx)
+		if settingsErr != nil {
+			return goal, reached, settingsErr
+		}
+		if settings.PollMode {
+			if err := s.store.ResetCustomGoals(ctx); err != nil {
+				return goal, reached, err
+			}
+		}
+	}
+	go s.broadcastGoals(true)
+	if reached && goal.ActionID != "" && s.engine != nil {
+		if err := s.engine.ExecuteAction(ctx, goal.ActionID, event); err != nil {
+			s.monitor.Add("goals", "Goal action failed", err.Error(), "warning")
+		}
+	}
+	if reached {
+		s.monitor.Add("goals", "Goal reached", goal.Title, "success")
+	}
+	return goal, reached, nil
+}
+
+func (s *Service) goalBroadcastLoop() {
+	initial := time.NewTimer(2 * time.Second)
+	defer initial.Stop()
+	ticker := time.NewTicker(15 * time.Second)
+	defer ticker.Stop()
+	for {
+		select {
+		case <-s.ctx.Done():
+			return
+		case <-initial.C:
+			s.broadcastGoals(false)
+		case <-ticker.C:
+			s.broadcastGoals(false)
+		}
+	}
+}
+
+func (s *Service) broadcastGoals(reportFailure bool) {
+	username, publisher := s.goalUsername()
+	if publisher == nil || username == "" || s.ctx.Err() != nil {
+		return
+	}
+	goals, err := s.store.ListGoals(s.ctx)
+	if err == nil {
+		err = publisher.PublishGoals(s.ctx, username, goals)
+	}
+	if err != nil {
+		if reportFailure {
+			s.monitor.Add("goals", "Cloud goals delivery failed", err.Error(), "warning")
+		}
+		return
+	}
+	s.publish("goals.updated", goals)
+}
+
 func (s *Service) ListOverlayScreens() []domain.OverlayScreen {
 	screens := s.overlay.Screens()
 	for index := range screens {
@@ -808,6 +1007,7 @@ func (s *Service) SaveSetupSettings(ctx context.Context, settings domain.SetupSe
 		for _, screen := range s.ListOverlayScreens() {
 			s.publish("overlay.status", screen)
 		}
+		go s.broadcastGoals(true)
 	}
 	return saved, err
 }
@@ -919,9 +1119,49 @@ func (s *Service) executeEffects(ctx context.Context, job domain.ExecutionJob) e
 				return fmt.Errorf("Minecraft command failed: %w", err)
 			}
 			s.monitor.Add("integration", "Minecraft command executed", job.Name, "success")
+		case domain.EffectGoal:
+			metric := domain.GoalMetric(settingText(job.Settings, "goalMetric"))
+			operation := settingText(job.Settings, "goalOperation")
+			if metric == "" {
+				metric = domain.GoalCustom1
+			}
+			if operation == "" {
+				operation = "add"
+			}
+			value := settingInt64(job.Settings, "goalValue", 1)
+			event := domain.NormalizedEvent{ReceivedAt: time.Now().UTC(), User: domain.UserContext{UniqueID: job.Context["username"], Nickname: job.Context["nickname"]}}
+			if _, _, err := s.adjustGoal(ctx, domain.GoalAdjustment{Metric: metric, Operation: operation, Value: value}, event); err != nil {
+				return fmt.Errorf("control custom goal: %w", err)
+			}
 		}
 	}
 	return nil
+}
+
+func settingInt64(settings map[string]interface{}, key string, fallback int64) int64 {
+	value, ok := settings[key]
+	if !ok {
+		return fallback
+	}
+	switch typed := value.(type) {
+	case int:
+		return int64(typed)
+	case int64:
+		return typed
+	case float64:
+		return int64(typed)
+	case json.Number:
+		parsed, err := typed.Int64()
+		if err == nil {
+			return parsed
+		}
+	case string:
+		parsed, err := strconv.ParseInt(strings.TrimSpace(typed), 10, 64)
+		if err == nil {
+			return parsed
+		}
+	}
+	return fallback
 }
 
 func (s *Service) playAudioInApp(job domain.ExecutionJob) error {

@@ -1,5 +1,6 @@
 import {createClient, type RealtimeChannel} from '@supabase/supabase-js';
-import {extractOverlayJob, extractQueueLimit} from './payload';
+import {demoGoal, renderGoal} from './goal';
+import {extractGoalState, extractOverlayJob, extractQueueLimit} from './payload';
 import {OverlayQueue} from './queue';
 import {parseOverlayRoute} from './route';
 import type {OverlayJob} from './types';
@@ -26,27 +27,32 @@ function setStatus(status: string): void {
 
 const route = parseOverlayRoute(location.pathname);
 if (!route) {
-  setStatus('Invalid URL. Use /<tiktok-username>/screen/<1-8>.');
+  setStatus('Invalid URL. Use /<username>/screen/<1-8> or /<username>/goal/<metric>.');
 } else {
-  const queue = new OverlayQueue(stage, route.screen, 20, setStatus);
-  if (demoEnabled) {
-    queue.enqueue(demoJob(route.screen));
-    setStatus(`Demo: @${route.username} / Screen ${route.screen}`);
+  if (route.kind === 'screen') {
+    const queue = new OverlayQueue(stage, route.screen, 20, setStatus);
+    if (demoEnabled) {
+      queue.enqueue(demoJob(route.screen));
+      setStatus(`Demo: @${route.username} / Screen ${route.screen}`);
+    } else {
+      void connectScreenRealtime(route.topic, route.username, queue);
+    }
+  } else if (demoEnabled) {
+    renderGoal(stage, demoGoal(route.metric));
+    setStatus(`Demo: @${route.username} / Goal ${route.metric}`);
   } else {
-    void connectRealtime(route.topic, route.username, queue);
+    void connectGoalRealtime(route.topic, route.username, route.metric);
   }
 }
 
-async function connectRealtime(topic: string, username: string, queue: OverlayQueue): Promise<void> {
+function realtimeClient(username: string) {
   const projectURL = String(import.meta.env.VITE_SUPABASE_URL ?? defaultSupabaseURL).trim().replace(/\/$/, '');
   const publishableKey = String(import.meta.env.VITE_SUPABASE_PUBLISHABLE_KEY ?? defaultSupabasePublishableKey).trim();
-  const privateChannel = false;
   if (!/^https:\/\/[^/]+\.supabase\.co$/.test(projectURL) || !publishableKey) {
     setStatus('Supabase environment variables are missing or invalid.');
-    return;
+    return null;
   }
-
-  const supabase = createClient(projectURL, publishableKey, {
+  return createClient(projectURL, publishableKey, {
     auth: {
       persistSession: true,
       autoRefreshToken: true,
@@ -54,13 +60,18 @@ async function connectRealtime(topic: string, username: string, queue: OverlayQu
       storageKey: `liveflow-overlay-${username}`,
     },
   });
+}
+
+async function connectScreenRealtime(topic: string, username: string, queue: OverlayQueue): Promise<void> {
+  const supabase = realtimeClient(username);
+  if (!supabase) return;
 
   const channel = supabase.channel(topic, {
-    config: {private: privateChannel, broadcast: {ack: false, self: false}},
+    config: {private: false, broadcast: {ack: false, self: false}},
   });
   const acceptJob = (message: unknown): void => {
-	const queueLimit = extractQueueLimit(message);
-	if (queueLimit != null) queue.setLimit(queueLimit);
+    const queueLimit = extractQueueLimit(message);
+    if (queueLimit != null) queue.setLimit(queueLimit);
     const job = extractOverlayJob(message);
     if (job) queue.enqueue(job);
   };
@@ -74,6 +85,28 @@ async function connectRealtime(topic: string, username: string, queue: OverlayQu
       else setStatus(`Realtime: ${status}`);
     });
 
+  addEventListener('beforeunload', () => void closeChannel(channel), {once: true});
+}
+
+async function connectGoalRealtime(topic: string, username: string, metric: import('./types').GoalMetric): Promise<void> {
+  const supabase = realtimeClient(username);
+  if (!supabase) return;
+  const channel = supabase.channel(topic, {
+    config: {private: false, broadcast: {ack: false, self: false}},
+  });
+  channel
+    .on('broadcast', {event: 'goals.state'}, (message) => {
+      const goal = extractGoalState(message, metric);
+      if (goal) {
+        renderGoal(stage, goal);
+        setStatus(`Goal updated: ${goal.current} / ${goal.target}`);
+      }
+    })
+    .subscribe((status, error) => {
+      if (status === 'SUBSCRIBED') setStatus(`Connected: @${username} / Goal ${metric}`);
+      else if (error) setStatus(`Realtime ${status}: ${error.message}`);
+      else setStatus(`Realtime: ${status}`);
+    });
   addEventListener('beforeunload', () => void closeChannel(channel), {once: true});
 }
 

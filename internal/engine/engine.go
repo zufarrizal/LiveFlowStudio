@@ -52,6 +52,7 @@ type Engine struct {
 	pointFractions map[string]float64
 	chatPointAt    map[string]time.Time
 	effectExecutor EffectExecutor
+	pointsAwarded  func(context.Context, int64)
 }
 
 func New(repo Repository, overlay Overlay, monitor Monitor, capabilities domain.CapabilitySet) *Engine {
@@ -93,6 +94,24 @@ func (e *Engine) SetEffectExecutor(executor EffectExecutor) {
 	e.effectExecutor = executor
 	e.mu.Unlock()
 }
+func (e *Engine) SetPointsAwardedObserver(observer func(context.Context, int64)) {
+	e.mu.Lock()
+	e.pointsAwarded = observer
+	e.mu.Unlock()
+}
+
+func (e *Engine) observePointsAwarded(ctx context.Context, value int64) {
+	if value <= 0 {
+		return
+	}
+	e.mu.RLock()
+	observer := e.pointsAwarded
+	e.mu.RUnlock()
+	if observer != nil {
+		observer(ctx, value)
+	}
+}
+
 func (e *Engine) ResetSession() {
 	e.mu.Lock()
 	e.dedupe = map[string]struct{}{}
@@ -217,6 +236,7 @@ func (e *Engine) awardActivityPoints(ctx context.Context, event domain.Normalize
 		return
 	}
 	e.monitor.Add("points", "Automatic points awarded", fmt.Sprintf("+%d %s · balance %d", whole, settings.CurrencyName, balance), "success")
+	e.observePointsAwarded(ctx, whole)
 }
 
 func (e *Engine) isDuplicateLocked(event domain.NormalizedEvent) bool {
@@ -412,6 +432,7 @@ func (e *Engine) ExecuteAction(ctx context.Context, id string, event domain.Norm
 		if _, err := e.repo.AdjustPoints(ctx, userKey, action.PointsAdd, action.PointsRemove, false); err != nil {
 			return fmt.Errorf("points: %w", err)
 		}
+		e.observePointsAwarded(ctx, action.PointsAdd)
 	}
 	job := domain.ExecutionJob{ID: uuid.NewString(), ActionID: action.ID, Name: action.Name, Screen: action.Screen, Duration: action.Duration, Volume: action.Volume, Effects: append([]domain.EffectType(nil), action.Effects...), Settings: cloneSettings(action.EffectSettings), Context: eventContext(event), CreatedAt: now.UTC()}
 	overlayEffects := domain.OverlayEffects(action.Effects)

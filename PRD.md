@@ -330,6 +330,18 @@ Aturan:
 - Queue overlay hanya berada di memori proses desktop.
 - Media dibaca dari folder data aplikasi lokal dan diverifikasi checksum-nya sebelum sesi live atau sebelum job masuk kepala queue.
 
+### 5.3.1 Goal Overlays
+
+- Menu **Overlays > Goal Overlays** menyediakan Likes, Shares, Follows, Viewer Count, Coins Earned, Channel Points Earned, New Subscribers, dan tiga Custom Goals.
+- Setiap Goal memiliki target, judul, perilaku saat target tercapai, Action opsional, tujuh style, pengaturan tampilan, tombol Save, Copy URL, Test, dan Customize.
+- Perilaku saat target tercapai: pertahankan target, tambah target, gandakan target, atau sembunyikan overlay.
+- Custom Goal dapat diubah manual atau melalui effect **Control Custom Goal** pada Action. Opsi Poll Mode mereset ketiga Custom Goal ketika salah satunya tercapai.
+- Konfigurasi dan current value Goal disimpan di SQLite. Raw event TikTok tetap hanya masuk, diproses, lalu dibuang.
+- Backend Go memperbarui Goal dari event Like, Share, Follow, Subscriber, gift coin final, viewer count, serta channel points yang benar-benar diberikan.
+- URL publik berbentuk `https://liveflow-overlay.liveflowstudio.workers.dev/<username>/goal/<metric>` dan dapat dipakai sebagai Browser Source TikTok LIVE Studio atau OBS.
+- Desktop mengirim satu snapshot seluruh Goal melalui Supabase Realtime topic `goals:<username>` dengan event `goals.state`, segera setelah perubahan dan sebagai heartbeat setiap 15 detik.
+- Cloudflare Worker hanya merender metric yang terdapat pada URL. Supabase tidak menyimpan event maupun riwayat progres Goal.
+
 ## 5.4 Timer
 
 - Tombol **Create new Timer** membuat row inline yang dapat diedit.

@@ -136,6 +136,7 @@ const (
 	TriggerSubscriberEmote TriggerType = "subscriber-emote"
 	TriggerFanSticker      TriggerType = "fan-sticker"
 	TriggerShopPurchase    TriggerType = "shop-purchase"
+	TriggerViewerCount     TriggerType = "viewer-count"
 )
 
 var validAudiences = map[AudienceType]struct{}{AudienceEveryone: {}, AudienceFollower: {}, AudienceSubscriber: {}, AudienceModerator: {}, AudienceTopGifter: {}, AudienceSpecificUser: {}}
@@ -209,6 +210,138 @@ type OverlayScreen struct {
 	URL        string `json:"url"`
 }
 
+type GoalMetric string
+
+const (
+	GoalLikes       GoalMetric = "likes"
+	GoalShares      GoalMetric = "shares"
+	GoalFollows     GoalMetric = "follows"
+	GoalViewers     GoalMetric = "viewers"
+	GoalCoins       GoalMetric = "coins"
+	GoalPoints      GoalMetric = "points"
+	GoalSubscribers GoalMetric = "subscribers"
+	GoalCustom1     GoalMetric = "custom1"
+	GoalCustom2     GoalMetric = "custom2"
+	GoalCustom3     GoalMetric = "custom3"
+)
+
+var validGoalMetrics = map[GoalMetric]struct{}{
+	GoalLikes: {}, GoalShares: {}, GoalFollows: {}, GoalViewers: {}, GoalCoins: {},
+	GoalPoints: {}, GoalSubscribers: {}, GoalCustom1: {}, GoalCustom2: {}, GoalCustom3: {},
+}
+
+func (metric GoalMetric) IsCustom() bool {
+	return metric == GoalCustom1 || metric == GoalCustom2 || metric == GoalCustom3
+}
+
+type GoalCompletion string
+
+const (
+	GoalKeep     GoalCompletion = "keep"
+	GoalIncrease GoalCompletion = "increase"
+	GoalDouble   GoalCompletion = "double"
+	GoalHide     GoalCompletion = "hide"
+)
+
+type GoalAppearance struct {
+	Font            string `json:"font"`
+	FontSize        int    `json:"fontSize"`
+	LineSpacing     int    `json:"lineSpacing"`
+	LetterSpacing   int    `json:"letterSpacing"`
+	Variation       string `json:"variation"`
+	BackgroundColor string `json:"backgroundColor"`
+	FontColor       string `json:"fontColor"`
+	PercentageColor string `json:"percentageColor"`
+	ProgressColor   string `json:"progressColor"`
+	RemainingColor  string `json:"remainingColor"`
+	ShowTitle       bool   `json:"showTitle"`
+	Parallelogram   bool   `json:"parallelogram"`
+}
+
+type GoalOverlay struct {
+	Metric      GoalMetric     `json:"metric"`
+	Label       string         `json:"label"`
+	Unit        string         `json:"unit"`
+	Title       string         `json:"title"`
+	Current     int64          `json:"current"`
+	Target      int64          `json:"target"`
+	WhenReached GoalCompletion `json:"whenReached"`
+	IncreaseBy  int64          `json:"increaseBy"`
+	ActionID    string         `json:"actionId"`
+	Style       int            `json:"style"`
+	Appearance  GoalAppearance `json:"appearance"`
+	Hidden      bool           `json:"hidden"`
+	URL         string         `json:"url"`
+	UpdatedAt   time.Time      `json:"updatedAt"`
+}
+
+func DefaultGoalAppearance() GoalAppearance {
+	return GoalAppearance{
+		Font: "Exo 2", FontSize: 50, LineSpacing: 80, LetterSpacing: 50, Variation: "default",
+		BackgroundColor: "rgba(23, 139, 189, 0.6)", FontColor: "#d6eaff", PercentageColor: "#d6eaff",
+		ProgressColor: "#941e41", RemainingColor: "#5ab1d6", ShowTitle: true, Parallelogram: true,
+	}
+}
+
+func DefaultGoalOverlays() []GoalOverlay {
+	appearance := DefaultGoalAppearance()
+	return []GoalOverlay{
+		{Metric: GoalLikes, Label: "Likes", Unit: "Likes", Title: "Like Goal", Target: 50000, WhenReached: GoalKeep, IncreaseBy: 50000, Style: 1, Appearance: appearance},
+		{Metric: GoalShares, Label: "Shares", Unit: "Shares", Title: "Share Goal", Target: 50, WhenReached: GoalKeep, IncreaseBy: 50, Style: 1, Appearance: appearance},
+		{Metric: GoalFollows, Label: "Follows", Unit: "Follows", Title: "New Followers", Target: 100, WhenReached: GoalKeep, IncreaseBy: 100, Style: 1, Appearance: appearance},
+		{Metric: GoalViewers, Label: "Viewer Count", Unit: "Viewers", Title: "Viewer Goal", Target: 100, WhenReached: GoalKeep, IncreaseBy: 100, Style: 1, Appearance: appearance},
+		{Metric: GoalCoins, Label: "Coins Earned", Unit: "Coins", Title: "Earned Coins", Target: 500, WhenReached: GoalKeep, IncreaseBy: 500, Style: 1, Appearance: appearance},
+		{Metric: GoalPoints, Label: "Channel Points Earned", Unit: "Points", Title: "Earned Points", Target: 50, WhenReached: GoalKeep, IncreaseBy: 50, Style: 1, Appearance: appearance},
+		{Metric: GoalSubscribers, Label: "New Subscribers", Unit: "Subscribers", Title: "Sub Goal", Target: 10, WhenReached: GoalKeep, IncreaseBy: 10, Style: 1, Appearance: appearance},
+		{Metric: GoalCustom1, Label: "Custom Goal 1", Unit: "", Title: "Your Title", Target: 50, WhenReached: GoalKeep, IncreaseBy: 50, Style: 1, Appearance: appearance},
+		{Metric: GoalCustom2, Label: "Custom Goal 2", Unit: "", Title: "Your Title", Target: 50, WhenReached: GoalKeep, IncreaseBy: 50, Style: 1, Appearance: appearance},
+		{Metric: GoalCustom3, Label: "Custom Goal 3", Unit: "", Title: "Your Title", Target: 50, WhenReached: GoalKeep, IncreaseBy: 50, Style: 1, Appearance: appearance},
+	}
+}
+
+func (goal *GoalOverlay) Validate() error {
+	if _, ok := validGoalMetrics[goal.Metric]; !ok {
+		return fmt.Errorf("unsupported goal metric %q", goal.Metric)
+	}
+	goal.Title = strings.TrimSpace(goal.Title)
+	goal.ActionID = strings.TrimSpace(goal.ActionID)
+	if goal.Title == "" || len(goal.Title) > 100 {
+		return errors.New("goal title must contain 1-100 characters")
+	}
+	if goal.Current < 0 || goal.Target <= 0 || goal.IncreaseBy < 0 {
+		return errors.New("goal values must be non-negative and target must be greater than zero")
+	}
+	if goal.WhenReached != GoalKeep && goal.WhenReached != GoalIncrease && goal.WhenReached != GoalDouble && goal.WhenReached != GoalHide {
+		return fmt.Errorf("unsupported goal completion behavior %q", goal.WhenReached)
+	}
+	if goal.Style < 1 || goal.Style > 7 {
+		return errors.New("goal style must be between 1 and 7")
+	}
+	goal.Appearance.Font = strings.TrimSpace(goal.Appearance.Font)
+	if goal.Appearance.Font == "" || len(goal.Appearance.Font) > 80 {
+		return errors.New("goal font is required")
+	}
+	if goal.Appearance.FontSize < 10 || goal.Appearance.FontSize > 160 || goal.Appearance.LineSpacing < 0 || goal.Appearance.LineSpacing > 200 || goal.Appearance.LetterSpacing < 0 || goal.Appearance.LetterSpacing > 200 {
+		return errors.New("goal typography settings are outside the supported range")
+	}
+	return nil
+}
+
+type GoalSettings struct {
+	ResetCustomOnConnect bool `json:"resetCustomOnConnect"`
+	PollMode             bool `json:"pollMode"`
+}
+
+func DefaultGoalSettings() GoalSettings {
+	return GoalSettings{ResetCustomOnConnect: true}
+}
+
+type GoalAdjustment struct {
+	Metric    GoalMetric `json:"metric"`
+	Operation string     `json:"operation"`
+	Value     int64      `json:"value"`
+}
+
 type UserContext struct {
 	ID         string `json:"id"`
 	UniqueID   string `json:"uniqueId"`
@@ -229,6 +362,7 @@ type NormalizedEvent struct {
 	User              UserContext
 	Comment           string
 	LikeCount         int
+	ViewerCount       int
 	GiftID            int64
 	GiftName          string
 	GiftCount         int
