@@ -8,6 +8,7 @@ export class OverlayQueue {
   private readonly seen = new Map<string, number>();
   private playing = false;
   private timer: number | undefined;
+  private cleanupRender: (() => void) | undefined;
 
   constructor(
     private readonly stage: HTMLElement,
@@ -38,6 +39,7 @@ export class OverlayQueue {
     this.playing = false;
     if (this.timer != null) window.clearTimeout(this.timer);
     this.timer = undefined;
+    this.cleanupCurrentRender();
     this.stage.replaceChildren();
     this.emitState();
   }
@@ -65,13 +67,19 @@ export class OverlayQueue {
     }
     this.playing = true;
     this.emitState();
-    renderOverlayJob(this.stage, job);
+    this.cleanupRender = renderOverlayJob(this.stage, job);
     this.timer = window.setTimeout(() => {
+      this.cleanupCurrentRender();
       this.stage.replaceChildren();
       this.playing = false;
       this.timer = undefined;
       this.playNext();
     }, job.duration * 1000);
+  }
+
+  private cleanupCurrentRender(): void {
+    this.cleanupRender?.();
+    this.cleanupRender = undefined;
   }
 
   private emitState(): void {

@@ -1,5 +1,7 @@
 import {describe, expect, it, vi} from 'vitest';
-import {localPictureURL, localVideoURL, playVideoWithMutedFallback} from './renderer';
+import {
+  localPictureURL, localVideoURL, mutedYouTubeEmbed, playVideoWithMutedFallback, retryYouTubeMuted, youtubeVideoID,
+} from './renderer';
 
 describe('cloud media renderer', () => {
   it('maps a local video asset to the username media relay', () => {
@@ -31,5 +33,29 @@ describe('cloud media renderer', () => {
     await expect(playVideoWithMutedFallback(video)).resolves.toBe(true);
     expect(video.muted).toBe(true);
     expect(play).toHaveBeenCalledTimes(2);
+  });
+
+  it('extracts supported YouTube video IDs and rejects unrelated URLs', () => {
+    expect(youtubeVideoID('https://www.youtube.com/watch?v=dQw4w9WgXcQ')).toBe('dQw4w9WgXcQ');
+    expect(youtubeVideoID('https://youtu.be/dQw4w9WgXcQ?t=5')).toBe('dQw4w9WgXcQ');
+    expect(youtubeVideoID('https://www.youtube.com/shorts/dQw4w9WgXcQ')).toBe('dQw4w9WgXcQ');
+    expect(youtubeVideoID('https://example.com/watch?v=dQw4w9WgXcQ')).toBe('');
+  });
+
+  it('builds a reliable muted iframe when the YouTube API is unavailable', () => {
+    const source = mutedYouTubeEmbed('dQw4w9WgXcQ');
+    expect(source).toContain('/embed/dQw4w9WgXcQ?');
+    expect(source).toContain('autoplay=1');
+    expect(source).toContain('mute=1');
+    expect(source).toContain('playsinline=1');
+  });
+
+  it('mutes and retries when YouTube reports autoplay blocked', () => {
+    const player = {mute: vi.fn(), playVideo: vi.fn()};
+    const warning = vi.spyOn(console, 'warn').mockImplementation(() => undefined);
+    retryYouTubeMuted(player);
+    expect(player.mute).toHaveBeenCalledOnce();
+    expect(player.playVideo).toHaveBeenCalledOnce();
+    warning.mockRestore();
   });
 });

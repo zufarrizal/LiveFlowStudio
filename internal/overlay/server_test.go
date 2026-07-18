@@ -239,4 +239,9 @@ func TestWidgetRendersOnlyExplicitOverlayEffects(t *testing.T) {
 	if strings.Contains(widgetHTML, "settings.alertText||job.name") || strings.Contains(widgetHTML, "job.name||'Alert'") {
 		t.Fatal("widget still uses the Action title as visible Alert content")
 	}
+	for _, expected := range []string{"onAutoplayBlocked", "retryYouTubeMuted", "mute=1", "strict-origin-when-cross-origin"} {
+		if !strings.Contains(widgetHTML, expected) {
+			t.Fatalf("widget is missing YouTube autoplay fallback %q", expected)
+		}
+	}
 }

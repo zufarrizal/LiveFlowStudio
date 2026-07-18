@@ -2,6 +2,34 @@ import type {OverlayJob} from './types';
 
 const allowedMediaProtocols = new Set(['https:', 'blob:', 'data:']);
 
+type YouTubePlayer = {
+  destroy(): void;
+  mute(): void;
+  playVideo(): void;
+  setVolume(volume: number): void;
+};
+
+type YouTubePlayerEvent = {target: YouTubePlayer};
+type YouTubeAPI = {
+  Player: new (element: HTMLElement, options: {
+    videoId?: string;
+    playerVars?: Record<string, string | number>;
+    events: {
+      onReady(event: YouTubePlayerEvent): void;
+      onAutoplayBlocked(event: YouTubePlayerEvent): void;
+    };
+  }) => YouTubePlayer;
+};
+
+declare global {
+  interface Window {
+    YT?: YouTubeAPI;
+    onYouTubeIframeAPIReady?: () => void;
+  }
+}
+
+let youtubeAPIPromise: Promise<YouTubeAPI> | undefined;
+
 function textSetting(settings: Record<string, unknown>, ...keys: string[]): string {
   for (const key of keys) {
     const value = String(settings[key] ?? '').trim();
@@ -34,7 +62,7 @@ export function localPictureURL(assetId: string, pathname = location.pathname, o
   return `${origin}/${encodeURIComponent(parts[0])}/media/picture/${encodeURIComponent(assetId.toLowerCase())}`;
 }
 
-function youtubeEmbed(value: string): string {
+export function youtubeVideoID(value: string): string {
   if (!value) return '';
   try {
     const parsed = new URL(value);
@@ -44,12 +72,92 @@ function youtubeEmbed(value: string): string {
     if (host === 'youtube.com' || host === 'm.youtube.com') {
       id = parsed.searchParams.get('v') ?? parsed.pathname.match(/^\/(?:embed|shorts)\/([^/?]+)/)?.[1] ?? '';
     }
-    return /^[a-zA-Z0-9_-]{6,20}$/.test(id)
-      ? `https://www.youtube-nocookie.com/embed/${encodeURIComponent(id)}?autoplay=1&controls=0&rel=0`
-      : '';
+    return /^[a-zA-Z0-9_-]{6,20}$/.test(id) ? id : '';
   } catch {
     return '';
   }
+}
+
+export function mutedYouTubeEmbed(videoID: string): string {
+  return videoID
+    ? `https://www.youtube-nocookie.com/embed/${encodeURIComponent(videoID)}?autoplay=1&mute=1&playsinline=1&controls=0&rel=0`
+    : '';
+}
+
+function audibleYouTubeEmbed(videoID: string): string {
+  const origin = encodeURIComponent(location.origin);
+  return videoID
+    ? `https://www.youtube-nocookie.com/embed/${encodeURIComponent(videoID)}?autoplay=1&playsinline=1&controls=0&rel=0&enablejsapi=1&origin=${origin}`
+    : '';
+}
+
+function loadYouTubeAPI(): Promise<YouTubeAPI> {
+  if (window.YT?.Player) return Promise.resolve(window.YT);
+  if (youtubeAPIPromise) return youtubeAPIPromise;
+  youtubeAPIPromise = new Promise<YouTubeAPI>((resolve, reject) => {
+    const previousReady = window.onYouTubeIframeAPIReady;
+    const timeout = window.setTimeout(() => reject(new Error('YouTube IFrame API timed out')), 5000);
+    window.onYouTubeIframeAPIReady = () => {
+      window.clearTimeout(timeout);
+      previousReady?.();
+      if (window.YT?.Player) resolve(window.YT);
+      else reject(new Error('YouTube IFrame API did not initialize'));
+    };
+    const script = document.createElement('script');
+    script.src = 'https://www.youtube.com/iframe_api';
+    script.async = true;
+    script.addEventListener('error', () => {
+      window.clearTimeout(timeout);
+      reject(new Error('YouTube IFrame API failed to load'));
+    }, {once: true});
+    document.head.append(script);
+  });
+  return youtubeAPIPromise;
+}
+
+export function retryYouTubeMuted(player: Pick<YouTubePlayer, 'mute' | 'playVideo'>): void {
+  player.mute();
+  player.playVideo();
+  console.warn('YouTube autoplay with sound was blocked; playback continued muted.');
+}
+
+function renderYouTube(stage: HTMLElement, value: string, volume: number): () => void {
+  const videoID = youtubeVideoID(value);
+  if (!videoID) return () => undefined;
+  const target = layer(stage, 'media-layer youtube-layer');
+  const frame = document.createElement('iframe');
+  frame.src = audibleYouTubeEmbed(videoID);
+  frame.allow = 'autoplay; encrypted-media; picture-in-picture';
+  frame.referrerPolicy = 'strict-origin-when-cross-origin';
+  frame.allowFullscreen = true;
+  target.append(frame);
+  let disposed = false;
+  let fallbackAttempted = false;
+  let player: YouTubePlayer | undefined;
+  void loadYouTubeAPI().then((api) => {
+    if (disposed || !frame.isConnected) return;
+    player = new api.Player(frame, {
+      events: {
+        onReady: (event) => {
+          event.target.setVolume(Math.max(0, Math.min(100, volume)));
+          event.target.playVideo();
+        },
+        onAutoplayBlocked: (event) => {
+          if (fallbackAttempted) return;
+          fallbackAttempted = true;
+          retryYouTubeMuted(event.target);
+        },
+      },
+    });
+  }).catch((error: unknown) => {
+    if (disposed || !frame.isConnected) return;
+    console.warn('YouTube API unavailable; using muted autoplay iframe.', error);
+    frame.src = mutedYouTubeEmbed(videoID);
+  });
+  return () => {
+    disposed = true;
+    player?.destroy();
+  };
 }
 
 function replaceTokens(value: string, context: Record<string, string>): string {
@@ -100,9 +208,10 @@ function renderAnimation(stage: HTMLElement, name: string): void {
   }
 }
 
-export function renderOverlayJob(stage: HTMLElement, job: OverlayJob): void {
+export function renderOverlayJob(stage: HTMLElement, job: OverlayJob): () => void {
   stage.replaceChildren();
   stage.classList.toggle('fade-enabled', Boolean(job.settings.fade));
+  let cleanupYouTube: () => void = () => undefined;
 
   if (job.effects.includes('picture')) {
     const asset = textSetting(job.settings, 'pictureAsset');
@@ -130,15 +239,7 @@ export function renderOverlayJob(stage: HTMLElement, job: OverlayJob): void {
   }
 
   if (job.effects.includes('youtube')) {
-    const source = youtubeEmbed(textSetting(job.settings, 'youtube'));
-    if (source) {
-      const frame = document.createElement('iframe');
-      frame.src = source;
-      frame.allow = 'autoplay; encrypted-media; picture-in-picture';
-      frame.referrerPolicy = 'strict-origin-when-cross-origin';
-      frame.allowFullscreen = true;
-      layer(stage, 'media-layer youtube-layer').append(frame);
-    }
+    cleanupYouTube = renderYouTube(stage, textSetting(job.settings, 'youtube'), job.volume);
   }
 
   if (job.effects.includes('animation')) {
@@ -156,4 +257,5 @@ export function renderOverlayJob(stage: HTMLElement, job: OverlayJob): void {
       layer(stage, 'alert-layer').append(card);
     }
   }
+  return () => cleanupYouTube();
 }
