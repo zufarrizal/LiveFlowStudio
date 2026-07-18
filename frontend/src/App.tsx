@@ -545,7 +545,7 @@ function App() {
 
   if (authLoading || !authState.authorized) return <LoginPage loading={authLoading} onLogin={login} onLogout={logout} state={authState}/>;
 
-  return <AppShell activeModule={module} avatarUrl={profile.avatarUrl} connecting={connecting} live={live} location={location} nickname={profile.nickname} onLiveToggle={() => void toggleLive().catch((error) => console.error('TikTok connection failed', error))} onNavigate={setModule} username={profile.username}>{page}</AppShell>;
+  return <AppShell activeModule={module} avatarUrl={profile.avatarUrl} connecting={connecting} live={live} location={location} nickname={profile.nickname} onLiveToggle={() => void toggleLive().catch((error) => console.error('TikTok connection failed', error))} onLogout={() => void logout()} onNavigate={setModule} username={profile.username}>{page}</AppShell>;
 }
 
 export default App;

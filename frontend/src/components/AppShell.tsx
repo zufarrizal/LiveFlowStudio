@@ -1,7 +1,7 @@
 import {useEffect, useState, type ReactNode} from 'react';
 import {
   Bell, Bolt, BotMessageSquare, CircleHelp, Gamepad2, Headphones, Home, Link2,
-  LayoutDashboard, MessageSquare, Music2, Search, Settings2, UserRound, WalletCards,
+  LayoutDashboard, LogOut, MessageSquare, Music2, Search, Settings2, UserRound, WalletCards,
 } from 'lucide-react';
 
 type AppShellProps = {
@@ -15,6 +15,7 @@ type AppShellProps = {
   connecting?: boolean;
   onNavigate?: (module: string) => void;
   onLiveToggle?: () => void;
+  onLogout?: () => void;
 };
 
 const nav = [
@@ -30,7 +31,7 @@ const nav = [
   {label: 'Agencies', icon: BotMessageSquare, color: 'orange'},
 ];
 
-export function AppShell({children, activeModule = 'Actions', location = activeModule, live = false, username = '', nickname = '', avatarUrl = '', connecting = false, onNavigate, onLiveToggle}: AppShellProps) {
+export function AppShell({children, activeModule = 'Actions', location = activeModule, live = false, username = '', nickname = '', avatarUrl = '', connecting = false, onNavigate, onLiveToggle, onLogout}: AppShellProps) {
   const activeNavigation = nav.find((item) => item.label === activeModule) || nav[0];
   const ActiveIcon = activeNavigation.icon;
   const [avatarFailed, setAvatarFailed] = useState(false);
@@ -42,7 +43,7 @@ export function AppShell({children, activeModule = 'Actions', location = activeM
         <div className="brand-tile" aria-label="LiveFlow"><span>LF</span></div>
         <button className="top-search" type="button"><Search size={17}/><span>Search</span><kbd>⌘ K</kbd></button>
         <div className="top-location"><ActiveIcon size={17}/><strong>{activeModule}</strong><span>/</span><span>{location}</span></div>
-        <div className="top-spacer"><button className={`live-connect-button ${live ? 'connected' : ''}`} disabled={connecting || !username} onClick={onLiveToggle} type="button"><Link2 size={16}/>{connecting ? 'Connecting...' : live ? 'Disconnect TikTok LIVE' : 'Connect to TikTok LIVE'}</button></div>
+        <div className="top-spacer"><button className={`live-connect-button ${live ? 'connected' : ''}`} disabled={connecting || !username} onClick={onLiveToggle} type="button"><Link2 size={16}/>{connecting ? 'Connecting...' : live ? 'Disconnect TikTok LIVE' : 'Connect to TikTok LIVE'}</button><button className="header-logout-button" onClick={onLogout} type="button"><LogOut size={16}/>Logout</button></div>
         <button className="top-icon" aria-label="Notifications" type="button"><Bell size={20}/></button>
         <button className="top-icon" aria-label="Help" type="button"><CircleHelp size={19}/></button>
         <div className="top-divider"/>

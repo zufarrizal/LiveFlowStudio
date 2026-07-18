@@ -2,7 +2,7 @@ import {useEffect, useMemo, useState, type ReactNode} from 'react';
 import {
   AlertTriangle, Check, ChevronRight, CircleHelp, Download, ExternalLink, Eye,
   EyeOff, Gamepad2, Link2, LoaderCircle, LogOut, RotateCcw, Save, Server,
-  Settings2, ShieldCheck, Sparkles, Upload, Wifi, X,
+  Settings2, ShieldCheck, Upload, Wifi, X,
 } from 'lucide-react';
 import type {SetupSettings, ToastItem} from '../types';
 import {
@@ -38,7 +38,7 @@ const defaults: SetupSettings = {
 const sections = [
   ['connect', 'Connect TikTok Account'], ['points', 'Points System'], ['subscriber', 'Subscriber Bonus'],
   ['levels', 'Level Settings'], ['obs', 'OBS Connection'], ['streamerbot', 'Streamer.bot Connection'],
-  ['minecraft', 'Minecraft Connection'], ['reset', 'Reset Points'], ['pro', 'LiveFlow Pro 🚀'],
+  ['minecraft', 'Minecraft Connection'], ['reset', 'Reset Points'],
   ['account', 'Your Account'], ['transfer', 'Import / Export Settings'],
   ['advanced', 'Advanced Settings'], ['debug', 'Debug Options'],
 ] as const;
@@ -220,7 +220,6 @@ export function SetupPage({accountEmail, assignedUsername, live, connecting, onL
       <aside className="setup-subnav">
         <button className="setup-subnav-title" type="button"><Settings2 size={16}/><span>Setup</span><ChevronRight size={16}/></button>
         <nav>{sections.map(([id, label]) => <button className={activeSection === id ? 'active' : ''} key={id} onClick={() => scrollToSection(id)} type="button">{label}</button>)}</nav>
-        <div className="setup-side-footer"><button type="button"><Sparkles size={16}/>Upgrade to <strong>PRO</strong><ChevronRight size={16}/></button><button type="button"><CircleHelp size={16}/>Need help?</button></div>
       </aside>
 
       <div className="setup-content">
@@ -243,8 +242,6 @@ export function SetupPage({accountEmail, assignedUsername, live, connecting, onL
           <section className="setup-card" id="setup-minecraft"><h2>Minecraft Connection</h2><p>Control Minecraft to summon mobs or execute commands from your Actions.</p><div className="integration-note"><Gamepad2 size={22}/><span>Use either a local client mod or a compatible server plugin. Do not activate both at the same time.</span><ExternalLink size={16}/></div><ConnectionFields kind="Minecraft" address={settings.minecraftAddress} port={settings.minecraftPort} onAddress={(value) => patch('minecraftAddress', value)} onPort={(value) => patch('minecraftPort', value)} password={settings.minecraftKey} onPassword={(value) => patch('minecraftKey', value)} onTest={() => testConnection('Minecraft')} testing={testing === 'Minecraft'} extraField={<label><span>Player Name</span><input value={settings.minecraftPlayer} onChange={(event) => patch('minecraftPlayer', event.target.value)} placeholder="@a"/><small>Required for server plugins. Upper and lower case matter.</small></label>}/></section>
 
           <section className="setup-card" id="setup-reset"><h2>Reset Points</h2><p>Reset all current points and levels. This cannot be undone.</p><button className="danger-button" onClick={() => setConfirmReset(true)} type="button"><RotateCcw size={16}/>Erase all Points and Levels</button></section>
-
-          <section className="setup-card pro-card" id="setup-pro"><div><span className="plan-pill">FREE</span><h2>LiveFlow Pro 🚀</h2><p>TikTok username access is managed remotely through Supabase.</p></div><div className="plan-features"><span><Check/>Actions &amp; Events</span><span><Check/>8 Overlay Screens</span><span><Check/>Event Simulator</span><span><Check/>In-memory event processing</span></div><button className="secondary-button" disabled type="button"><Sparkles size={16}/>Upgrade later</button></section>
 
           <section className="setup-card" id="setup-account"><h2>Your Account</h2><div className="account-placeholder"><ShieldCheck size={32}/><div><strong>{accountEmail}</strong><p>Your account is enabled by Admin for TikTok @{assignedUsername}. The login session is stored in Windows Credential Manager.</p></div><button className="secondary-button" onClick={() => void onLogout()} type="button"><LogOut size={16}/>Logout</button></div></section>
 
