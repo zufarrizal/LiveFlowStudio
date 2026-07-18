@@ -201,7 +201,7 @@ Picture/GIF, audio, dan video tetap disimpan di komputer pengguna. File tidak di
 Contoh URL publik:
 
 ```text
-https://liveflow-overlay.liveflowstudio.workers.dev/<username>/media/<asset-id>
+https://liveflow-overlay.liveflowstudio.workers.dev/<username>/media/<video|picture>/<asset-id>
 ```
 
 URL hanya memakai `asset-id`; nama folder dan lokasi file asli pada komputer tidak boleh dikirim ke browser atau dicatat di log Cloudflare.
@@ -214,8 +214,9 @@ Cloud Overlay / TikTok Studio
     -> Worker meneruskan permintaan ke Durable Object username
     -> Durable Object mengirim media.request melalui WebSocket publisher
     -> Aplikasi Go membaca file lokal berdasarkan asset-id
-    -> Aplikasi mengirim metadata dan binary chunk melalui WebSocket
-    -> Worker melakukan streaming response HTTPS ke overlay
+    -> Aplikasi mengirim metadata dan potongan base64 berukuran maksimal 1 MB melalui WebSocket
+    -> Worker meneruskan range video atau menyatukan seluruh potongan Picture/GIF
+    -> Worker mengirim response HTTPS ke overlay
 ```
 
 Aplikasi desktop membuka satu koneksi publisher keluar melalui `wss://`. Karena koneksi berasal dari aplikasi menuju Cloudflare, pengguna tidak perlu membuka port router, memasang `cloudflared`, memiliki domain sendiri, atau menjalankan aplikasi tambahan.
@@ -228,8 +229,10 @@ Pesan permintaan dari Durable Object ke aplikasi:
 {
   "type": "media.request",
   "requestId": "unique-request-id",
+  "kind": "video",
   "assetId": "local-asset-id",
-  "range": "bytes=0-1048575"
+  "range": "bytes=0-1048575",
+  "maxBytes": 1048576
 }
 ```
 
@@ -241,12 +244,12 @@ Balasan metadata dari aplikasi:
   "requestId": "unique-request-id",
   "status": 206,
   "contentType": "video/mp4",
-  "contentLength": 1048576,
-  "contentRange": "bytes 0-1048575/7340032"
+  "contentRange": "bytes 0-1048575/7340032",
+  "data": "base64-encoded-chunk"
 }
 ```
 
-Setelah metadata, aplikasi mengirim binary chunk yang dikaitkan dengan `requestId`. Chunk harus dikirim dengan backpressure agar penggunaan memori aplikasi dan Worker tetap terkendali.
+Setiap respons dikaitkan ke `requestId`. Potongan video diteruskan sebagai response range; potongan Picture/GIF disatukan hingga maksimum 25 MB sebelum dikirim ke browser.
 
 ### Ketentuan video dan audio
 

@@ -45,6 +45,7 @@ WS  /ws/users/<username>/publisher
 WS  /ws/users/<username>/goals/<metric>
 WS  /ws/users/<username>/screens/<1-8>
 GET /<username>/media/video/<asset-id>
+GET /<username>/media/picture/<asset-id>
 ```
 
 The publisher route requires `Authorization: Bearer <Supabase access token>`. The desktop app supplies it automatically after login. `PUBLISHER_TOKENS_JSON` is retained only as an optional migration fallback:
@@ -72,7 +73,7 @@ ping
 media.request / media.response
 ```
 
-Saved local videos are requested on demand through the authenticated desktop publisher. The Worker returns bounded HTTP `206 Partial Content` responses, so the browser can stream and seek without uploading the file to Supabase Storage. The desktop application must remain open and signed in while the video is playing.
+Saved local videos and Picture/GIF files are requested on demand through the authenticated desktop publisher. Video requests use bounded HTTP `206 Partial Content` responses for streaming and seeking. Picture/GIF files are transferred in bounded chunks and assembled by the Worker before the browser receives the complete image. Nothing is uploaded to Supabase Storage. The desktop application must remain open and signed in while local cloud media is displayed.
 
 ## URLs
 

@@ -27,6 +27,13 @@ export function localVideoURL(assetId: string, pathname = location.pathname, ori
   return `${origin}/${encodeURIComponent(parts[0])}/media/video/${encodeURIComponent(assetId.toLowerCase())}`;
 }
 
+export function localPictureURL(assetId: string, pathname = location.pathname, origin = location.origin): string {
+  if (!/^[a-f0-9]{64}\.(?:png|jpg|jpeg|gif|webp)$/i.test(assetId)) return '';
+  const parts = pathname.split('/').filter(Boolean);
+  if (parts.length < 3 || parts[1]?.toLowerCase() !== 'screen') return '';
+  return `${origin}/${encodeURIComponent(parts[0])}/media/picture/${encodeURIComponent(assetId.toLowerCase())}`;
+}
+
 function youtubeEmbed(value: string): string {
   if (!value) return '';
   try {
@@ -98,7 +105,8 @@ export function renderOverlayJob(stage: HTMLElement, job: OverlayJob): void {
   stage.classList.toggle('fade-enabled', Boolean(job.settings.fade));
 
   if (job.effects.includes('picture')) {
-    const source = safeMediaURL(textSetting(job.settings, 'pictureUrl', 'pictureURL', 'picture', 'pictureAsset'));
+    const asset = textSetting(job.settings, 'pictureAsset');
+    const source = localPictureURL(asset) || safeMediaURL(textSetting(job.settings, 'pictureUrl', 'pictureURL', 'picture'));
     if (source) {
       const image = document.createElement('img');
       image.src = source;

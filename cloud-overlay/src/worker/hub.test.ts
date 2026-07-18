@@ -36,6 +36,35 @@ describe('LiveFlow media relay', () => {
     expect(response.status).toBe(503);
     expect(await response.text()).toContain('publisher is offline');
   });
+
+  it('assembles a complete Picture/GIF response from bounded publisher chunks', async () => {
+    let hub: LiveFlowUserHub;
+    const requests: Array<{requestId: string; kind: string; range: string}> = [];
+    const publisher = {
+      deserializeAttachment: () => ({role: 'publisher'}),
+      send: (encoded: string) => {
+        const request = JSON.parse(encoded) as {requestId: string; kind: string; range: string};
+        requests.push(request);
+        const first = request.range === '';
+        queueMicrotask(() => void hub.webSocketMessage(publisher as unknown as WebSocket, JSON.stringify({
+          type: 'media.response', requestId: request.requestId, status: 206,
+          contentType: 'image/gif', contentRange: first ? 'bytes 0-2/6' : 'bytes 3-5/6',
+          data: first ? 'R0lG' : 'ODlh',
+        })));
+      },
+    };
+    const state = {getWebSockets: (tag: string) => tag === 'publisher' ? [publisher] : []};
+    hub = new LiveFlowUserHub(state as unknown as DurableObjectState);
+    const asset = `${'c'.repeat(64)}.gif`;
+    const response = await hub.fetch(new Request(`https://overlay.example/waletagensi/media/picture/${asset}`));
+
+    expect(response.status).toBe(200);
+    expect(response.headers.get('Content-Type')).toBe('image/gif');
+    expect(requests.map((request) => [request.kind, request.range])).toEqual([
+      ['picture', ''], ['picture', 'bytes=3-'],
+    ]);
+    expect(new TextDecoder().decode(await response.arrayBuffer())).toBe('GIF89a');
+  });
 });
 
 describe('LiveFlow Screen status', () => {

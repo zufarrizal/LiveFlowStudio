@@ -2,8 +2,9 @@ import {normalizeUsername} from '../route';
 
 const usernamePattern = /^[a-z0-9._]{2,24}$/;
 const videoAssetPattern = /^[a-f0-9]{64}\.(?:mp4|webm|ogv|m4v)$/;
+const pictureAssetPattern = /^[a-f0-9]{64}\.(?:png|jpg|jpeg|gif|webp)$/;
 
-export type WorkerMediaRoute = {username: string; kind: 'video'; assetId: string};
+export type WorkerMediaRoute = {username: string; kind: 'video' | 'picture'; assetId: string};
 
 export type MediaResponseMessage = {
   type: 'media.response';
@@ -22,11 +23,16 @@ export function parseWorkerMediaRoute(pathname: string): WorkerMediaRoute | null
   } catch {
     return null;
   }
-  if (parts.length !== 4 || parts[1].toLowerCase() !== 'media' || parts[2].toLowerCase() !== 'video') return null;
+  if (parts.length !== 4 || parts[1].toLowerCase() !== 'media') return null;
   const username = normalizeUsername(parts[0]);
+  const kind = parts[2].toLowerCase();
+  if (kind !== 'video' && kind !== 'picture') return null;
   const assetId = parts[3].toLowerCase();
-  if (!usernamePattern.test(username) || !videoAssetPattern.test(assetId)) return null;
-  return {username, kind: 'video', assetId};
+  const validAsset = kind === 'video'
+    ? videoAssetPattern.test(assetId)
+    : kind === 'picture' && pictureAssetPattern.test(assetId);
+  if (!usernamePattern.test(username) || !validAsset) return null;
+  return {username, kind, assetId};
 }
 
 export function decodeMediaData(value: string): Uint8Array | null {

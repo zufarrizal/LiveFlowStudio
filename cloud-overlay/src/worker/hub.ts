@@ -12,6 +12,9 @@ type ScreenRuntimeStatus = 'ready' | 'queued' | 'playing';
 type PublisherMessage = Record<string, unknown> & {type: string};
 type GoalStoredState = {goal: Record<string, unknown>; sessionId?: string; sequence?: number};
 type PendingMediaRequest = {resolve: (response: MediaResponseMessage | null) => void; timer: ReturnType<typeof setTimeout>};
+type MediaChunk = {message: MediaResponseMessage; bytes: Uint8Array};
+
+const maximumPictureBytes = 25 * 1024 * 1024;
 
 function jsonMessage(value: unknown): string {
   return JSON.stringify(value);
@@ -228,6 +231,66 @@ export class LiveFlowUserHub implements DurableObject {
     const publisher = this.state.getWebSockets('publisher')[0];
     if (!publisher) return new Response('The LiveFlow Studio publisher is offline.', {status: 503});
 
+    if (route.kind === 'picture' && !request.headers.has('Range')) {
+      return this.serveWholePicture(request, publisher, route);
+    }
+
+    const result = await this.requestMediaChunk(publisher, route, request.headers.get('Range') ?? '');
+    if (result instanceof Response) return result;
+    return this.mediaResponse(request.method, result.message, result.bytes);
+  }
+
+  private async serveWholePicture(request: Request, publisher: WebSocket, route: WorkerMediaRoute): Promise<Response> {
+    const chunks: Uint8Array[] = [];
+    let offset = 0;
+    let total = 0;
+    let contentType = '';
+
+    while (total === 0 || offset < total) {
+      const range = offset === 0 ? '' : `bytes=${offset}-`;
+      const result = await this.requestMediaChunk(publisher, route, range);
+      if (result instanceof Response) return result;
+
+      const {message, bytes} = result;
+      contentType ||= message.contentType ?? '';
+      if (message.status === 200) {
+        if (offset !== 0 || bytes.byteLength > maximumPictureBytes) {
+          return new Response('The local picture response was invalid.', {status: 502});
+        }
+        chunks.push(bytes);
+        total = bytes.byteLength;
+        offset = total;
+        break;
+      }
+
+      const parsedRange = parseContentRange(message.contentRange ?? '');
+      if (!parsedRange || parsedRange.start !== offset || parsedRange.end - parsedRange.start + 1 !== bytes.byteLength) {
+        return new Response('The local picture byte range was invalid.', {status: 502});
+      }
+      if ((total !== 0 && parsedRange.total !== total) || parsedRange.total > maximumPictureBytes) {
+        return new Response('The local picture is larger than 25 MB.', {status: 413});
+      }
+      total = parsedRange.total;
+      chunks.push(bytes);
+      offset = parsedRange.end + 1;
+    }
+
+    if (total <= 0 || offset !== total) {
+      return new Response('The local picture response was incomplete.', {status: 502});
+    }
+    const body = new Uint8Array(total);
+    let written = 0;
+    for (const chunk of chunks) {
+      body.set(chunk, written);
+      written += chunk.byteLength;
+    }
+    return this.mediaResponse(request.method, {
+      type: 'media.response', requestId: '', status: 200, contentType,
+    }, body);
+  }
+
+  private async requestMediaChunk(publisher: WebSocket, route: WorkerMediaRoute, range: string): Promise<MediaChunk | Response> {
+
     const requestId = crypto.randomUUID();
     const reply = new Promise<MediaResponseMessage | null>((resolve) => {
       const timer = setTimeout(() => {
@@ -239,7 +302,7 @@ export class LiveFlowUserHub implements DurableObject {
     try {
       publisher.send(jsonMessage({
         type: 'media.request', requestId, kind: route.kind, assetId: route.assetId,
-        range: request.headers.get('Range') ?? '', maxBytes: 1_048_576,
+        range, maxBytes: 1_048_576,
       }));
     } catch {
       const pending = this.pendingMedia.get(requestId);
@@ -255,16 +318,21 @@ export class LiveFlowUserHub implements DurableObject {
     }
     const bytes = decodeMediaData(response.data ?? '');
     if (!bytes) return new Response('The local media response was invalid.', {status: 502});
+    return {message: response, bytes};
+  }
+
+  private mediaResponse(method: string, response: MediaResponseMessage, bytes: Uint8Array): Response {
     const headers = new Headers({
       'Accept-Ranges': 'bytes',
       'Cache-Control': 'no-store',
       'Content-Length': String(bytes.byteLength),
       'Content-Type': response.contentType || 'application/octet-stream',
+      'X-Content-Type-Options': 'nosniff',
     });
     if (response.contentRange) headers.set('Content-Range', response.contentRange);
     const body = new ArrayBuffer(bytes.byteLength);
     new Uint8Array(body).set(bytes);
-    return new Response(request.method === 'HEAD' ? null : body, {status: response.status, headers});
+    return new Response(method === 'HEAD' ? null : body, {status: response.status, headers});
   }
 
   private acceptMediaResponse(payload: Record<string, unknown>): void {
@@ -282,4 +350,15 @@ export class LiveFlowUserHub implements DurableObject {
       error: typeof payload.error === 'string' ? payload.error : undefined,
     });
   }
+}
+
+function parseContentRange(value: string): {start: number; end: number; total: number} | null {
+  const match = /^bytes (\d+)-(\d+)\/(\d+)$/.exec(value.trim());
+  if (!match) return null;
+  const start = Number(match[1]);
+  const end = Number(match[2]);
+  const total = Number(match[3]);
+  if (!Number.isSafeInteger(start) || !Number.isSafeInteger(end) || !Number.isSafeInteger(total)
+    || start < 0 || end < start || total <= end) return null;
+  return {start, end, total};
 }

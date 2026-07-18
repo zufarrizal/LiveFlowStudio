@@ -230,7 +230,12 @@ func (s *Service) newRealtimePublisher(baseURL, token string) (*cloudoverlay.Rea
 		return nil, err
 	}
 	publisher.SetMediaHandler(func(request cloudoverlay.MediaRequest) cloudoverlay.MediaResponse {
-		return cloudoverlay.ReadVideoAsset(request, s.videoDirectory)
+		switch request.Kind {
+		case "picture":
+			return cloudoverlay.ReadPictureAsset(request, s.pictureDirectory)
+		default:
+			return cloudoverlay.ReadVideoAsset(request, s.videoDirectory)
+		}
 	})
 	publisher.SetScreenStatusHandler(func(cloudoverlay.ScreenStatus) {
 		s.publishOverlayScreenStatuses()

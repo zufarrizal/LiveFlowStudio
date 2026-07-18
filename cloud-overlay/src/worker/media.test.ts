@@ -3,6 +3,7 @@ import {decodeMediaData, parseWorkerMediaRoute} from './media';
 
 describe('Worker media route', () => {
   const asset = `${'a'.repeat(64)}.mp4`;
+  const pictureAsset = `${'b'.repeat(64)}.gif`;
 
   it('accepts a normalized local video asset route', () => {
     expect(parseWorkerMediaRoute(`/@WaletAgensi/media/video/${asset}`)).toEqual({
@@ -10,9 +11,17 @@ describe('Worker media route', () => {
     });
   });
 
+  it('accepts a normalized local Picture/GIF asset route', () => {
+    expect(parseWorkerMediaRoute(`/@WaletAgensi/media/picture/${pictureAsset}`)).toEqual({
+      username: 'waletagensi', kind: 'picture', assetId: pictureAsset,
+    });
+  });
+
   it('rejects traversal, unsupported media, and malformed assets', () => {
     expect(parseWorkerMediaRoute('/waletagensi/media/video/../secret.mp4')).toBeNull();
     expect(parseWorkerMediaRoute(`/waletagensi/media/audio/${asset}`)).toBeNull();
+    expect(parseWorkerMediaRoute(`/waletagensi/media/picture/${asset}`)).toBeNull();
+    expect(parseWorkerMediaRoute(`/waletagensi/media/video/${pictureAsset}`)).toBeNull();
     expect(parseWorkerMediaRoute('/waletagensi/media/video/movie.mp4')).toBeNull();
   });
 

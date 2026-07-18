@@ -40,3 +40,38 @@ func TestReadVideoAssetRejectsTraversalAndMissingFiles(t *testing.T) {
 		t.Fatalf("expected not found, got %+v", missing)
 	}
 }
+
+func TestReadPictureAssetServesGIFChunks(t *testing.T) {
+	directory := t.TempDir()
+	asset := strings.Repeat("c", 64) + ".gif"
+	data := bytes.Repeat([]byte{0x47, 0x49, 0x46, 0x38}, 400_000)
+	if err := os.WriteFile(filepath.Join(directory, asset), data, 0o600); err != nil {
+		t.Fatal(err)
+	}
+	response := ReadPictureAsset(MediaRequest{
+		Type: "media.request", RequestID: "picture-1", Kind: "picture", AssetID: asset,
+		Range: "bytes=1048576-", MaxBytes: 1 << 20,
+	}, directory)
+	if response.Status != http.StatusPartialContent || response.ContentRange != "bytes 1048576-1599999/1600000" {
+		t.Fatalf("unexpected picture response: %+v", response)
+	}
+	if response.ContentType != "image/gif" || !bytes.Equal(response.Data, data[1048576:]) {
+		t.Fatalf("unexpected GIF chunk type=%q length=%d", response.ContentType, len(response.Data))
+	}
+}
+
+func TestReadPictureAssetRejectsWrongKindAndExtension(t *testing.T) {
+	directory := t.TempDir()
+	wrongKind := ReadPictureAsset(MediaRequest{
+		RequestID: "wrong-kind", Kind: "video", AssetID: strings.Repeat("d", 64) + ".png",
+	}, directory)
+	if wrongKind.Status != http.StatusBadRequest {
+		t.Fatalf("expected bad request for wrong kind, got %+v", wrongKind)
+	}
+	wrongExtension := ReadPictureAsset(MediaRequest{
+		RequestID: "wrong-extension", Kind: "picture", AssetID: strings.Repeat("e", 64) + ".svg",
+	}, directory)
+	if wrongExtension.Status != http.StatusBadRequest {
+		t.Fatalf("expected bad request for unsupported extension, got %+v", wrongExtension)
+	}
+}
