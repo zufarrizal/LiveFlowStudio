@@ -1,0 +1,126 @@
+import type {OverlayJob} from './types';
+
+const allowedMediaProtocols = new Set(['https:', 'blob:', 'data:']);
+
+function textSetting(settings: Record<string, unknown>, ...keys: string[]): string {
+  for (const key of keys) {
+    const value = String(settings[key] ?? '').trim();
+    if (value) return value;
+  }
+  return '';
+}
+
+function safeMediaURL(value: string): string {
+  if (!value) return '';
+  try {
+    const parsed = new URL(value, location.href);
+    return allowedMediaProtocols.has(parsed.protocol) ? parsed.href : '';
+  } catch {
+    return '';
+  }
+}
+
+function youtubeEmbed(value: string): string {
+  if (!value) return '';
+  try {
+    const parsed = new URL(value);
+    const host = parsed.hostname.toLowerCase().replace(/^www\./, '');
+    let id = '';
+    if (host === 'youtu.be') id = parsed.pathname.split('/').filter(Boolean)[0] ?? '';
+    if (host === 'youtube.com' || host === 'm.youtube.com') {
+      id = parsed.searchParams.get('v') ?? parsed.pathname.match(/^\/(?:embed|shorts)\/([^/?]+)/)?.[1] ?? '';
+    }
+    return /^[a-zA-Z0-9_-]{6,20}$/.test(id)
+      ? `https://www.youtube-nocookie.com/embed/${encodeURIComponent(id)}?autoplay=1&controls=0&rel=0`
+      : '';
+  } catch {
+    return '';
+  }
+}
+
+function replaceTokens(value: string, context: Record<string, string>): string {
+  return value.replace(/\{([a-zA-Z0-9_]+)\}/g, (_match, key: string) => context[key] ?? '');
+}
+
+function layer(stage: HTMLElement, className: string): HTMLDivElement {
+  const element = document.createElement('div');
+  element.className = `overlay-layer ${className}`;
+  stage.append(element);
+  return element;
+}
+
+function renderAnimation(stage: HTMLElement, name: string): void {
+  if (!name) return;
+  const target = layer(stage, 'animation-layer');
+  const normalized = name.toLowerCase();
+  const symbols = normalized.includes('heart')
+    ? ['❤', '💖', '💕']
+    : normalized.includes('firework')
+      ? ['✨', '🎆', '🎇']
+      : ['🎉', '◆', '●', '■'];
+  for (let index = 0; index < 32; index += 1) {
+    const symbol = document.createElement('span');
+    symbol.className = 'animation-symbol';
+    symbol.textContent = symbols[index % symbols.length];
+    symbol.style.left = `${(index * 37) % 101}%`;
+    symbol.style.animationDelay = `${-(index % 9) * 0.37}s`;
+    symbol.style.animationDuration = `${2.8 + (index % 7) * 0.24}s`;
+    target.append(symbol);
+  }
+}
+
+export function renderOverlayJob(stage: HTMLElement, job: OverlayJob): void {
+  stage.replaceChildren();
+  stage.classList.toggle('fade-enabled', Boolean(job.settings.fade));
+
+  if (job.effects.includes('picture')) {
+    const source = safeMediaURL(textSetting(job.settings, 'pictureUrl', 'pictureURL', 'picture', 'pictureAsset'));
+    if (source) {
+      const image = document.createElement('img');
+      image.src = source;
+      image.alt = '';
+      layer(stage, 'media-layer picture-layer').append(image);
+    }
+  }
+
+  if (job.effects.includes('video')) {
+    const source = safeMediaURL(textSetting(job.settings, 'videoUrl', 'videoURL', 'video', 'videoAsset'));
+    if (source) {
+      const video = document.createElement('video');
+      video.src = source;
+      video.autoplay = true;
+      video.playsInline = true;
+      video.volume = Math.max(0, Math.min(1, job.volume / 100));
+      layer(stage, 'media-layer video-layer').append(video);
+      void video.play().catch((error: unknown) => console.error('Video playback failed', error));
+    }
+  }
+
+  if (job.effects.includes('youtube')) {
+    const source = youtubeEmbed(textSetting(job.settings, 'youtube'));
+    if (source) {
+      const frame = document.createElement('iframe');
+      frame.src = source;
+      frame.allow = 'autoplay; encrypted-media; picture-in-picture';
+      frame.referrerPolicy = 'strict-origin-when-cross-origin';
+      frame.allowFullscreen = true;
+      layer(stage, 'media-layer youtube-layer').append(frame);
+    }
+  }
+
+  if (job.effects.includes('animation')) {
+    renderAnimation(stage, textSetting(job.settings, 'animation'));
+  }
+
+  if (job.effects.includes('alert')) {
+    const alertText = textSetting(job.settings, 'alertText');
+    if (alertText) {
+      const card = document.createElement('div');
+      card.className = 'alert-card';
+      card.textContent = replaceTokens(alertText, job.context);
+      const color = textSetting(job.settings, 'alertColor');
+      if (/^#[0-9a-fA-F]{6}$/.test(color)) card.style.color = color;
+      layer(stage, 'alert-layer').append(card);
+    }
+  }
+}
