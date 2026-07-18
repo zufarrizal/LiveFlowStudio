@@ -162,14 +162,14 @@ Contoh job Screen:
 ### Endpoint dan channel target
 
 ```text
-POST /api/users/<username>/goals/sync
-POST /api/users/<username>/goals/<metric>
-POST /api/users/<username>/screens/<1-8>/jobs
+WS   /ws/users/<username>/publisher
 WS   /ws/users/<username>/goals/<metric>
 WS   /ws/users/<username>/screens/<1-8>
+HTTP /<username>/media/video/<asset-id>
+HTTP /<username>/media/picture/<asset-id>
 ```
 
-Request dari aplikasi desktop harus memakai token publisher per username. Token tidak ditaruh di URL overlay dan tidak boleh dicatat di log.
+Aplikasi desktop mengirim `goals.sync`, `goal.update`, `overlay.job`, `overlay.clear`, dan respons media melalui WebSocket publisher. Koneksi publisher memakai access token Supabase dari sesi pengguna; token tidak ditaruh di URL overlay dan tidak boleh dicatat di log.
 
 ### Urutan migrasi dari Supabase Realtime
 
@@ -179,18 +179,18 @@ Request dari aplikasi desktop harus memakai token publisher per username. Token 
 4. Ubah aplikasi desktop agar melakukan `goals.sync` sekali dan mengirim delta berikutnya.
 5. Ubah halaman cloud overlay agar berlangganan WebSocket Cloudflare. Selesai di kode.
 6. Tambahkan reconnect, initial state, `sessionId`, `sequence`, dan deduplikasi `jobId`. Selesai di kode.
-7. Setelah deployment production terverifikasi, hapus publisher Supabase Realtime lama dari aplikasi. Subscriber Supabase pada browser sudah dihapus.
+7. Setelah deployment production terverifikasi, hapus publisher Supabase Realtime lama dari aplikasi. Selesai di kode; publisher dan subscriber overlay tidak lagi memakai Supabase Realtime.
 8. Pertahankan Supabase hanya untuk allowlist atau autentikasi username.
 
 ### Status implementasi
 
 - Tahap 1 selesai: binding SQLite Durable Object per username, route health, WebSocket publisher, WebSocket Goal, WebSocket Screen, autentikasi publisher, penyimpanan state Goal terakhir, dan broadcast job Screen.
-- Tahap 2 selesai di kode: publisher WebSocket backend Go, reconnect dengan backoff, heartbeat, pergantian username Setup/LIVE, initial `goals.sync`, delta `goal.update`, `overlay.job`, `overlay.clear`, dan fallback Supabase.
+- Tahap 2 selesai di kode: publisher WebSocket backend Go, reconnect dengan backoff, heartbeat, pergantian username Setup/LIVE, initial `goals.sync`, delta `goal.update`, `overlay.job`, dan `overlay.clear`.
 - Subscriber browser Screen dan Goal selesai dipindahkan dari Supabase Realtime ke WebSocket Cloudflare, termasuk reconnect, heartbeat, initial Goal state, `sessionId`, `sequence`, dan deduplikasi `jobId` pada antrean Screen.
 - Supabase Auth selesai di kode: login email/password invite-only, pemulihan sesi otomatis, refresh token di Windows Credential Manager, dan penguncian username berdasarkan tabel `liveflow_accounts`.
 - Worker memverifikasi access token melalui JWKS Supabase lalu memanggil `get_my_tiktok_username()` menggunakan JWT user. `service_role` tidak digunakan.
 - Aplikasi desktop memasok access token tersebut ke publisher secara otomatis. `PUBLISHER_TOKENS_JSON` dan `LIVEFLOW_CLOUD_PUBLISHER_TOKEN` hanya dipertahankan sebagai fallback migrasi dan tidak perlu dikonfigurasi untuk pembeli.
-- Bundle browser production dan WebSocket Screen/Goal sudah diverifikasi. Tahap berikutnya: login melalui portable terbaru, uji satu Goal dan satu Action Screen dari aplikasi, lalu hapus publisher Supabase Realtime lama setelah jalur publisher terautentikasi terverifikasi.
+- Bundle browser production, publisher terautentikasi, WebSocket Screen/Goal, satu Goal, dan Action Screen sudah diverifikasi. Publisher Supabase Realtime lama telah dihapus dari runtime desktop.
 
 ## Media cloud
 
@@ -261,7 +261,7 @@ Setiap respons dikaitkan ke `requestId`. Potongan video diteruskan sebagai respo
 
 ### Keamanan
 
-- Koneksi publisher memakai token rahasia per username dan token tidak diletakkan pada URL overlay.
+- Koneksi publisher utama memakai access token Supabase dari sesi aplikasi dan token tidak diletakkan pada URL overlay. Token statis per username hanya tersedia sebagai fallback migrasi Worker.
 - Durable Object hanya menerima satu publisher aktif yang sah untuk username tersebut.
 - Validasi `asset-id`, jenis media, ukuran file, range, origin, dan jumlah request.
 - Jangan menerima path file dari browser. Pemetaan `asset-id` ke path hanya berada di SQLite/aplikasi lokal.
@@ -287,21 +287,24 @@ Pengembang tetap perlu:
 4. Mengubah renderer cloud agar URL media menggunakan route HTTPS `workers.dev`.
 5. Menguji Picture/GIF, video seek, reconnect, aplikasi offline, dan beberapa request bersamaan.
 
-### Status relay video
+### Status relay video dan Picture/GIF
 
 - Route `/<username>/media/video/<asset-id>` sudah diterapkan pada Worker.
 - Durable Object meminta byte range video melalui koneksi publisher yang terautentikasi.
 - Backend Go hanya membaca nama asset video hash yang valid dari direktori media lokal.
 - Setiap response dibatasi maksimal 1 MB dan dikembalikan sebagai HTTP `206 Partial Content` dengan `Content-Range`.
 - Video tidak diunggah atau disimpan permanen di Supabase maupun Cloudflare.
-- Relay Picture/GIF masih menjadi tahap berikutnya dan tidak termasuk perubahan relay video ini.
+- Route `/<username>/media/picture/<asset-id>` sudah diterapkan untuk PNG, JPG/JPEG, GIF, dan WebP.
+- Backend Go mengirim potongan Picture/GIF maksimal 1 MB; Worker menyatukannya hingga batas 25 MB sebelum mengirim file lengkap ke browser.
+- Picture/GIF tidak diunggah atau disimpan permanen di Supabase maupun Cloudflare.
 
 ## Verifikasi
 
 - Unit test Go publisher menggunakan server mock.
 - Unit test TypeScript memvalidasi route, payload, visual effect filtering, dan queue limit.
-- Integration test opsional mengirim Broadcast nyata ke Supabase.
+- Pengujian runtime memastikan Action dikirim hanya melalui WebSocket Cloudflare dan tidak melakukan Broadcast Supabase Realtime lama.
 - Bundle production telah terverifikasi memakai subscriber Cloudflare tanpa Supabase client.
 - WebSocket production Screen 1 dan Goal Likes telah terverifikasi menerima heartbeat `pong`.
-- Goal subscriber berhasil menerima state Durable Object `likes` sebesar `0 / 10000`; pengujian publisher terautentikasi berikutnya memerlukan login tersimpan pada portable terbaru.
-- Integration test media memverifikasi binary chunk, HTTP Range, seek video, timeout, dan penghentian stream ketika overlay ditutup.
+- Goal subscriber berhasil menerima state Durable Object dan publisher terautentikasi berhasil mengirim Goal serta Action Screen.
+- Unit test media memverifikasi pembacaan chunk, HTTP Range video, perakitan Picture/GIF, tipe media, batas ukuran, respons aplikasi offline, dan timeout request.
+- Relay production Picture/GIF dan video telah diverifikasi melalui URL HTTPS Worker; pengujian beberapa request bersamaan dan pembatalan langsung ketika browser ditutup masih termasuk tahap hardening.

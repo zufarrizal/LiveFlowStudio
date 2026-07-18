@@ -401,54 +401,8 @@ func TestAlertDefaultsArePersistedForSimulatorJobs(t *testing.T) {
 	}
 }
 
-func TestServiceUsesCloudOverlayURLAndBroadcastsBySavedUsername(t *testing.T) {
-	var broadcastPath string
-	server := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
-		switch {
-		case r.URL.Path == "/rest/v1/rpc/is_tiktok_username_allowed":
-			_, _ = w.Write([]byte("true"))
-		case strings.HasPrefix(r.URL.Path, "/realtime/v1/api/broadcast/"):
-			broadcastPath = r.URL.Path
-			w.WriteHeader(http.StatusAccepted)
-		default:
-			http.NotFound(w, r)
-		}
-	}))
-	defer server.Close()
-	service, err := NewWithOptions(context.Background(), nil, Options{
-		DatabasePath: filepath.Join(t.TempDir(), "app.db"), OverlayAddress: "127.0.0.1:0",
-		SupabaseURL: server.URL, SupabasePublishableKey: "publishable-test-key", CloudOverlayURL: "https://liveflow-overlay.example.com",
-	})
-	if err != nil {
-		t.Fatal(err)
-	}
-	defer service.Close()
-	settings, err := service.SetupSettings(context.Background())
-	if err != nil {
-		t.Fatal(err)
-	}
-	settings.TikTokUsername = "@WaletAgensi"
-	saved, err := service.SaveSetupSettings(context.Background(), settings)
-	if err != nil {
-		t.Fatal(err)
-	}
-	if saved.PublicOverlayURL != "https://liveflow-overlay.example.com" || saved.TikTokUsername != "waletagensi" {
-		t.Fatalf("cloud overlay settings were not saved: %+v", saved)
-	}
-	screens := service.ListOverlayScreens()
-	if len(screens) != 8 || screens[0].URL != "https://liveflow-overlay.example.com/waletagensi/screen/1" || screens[0].Status != "ready" {
-		t.Fatalf("unexpected cloud overlay screen: %+v", screens)
-	}
-	if err := service.Enqueue(domain.ExecutionJob{ID: "cloud-job", Screen: 1, Effects: []domain.EffectType{domain.EffectAlert}}); err != nil {
-		t.Fatal(err)
-	}
-	if broadcastPath != "/realtime/v1/api/broadcast/overlay:waletagensi:screen:1/events/overlay.job" {
-		t.Fatalf("unexpected cloud broadcast path: %q", broadcastPath)
-	}
-}
-
-func TestServicePublishesCloudflareRealtimeAlongsideSupabase(t *testing.T) {
-	supabaseJobs := make(chan string, 1)
+func TestServicePublishesOnlyThroughCloudflareRealtime(t *testing.T) {
+	unexpectedSupabaseBroadcast := make(chan string, 1)
 	realtimeMessages := make(chan map[string]interface{}, 16)
 	server := httptest.NewServer(http.HandlerFunc(func(writer http.ResponseWriter, request *http.Request) {
 		switch {
@@ -474,9 +428,16 @@ func TestServicePublishesCloudflareRealtimeAlongsideSupabase(t *testing.T) {
 				realtimeMessages <- message
 			}
 		case strings.HasPrefix(request.URL.Path, "/realtime/v1/api/broadcast/overlay:"):
-			supabaseJobs <- request.URL.Path
+			select {
+			case unexpectedSupabaseBroadcast <- request.URL.Path:
+			default:
+			}
 			writer.WriteHeader(http.StatusAccepted)
 		case strings.HasPrefix(request.URL.Path, "/realtime/v1/api/broadcast/goals:"):
+			select {
+			case unexpectedSupabaseBroadcast <- request.URL.Path:
+			default:
+			}
 			writer.WriteHeader(http.StatusAccepted)
 		default:
 			http.NotFound(writer, request)
@@ -498,21 +459,17 @@ func TestServicePublishesCloudflareRealtimeAlongsideSupabase(t *testing.T) {
 		t.Fatal(err)
 	}
 	settings.TikTokUsername = "waletagensi"
-	if _, err := service.SaveSetupSettings(context.Background(), settings); err != nil {
+	saved, err := service.SaveSetupSettings(context.Background(), settings)
+	if err != nil {
 		t.Fatal(err)
+	}
+	if saved.PublicOverlayURL != server.URL || saved.TikTokUsername != "waletagensi" {
+		t.Fatalf("cloud overlay settings were not saved: %+v", saved)
 	}
 	if err := service.Enqueue(domain.ExecutionJob{ID: "realtime-job", Screen: 2, Effects: []domain.EffectType{domain.EffectAlert}}); err != nil {
 		t.Fatal(err)
 	}
 
-	select {
-	case path := <-supabaseJobs:
-		if !strings.Contains(path, "overlay:waletagensi:screen:2") {
-			t.Fatalf("unexpected Supabase path: %s", path)
-		}
-	case <-time.After(3 * time.Second):
-		t.Fatal("timed out waiting for Supabase fallback broadcast")
-	}
 	foundRealtimeJob := false
 	deadline := time.After(3 * time.Second)
 	for !foundRealtimeJob {
@@ -526,6 +483,9 @@ func TestServicePublishesCloudflareRealtimeAlongsideSupabase(t *testing.T) {
 	deadlineAt := time.Now().Add(2 * time.Second)
 	for {
 		screens := service.ListOverlayScreens()
+		if screens[1].URL != server.URL+"/waletagensi/screen/2" {
+			t.Fatalf("unexpected Cloudflare Screen URL: %s", screens[1].URL)
+		}
 		if screens[0].Status == "waiting" && screens[1].Status == "ready" {
 			break
 		}
@@ -533,6 +493,11 @@ func TestServicePublishesCloudflareRealtimeAlongsideSupabase(t *testing.T) {
 			t.Fatalf("Cloud Screen status was not reflected: %+v", screens[:2])
 		}
 		time.Sleep(20 * time.Millisecond)
+	}
+	select {
+	case path := <-unexpectedSupabaseBroadcast:
+		t.Fatalf("legacy Supabase Realtime broadcast was sent: %s", path)
+	case <-time.After(100 * time.Millisecond):
 	}
 }
 

@@ -184,7 +184,7 @@ func (p *RealtimePublisher) PublishGoal(ctx context.Context, username string, go
 }
 
 func (p *RealtimePublisher) Publish(ctx context.Context, username string, job domain.ExecutionJob, queueLimit int) error {
-	if _, err := Topic(username, job.Screen); err != nil {
+	if err := validateScreenTarget(username, job.Screen); err != nil {
 		return err
 	}
 	queueLimit = max(0, min(1000, queueLimit))
@@ -194,7 +194,7 @@ func (p *RealtimePublisher) Publish(ctx context.Context, username string, job do
 }
 
 func (p *RealtimePublisher) Clear(ctx context.Context, username string, screen int) error {
-	if _, err := Topic(username, screen); err != nil {
+	if err := validateScreenTarget(username, screen); err != nil {
 		return err
 	}
 	return p.publish(ctx, username, map[string]interface{}{"type": "overlay.clear", "screen": screen})
