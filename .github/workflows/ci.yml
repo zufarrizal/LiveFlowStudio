@@ -33,7 +33,9 @@ jobs:
         with:
           node-version: 24
           cache: npm
-          cache-dependency-path: frontend/package-lock.json
+          cache-dependency-path: |
+            frontend/package-lock.json
+            admin-app/frontend/package-lock.json
 
       - name: Install frontend dependencies
         working-directory: frontend
@@ -43,10 +45,17 @@ jobs:
         working-directory: frontend
         run: npm run build
 
+      - name: Install Admin frontend dependencies
+        working-directory: admin-app/frontend
+        run: npm ci
+
+      - name: Build Admin frontend
+        working-directory: admin-app/frontend
+        run: npm run build
+
       - name: Test application
         run: go test ./...
 
       - name: Test vendored TikTok connector
         working-directory: third_party/live-go
         run: go test ./...
-

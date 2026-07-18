@@ -1,0 +1,85 @@
+import {useCallback, useEffect, useMemo, useState} from 'react';
+import {Check, Eye, EyeOff, KeyRound, LoaderCircle, Pencil, Plus, RefreshCw, Save, ShieldCheck, Trash2, UserRound, Users, X} from 'lucide-react';
+import {ClearConfig, CreateUser, DeleteUser, GetConfig, ListUsers, ResetUserPassword, SaveConfig, UpdateUser} from '../wailsjs/go/main/App';
+import {main} from '../wailsjs/go/models';
+
+type Notice = {id: string; title: string; detail: string; error?: boolean};
+
+const cleanError = (value: unknown) => String(value).replace(/^Error:\s*/, '');
+
+function App() {
+  const [config, setConfig] = useState<main.AdminConfigState | null>(null);
+  const [users, setUsers] = useState<main.AdminUser[]>([]);
+  const [loading, setLoading] = useState(true);
+  const [busy, setBusy] = useState('');
+  const [notices, setNotices] = useState<Notice[]>([]);
+  const [search, setSearch] = useState('');
+  const [creating, setCreating] = useState(false);
+  const [editing, setEditing] = useState<main.AdminUser | null>(null);
+
+  const notify = useCallback((title: string, detail: string, error = false) => {
+    const notice = {id: crypto.randomUUID(), title, detail, error};
+    setNotices((current) => [...current, notice]);
+    window.setTimeout(() => setNotices((current) => current.filter((item) => item.id !== notice.id)), 3000);
+  }, []);
+
+  const refresh = useCallback(async () => {
+    setBusy('refresh');
+    try {
+      setUsers(await ListUsers());
+    } catch (error) {
+      notify('Could not load users', cleanError(error), true);
+    } finally {
+      setBusy('');
+    }
+  }, [notify]);
+
+  useEffect(() => {
+    void GetConfig().then(async (state) => {
+      setConfig(state);
+      if (state.configured) setUsers(await ListUsers());
+    }).catch((error) => notify('Admin could not start', cleanError(error), true)).finally(() => setLoading(false));
+  }, [notify]);
+
+  const filtered = useMemo(() => {
+    const query = search.trim().toLowerCase();
+    if (!query) return users;
+    return users.filter((user) => `${user.email} ${user.tiktokUsername} ${user.id}`.toLowerCase().includes(query));
+  }, [search, users]);
+
+  if (loading || !config) return <div className="loading-screen"><LoaderCircle className="spin"/>Opening LiveFlow Admin...</div>;
+  if (!config.configured) return <ConfigPage initialURL={config.projectUrl} onConfigured={async () => {const state = await GetConfig(); setConfig(state); await refresh();}} notify={notify}/>;
+
+  return <div className="admin-shell">
+    <header className="topbar"><div className="brand"><span><ShieldCheck size={23}/></span><div><strong>LiveFlow Admin</strong><small>Local Supabase account management</small></div></div><div className="top-actions"><button disabled={Boolean(busy)} onClick={() => void refresh()} type="button"><RefreshCw className={busy === 'refresh' ? 'spin' : ''} size={16}/>Refresh</button><button onClick={async () => {if (!window.confirm('Remove the saved Supabase secret from this PC?')) return; await ClearConfig(); setUsers([]); setConfig(await GetConfig());}} type="button"><KeyRound size={16}/>Credentials</button></div></header>
+    <main>
+      <section className="summary-row"><div><Users size={22}/><span><strong>{users.length}</strong><small>Total users</small></span></div><div><Check size={22}/><span><strong>{users.filter((user) => user.active).length}</strong><small>Active accounts</small></span></div><button className="primary" onClick={() => setCreating(true)} type="button"><Plus size={17}/>Register user</button></section>
+      <section className="users-panel"><header><div><h1>User Management</h1><p>Create Supabase login accounts and assign their TikTok usernames.</p></div><input onChange={(event) => setSearch(event.target.value)} placeholder="Search email or username..." value={search}/></header>
+        <div className="table-wrap"><table><thead><tr><th>User</th><th>TikTok username</th><th>Status</th><th>Last sign in</th><th></th></tr></thead><tbody>{filtered.map((user) => <tr key={user.id}><td><div className="user-cell"><span><UserRound size={17}/></span><div><strong>{user.email}</strong><small>{user.id}</small></div></div></td><td>{user.tiktokUsername ? `@${user.tiktokUsername}` : <em>Not assigned</em>}</td><td><span className={`status ${user.active ? 'active' : 'inactive'}`}>{user.active ? 'Active' : 'Disabled'}</span></td><td>{user.lastSignInAt ? new Date(user.lastSignInAt as unknown as string).toLocaleString() : 'Never'}</td><td><button className="icon-button" aria-label="Edit user" onClick={() => setEditing(user)} type="button"><Pencil size={16}/></button></td></tr>)}</tbody></table>{filtered.length === 0 && <div className="empty">No users match the current search.</div>}</div>
+      </section>
+    </main>
+    {creating && <CreateModal busy={busy === 'create'} onClose={() => setCreating(false)} onCreate={async (input) => {setBusy('create'); try {const created = await CreateUser(new main.CreateAdminUserInput(input)); setUsers((current) => [created, ...current]); setCreating(false); notify('User registered', `${created.email} can now login as @${created.tiktokUsername}.`);} catch (error) {notify('Registration failed', cleanError(error), true);} finally {setBusy('');}}}/>}
+    {editing && <EditModal busy={Boolean(busy)} user={editing} onClose={() => setEditing(null)} onDelete={async () => {if (!window.confirm(`Permanently delete ${editing.email}?`)) return; setBusy('delete'); try {await DeleteUser(editing.id); setUsers((current) => current.filter((item) => item.id !== editing.id)); setEditing(null); notify('User deleted', `${editing.email} was removed.`);} catch (error) {notify('Delete failed', cleanError(error), true);} finally {setBusy('');}}} onPassword={async (password) => {setBusy('password'); try {await ResetUserPassword(editing.id, password); notify('Password updated', `A new password was set for ${editing.email}.`);} catch (error) {notify('Password update failed', cleanError(error), true);} finally {setBusy('');}}} onSave={async (input) => {setBusy('save'); try {await UpdateUser(new main.UpdateAdminUserInput(input)); setUsers((current) => current.map((item) => item.id === input.id ? new main.AdminUser({...item, ...input}) : item)); setEditing(null); notify('User updated', `Access for ${editing.email} was saved.`);} catch (error) {notify('Update failed', cleanError(error), true);} finally {setBusy('');}}}/>}
+    <div className="notice-stack">{notices.map((notice) => <div className={`notice ${notice.error ? 'error' : ''}`} key={notice.id}>{notice.error ? <X size={17}/> : <Check size={17}/>}<span><strong>{notice.title}</strong><small>{notice.detail}</small></span></div>)}</div>
+  </div>;
+}
+
+function ConfigPage({initialURL, onConfigured, notify}: {initialURL: string; onConfigured: () => Promise<void>; notify: (title: string, detail: string, error?: boolean) => void}) {
+  const [url, setURL] = useState(initialURL);
+  const [secret, setSecret] = useState('');
+  const [visible, setVisible] = useState(false);
+  const [saving, setSaving] = useState(false);
+  return <main className="config-page"><section><div className="config-title"><span><KeyRound size={25}/></span><div><h1>Connect Supabase</h1><p>Configure this owner-only tool once.</p></div></div><label><span>Supabase project URL</span><input onChange={(event) => setURL(event.target.value)} value={url}/></label><label><span>Secret API key</span><span className="secret-field"><input onChange={(event) => setSecret(event.target.value)} placeholder="sb_secret_..." type={visible ? 'text' : 'password'} value={secret}/><button onClick={() => setVisible((value) => !value)} type="button">{visible ? <EyeOff size={17}/> : <Eye size={17}/>}</button></span><small>Stored only in Windows Credential Manager. Never distribute this Admin app.</small></label><button className="primary wide" disabled={saving || !secret.trim()} onClick={async () => {setSaving(true); try {await SaveConfig(url, secret); await onConfigured(); notify('Supabase connected', 'The secret was verified and stored on this PC.');} catch (error) {notify('Connection failed', cleanError(error), true);} finally {setSaving(false);}}} type="button">{saving ? <LoaderCircle className="spin" size={17}/> : <Save size={17}/>}Save and connect</button></section></main>;
+}
+
+function CreateModal({busy, onClose, onCreate}: {busy: boolean; onClose: () => void; onCreate: (input: {email: string; password: string; tiktokUsername: string}) => Promise<void>}) {
+  const [email, setEmail] = useState(''); const [password, setPassword] = useState(''); const [username, setUsername] = useState('');
+  return <div className="backdrop"><section className="modal"><header><div><h2>Register user</h2><p>Create the login and username mapping together.</p></div><button onClick={onClose} type="button"><X/></button></header><div className="form"><label><span>Email</span><input onChange={(event) => setEmail(event.target.value)} type="email" value={email}/></label><label><span>Initial password</span><input minLength={8} onChange={(event) => setPassword(event.target.value)} type="password" value={password}/><small>Minimum 8 characters.</small></label><label><span>TikTok username</span><input onChange={(event) => setUsername(event.target.value)} placeholder="without @" value={username}/></label></div><footer><button onClick={onClose} type="button">Cancel</button><button className="primary" disabled={busy || !email || password.length < 8 || !username} onClick={() => void onCreate({email, password, tiktokUsername: username})} type="button">{busy ? <LoaderCircle className="spin" size={16}/> : <Plus size={16}/>}Register user</button></footer></section></div>;
+}
+
+function EditModal({user, busy, onClose, onSave, onPassword, onDelete}: {user: main.AdminUser; busy: boolean; onClose: () => void; onSave: (input: {id: string; tiktokUsername: string; active: boolean}) => Promise<void>; onPassword: (password: string) => Promise<void>; onDelete: () => Promise<void>}) {
+  const [username, setUsername] = useState(user.tiktokUsername); const [active, setActive] = useState(user.active); const [password, setPassword] = useState('');
+  return <div className="backdrop"><section className="modal"><header><div><h2>Edit user</h2><p>{user.email}</p></div><button onClick={onClose} type="button"><X/></button></header><div className="form"><label><span>TikTok username</span><input onChange={(event) => setUsername(event.target.value)} value={username}/></label><label className="check-row"><input checked={active} onChange={(event) => setActive(event.target.checked)} type="checkbox"/><span>Account may use LiveFlow Studio</span></label><div className="password-reset"><label><span>New password</span><input minLength={8} onChange={(event) => setPassword(event.target.value)} placeholder="Leave empty to keep current" type="password" value={password}/></label><button disabled={busy || password.length < 8} onClick={() => void onPassword(password).then(() => setPassword(''))} type="button"><KeyRound size={15}/>Set password</button></div><button className="danger" disabled={busy} onClick={() => void onDelete()} type="button"><Trash2 size={16}/>Permanently delete user</button></div><footer><button onClick={onClose} type="button">Cancel</button><button className="primary" disabled={busy || !username} onClick={() => void onSave({id: user.id, tiktokUsername: username, active})} type="button">{busy ? <LoaderCircle className="spin" size={16}/> : <Save size={16}/>}Save changes</button></footer></section></div>;
+}
+
+export default App;

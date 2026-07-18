@@ -5,6 +5,10 @@ node_modules
 frontend/dist
 frontend/node_modules
 frontend/package.json.md5
+admin-app/build/bin
+admin-app/frontend/dist
+admin-app/frontend/node_modules
+admin-app/frontend/package.json.md5
 cloud-overlay/dist
 cloud-overlay/.wrangler
 release

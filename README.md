@@ -59,6 +59,19 @@ go run github.com/wailsapp/wails/v2/cmd/wails@v2.13.0 build -platform windows/am
 
 The Windows binary is generated at `build\bin\LiveFlowStudio.exe`.
 
+## Local account administration
+
+`admin-app` is a separate owner-only Wails/Go application for registering and managing Supabase Auth users and their `liveflow_accounts` TikTok username mappings. Its Supabase secret is entered on first launch and stored in Windows Credential Manager; it is never compiled into either executable.
+
+Build the portable Admin application separately:
+
+```powershell
+cd admin-app
+go run github.com/wailsapp/wails/v2/cmd/wails@v2.13.0 build -platform windows/amd64
+```
+
+The output is `admin-app\build\bin\LiveFlowAdmin.exe`. Never distribute this owner tool or its saved Windows credential to buyers.
+
 ## Commercial Windows release
 
 Install NSIS, then run the release script from the project root:
