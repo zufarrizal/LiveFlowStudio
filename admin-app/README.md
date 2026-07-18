@@ -5,11 +5,11 @@ Owner-only local Go/Wails application for managing LiveFlow Studio access in Sup
 ## Capabilities
 
 - verify and store a Supabase `sb_secret_...` key in Windows Credential Manager;
-- list Supabase Auth users together with `liveflow_accounts` mappings;
-- create an email/password Auth user and username mapping as one operation;
+- list Supabase Auth users together with `liveflow_accounts` and `allowed_tiktok_users` mappings;
+- create an email/password Auth user plus both username records as one rollback-safe operation;
 - edit the TikTok username and active status;
 - reset a user password;
-- permanently delete a user (the mapping is removed by the database foreign-key cascade).
+- permanently delete a user and clean up both username tables.
 
 The application never returns the saved secret to the frontend and does not write it to SQLite, files, logs, source code, or generated builds. This executable is an owner tool and must never be sent to a buyer.
 
