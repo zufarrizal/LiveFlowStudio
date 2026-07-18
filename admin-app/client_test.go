@@ -82,12 +82,15 @@ func TestCreateUserWritesAuthAllowlistAndAccountMapping(t *testing.T) {
 		case request.Method == http.MethodGet && request.URL.Path == "/rest/v1/allowed_tiktok_users":
 			_ = json.NewEncoder(response).Encode([]allowedTikTokUser{})
 		case request.Method == http.MethodPost && request.URL.Path == "/rest/v1/allowed_tiktok_users":
-			var payload allowedTikTokUser
+			var payload map[string]interface{}
 			if err := json.NewDecoder(request.Body).Decode(&payload); err != nil {
 				t.Fatal(err)
 			}
-			if payload.Username != "waletagensi" || payload.NormalizedUsername != "waletagensi" || !payload.Enabled || payload.ID == "" {
+			if payload["username"] != "waletagensi" || payload["enabled"] != true || payload["id"] == "" {
 				t.Fatalf("unexpected allowlist payload: %+v", payload)
+			}
+			if _, exists := payload["normalized_username"]; exists {
+				t.Fatalf("generated normalized_username must not be written: %+v", payload)
 			}
 			writes["allowlist"] = true
 			response.WriteHeader(http.StatusCreated)
@@ -113,6 +116,47 @@ func TestCreateUserWritesAuthAllowlistAndAccountMapping(t *testing.T) {
 	}
 	if created.TikTokUsername != "waletagensi" || !writes["auth"] || !writes["allowlist"] || !writes["account"] {
 		t.Fatalf("registration did not write all stores: created=%+v writes=%+v", created, writes)
+	}
+}
+
+func TestDeleteUserDisablesGeneratedAllowlistWithoutUpdatingNormalizedUsername(t *testing.T) {
+	authDeleted := false
+	allowlistDeleted := false
+	server := httptest.NewServer(http.HandlerFunc(func(response http.ResponseWriter, request *http.Request) {
+		switch {
+		case request.Method == http.MethodGet && request.URL.Path == "/rest/v1/liveflow_accounts":
+			_ = json.NewEncoder(response).Encode([]accountMapping{{UserID: "user-1", TikTokUsername: "waletagensi", Active: true}})
+		case request.Method == http.MethodGet && request.URL.Path == "/rest/v1/allowed_tiktok_users":
+			_ = json.NewEncoder(response).Encode([]allowedTikTokUser{{ID: "allowed-1", Username: "waletagensi", NormalizedUsername: "waletagensi", Enabled: true}})
+		case request.Method == http.MethodPatch && request.URL.Path == "/rest/v1/allowed_tiktok_users":
+			var payload map[string]interface{}
+			if err := json.NewDecoder(request.Body).Decode(&payload); err != nil {
+				t.Fatal(err)
+			}
+			if _, exists := payload["normalized_username"]; exists {
+				t.Fatalf("generated normalized_username must not be patched: %+v", payload)
+			}
+			if payload["enabled"] != false {
+				t.Fatalf("allowlist was not disabled before delete: %+v", payload)
+			}
+			response.WriteHeader(http.StatusNoContent)
+		case request.Method == http.MethodDelete && request.URL.Path == "/auth/v1/admin/users/user-1":
+			authDeleted = true
+			response.WriteHeader(http.StatusNoContent)
+		case request.Method == http.MethodDelete && request.URL.Path == "/rest/v1/allowed_tiktok_users":
+			allowlistDeleted = true
+			response.WriteHeader(http.StatusNoContent)
+		default:
+			http.NotFound(response, request)
+		}
+	}))
+	defer server.Close()
+	client := &adminClient{projectURL: server.URL, secretKey: "sb_secret_test", httpClient: server.Client()}
+	if err := client.deleteUser(context.Background(), "user-1"); err != nil {
+		t.Fatal(err)
+	}
+	if !authDeleted || !allowlistDeleted {
+		t.Fatalf("delete did not clean all stores: auth=%v allowlist=%v", authDeleted, allowlistDeleted)
 	}
 }
 

@@ -192,7 +192,7 @@ func (c *adminClient) ensureAllowedUser(ctx context.Context, username string, en
 		return nil, err
 	}
 	if previous != nil {
-		payload := map[string]interface{}{"username": username, "normalized_username": username, "enabled": enabled}
+		payload := map[string]interface{}{"username": username, "enabled": enabled}
 		path := "/rest/v1/allowed_tiktok_users?id=eq." + url.QueryEscape(previous.ID)
 		if err := c.requestWithHeaders(ctx, http.MethodPatch, path, payload, nil, map[string]string{"Prefer": "return=minimal"}); err != nil {
 			return nil, err
@@ -201,8 +201,8 @@ func (c *adminClient) ensureAllowedUser(ctx context.Context, username string, en
 	}
 	notes := "Registered by LiveFlow Admin"
 	payload := map[string]interface{}{
-		"id": uuid.NewString(), "username": username, "normalized_username": username,
-		"enabled": enabled, "expires_at": nil, "notes": notes,
+		"id": uuid.NewString(), "username": username, "enabled": enabled,
+		"expires_at": nil, "notes": notes,
 	}
 	if err := c.requestWithHeaders(ctx, http.MethodPost, "/rest/v1/allowed_tiktok_users", payload, nil, map[string]string{"Prefer": "return=minimal"}); err != nil {
 		return nil, err
@@ -215,8 +215,8 @@ func (c *adminClient) restoreAllowedUser(ctx context.Context, username string, p
 		return c.deleteAllowedUser(ctx, username)
 	}
 	payload := map[string]interface{}{
-		"username": previous.Username, "normalized_username": previous.NormalizedUsername,
-		"enabled": previous.Enabled, "expires_at": previous.ExpiresAt, "notes": previous.Notes,
+		"username": previous.Username, "enabled": previous.Enabled,
+		"expires_at": previous.ExpiresAt, "notes": previous.Notes,
 	}
 	path := "/rest/v1/allowed_tiktok_users?id=eq." + url.QueryEscape(previous.ID)
 	return c.requestWithHeaders(ctx, http.MethodPatch, path, payload, nil, map[string]string{"Prefer": "return=minimal"})
