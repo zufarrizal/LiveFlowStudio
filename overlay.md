@@ -171,6 +171,13 @@ Request dari aplikasi desktop harus memakai token publisher per username. Token 
 7. Setelah jalur Cloudflare terverifikasi, hapus publisher dan subscriber Supabase Realtime dari overlay.
 8. Pertahankan Supabase hanya untuk allowlist atau autentikasi username.
 
+### Status implementasi
+
+- Tahap 1 selesai di kode: binding SQLite Durable Object per username, route health, WebSocket publisher, WebSocket Goal, WebSocket Screen, autentikasi publisher, penyimpanan state Goal terakhir, dan broadcast job Screen.
+- Jalur baru berjalan paralel. Browser overlay dan aplikasi desktop masih memakai Supabase Realtime sampai tahap publisher Go dan subscriber browser selesai.
+- Secret `PUBLISHER_TOKENS_JSON` harus dipasang pada Cloudflare sebelum aplikasi Go dapat membuka koneksi publisher.
+- Tahap berikutnya: tambahkan publisher WebSocket pada backend Go, reconnect/heartbeat, dan kirim `goals.sync`, `goal.update`, `overlay.job`, serta `overlay.clear`.
+
 ## Media cloud
 
 ### Target: media lokal tanpa Supabase Storage
