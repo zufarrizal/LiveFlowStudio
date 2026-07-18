@@ -27,4 +27,11 @@ describe('overlay payload', () => {
     }]}}, 'likes')).toMatchObject({metric: 'likes', current: 64, target: 100, style: 3});
     expect(extractGoalState({payload: {goals: []}}, 'likes')).toBeNull();
   });
+
+  it('extracts a Goal state from the Cloudflare WebSocket envelope', () => {
+    expect(extractGoalState({
+      type: 'goal.state', metric: 'likes', sessionId: 'live-a', sequence: 7,
+      goal: {metric: 'likes', title: 'Like Goal', current: 65, target: 100, style: 3},
+    }, 'likes')).toMatchObject({metric: 'likes', current: 65, target: 100, style: 3});
+  });
 });

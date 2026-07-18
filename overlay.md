@@ -37,9 +37,10 @@ TikTok LIVE / Event Simulator
     -> Backend Go desktop
     -> Action Engine
        -> efek PC dijalankan lokal
-       -> efek visual dikirim ke Supabase Realtime Broadcast
-       -> progres Goal disimpan di SQLite dan snapshot-nya dikirim ke Realtime
-    -> Cloudflare Worker overlay
+       -> efek visual dikirim melalui WebSocket publisher Cloudflare
+       -> progres Goal disimpan di SQLite lalu sync/delta dikirim ke Cloudflare
+    -> Durable Object per username
+    -> WebSocket subscriber Screen / Goal
     -> TikTok LIVE Studio / OBS
 ```
 
@@ -55,24 +56,24 @@ Audio, Minecraft, keystroke, OBS command, Streamer.bot, dan integrasi PC lainnya
 
 ## Event dan database
 
-- Payload Action dikirim secara sementara melalui endpoint REST Broadcast Supabase.
-- Overlay menerima payload melalui WebSocket Realtime.
+- Payload Action dikirim sementara melalui WebSocket publisher Cloudflare.
+- Overlay menerima payload melalui WebSocket subscriber Cloudflare.
 - Raw event TikTok dan execution history tidak dimasukkan ke SQLite maupun tabel event Supabase.
-- Topic dipisahkan berdasarkan username dan screen: `overlay:<username>:screen:<1-8>`.
-- Seluruh Goal milik satu username dikirim sebagai snapshot pada topic `goals:<username>` dengan event `goals.state`.
+- Koneksi dipisahkan berdasarkan username dan screen: `/ws/users/<username>/screens/<1-8>`.
+- Koneksi Goal dipisahkan berdasarkan username dan metric: `/ws/users/<username>/goals/<metric>`.
 - Konfigurasi dan nilai Goal disimpan di SQLite lokal; raw event TikTok tetap tidak disimpan.
-- Snapshot Goal dikirim segera setelah perubahan dan diulang setiap 15 detik agar browser source yang baru dibuka menerima state terbaru.
+- Initial Goal sync dikirim ketika publisher terhubung. Durable Object menyimpan state Goal terakhir dan langsung memberikannya kepada browser source yang baru dibuka.
 - Antrean overlay hanya hidup di memori halaman browser.
 
 ## Mode akses saat ini
 
-Versi awal memakai public Realtime channel karena aplikasi desktop belum memiliki login Supabase Auth dan hanya mempunyai publishable key. Ini memungkinkan integrasi langsung tanpa secret key di EXE.
+Aplikasi desktop memakai Supabase Auth email/password. Worker memverifikasi access token pengguna dan mengambil username TikTok yang ditetapkan melalui RPC `get_my_tiktok_username()`. Browser Screen dan Goal hanya menjadi subscriber WebSocket publik dan tidak menerima token publisher.
 
-Tahap hardening berikutnya adalah Supabase Auth dan private Realtime channel dengan otorisasi publisher per akun. Secret key atau `service_role` tidak boleh dimasukkan ke repository, frontend, ataupun executable desktop.
+Secret key atau `service_role` tidak dimasukkan ke repository, frontend, Worker, ataupun executable desktop. `SUPABASE_URL` dan publishable key pada `wrangler.jsonc` hanya menjadi konfigurasi koneksi Worker untuk memverifikasi publisher; data akun tetap berada di Supabase.
 
-## Rancangan target yang lebih efisien
+## Rancangan runtime Cloudflare
 
-Cloudflare yang terpasang saat ini hanya menyediakan halaman/domain overlay. Halaman tersebut masih terhubung langsung ke Supabase Realtime untuk menerima data. Target berikutnya adalah memindahkan jalur data Goal dan Screen ke Cloudflare Worker + Durable Object sehingga Supabase hanya digunakan untuk allowlist atau autentikasi username.
+Jalur data Goal dan Screen telah dipindahkan ke Cloudflare Worker + Durable Object. Supabase digunakan untuk autentikasi dan mapping username publisher, bukan untuk menyimpan raw event TikTok.
 
 ```text
 Aplikasi lokal
@@ -166,20 +167,20 @@ Request dari aplikasi desktop harus memakai token publisher per username. Token 
 2. Tambahkan autentikasi publisher per username.
 3. Buat WebSocket Goal dan Screen pada Worker.
 4. Ubah aplikasi desktop agar melakukan `goals.sync` sekali dan mengirim delta berikutnya.
-5. Ubah halaman cloud overlay agar berlangganan WebSocket Cloudflare.
-6. Tambahkan reconnect, initial state, `sessionId`, `sequence`, dan deduplikasi `jobId`.
-7. Setelah jalur Cloudflare terverifikasi, hapus publisher dan subscriber Supabase Realtime dari overlay.
+5. Ubah halaman cloud overlay agar berlangganan WebSocket Cloudflare. Selesai di kode.
+6. Tambahkan reconnect, initial state, `sessionId`, `sequence`, dan deduplikasi `jobId`. Selesai di kode.
+7. Setelah deployment production terverifikasi, hapus publisher Supabase Realtime lama dari aplikasi. Subscriber Supabase pada browser sudah dihapus.
 8. Pertahankan Supabase hanya untuk allowlist atau autentikasi username.
 
 ### Status implementasi
 
 - Tahap 1 selesai: binding SQLite Durable Object per username, route health, WebSocket publisher, WebSocket Goal, WebSocket Screen, autentikasi publisher, penyimpanan state Goal terakhir, dan broadcast job Screen.
 - Tahap 2 selesai di kode: publisher WebSocket backend Go, reconnect dengan backoff, heartbeat, pergantian username Setup/LIVE, initial `goals.sync`, delta `goal.update`, `overlay.job`, `overlay.clear`, dan fallback Supabase.
-- Jalur baru berjalan paralel. Aplikasi desktop mengirim ke Cloudflare dan Supabase ketika token tersedia, sementara browser overlay masih membaca Supabase sampai subscriber browser pada tahap berikutnya selesai.
+- Subscriber browser Screen dan Goal selesai dipindahkan dari Supabase Realtime ke WebSocket Cloudflare, termasuk reconnect, heartbeat, initial Goal state, `sessionId`, `sequence`, dan deduplikasi `jobId` pada antrean Screen.
 - Supabase Auth selesai di kode: login email/password invite-only, pemulihan sesi otomatis, refresh token di Windows Credential Manager, dan penguncian username berdasarkan tabel `liveflow_accounts`.
 - Worker memverifikasi access token melalui JWKS Supabase lalu memanggil `get_my_tiktok_username()` menggunakan JWT user. `service_role` tidak digunakan.
 - Aplikasi desktop memasok access token tersebut ke publisher secara otomatis. `PUBLISHER_TOKENS_JSON` dan `LIVEFLOW_CLOUD_PUBLISHER_TOKEN` hanya dipertahankan sebagai fallback migrasi dan tidak perlu dikonfigurasi untuk pembeli.
-- Tahap berikutnya: pindahkan subscriber Screen dan Goal pada browser overlay dari Supabase ke WebSocket Cloudflare, lalu uji jalur end-to-end.
+- Tahap berikutnya: deploy Worker, uji jalur end-to-end pada URL production, lalu hapus publisher Supabase Realtime dari aplikasi setelah jalur Cloudflare terverifikasi.
 
 ## Media cloud
 
@@ -268,7 +269,7 @@ Tidak ada aplikasi tambahan yang perlu dipasang oleh pembeli. Dukungan publisher
 Pengembang tetap perlu:
 
 1. Menambahkan Durable Object, route media, dan binding pada konfigurasi Worker.
-2. Menyimpan publisher secret sebagai Cloudflare secret, bukan di repository.
+2. Memakai access token Supabase milik sesi aplikasi sebagai autentikasi publisher; tidak diperlukan publisher secret manual di Cloudflare.
 3. Menambahkan publisher WebSocket dan registry asset lokal pada backend Go.
 4. Mengubah renderer cloud agar URL media menggunakan route HTTPS `workers.dev`.
 5. Menguji Picture/GIF, video seek, reconnect, aplikasi offline, dan beberapa request bersamaan.

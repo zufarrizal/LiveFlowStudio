@@ -68,8 +68,11 @@ function goalAppearance(value: unknown): GoalAppearance {
 export function extractGoalState(message: unknown, wanted: GoalMetric): GoalState | null {
   if (!isRecord(message)) return null;
   const outer = isRecord(message.payload) ? message.payload : message;
-  if (!Array.isArray(outer.goals)) return null;
-  const candidate = outer.goals.find((item) => isRecord(item) && item.metric === wanted);
+  const candidate = isRecord(outer.goal)
+    ? outer.goal
+    : Array.isArray(outer.goals)
+      ? outer.goals.find((item) => isRecord(item) && item.metric === wanted)
+      : null;
   if (!isRecord(candidate)) return null;
   const metric = String(candidate.metric) as GoalMetric;
   const target = Math.max(1, Math.trunc(finiteNumber(candidate.target, 1)));

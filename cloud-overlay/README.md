@@ -25,26 +25,17 @@ Root directory: cloud-overlay
 Builds for non-production branches: disabled initially
 ```
 
-Add these build environment variables:
-
-```text
-VITE_SUPABASE_URL=https://aarxesjnparsdpzrjbpt.supabase.co
-VITE_SUPABASE_PUBLISHABLE_KEY=<the project's publishable key>
-```
-
-These are optional overrides. The current Supabase project URL and publishable browser key are compiled as defaults so a clean Cloudflare deployment connects immediately.
-
-The publishable key is intended for browser use. Never add a Supabase secret key or `service_role` key to Cloudflare build variables prefixed with `VITE_`.
+The browser bundle does not use Supabase credentials. The Worker reads `SUPABASE_URL` and `SUPABASE_PUBLISHABLE_KEY` from `wrangler.jsonc` only to validate an authenticated desktop publisher. User records remain in Supabase. Never configure a Supabase secret key or `service_role` key in the overlay Worker.
 
 ## Supabase configuration
 
 Run `../supabase/auth.sql` once. The Worker verifies the desktop access token against Supabase JWKS and calls `get_my_tiktok_username()` using that user's JWT. Only a user assigned to the username in the WebSocket route can publish. The publishable key is safe to configure as a Worker variable; never use `service_role`.
 
-The browser overlay still has the temporary Supabase Realtime subscriber fallback. Broadcast payloads are not inserted into an application event table.
+The browser overlay connects only to the Cloudflare Worker WebSocket. Broadcast payloads are not inserted into an application event table.
 
 ## Cloudflare realtime migration
 
-The Worker exposes a SQLite-backed Durable Object per username. The Go desktop publisher is implemented with reconnect, heartbeat, initial Goal sync, Goal deltas, and Screen jobs. This remains a parallel migration path; the browser overlay continues using Supabase Realtime until its subscribers are switched in the next stage.
+The Worker exposes a SQLite-backed Durable Object per username. The Go desktop publisher and browser subscribers use reconnect, heartbeat, initial Goal state, Goal deltas, ordered messages, and deduplicated Screen jobs.
 
 Available routes:
 
@@ -67,7 +58,7 @@ Secret value example (do not commit a real token):
 {"waletagensi":"a-long-random-token"}
 ```
 
-For local Worker development, copy `.dev.vars.example` to `.dev.vars` and replace its sample token. Subscriber routes do not expose publisher credentials. A newly connected publisher replaces the previous publisher for that username.
+For legacy-token testing during local Worker development, copy `.dev.vars.example` to `.dev.vars` and replace its sample token. Subscriber routes do not expose publisher credentials. A newly connected publisher replaces the previous publisher for that username.
 
 The desktop application normally uses the current Supabase access token. It reads `LIVEFLOW_CLOUD_PUBLISHER_TOKEN` only when testing the legacy fallback. Publisher messages currently supported by the Durable Object are:
 

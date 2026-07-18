@@ -7,6 +7,7 @@ type SocketAttachment =
   | {role: 'screen'; screen: number};
 
 type PublisherMessage = Record<string, unknown> & {type: string};
+type GoalStoredState = {goal: Record<string, unknown>; sessionId?: string; sequence?: number};
 
 function jsonMessage(value: unknown): string {
   return JSON.stringify(value);
@@ -18,6 +19,14 @@ function isRecord(value: unknown): value is Record<string, unknown> {
 
 function validScreen(value: unknown): value is number {
   return Number.isInteger(value) && Number(value) >= 1 && Number(value) <= 8;
+}
+
+function orderingMetadata(payload: PublisherMessage): {sessionId?: string; sequence?: number} {
+  const metadata: {sessionId?: string; sequence?: number} = {};
+  if (typeof payload.sessionId === 'string' && payload.sessionId.trim()) metadata.sessionId = payload.sessionId.trim();
+  const sequence = Number(payload.sequence);
+  if (Number.isSafeInteger(sequence) && sequence >= 0) metadata.sequence = sequence;
+  return metadata;
 }
 
 export class LiveFlowUserHub implements DurableObject {
@@ -39,10 +48,6 @@ export class LiveFlowUserHub implements DurableObject {
 
   webSocketMessage(socket: WebSocket, message: string | ArrayBuffer): void | Promise<void> {
     const attachment = socket.deserializeAttachment() as SocketAttachment | null;
-    if (attachment?.role !== 'publisher') {
-      socket.send(jsonMessage({type: 'error', code: 'subscriber_read_only'}));
-      return;
-    }
     if (typeof message !== 'string') {
       socket.send(jsonMessage({type: 'error', code: 'binary_not_supported_yet'}));
       return;
@@ -57,6 +62,14 @@ export class LiveFlowUserHub implements DurableObject {
     }
     if (!isRecord(payload) || typeof payload.type !== 'string') {
       socket.send(jsonMessage({type: 'error', code: 'invalid_message'}));
+      return;
+    }
+    if (payload.type === 'ping') {
+      socket.send(jsonMessage({type: 'pong'}));
+      return;
+    }
+    if (attachment?.role !== 'publisher') {
+      socket.send(jsonMessage({type: 'error', code: 'subscriber_read_only'}));
       return;
     }
     return this.handlePublisherMessage(socket, payload as PublisherMessage);
@@ -81,7 +94,12 @@ export class LiveFlowUserHub implements DurableObject {
       this.state.acceptWebSocket(socket, [`goal:${route.metric}`]);
       socket.serializeAttachment({role: 'goal', metric: route.metric} satisfies SocketAttachment);
       const current = await this.state.storage.get<unknown>(`goal:${route.metric}`);
-      if (current !== undefined) socket.send(jsonMessage({type: 'goal.state', metric: route.metric, goal: current}));
+      if (current !== undefined) {
+        const stored = isRecord(current) && isRecord(current.goal)
+          ? current as GoalStoredState
+          : {goal: current as Record<string, unknown>};
+        socket.send(jsonMessage({type: 'goal.state', metric: route.metric, ...stored}));
+      }
       return;
     }
 
@@ -91,53 +109,53 @@ export class LiveFlowUserHub implements DurableObject {
 
   private async handlePublisherMessage(socket: WebSocket, payload: PublisherMessage): Promise<void> {
     switch (payload.type) {
-      case 'ping':
-        socket.send(jsonMessage({type: 'pong'}));
-        return;
       case 'goals.sync':
-        await this.syncGoals(payload.goals);
+        await this.syncGoals(payload.goals, payload);
         return;
       case 'goal.update':
-        await this.updateGoal(payload.metric, payload.goal);
+        await this.updateGoal(payload.metric, payload.goal, payload);
         return;
       case 'overlay.job':
-        this.publishScreenJob(payload.screen, payload.job, payload.queueLimit);
+        this.publishScreenJob(payload.screen, payload.job, payload.queueLimit, payload);
         return;
       case 'overlay.clear':
-        this.clearScreen(payload.screen);
+        this.clearScreen(payload.screen, payload);
         return;
       default:
         socket.send(jsonMessage({type: 'error', code: 'unknown_message_type'}));
     }
   }
 
-  private async syncGoals(goals: unknown): Promise<void> {
+  private async syncGoals(goals: unknown, source: PublisherMessage): Promise<void> {
     if (!isRecord(goals)) return;
     for (const [metric, goal] of Object.entries(goals)) {
       if (goalMetrics.has(metric as GoalMetric) && isRecord(goal)) {
-        await this.updateGoal(metric, goal);
+        await this.updateGoal(metric, goal, source);
       }
     }
   }
 
-  private async updateGoal(metricValue: unknown, goal: unknown): Promise<void> {
+  private async updateGoal(metricValue: unknown, goal: unknown, source: PublisherMessage): Promise<void> {
     if (typeof metricValue !== 'string' || !goalMetrics.has(metricValue as GoalMetric) || !isRecord(goal)) return;
     const metric = metricValue as GoalMetric;
-    await this.state.storage.put(`goal:${metric}`, goal);
-    this.broadcast(`goal:${metric}`, {type: 'goal.state', metric, goal});
+    const metadata = orderingMetadata(source);
+    await this.state.storage.put(`goal:${metric}`, {goal, ...metadata} satisfies GoalStoredState);
+    this.broadcast(`goal:${metric}`, {type: 'goal.state', metric, goal, ...metadata});
   }
 
-  private publishScreenJob(screenValue: unknown, job: unknown, queueLimitValue: unknown): void {
+  private publishScreenJob(screenValue: unknown, job: unknown, queueLimitValue: unknown, source: PublisherMessage): void {
     if (!validScreen(screenValue) || !isRecord(job)) return;
     const queueLimit = typeof queueLimitValue === 'number' && Number.isFinite(queueLimitValue)
       ? Math.max(0, Math.min(1000, Math.trunc(queueLimitValue)))
       : 20;
-    this.broadcast(`screen:${screenValue}`, {type: 'overlay.job', screen: screenValue, job, queueLimit});
+    this.broadcast(`screen:${screenValue}`, {
+      type: 'overlay.job', screen: screenValue, job, queueLimit, ...orderingMetadata(source),
+    });
   }
 
-  private clearScreen(screenValue: unknown): void {
+  private clearScreen(screenValue: unknown, source: PublisherMessage): void {
     if (!validScreen(screenValue)) return;
-    this.broadcast(`screen:${screenValue}`, {type: 'overlay.clear', screen: screenValue});
+    this.broadcast(`screen:${screenValue}`, {type: 'overlay.clear', screen: screenValue, ...orderingMetadata(source)});
   }
 
   private broadcast(tag: string, payload: unknown): void {

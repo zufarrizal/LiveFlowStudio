@@ -1,9 +1,9 @@
-import {createClient, type RealtimeChannel} from '@supabase/supabase-js';
+import {CloudOverlaySocket, MessageOrder} from './cloudsocket';
 import {demoGoal, renderGoal} from './goal';
 import {extractGoalState, extractOverlayJob, extractQueueLimit} from './payload';
 import {OverlayQueue} from './queue';
 import {parseOverlayRoute} from './route';
-import type {OverlayJob} from './types';
+import type {GoalMetric, OverlayJob} from './types';
 import './style.css';
 
 const stageElement = document.querySelector<HTMLElement>('#stage');
@@ -16,9 +16,6 @@ const parameters = new URLSearchParams(location.search);
 const debugEnabled = parameters.get('debug') === '1';
 const demoEnabled = parameters.get('demo') === '1';
 document.documentElement.dataset.debug = String(debugEnabled);
-
-const defaultSupabaseURL = 'https://aarxesjnparsdpzrjbpt.supabase.co';
-const defaultSupabasePublishableKey = 'sb_publishable_UB0QbjR7W_uQS3dNxpy4ww_Xe7d7y_P';
 
 function setStatus(status: string): void {
   debug.textContent = status;
@@ -35,83 +32,46 @@ if (!route) {
       queue.enqueue(demoJob(route.screen));
       setStatus(`Demo: @${route.username} / Screen ${route.screen}`);
     } else {
-      void connectScreenRealtime(route.topic, route.username, queue);
+      connectScreenCloudflare(route.username, route.screen, queue);
     }
   } else if (demoEnabled) {
     renderGoal(stage, demoGoal(route.metric));
     setStatus(`Demo: @${route.username} / Goal ${route.metric}`);
   } else {
-    void connectGoalRealtime(route.topic, route.username, route.metric);
+    connectGoalCloudflare(route.username, route.metric);
   }
 }
 
-function realtimeClient(username: string) {
-  const projectURL = String(import.meta.env.VITE_SUPABASE_URL ?? defaultSupabaseURL).trim().replace(/\/$/, '');
-  const publishableKey = String(import.meta.env.VITE_SUPABASE_PUBLISHABLE_KEY ?? defaultSupabasePublishableKey).trim();
-  if (!/^https:\/\/[^/]+\.supabase\.co$/.test(projectURL) || !publishableKey) {
-    setStatus('Supabase environment variables are missing or invalid.');
-    return null;
-  }
-  return createClient(projectURL, publishableKey, {
-    auth: {
-      persistSession: true,
-      autoRefreshToken: true,
-      detectSessionInUrl: false,
-      storageKey: `liveflow-overlay-${username}`,
-    },
-  });
-}
-
-async function connectScreenRealtime(topic: string, username: string, queue: OverlayQueue): Promise<void> {
-  const supabase = realtimeClient(username);
-  if (!supabase) return;
-
-  const channel = supabase.channel(topic, {
-    config: {private: false, broadcast: {ack: false, self: false}},
-  });
-  const acceptJob = (message: unknown): void => {
+function connectScreenCloudflare(username: string, screen: number, queue: OverlayQueue): void {
+  const order = new MessageOrder();
+  const socket = new CloudOverlaySocket(`/ws/users/${encodeURIComponent(username)}/screens/${screen}`, (message) => {
+    if (!order.accept(message) || message == null || typeof message !== 'object') return;
+    if ('type' in message && message.type === 'overlay.clear') {
+      queue.clear();
+      return;
+    }
+    if ('type' in message && message.type !== 'overlay.job') return;
     const queueLimit = extractQueueLimit(message);
     if (queueLimit != null) queue.setLimit(queueLimit);
     const job = extractOverlayJob(message);
     if (job) queue.enqueue(job);
-  };
-  channel
-    .on('broadcast', {event: 'overlay.job'}, acceptJob)
-    .on('broadcast', {event: 'job'}, acceptJob)
-    .on('broadcast', {event: 'overlay.clear'}, () => queue.clear())
-    .subscribe((status, error) => {
-      if (status === 'SUBSCRIBED') setStatus(`Connected: @${username}`);
-      else if (error) setStatus(`Realtime ${status}: ${error.message}`);
-      else setStatus(`Realtime: ${status}`);
-    });
-
-  addEventListener('beforeunload', () => void closeChannel(channel), {once: true});
+  }, (status) => setStatus(`${status}: @${username} / Screen ${screen}`));
+  socket.start();
+  addEventListener('beforeunload', () => socket.stop(), {once: true});
 }
 
-async function connectGoalRealtime(topic: string, username: string, metric: import('./types').GoalMetric): Promise<void> {
-  const supabase = realtimeClient(username);
-  if (!supabase) return;
-  const channel = supabase.channel(topic, {
-    config: {private: false, broadcast: {ack: false, self: false}},
-  });
-  channel
-    .on('broadcast', {event: 'goals.state'}, (message) => {
-      const goal = extractGoalState(message, metric);
-      if (goal) {
-        renderGoal(stage, goal);
-        setStatus(`Goal updated: ${goal.current} / ${goal.target}`);
-      }
-    })
-    .subscribe((status, error) => {
-      if (status === 'SUBSCRIBED') setStatus(`Connected: @${username} / Goal ${metric}`);
-      else if (error) setStatus(`Realtime ${status}: ${error.message}`);
-      else setStatus(`Realtime: ${status}`);
-    });
-  addEventListener('beforeunload', () => void closeChannel(channel), {once: true});
-}
-
-async function closeChannel(channel: RealtimeChannel): Promise<void> {
-  await channel.unsubscribe();
+function connectGoalCloudflare(username: string, metric: GoalMetric): void {
+  const order = new MessageOrder();
+  const socket = new CloudOverlaySocket(`/ws/users/${encodeURIComponent(username)}/goals/${metric}`, (message) => {
+    if (!order.accept(message) || message == null || typeof message !== 'object') return;
+    if ('type' in message && message.type !== 'goal.state') return;
+    const goal = extractGoalState(message, metric);
+    if (!goal) return;
+    renderGoal(stage, goal);
+    setStatus(`Goal updated: ${goal.current} / ${goal.target}`);
+  }, (status) => setStatus(`${status}: @${username} / Goal ${metric}`));
+  socket.start();
+  addEventListener('beforeunload', () => socket.stop(), {once: true});
 }
 
 function demoJob(screen: number): OverlayJob {

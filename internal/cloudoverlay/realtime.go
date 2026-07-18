@@ -8,9 +8,11 @@ import (
 	"net/url"
 	"strings"
 	"sync"
+	"sync/atomic"
 	"time"
 
 	"LiveFlowStudio/internal/domain"
+	"github.com/google/uuid"
 	"github.com/gorilla/websocket"
 )
 
@@ -38,6 +40,8 @@ type RealtimePublisher struct {
 	requests    chan realtimeRequest
 	wake        chan struct{}
 	done        chan struct{}
+	sessionID   string
+	sequence    atomic.Uint64
 	onStatus    func(RealtimeStatus)
 	onConnected func(string)
 
@@ -61,7 +65,8 @@ func NewRealtimePublisher(parent context.Context, baseURL, token string, onStatu
 	publisher := &RealtimePublisher{
 		ctx: ctx, cancel: cancel, baseURL: baseURL, token: token,
 		dialer: websocket.DefaultDialer, requests: make(chan realtimeRequest, 256),
-		wake: make(chan struct{}, 1), done: make(chan struct{}), onStatus: onStatus, onConnected: onConnected,
+		wake: make(chan struct{}, 1), done: make(chan struct{}), sessionID: uuid.NewString(),
+		onStatus: onStatus, onConnected: onConnected,
 	}
 	go publisher.run()
 	return publisher, nil
@@ -164,7 +169,7 @@ func (p *RealtimePublisher) Clear(ctx context.Context, username string, screen i
 	return p.publish(ctx, username, map[string]interface{}{"type": "overlay.clear", "screen": screen})
 }
 
-func (p *RealtimePublisher) publish(ctx context.Context, username string, payload interface{}) error {
+func (p *RealtimePublisher) publish(ctx context.Context, username string, payload map[string]interface{}) error {
 	username = NormalizeUsername(username)
 	if username == "" {
 		return errors.New("TikTok username is required for Cloudflare realtime")
@@ -289,8 +294,19 @@ func (p *RealtimePublisher) serveConnection(connection *websocket.Conn, username
 				request.result <- errors.New("publisher username changed before delivery")
 				continue
 			}
+			payload, ok := request.payload.(map[string]interface{})
+			if !ok {
+				request.result <- errors.New("invalid Cloudflare realtime payload")
+				continue
+			}
+			message := make(map[string]interface{}, len(payload)+2)
+			for key, value := range payload {
+				message[key] = value
+			}
+			message["sessionId"] = p.sessionID
+			message["sequence"] = p.sequence.Add(1)
 			_ = connection.SetWriteDeadline(time.Now().Add(5 * time.Second))
-			err := connection.WriteJSON(request.payload)
+			err := connection.WriteJSON(message)
 			request.result <- err
 			if err != nil {
 				return err

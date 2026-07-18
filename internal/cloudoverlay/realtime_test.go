@@ -63,9 +63,15 @@ func TestRealtimePublisherAuthenticatesAndSendsGoalAndScreenMessages(t *testing.
 	if goalMessage["type"] != "goal.update" || goalMessage["metric"] != "likes" {
 		t.Fatalf("unexpected goal message: %+v", goalMessage)
 	}
+	if goalMessage["sessionId"] == "" || goalMessage["sequence"] != float64(1) {
+		t.Fatalf("goal message has no ordering metadata: %+v", goalMessage)
+	}
 	screenMessage := receiveRealtimeMessage(t, messages)
 	if screenMessage["type"] != "overlay.job" || screenMessage["screen"] != float64(3) || screenMessage["queueLimit"] != float64(12) {
 		t.Fatalf("unexpected screen message: %+v", screenMessage)
+	}
+	if screenMessage["sessionId"] != goalMessage["sessionId"] || screenMessage["sequence"] != float64(2) {
+		t.Fatalf("screen message ordering metadata is inconsistent: %+v", screenMessage)
 	}
 }
 
