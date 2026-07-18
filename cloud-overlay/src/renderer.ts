@@ -56,6 +56,23 @@ function layer(stage: HTMLElement, className: string): HTMLDivElement {
   return element;
 }
 
+export async function playVideoWithMutedFallback(video: HTMLVideoElement): Promise<boolean> {
+  try {
+    await video.play();
+    return true;
+  } catch {
+    video.muted = true;
+    try {
+      await video.play();
+      console.warn('Video autoplay with sound was blocked; playback continued muted.');
+      return true;
+    } catch (error: unknown) {
+      console.error('Video playback failed', error);
+      return false;
+    }
+  }
+}
+
 function renderAnimation(stage: HTMLElement, name: string): void {
   if (!name) return;
   const target = layer(stage, 'animation-layer');
@@ -100,7 +117,7 @@ export function renderOverlayJob(stage: HTMLElement, job: OverlayJob): void {
       video.playsInline = true;
       video.volume = Math.max(0, Math.min(1, job.volume / 100));
       layer(stage, 'media-layer video-layer').append(video);
-      void video.play().catch((error: unknown) => console.error('Video playback failed', error));
+      void playVideoWithMutedFallback(video);
     }
   }
 
