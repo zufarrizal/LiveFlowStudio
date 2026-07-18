@@ -1,90 +1,426 @@
 # LiveFlow Studio
 
-Private desktop automation workspace for TikTok LIVE interactions using Wails, React, TypeScript, Go, SQLite, and a pinned TikPirate `live-go` source snapshot.
+![Windows](https://img.shields.io/badge/Windows-10%20%7C%2011-1674CE?logo=windows11&logoColor=white)
+![Go](https://img.shields.io/badge/Go-Desktop%20Backend-00ADD8?logo=go&logoColor=white)
+![Wails](https://img.shields.io/badge/Wails-v2-CB3837)
+![React](https://img.shields.io/badge/React-TypeScript-149ECA?logo=react&logoColor=white)
+![Repository](https://img.shields.io/badge/Repository-Private-24292F?logo=github)
 
-## Backend status
+LiveFlow Studio adalah aplikasi desktop Windows untuk mengubah interaksi TikTok LIVE menjadi Action otomatis. Gift, follow, share, subscribe, komentar, dan event lain dapat menjalankan media overlay, audio lokal, perintah Minecraft, kontrol OBS, webhook, keystroke, dan integrasi PC lainnya.
 
-The Go backend currently provides:
+Konfigurasi automasi disimpan secara lokal di SQLite. Event TikTok hanya diterima, diproses, lalu dibuang—tidak disimpan sebagai riwayat aktivitas.
 
-- direct TikPirate LIVE ingestion with reconnect supervision;
-- an in-memory-only event pipeline, deduplication, rule matching, cooldowns, points, and gift-combo handling;
-- SQLite persistence for settings, actions, event rules, timers, overlay screens, and current point balances only;
-- invite-only Supabase email/password login with automatic session restoration from Windows Credential Manager and an Admin-assigned TikTok username;
-- eight HTTPS cloud overlay screens over Cloudflare Workers, with a Supabase-JWT-authenticated Durable Object WebSocket publisher running in parallel with Supabase Realtime during migration and a loopback media server retained for local audio and fallback;
-- in-memory Live Monitor, timer execution, and Event Simulator;
-- automatic gift/share/chat-minute points, subscriber multipliers, fractional carry, and level recalculation;
-- loopback-only OBS, Streamer.bot, and Minecraft connection tests;
-- configuration-only JSON import/export that excludes events, execution history, and point balances;
-- Wails bindings for the desktop frontend.
+> Repository ini bersifat privat dan proprietary. Jangan membagikan source code, aplikasi Admin, credential, atau database pelanggan.
 
-TikTok event payloads and execution history are never written to SQLite, JSONL, or another file. Visual Action jobs are delivered transiently through the Cloudflare publisher and the temporary Supabase Realtime fallback; Supabase stores only Auth users and the account-to-TikTok username mapping, while application settings and automations remain local.
+## Ringkasan fitur
 
-Before signing in, run [`supabase/auth.sql`](supabase/auth.sql) once in the Supabase SQL Editor, invite a user from Authentication > Users, and assign the user a TikTok username with the commented Admin query at the bottom of that file. Public registration is intentionally unavailable.
+- Login invite-only menggunakan Supabase Auth dengan sesi aman di Windows Credential Manager.
+- TikTok username ditentukan oleh Admin dan dikunci untuk setiap akun.
+- Koneksi TikTok LIVE langsung melalui snapshot TikPirate `live-go` yang sudah dipin.
+- Gift catalog beserta ikon, nama, dan diamond value; daftar diurutkan dari nilai terkecil.
+- Actions & Events tersimpan di SQLite dan langsung digunakan oleh rule engine Go.
+- Maksimal 10 preset Actions & Events untuk setiap akun Supabase.
+- Event Simulator menggunakan jalur backend yang sama dengan event TikTok asli.
+- Repeat gift combo, cooldown global/per-user, random Action, dan multiple Actions.
+- Delapan Overlay Screen serta Goal Overlay melalui URL HTTPS Cloudflare Workers.
+- Picture/GIF dan video tetap lokal, kemudian direlay sementara ke cloud overlay saat dibutuhkan.
+- Audio tersimpan dan diputar langsung oleh aplikasi desktop.
+- Integrasi OBS, Streamer.bot, Minecraft, webhook, keystroke, TTS, dan kontrol lokal lainnya.
+- Goal realtime untuk likes, followers, subscribers, shares, diamonds, gifts, dan nilai custom.
+- Points System, subscriber multiplier, level, reset, dan penyesuaian saldo.
+- MyInstants Sound Library dengan preview, pencarian, dan penyimpanan audio lokal.
+- Import/export konfigurasi serta Live Monitor yang hanya berada di memori.
+- Aplikasi Admin terpisah untuk registrasi, edit akun, reset password, dan pengelolaan akses.
 
-The desktop app uses the signed-in user's short-lived Supabase access token for the Cloudflare publisher. No customer needs to configure a publisher token. The old environment token remains available only as a migration fallback:
+## Cara kerja
 
-```powershell
-$env:LIVEFLOW_CLOUD_PUBLISHER_TOKEN="the-token-configured-for-this-username"
-.\build\bin\LiveFlowStudio.exe
+```mermaid
+flowchart LR
+    TikTok["TikTok LIVE"] --> Connector["Go TikTok connector"]
+    Connector --> Engine["In-memory rule engine"]
+    SQLite[("SQLite lokal")] --> Engine
+    Engine --> Local["Audio dan integrasi PC"]
+    Engine --> Publisher["Authenticated cloud publisher"]
+    Publisher --> Worker["Cloudflare Worker + Durable Object"]
+    Worker --> Overlay["OBS / TikTok LIVE Studio overlay"]
+    Supabase["Supabase Auth + account mapping"] --> Publisher
 ```
 
-When the fallback is used, the token must match the username entry in the Worker's encrypted `PUBLISHER_TOKENS_JSON` secret.
+1. Pengguna login memakai akun yang dibuat oleh Admin.
+2. Aplikasi mengambil TikTok username yang dipetakan ke akun tersebut.
+3. Connector menerima event LIVE dan menormalkannya di memori.
+4. Rule engine mencocokkan event dengan Event aktif pada preset terpilih.
+5. Action lokal dijalankan di PC; efek visual dikirim sementara ke Cloudflare.
+6. Payload event dan execution history dibuang setelah selesai diproses.
 
-## Frontend development
+## Persyaratan pengguna
+
+- Windows 10 atau Windows 11 64-bit (x64).
+- Microsoft Edge WebView2 Runtime; installer dapat memasangnya jika belum tersedia.
+- Koneksi internet untuk login, TikTok LIVE, gift catalog, cloud overlay, dan Sound Library.
+- Akun LiveFlow yang sudah dibuat dan diaktifkan oleh Admin.
+- TikTok username yang sudah dipetakan ke akun tersebut.
+- OBS 28+ jika memakai OBS WebSocket.
+- Plugin/server yang kompatibel jika memakai Minecraft atau Streamer.bot.
+
+## Instalasi dan mulai menggunakan
+
+### 1. Instal aplikasi
+
+Jalankan file berikut dari paket resmi:
+
+```text
+LiveFlowStudio-Setup-<version>-x64.exe
+```
+
+Selesaikan installer, lalu buka **LiveFlow Studio** dari Start Menu atau shortcut Desktop.
+
+### 2. Login
+
+Masukkan email dan password yang diberikan Admin. Jika akun belum aktif atau belum memiliki TikTok username, aplikasi akan menampilkan alasan penolakannya.
+
+Sesi login dipulihkan otomatis saat aplikasi dibuka kembali. Gunakan tombol **Logout** pada header untuk keluar.
+
+### 3. Periksa Setup
+
+Pada halaman **Setup**:
+
+- pastikan Your TikTok Name sesuai akun;
+- isi Points System jika digunakan;
+- konfigurasi OBS, Streamer.bot, atau Minecraft jika dibutuhkan;
+- klik **Test Connection** untuk memeriksa koneksi;
+- klik **Save settings** untuk menyimpan perubahan ke SQLite.
+
+Semua pengaturan Setup memakai penyimpanan eksplisit. Perubahan belum tersimpan sebelum tombol **Save settings** ditekan.
+
+### 4. Buat preset, Action, dan Event
+
+Pada halaman **Actions**:
+
+1. Pilih preset atau klik **New** untuk membuat preset baru.
+2. Buat Action dan tentukan efek yang akan dijalankan.
+3. Buat Event, pilih trigger, lalu hubungkan Action.
+4. Aktifkan checkbox Action, Event, dan status Enabled.
+5. Uji melalui **Event Simulator**.
+
+Setiap akun dapat memiliki maksimal 10 preset. Action, Event, dan status Enabled dipisahkan untuk setiap preset. Preset terakhir tidak dapat dihapus.
+
+### 5. Hubungkan TikTok LIVE
+
+Saat username sedang LIVE, klik **Connect to TikTok LIVE**. Status header akan berubah setelah sesi berhasil ditemukan dan listener aktif.
+
+Gift catalog dimuat saat aplikasi dibuka atau ketika pengguna meminta refresh. Username yang sedang offline tetap dapat memakai metadata gift yang berhasil ditemukan oleh connector, tetapi event realtime hanya masuk saat LIVE.
+
+## Actions dan efek
+
+Efek yang dikirim ke Overlay Screen:
+
+- Show Animation
+- Show Picture / GIF
+- Play Video File
+- Play YouTube Video
+- Show Alert (User + Text)
+
+Efek yang berjalan langsung di PC antara lain:
+
+- Play Audio
+- Text-to-Speech dan chatbot
+- OBS scene/source control
+- Streamer.bot command
+- Minecraft command
+- Webhook
+- Keystroke
+- Goal update
+- Timer control dan integrasi lokal lainnya
+
+Placeholder Minecraft yang tersedia ditampilkan langsung di bawah input command, misalnya `{username}`, `{nickname}`, `{giftname}`, dan nilai event lainnya.
+
+## Overlay Screen dan Goal Overlay
+
+URL production menggunakan domain gratis `workers.dev`:
+
+```text
+https://liveflow-overlay.liveflowstudio.workers.dev/<username>/screen/<1-8>
+https://liveflow-overlay.liveflowstudio.workers.dev/<username>/goal/<metric>
+```
+
+Contoh:
+
+```text
+https://liveflow-overlay.liveflowstudio.workers.dev/waletagensi/screen/1
+https://liveflow-overlay.liveflowstudio.workers.dev/waletagensi/goal/likes
+```
+
+Tambahkan URL sebagai Browser Source di OBS atau TikTok LIVE Studio. Gunakan `?demo=1` hanya untuk preview dan `?debug=1` hanya saat troubleshooting.
+
+Cloud overlay tidak menyimpan event atau media ke Supabase Storage. Picture/GIF dan video dibaca dari komputer pengguna melalui publisher yang sudah diautentikasi, lalu direlay sementara oleh Worker. Karena itu aplikasi harus tetap terbuka, login, dan terhubung ke internet saat media lokal ditampilkan.
+
+Server lokal tetap berjalan pada `127.0.0.1:18080` untuk audio, gift icon, dan fallback media lokal. Port tersebut hanya menerima koneksi loopback.
+
+Dokumentasi implementasi overlay selengkapnya tersedia di [overlay.md](overlay.md) dan [cloud-overlay/README.md](cloud-overlay/README.md).
+
+## Penyimpanan data
+
+| Data | Lokasi | Persisten |
+|---|---|---:|
+| Login session | Windows Credential Manager | Ya |
+| Setup, Actions, Events, preset, timer, goal, dan points | SQLite lokal | Ya |
+| Audio, Picture/GIF, video, dan gift icon | Folder media lokal | Ya |
+| Supabase user dan mapping TikTok username | Supabase Auth/database | Ya |
+| Event TikTok mentah | Memori proses | Tidak |
+| Execution history dan Live Monitor | Memori proses | Tidak |
+| Job visual di Cloudflare | Relay/Durable Object sementara | Tidak sebagai histori |
+| Media overlay | Komputer pengguna, direlay saat diminta | Tidak di Supabase Storage |
+
+Folder data utama:
+
+```text
+%LOCALAPPDATA%\LiveFlowStudio\
+├── app.db
+└── media\
+    ├── audio\
+    ├── pictures\
+    ├── videos\
+    └── gifts\
+```
+
+Tutup aplikasi sebelum menyalin folder tersebut untuk backup. Jangan membagikan `app.db` karena dapat berisi konfigurasi dan credential koneksi lokal dalam plain text sesuai desain aplikasi lokal ini.
+
+## Arsitektur dan teknologi
+
+| Lapisan | Teknologi |
+|---|---|
+| Desktop shell | Wails v2 |
+| Backend | Go |
+| Frontend | React 19, TypeScript, Vite |
+| Database lokal | SQLite (`modernc.org/sqlite`) |
+| TikTok connector | Pinned TikPirate `live-go` snapshot |
+| Authentication | Supabase Auth |
+| Session storage | Windows Credential Manager |
+| Cloud overlay | Cloudflare Workers, Assets, Durable Objects, WebSocket |
+| Ikon UI | Lucide React dan Font Awesome |
+
+Struktur repository utama:
+
+```text
+admin-app/       Owner-only account management application
+cloud-overlay/   Cloudflare Worker and browser overlay
+frontend/        React/TypeScript desktop interface
+internal/        Go backend, rule engine, storage, and integrations
+scripts/         Release and verification scripts
+supabase/        Auth schema, RPC, mapping, and RLS SQL
+third_party/     Pinned TikTok connector source
+build/           Wails resources and local build output
+release/         Generated commercial release packages (ignored by Git)
+```
+
+## Menjalankan source untuk development
+
+Kebutuhan developer:
+
+- Go sesuai versi pada `go.mod`
+- Node.js dan npm
+- Windows dengan WebView2
+- NSIS hanya diperlukan untuk membuat installer
+
+Clone repository privat, lalu dari root project jalankan:
 
 ```powershell
+cd "C:\path\to\LiveFlowStudio"
+go mod download
 cd frontend
-npm install
-npm run dev
-```
-
-Setup, Actions & Events, Overlays, Event Simulator, media persistence, connection tests, and the shared application shell are connected to the Go backend.
-
-You can configure the project by editing `wails.json`. More information about the project settings can be found
-here: https://wails.io/docs/reference/project-config
-
-## Live Development
-
-Run this from the project root to open the desktop app with hot reload:
-
-```powershell
+npm ci
+cd ..
 go run github.com/wailsapp/wails/v2/cmd/wails@v2.13.0 dev
 ```
 
-## Development build
+Frontend browser-only dapat dijalankan terpisah untuk pekerjaan visual:
 
 ```powershell
-go run github.com/wailsapp/wails/v2/cmd/wails@v2.13.0 build -platform windows/amd64
+cd frontend
+npm run dev
 ```
 
-The Windows binary is generated at `build\bin\LiveFlowStudio.exe`.
+Fitur yang memerlukan Go, SQLite, file dialog, koneksi lokal, atau TikTok hanya bekerja penuh di Wails desktop app.
 
-## Local account administration
+## Verifikasi dan build
 
-`admin-app` is a separate owner-only Wails/Go application for registering and managing Supabase Auth users. Registration synchronizes both `allowed_tiktok_users` and `liveflow_accounts`, with rollback if any write fails. Its Supabase secret is entered on first launch and stored in Windows Credential Manager; it is never compiled into either executable.
-
-Build the portable Admin application separately:
+Jalankan seluruh pengujian:
 
 ```powershell
-cd admin-app
-go run github.com/wailsapp/wails/v2/cmd/wails@v2.13.0 build -platform windows/amd64
+go test ./...
+go vet ./...
+
+cd frontend
+npm ci
+npm run build
+cd ..
+
+cd cloud-overlay
+npm ci
+npm test
+npm run build
+cd ..
 ```
 
-The output is `admin-app\build\bin\LiveFlowAdmin.exe`. Never distribute this owner tool or its saved Windows credential to buyers.
+Build portable Windows x64:
 
-## Commercial Windows release
+```powershell
+go run github.com/wailsapp/wails/v2/cmd/wails@v2.13.0 build -platform windows/amd64 -trimpath
+```
 
-Install NSIS, then run the release script from the project root:
+Output:
+
+```text
+build\bin\LiveFlowStudio.exe
+```
+
+Nama `amd64` pada Go berarti arsitektur Windows x64 untuk prosesor Intel maupun AMD, bukan khusus komputer AMD.
+
+## Membuat installer komersial
+
+Install NSIS satu kali:
 
 ```powershell
 winget install NSIS.NSIS --silent
+```
+
+Pastikan `info.productVersion` di `wails.json` sesuai versi rilis, lalu jalankan:
+
+```powershell
 powershell -ExecutionPolicy Bypass -File .\scripts\build-release.ps1
 ```
 
-The script runs Go and frontend verification, scans production source for common secret patterns, builds Windows amd64 with trimmed paths, generates a per-user NSIS installer with WebView2 bootstrapper, verifies the PE architecture, and writes the buyer package plus SHA-256 checksum to `release\LiveFlowStudio-1.0.0`.
+Script release akan:
 
-See `RELEASE_CHECKLIST.md` before sending a release to a buyer. Commercial releases should be code-signed before distribution.
+- menjalankan Go test dan frontend production build;
+- memindai source production untuk pola secret umum;
+- membangun portable binary dan NSIS per-user installer;
+- memverifikasi binary Windows x64;
+- membuat SHA-256 checksum dan release manifest;
+- membuat paket ZIP siap dikirim.
 
-## Private repository policy
+Output versi `1.0.0`:
 
-This repository contains proprietary LiveFlow Studio source and must remain private. Never commit customer databases, media, Minecraft worlds, TikTok cookies, Supabase privileged keys, signing certificates, or generated release artifacts. The modified TikTok connector snapshot is intentionally committed under `third_party/live-go` so a clean private clone is self-contained and reproducible.
+```text
+release\LiveFlowStudio-1.0.0\LiveFlowStudio-Setup-1.0.0-x64.exe
+release\LiveFlowStudio-1.0.0-windows-x64.zip
+```
+
+Baca [RELEASE_CHECKLIST.md](RELEASE_CHECKLIST.md) sebelum mengirim aplikasi kepada pembeli. Release komersial sebaiknya ditandatangani dengan sertifikat code-signing; tanpa signature, Windows SmartScreen dapat menampilkan peringatan.
+
+## Supabase untuk owner
+
+Jalankan [supabase/auth.sql](supabase/auth.sql) satu kali melalui Supabase SQL Editor. Schema tersebut menyediakan account mapping, allowlist, RPC, dan RLS yang dibutuhkan aplikasi serta Cloudflare Worker.
+
+`admin-app` adalah aplikasi Wails terpisah untuk:
+
+- membuat Supabase Auth user;
+- menyinkronkan `allowed_tiktok_users` dan `liveflow_accounts`;
+- mengubah email atau TikTok username;
+- mengaktifkan/menonaktifkan akses;
+- mereset password;
+- menghapus akun secara terkoordinasi.
+
+Build aplikasi Admin:
+
+```powershell
+cd admin-app
+go run github.com/wailsapp/wails/v2/cmd/wails@v2.13.0 build -platform windows/amd64 -trimpath
+```
+
+Output berada di `admin-app\build\bin\LiveFlowAdmin.exe`. Supabase secret dimasukkan oleh owner saat pertama kali digunakan dan disimpan di Windows Credential Manager. Jangan pernah membagikan aplikasi Admin atau secret tersebut kepada pembeli.
+
+## Cloudflare Worker untuk owner
+
+Konfigurasi Git integration pada Workers & Pages:
+
+```text
+Production branch: main
+Build command: npm run build
+Deploy command: npx wrangler deploy
+Root directory: cloud-overlay
+Build non-production branches: disabled (disarankan)
+```
+
+Worker memvalidasi access token Supabase dan mapping username sebelum menerima publisher WebSocket. Aplikasi pembeli tidak memerlukan `PUBLISHER_TOKENS_JSON`; secret tersebut hanya tersedia sebagai fallback migrasi lama.
+
+Jangan menaruh Supabase `service_role`, database password, TikTok cookies, atau token pelanggan di Worker maupun source code.
+
+## Troubleshooting
+
+### Aplikasi tidak dapat dibuka
+
+- Pastikan Windows 10/11 64-bit dan WebView2 Runtime tersedia.
+- Jalankan hanya satu instance LiveFlow Studio.
+- Coba portable build terbaru untuk membedakan masalah installer dan aplikasi.
+
+### Login atau username ditolak
+
+- Pastikan email telah dibuat di Supabase Auth.
+- Pastikan `liveflow_accounts` memiliki `user_id` Auth yang benar.
+- Pastikan username aktif dan ejaannya sama tanpa tambahan `@`.
+- Jalankan ulang [supabase/auth.sql](supabase/auth.sql) jika RPC belum tersedia atau muncul `PGRST202`.
+
+### Connect to TikTok LIVE gagal
+
+- Pastikan akun benar-benar sedang LIVE dan dapat dibuka publik.
+- Pastikan username Setup adalah username yang ditetapkan Admin.
+- Periksa koneksi internet, firewall, dan Live Monitor.
+- TikTok dapat mengubah endpoint internal; update connector mungkin diperlukan di masa depan.
+
+### Gift atau ikon tidak muncul
+
+- Klik refresh gift setelah username tersimpan.
+- Tunggu proses cache icon selesai.
+- Pastikan folder `%LOCALAPPDATA%\LiveFlowStudio\media\gifts` dapat ditulis.
+
+### Overlay kosong
+
+- Pastikan aplikasi sedang terbuka dan login.
+- Pastikan Browser Source menggunakan username dan nomor screen yang benar.
+- Pastikan Action memakai salah satu efek visual yang didukung overlay.
+- Gunakan `?demo=1` untuk memeriksa renderer dan `?debug=1` untuk diagnosis sementara.
+
+### Picture/GIF atau video cloud tidak tampil
+
+- Jangan memindahkan file lokal setelah Action disimpan.
+- Pastikan publisher cloud tersambung dan aplikasi tetap berjalan.
+- Periksa bahwa file masih berada di folder media lokal.
+
+### OBS, Streamer.bot, atau Minecraft gagal connect
+
+- Periksa address, port, password/key, dan plugin/server yang digunakan.
+- Pastikan layanan target sedang berjalan di komputer/jaringan yang sama.
+- Klik **Test Connection**, kemudian **Save settings** setelah berhasil.
+
+## Keamanan dan privasi
+
+- Event TikTok dan execution history tidak disimpan ke disk.
+- Supabase digunakan untuk Auth dan mapping akun, bukan sebagai database event aplikasi.
+- Supabase Storage tidak digunakan untuk media overlay lokal.
+- Cloud publisher memakai access token Supabase yang berumur pendek.
+- Overlay URL tidak membawa token rahasia.
+- Server media lokal hanya bind ke `127.0.0.1`.
+- Source release dipindai untuk pola privileged key sebelum installer dibuat.
+
+Lihat [SECURITY.md](SECURITY.md), [SYARAT_DAN_KETENTUAN.md](SYARAT_DAN_KETENTUAN.md), dan [build/windows/installer/resources/PRIVACY.txt](build/windows/installer/resources/PRIVACY.txt) untuk kebijakan lebih lanjut.
+
+## Batasan
+
+- Integrasi TikTok menggunakan endpoint yang tidak dijamin stabil oleh TikTok dan dapat membutuhkan penyesuaian di masa depan.
+- Cloud overlay bergantung pada ketersediaan Cloudflare dan Supabase.
+- Supabase Free dapat pause setelah lama tidak aktif sesuai kebijakan Supabase saat itu.
+- Cloudflare Free memiliki batas penggunaan sesuai kebijakan Cloudflare saat itu.
+- Media lokal cloud hanya tersedia saat aplikasi publisher aktif.
+- Build resmi saat ini ditargetkan untuk Windows x64.
+
+## Dukungan
+
+Untuk aktivasi akun, masalah installer, atau bantuan penggunaan, hubungi kanal resmi Walet Agensi.
+
+Developer/owner contact: `masjuple96@gmail.com`
+
+---
+
+Copyright © 2026 Walet Agensi. All rights reserved.
