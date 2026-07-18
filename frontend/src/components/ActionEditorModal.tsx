@@ -4,6 +4,7 @@ import type {ActionItem, EffectType} from '../types';
 import {Modal} from './Modal';
 import {SoundLibraryModal} from './SoundLibraryModal';
 import {SelectPictureFile, SelectVideoFile} from '../../wailsjs/go/main/App';
+import {useTransientMessage} from '../hooks/useTransientMessage';
 
 type Props = {action?: ActionItem; onClose: () => void; onSave: (action: ActionItem) => void | Promise<void>};
 
@@ -43,9 +44,9 @@ export function ActionEditorModal({action, onClose, onSave}: Props) {
   const [soundLibraryOpen, setSoundLibraryOpen] = useState(false);
   const [saving, setSaving] = useState(false);
   const [selectingPicture, setSelectingPicture] = useState(false);
-  const [pictureError, setPictureError] = useState('');
+  const [pictureError, setPictureError] = useTransientMessage();
   const [selectingVideo, setSelectingVideo] = useState(false);
-  const [videoError, setVideoError] = useState('');
+  const [videoError, setVideoError] = useTransientMessage();
   const settings = form.effectSettings ?? {};
   const update = <K extends keyof ActionItem>(key: K, value: ActionItem[K]) => setForm((old) => ({...old, [key]: value}));
   const setSetting = (key: string, value: string | number | boolean) => update('effectSettings', {...settings, [key]: value});

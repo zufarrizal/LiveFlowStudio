@@ -3,6 +3,7 @@ import type {FormEvent} from 'react';
 import {Pause, Play, Search} from 'lucide-react';
 import {LoadSoundPreview, SearchSoundLibrary} from '../../wailsjs/go/main/App';
 import type {SoundLibraryItem} from '../types';
+import {useTransientMessage} from '../hooks/useTransientMessage';
 import {Modal} from './Modal';
 
 type Props = {
@@ -16,7 +17,7 @@ export function SoundLibraryModal({selectedURL, onClose, onSelect}: Props) {
   const [items, setItems] = useState<SoundLibraryItem[]>([]);
   const [loadedQuery, setLoadedQuery] = useState('');
   const [loading, setLoading] = useState(false);
-  const [error, setError] = useState('');
+  const [error, setError] = useTransientMessage();
   const [playingURL, setPlayingURL] = useState('');
   const [previewLoadingURL, setPreviewLoadingURL] = useState('');
   const audioRef = useRef<HTMLAudioElement | null>(null);

@@ -11,6 +11,7 @@ import {AppShell} from './components/AppShell';
 import {CatalogIcon, CatalogItemSelect} from './components/CatalogItemSelect';
 import {EventEditorModal} from './components/EventEditorModal';
 import {GoalsPage} from './components/GoalsPage';
+import {useTransientMessage} from './hooks/useTransientMessage';
 import {SetupPage} from './pages/SetupPage';
 import {initialScreens, initialTimers} from './mockData';
 import type {ActionItem, AudienceType, EffectType, EventRule, OverlayScreen, SetupSettings, TikTokEventCatalog, TimerRule, ToastItem, TriggerType} from './types';
@@ -98,7 +99,7 @@ function ActionsEventsPage({onNavigate}: {onNavigate: (module: string) => void})
   const [gift, setGift] = useState('');
   const [simulatorCatalog, setSimulatorCatalog] = useState<TikTokEventCatalog>(emptyCatalog);
   const [catalogLoading, setCatalogLoading] = useState(hasWailsRuntime());
-  const [catalogError, setCatalogError] = useState('');
+  const [catalogError, setCatalogError] = useTransientMessage();
   const [simulating, setSimulating] = useState('');
   const [toasts, setToasts] = useState<ToastItem[]>([]);
   const overlaySettingsDirty = screens.some((screen) => savedQueueLimits[screen.id] !== screen.queueLimit);
@@ -132,7 +133,7 @@ function ActionsEventsPage({onNavigate}: {onNavigate: (module: string) => void})
   const notify = useCallback((title: string, detail: string) => {
     const toast = {id: crypto.randomUUID(), title, detail};
     setToasts((old) => [...old, toast]);
-    window.setTimeout(() => setToasts((old) => old.filter((item) => item.id !== toast.id)), 2800);
+    window.setTimeout(() => setToasts((old) => old.filter((item) => item.id !== toast.id)), 3000);
   }, []);
 
   useEffect(() => {

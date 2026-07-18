@@ -3,6 +3,7 @@ import {createPortal} from 'react-dom';
 import {GetTikTokEventCatalog, RefreshTikTokEventCatalog} from '../../wailsjs/go/main/App';
 import {EventsOn} from '../../wailsjs/runtime/runtime';
 import type {ActionItem, AudienceType, EventRule, TikTokCatalogItem, TikTokEventCatalog, TriggerType} from '../types';
+import {useTransientMessage} from '../hooks/useTransientMessage';
 import {CatalogItemSelect} from './CatalogItemSelect';
 import {Modal} from './Modal';
 
@@ -41,7 +42,7 @@ export function EventEditorModal({rule, actions, onClose, onSave}: Props) {
   const [confirmClose, setConfirmClose] = useState(false);
   const [catalog, setCatalog] = useState<TikTokEventCatalog>(emptyCatalog);
   const [catalogLoading, setCatalogLoading] = useState(hasWailsRuntime());
-  const [catalogError, setCatalogError] = useState('');
+  const [catalogError, setCatalogError] = useTransientMessage();
   const update = <K extends keyof EventRule>(key: K, value: EventRule[K]) => {setDirty(true); setForm((old) => ({...old, [key]: value}));};
   const requestClose = () => dirty ? setConfirmClose(true) : onClose();
   const toggleActionAssignment = (target: 'allActionIds' | 'randomActionIds', id: string) => {

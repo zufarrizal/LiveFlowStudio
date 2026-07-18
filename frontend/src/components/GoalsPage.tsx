@@ -4,6 +4,7 @@ import {EventsOn} from '../../wailsjs/runtime/runtime';
 import {AdjustGoal, GetGoalSettings, ListActions, ListGoals, SaveGoal, SaveGoalSettings, TestGoal} from '../../wailsjs/go/main/App';
 import {domain} from '../../wailsjs/go/models';
 import type {ActionItem, GoalAppearance, GoalOverlay, GoalSettings} from '../types';
+import {useTransientMessage} from '../hooks/useTransientMessage';
 import {Modal} from './Modal';
 
 const emptySettings: GoalSettings = {resetCustomOnConnect: true, pollMode: false};
@@ -18,7 +19,7 @@ export function GoalsPage() {
   const [customizing, setCustomizing] = useState<GoalOverlay | null>(null);
   const [saving, setSaving] = useState('');
   const [loading, setLoading] = useState(true);
-  const [notice, setNotice] = useState('');
+  const [notice, setNotice] = useTransientMessage();
   const dirtyGoalFields = useRef(new Map<string, Set<keyof GoalOverlay>>());
 
   const reload = async () => {
