@@ -14,6 +14,7 @@ import (
 	"testing"
 	"time"
 
+	"LiveFlowStudio/internal/cloudoverlay"
 	"LiveFlowStudio/internal/domain"
 	"github.com/gorilla/websocket"
 )
@@ -464,6 +465,7 @@ func TestServicePublishesCloudflareRealtimeAlongsideSupabase(t *testing.T) {
 			}
 			defer connection.Close()
 			_ = connection.WriteJSON(map[string]string{"type": "publisher.ready"})
+			_ = connection.WriteJSON(cloudoverlay.ScreenStatus{Type: "screen.status", Screen: 2, Status: "ready", Subscribers: 1})
 			for {
 				var message map[string]interface{}
 				if err := connection.ReadJSON(&message); err != nil {
@@ -520,6 +522,17 @@ func TestServicePublishesCloudflareRealtimeAlongsideSupabase(t *testing.T) {
 		case <-deadline:
 			t.Fatal("timed out waiting for Cloudflare realtime job")
 		}
+	}
+	deadlineAt := time.Now().Add(2 * time.Second)
+	for {
+		screens := service.ListOverlayScreens()
+		if screens[0].Status == "waiting" && screens[1].Status == "ready" {
+			break
+		}
+		if time.Now().After(deadlineAt) {
+			t.Fatalf("Cloud Screen status was not reflected: %+v", screens[:2])
+		}
+		time.Sleep(20 * time.Millisecond)
 	}
 }
 

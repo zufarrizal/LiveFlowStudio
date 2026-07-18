@@ -1,7 +1,7 @@
 import {CloudOverlaySocket, MessageOrder} from './cloudsocket';
 import {demoGoal, renderGoal} from './goal';
 import {extractGoalState, extractOverlayJob, extractQueueLimit} from './payload';
-import {OverlayQueue} from './queue';
+import {OverlayQueue, type OverlayQueueState} from './queue';
 import {parseOverlayRoute} from './route';
 import type {GoalMetric, OverlayJob} from './types';
 import './style.css';
@@ -27,12 +27,12 @@ if (!route) {
   setStatus('Invalid URL. Use /<username>/screen/<1-8> or /<username>/goal/<metric>.');
 } else {
   if (route.kind === 'screen') {
-    const queue = new OverlayQueue(stage, route.screen, 20, setStatus);
     if (demoEnabled) {
+      const queue = new OverlayQueue(stage, route.screen, 20, (state) => setStatus(queueStateText(state)));
       queue.enqueue(demoJob(route.screen));
       setStatus(`Demo: @${route.username} / Screen ${route.screen}`);
     } else {
-      connectScreenCloudflare(route.username, route.screen, queue);
+      connectScreenCloudflare(route.username, route.screen);
     }
   } else if (demoEnabled) {
     renderGoal(stage, demoGoal(route.metric));
@@ -42,9 +42,21 @@ if (!route) {
   }
 }
 
-function connectScreenCloudflare(username: string, screen: number, queue: OverlayQueue): void {
+function queueStateText(state: OverlayQueueState): string {
+  if (state.status === 'playing') return state.queueDepth > 0 ? `Playing · ${state.queueDepth} queued` : 'Playing';
+  if (state.status === 'queued') return `Queued ${state.queueDepth}`;
+  return 'Ready';
+}
+
+function connectScreenCloudflare(username: string, screen: number): void {
   const order = new MessageOrder();
-  const socket = new CloudOverlaySocket(`/ws/users/${encodeURIComponent(username)}/screens/${screen}`, (message) => {
+  let socket: CloudOverlaySocket;
+  const reportState = (state: OverlayQueueState): void => {
+    setStatus(queueStateText(state));
+    socket?.send({type: 'screen.state', status: state.status, queueDepth: state.queueDepth});
+  };
+  const queue = new OverlayQueue(stage, screen, 20, reportState);
+  socket = new CloudOverlaySocket(`/ws/users/${encodeURIComponent(username)}/screens/${screen}`, (message) => {
     if (!order.accept(message) || message == null || typeof message !== 'object') return;
     if ('type' in message && message.type === 'overlay.clear') {
       queue.clear();
@@ -55,7 +67,10 @@ function connectScreenCloudflare(username: string, screen: number, queue: Overla
     if (queueLimit != null) queue.setLimit(queueLimit);
     const job = extractOverlayJob(message);
     if (job) queue.enqueue(job);
-  }, (status) => setStatus(`${status}: @${username} / Screen ${screen}`));
+  }, (status) => {
+    setStatus(`${status}: @${username} / Screen ${screen}`);
+    if (status === 'Connected to Cloudflare') socket.send({type: 'screen.state', ...queue.snapshot()});
+  });
   socket.start();
   addEventListener('beforeunload', () => socket.stop(), {once: true});
 }

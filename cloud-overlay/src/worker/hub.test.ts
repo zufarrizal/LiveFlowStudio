@@ -37,3 +37,23 @@ describe('LiveFlow media relay', () => {
     expect(await response.text()).toContain('publisher is offline');
   });
 });
+
+describe('LiveFlow Screen status', () => {
+  it('forwards browser playback state to the publisher', () => {
+    const publisherMessages: Array<Record<string, unknown>> = [];
+    const publisher = {send: (message: string) => publisherMessages.push(JSON.parse(message) as Record<string, unknown>)};
+    let attachment = {role: 'screen', screen: 3, status: 'ready', queueDepth: 0};
+    const screen = {
+      deserializeAttachment: () => attachment,
+      serializeAttachment: (next: typeof attachment) => { attachment = next; },
+    };
+    const state = {getWebSockets: (tag: string) => tag === 'publisher' ? [publisher] : tag === 'screen:3' ? [screen] : []};
+    const hub = new LiveFlowUserHub(state as unknown as DurableObjectState);
+
+    hub.webSocketMessage(screen as unknown as WebSocket, JSON.stringify({type: 'screen.state', status: 'playing', queueDepth: 2}));
+
+    expect(publisherMessages.at(-1)).toEqual({
+      type: 'screen.status', screen: 3, status: 'playing', queueDepth: 2, subscribers: 1,
+    });
+  });
+});

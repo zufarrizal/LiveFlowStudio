@@ -5,7 +5,9 @@ import {decodeMediaData, parseWorkerMediaRoute, type MediaResponseMessage, type 
 type SocketAttachment =
   | {role: 'publisher'}
   | {role: 'goal'; metric: GoalMetric}
-  | {role: 'screen'; screen: number};
+  | {role: 'screen'; screen: number; status: ScreenRuntimeStatus; queueDepth: number};
+
+type ScreenRuntimeStatus = 'ready' | 'queued' | 'playing';
 
 type PublisherMessage = Record<string, unknown> & {type: string};
 type GoalStoredState = {goal: Record<string, unknown>; sessionId?: string; sequence?: number};
@@ -74,6 +76,10 @@ export class LiveFlowUserHub implements DurableObject {
       this.acceptMediaResponse(payload);
       return;
     }
+    if (attachment?.role === 'screen' && payload.type === 'screen.state') {
+      this.acceptScreenState(socket, attachment, payload);
+      return;
+    }
     if (payload.type === 'ping') {
       socket.send(jsonMessage({type: 'pong'}));
       return;
@@ -85,7 +91,10 @@ export class LiveFlowUserHub implements DurableObject {
     return this.handlePublisherMessage(socket, payload as PublisherMessage);
   }
 
-  webSocketClose(): void {}
+  webSocketClose(socket: WebSocket): void {
+    const attachment = socket.deserializeAttachment() as SocketAttachment | null;
+    if (attachment?.role === 'screen') this.notifyScreenStatus(attachment.screen, socket);
+  }
 
   webSocketError(): void {}
 
@@ -97,6 +106,7 @@ export class LiveFlowUserHub implements DurableObject {
       this.state.acceptWebSocket(socket, ['publisher']);
       socket.serializeAttachment({role: 'publisher'} satisfies SocketAttachment);
       socket.send(jsonMessage({type: 'publisher.ready'}));
+      for (let screen = 1; screen <= 8; screen += 1) this.notifyScreenStatus(screen);
       return;
     }
 
@@ -114,7 +124,8 @@ export class LiveFlowUserHub implements DurableObject {
     }
 
     this.state.acceptWebSocket(socket, [`screen:${route.screen}`]);
-    socket.serializeAttachment({role: 'screen', screen: route.screen} satisfies SocketAttachment);
+    socket.serializeAttachment({role: 'screen', screen: route.screen, status: 'ready', queueDepth: 0} satisfies SocketAttachment);
+    this.notifyScreenStatus(route.screen);
   }
 
   private async handlePublisherMessage(socket: WebSocket, payload: PublisherMessage): Promise<void> {
@@ -175,6 +186,37 @@ export class LiveFlowUserHub implements DurableObject {
         socket.send(message);
       } catch {
         socket.close(1011, 'Delivery failed.');
+      }
+    }
+  }
+
+  private acceptScreenState(socket: WebSocket, attachment: Extract<SocketAttachment, {role: 'screen'}>, payload: Record<string, unknown>): void {
+    const status = typeof payload.status === 'string' ? payload.status : '';
+    if (status !== 'ready' && status !== 'queued' && status !== 'playing') return;
+    const queueDepthValue = Number(payload.queueDepth);
+    const queueDepth = Number.isFinite(queueDepthValue) ? Math.max(0, Math.min(1000, Math.trunc(queueDepthValue))) : 0;
+    socket.serializeAttachment({...attachment, status, queueDepth} satisfies SocketAttachment);
+    this.notifyScreenStatus(attachment.screen);
+  }
+
+  private notifyScreenStatus(screen: number, excluded?: WebSocket): void {
+    const subscribers = this.state.getWebSockets(`screen:${screen}`).filter((socket) => socket !== excluded);
+    let status: 'waiting' | ScreenRuntimeStatus = 'waiting';
+    let queueDepth = 0;
+    for (const subscriber of subscribers) {
+      const attachment = subscriber.deserializeAttachment() as SocketAttachment | null;
+      if (attachment?.role !== 'screen') continue;
+      queueDepth = Math.max(queueDepth, attachment.queueDepth);
+      if (attachment.status === 'playing') status = 'playing';
+      else if (attachment.status === 'queued' && status !== 'playing') status = 'queued';
+      else if (status === 'waiting') status = 'ready';
+    }
+    const message = jsonMessage({type: 'screen.status', screen, status, queueDepth, subscribers: subscribers.length});
+    for (const publisher of this.state.getWebSockets('publisher')) {
+      try {
+        publisher.send(message);
+      } catch {
+        publisher.close(1011, 'Screen status delivery failed.');
       }
     }
   }

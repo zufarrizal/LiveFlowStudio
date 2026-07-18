@@ -155,7 +155,6 @@ func NewWithOptions(parent context.Context, emit EmitFunc, options Options) (*Se
 			cancel()
 			return nil, err
 		}
-		s.cloudRealtime.SetUsername(s.setupUsername)
 	}
 	overlayAddress := options.OverlayAddress
 	if overlayAddress == "" {
@@ -177,6 +176,9 @@ func NewWithOptions(parent context.Context, emit EmitFunc, options Options) (*Se
 		repo.Close()
 		cancel()
 		return nil, err
+	}
+	if s.cloudRealtime != nil {
+		s.cloudRealtime.SetUsername(s.setupUsername)
 	}
 	s.monitor.Add("overlay", "Local media server ready", "http://"+s.overlay.Address(), "success")
 	s.engine = engine.New(repo, s, s.monitor, tiktok.Capabilities())
@@ -220,6 +222,7 @@ func (s *Service) newRealtimePublisher(baseURL, token string) (*cloudoverlay.Rea
 			title = "Cloudflare realtime connected"
 		}
 		s.monitor.Add("overlay", title, fmt.Sprintf("@%s · %s", status.Username, status.Detail), level)
+		s.publishOverlayScreenStatuses()
 	}, func(username string) {
 		go s.syncRealtimeGoals(username)
 	})
@@ -228,6 +231,9 @@ func (s *Service) newRealtimePublisher(baseURL, token string) (*cloudoverlay.Rea
 	}
 	publisher.SetMediaHandler(func(request cloudoverlay.MediaRequest) cloudoverlay.MediaResponse {
 		return cloudoverlay.ReadVideoAsset(request, s.videoDirectory)
+	})
+	publisher.SetScreenStatusHandler(func(cloudoverlay.ScreenStatus) {
+		s.publishOverlayScreenStatuses()
 	})
 	return publisher, nil
 }
@@ -1101,6 +1107,15 @@ func (s *Service) ListOverlayScreens() []domain.OverlayScreen {
 	return screens
 }
 
+func (s *Service) publishOverlayScreenStatuses() {
+	if s.overlay == nil {
+		return
+	}
+	for _, screen := range s.ListOverlayScreens() {
+		s.publish("overlay.status", screen)
+	}
+}
+
 func (s *Service) displayOverlayScreen(screen domain.OverlayScreen) domain.OverlayScreen {
 	s.mu.RLock()
 	publisher := s.cloudOverlay
@@ -1113,11 +1128,23 @@ func (s *Service) displayOverlayScreen(screen domain.OverlayScreen) domain.Overl
 	if (publisher == nil && realtime == nil) || username == "" {
 		return screen
 	}
-	if publisher != nil {
-		screen.URL = publisher.ScreenURL(username, screen.ID)
-	} else {
+	if realtime != nil {
 		screen.URL = realtime.ScreenURL(username, screen.ID)
+		if !realtime.Connected() {
+			screen.Status = "offline"
+			screen.QueueDepth = 0
+			return screen
+		}
+		if cloudStatus, ok := realtime.ScreenStatus(screen.ID); ok {
+			screen.Status = cloudStatus.Status
+			screen.QueueDepth = cloudStatus.QueueDepth
+		} else {
+			screen.Status = "waiting"
+			screen.QueueDepth = 0
+		}
+		return screen
 	}
+	screen.URL = publisher.ScreenURL(username, screen.ID)
 	screen.Status = "ready"
 	screen.QueueDepth = 0
 	return screen

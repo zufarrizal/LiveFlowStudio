@@ -134,6 +134,16 @@ Screen berisi job visual sementara dan tidak memerlukan initial state seluruh Sc
 - Durable Object hanya meneruskan job baru ke WebSocket Screen yang sesuai.
 - Jika reliabilitas tambahan diperlukan, job dapat memakai ID dan acknowledgment tanpa menyimpan histori event.
 
+Status Screen pada aplikasi desktop berasal dari koneksi realtime Cloudflare:
+
+- `Offline`: publisher aplikasi tidak terhubung ke Worker.
+- `Waiting`: publisher terhubung, tetapi belum ada browser source untuk Screen tersebut.
+- `Ready`: minimal satu browser source terhubung dan antrean kosong.
+- `Queued`: browser source memiliki Action yang menunggu.
+- `Playing`: browser source sedang menjalankan Action; jumlah antrean tetap ditampilkan bila ada.
+
+Browser source mengirim `screen.state` setiap kali kondisi antrean berubah. Durable Object menggabungkan status bila Screen yang sama dibuka pada lebih dari satu browser source, lalu mengirim `screen.status` kembali ke publisher desktop.
+
 Contoh job Screen:
 
 ```json

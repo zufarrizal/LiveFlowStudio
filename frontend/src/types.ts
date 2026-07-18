@@ -110,7 +110,7 @@ export type TikTokEventCatalog = {
 export type OverlayScreen = {
   id: number;
   queueLimit: number;
-  status: 'ready' | 'offline' | 'playing';
+  status: 'offline' | 'waiting' | 'ready' | 'queued' | 'playing';
   queueDepth: number;
   url: string;
 };

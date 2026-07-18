@@ -25,6 +25,14 @@ type RealtimeStatus struct {
 	Detail    string
 }
 
+type ScreenStatus struct {
+	Type        string `json:"type"`
+	Screen      int    `json:"screen"`
+	Status      string `json:"status"`
+	QueueDepth  int    `json:"queueDepth"`
+	Subscribers int    `json:"subscribers"`
+}
+
 type realtimeRequest struct {
 	ctx      context.Context
 	username string
@@ -33,25 +41,27 @@ type realtimeRequest struct {
 }
 
 type RealtimePublisher struct {
-	ctx          context.Context
-	cancel       context.CancelFunc
-	baseURL      string
-	token        string
-	dialer       *websocket.Dialer
-	requests     chan realtimeRequest
-	wake         chan struct{}
-	done         chan struct{}
-	sessionID    string
-	sequence     atomic.Uint64
-	onStatus     func(RealtimeStatus)
-	onConnected  func(string)
-	mediaHandler MediaHandler
+	ctx            context.Context
+	cancel         context.CancelFunc
+	baseURL        string
+	token          string
+	dialer         *websocket.Dialer
+	requests       chan realtimeRequest
+	wake           chan struct{}
+	done           chan struct{}
+	sessionID      string
+	sequence       atomic.Uint64
+	onStatus       func(RealtimeStatus)
+	onConnected    func(string)
+	mediaHandler   MediaHandler
+	onScreenStatus func(ScreenStatus)
 
 	mu                sync.RWMutex
 	username          string
 	credentialVersion uint64
 	connected         bool
 	statusReported    bool
+	screenStatuses    map[int]ScreenStatus
 }
 
 func NewRealtimePublisher(parent context.Context, baseURL, token string, onStatus func(RealtimeStatus), onConnected func(string)) (*RealtimePublisher, error) {
@@ -68,7 +78,7 @@ func NewRealtimePublisher(parent context.Context, baseURL, token string, onStatu
 		ctx: ctx, cancel: cancel, baseURL: baseURL, token: token,
 		dialer: websocket.DefaultDialer, requests: make(chan realtimeRequest, 256),
 		wake: make(chan struct{}, 1), done: make(chan struct{}), sessionID: uuid.NewString(),
-		onStatus: onStatus, onConnected: onConnected,
+		onStatus: onStatus, onConnected: onConnected, screenStatuses: make(map[int]ScreenStatus, 8),
 	}
 	go publisher.run()
 	return publisher, nil
@@ -109,6 +119,19 @@ func (p *RealtimePublisher) SetMediaHandler(handler MediaHandler) {
 	p.mu.Lock()
 	p.mediaHandler = handler
 	p.mu.Unlock()
+}
+
+func (p *RealtimePublisher) SetScreenStatusHandler(handler func(ScreenStatus)) {
+	p.mu.Lock()
+	p.onScreenStatus = handler
+	p.mu.Unlock()
+}
+
+func (p *RealtimePublisher) ScreenStatus(screen int) (ScreenStatus, bool) {
+	p.mu.RLock()
+	defer p.mu.RUnlock()
+	status, ok := p.screenStatuses[screen]
+	return status, ok
 }
 
 func (p *RealtimePublisher) Connected() bool {
@@ -301,8 +324,33 @@ func (p *RealtimePublisher) serveConnection(connection *websocket.Conn, username
 		case err := <-readErrors:
 			return err
 		case message := <-incoming:
+			var envelope struct {
+				Type string `json:"type"`
+			}
+			if err := json.Unmarshal(message, &envelope); err != nil {
+				continue
+			}
+			if envelope.Type == "screen.status" {
+				var screenStatus ScreenStatus
+				if err := json.Unmarshal(message, &screenStatus); err != nil || screenStatus.Screen < 1 || screenStatus.Screen > 8 || !validScreenRuntimeStatus(screenStatus.Status) {
+					continue
+				}
+				screenStatus.QueueDepth = max(0, min(1000, screenStatus.QueueDepth))
+				screenStatus.Subscribers = max(0, screenStatus.Subscribers)
+				p.mu.Lock()
+				p.screenStatuses[screenStatus.Screen] = screenStatus
+				handler := p.onScreenStatus
+				p.mu.Unlock()
+				if handler != nil {
+					handler(screenStatus)
+				}
+				continue
+			}
+			if envelope.Type != "media.request" {
+				continue
+			}
 			var mediaRequest MediaRequest
-			if err := json.Unmarshal(message, &mediaRequest); err != nil || mediaRequest.Type != "media.request" {
+			if err := json.Unmarshal(message, &mediaRequest); err != nil {
 				continue
 			}
 			p.mu.RLock()
@@ -371,8 +419,20 @@ func (p *RealtimePublisher) setConnectionStatus(connected bool, username, detail
 	changed := !p.statusReported || p.connected != connected
 	p.connected = connected
 	p.statusReported = true
+	if !connected {
+		clear(p.screenStatuses)
+	}
 	p.mu.Unlock()
 	if changed && p.onStatus != nil {
 		p.onStatus(RealtimeStatus{Connected: connected, Username: username, Detail: detail})
+	}
+}
+
+func validScreenRuntimeStatus(status string) bool {
+	switch status {
+	case "waiting", "ready", "queued", "playing":
+		return true
+	default:
+		return false
 	}
 }

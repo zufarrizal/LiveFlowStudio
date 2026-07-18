@@ -144,6 +144,45 @@ func TestRealtimePublisherAnswersMediaRequest(t *testing.T) {
 	}
 }
 
+func TestRealtimePublisherTracksScreenStatus(t *testing.T) {
+	updates := make(chan ScreenStatus, 1)
+	server := httptest.NewServer(http.HandlerFunc(func(writer http.ResponseWriter, request *http.Request) {
+		connection, err := (&websocket.Upgrader{CheckOrigin: func(*http.Request) bool { return true }}).Upgrade(writer, request, nil)
+		if err != nil {
+			return
+		}
+		defer connection.Close()
+		_ = connection.WriteJSON(ScreenStatus{Type: "screen.status", Screen: 4, Status: "playing", QueueDepth: 2, Subscribers: 1})
+		for {
+			if _, _, err := connection.ReadMessage(); err != nil {
+				return
+			}
+		}
+	}))
+	defer server.Close()
+
+	publisher, err := NewRealtimePublisher(context.Background(), server.URL, "publisher-secret", nil, nil)
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer publisher.Close()
+	publisher.SetScreenStatusHandler(func(status ScreenStatus) { updates <- status })
+	publisher.SetUsername("waletagensi")
+
+	select {
+	case update := <-updates:
+		if update.Screen != 4 || update.Status != "playing" || update.QueueDepth != 2 || update.Subscribers != 1 {
+			t.Fatalf("unexpected Screen status: %+v", update)
+		}
+		stored, ok := publisher.ScreenStatus(4)
+		if !ok || stored != update {
+			t.Fatalf("Screen status was not retained: %+v %v", stored, ok)
+		}
+	case <-time.After(3 * time.Second):
+		t.Fatal("timed out waiting for Screen status")
+	}
+}
+
 func newRealtimeTestServer(t *testing.T, messages chan<- map[string]interface{}) *httptest.Server {
 	t.Helper()
 	return httptest.NewServer(http.HandlerFunc(func(writer http.ResponseWriter, request *http.Request) {

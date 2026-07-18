@@ -1,6 +1,8 @@
 import {renderOverlayJob} from './renderer';
 import type {OverlayJob} from './types';
 
+export type OverlayQueueState = {status: 'ready' | 'queued' | 'playing'; queueDepth: number};
+
 export class OverlayQueue {
   private readonly items: OverlayJob[] = [];
   private readonly seen = new Map<string, number>();
@@ -11,14 +13,15 @@ export class OverlayQueue {
     private readonly stage: HTMLElement,
     private readonly screen: number,
     private limit = 20,
-    private readonly onState?: (state: string) => void,
+    private readonly onState?: (state: OverlayQueueState) => void,
   ) {}
 
   setLimit(limit: number): void {
-	if (!Number.isFinite(limit)) return;
-	this.limit = Math.min(1000, Math.max(0, Math.trunc(limit)));
-	const maximumWaiting = this.limit === 0 ? 1 : this.limit;
-	while (this.items.length > maximumWaiting) this.items.shift();
+    if (!Number.isFinite(limit)) return;
+    this.limit = Math.min(1000, Math.max(0, Math.trunc(limit)));
+    const maximumWaiting = this.limit === 0 ? 1 : this.limit;
+    while (this.items.length > maximumWaiting) this.items.shift();
+    this.emitState();
   }
 
   enqueue(job: OverlayJob): void {
@@ -26,7 +29,7 @@ export class OverlayQueue {
     const maximumWaiting = this.limit === 0 ? 1 : this.limit;
     if (this.items.length >= maximumWaiting) this.items.shift();
     this.items.push(job);
-    this.onState?.(`Queued ${this.items.length}`);
+    this.emitState();
     this.playNext();
   }
 
@@ -36,7 +39,11 @@ export class OverlayQueue {
     if (this.timer != null) window.clearTimeout(this.timer);
     this.timer = undefined;
     this.stage.replaceChildren();
-    this.onState?.('Ready');
+    this.emitState();
+  }
+
+  snapshot(): OverlayQueueState {
+    return {status: this.playing ? 'playing' : this.items.length > 0 ? 'queued' : 'ready', queueDepth: this.items.length};
   }
 
   private isDuplicate(id: string): boolean {
@@ -53,11 +60,11 @@ export class OverlayQueue {
     if (this.playing) return;
     const job = this.items.shift();
     if (!job) {
-      this.onState?.('Ready');
+      this.emitState();
       return;
     }
     this.playing = true;
-    this.onState?.('Playing');
+    this.emitState();
     renderOverlayJob(this.stage, job);
     this.timer = window.setTimeout(() => {
       this.stage.replaceChildren();
@@ -65,5 +72,9 @@ export class OverlayQueue {
       this.timer = undefined;
       this.playNext();
     }, job.duration * 1000);
+  }
+
+  private emitState(): void {
+    this.onState?.(this.snapshot());
   }
 }

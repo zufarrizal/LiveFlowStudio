@@ -178,7 +178,7 @@
 .url-button { max-width: 100%; padding: 0; display: inline-flex; align-items: center; gap: 7px; border: 0; color: #2fa7d1; background: transparent; cursor: pointer; font-size: 12px; white-space: nowrap; }
 .url-button:disabled { color: #777; cursor: wait; }
 .overlay-table input[type="number"] { width: 100%; height: 29px; padding: 0 8px; border: 1px solid #4f4f4f; color: #ddd; background: #292929; }
-.screen-status { color: #d96068; }.screen-status.ready, .screen-status.playing { color: #65c792; }
+.screen-status { color: #d96068; }.screen-status.waiting { color: #d5a44f; }.screen-status.ready { color: #65c792; }.screen-status.queued { color: #58b7d9; }.screen-status.playing { color: #54d994; font-weight: 700; }
 .timer-grid th:nth-child(1) { width: 12%; }.timer-grid th:nth-child(2) { width: 18%; }.timer-grid th:nth-child(3) { width: 25%; }.timer-grid th:nth-child(5) { width: 55px; }
 .timer-grid td input[type="number"], .timer-grid td select { width: 100%; height: 30px; padding: 0 8px; border: 1px solid #4d4d4d; color: #ddd; background: #292929; }
 

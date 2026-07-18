@@ -58,6 +58,14 @@ const fromBackendScreen = (screen: domain.OverlayScreen): OverlayScreen => ({
   url: screen.url,
 });
 
+const screenStatusLabel = (screen: OverlayScreen): string => {
+  if (screen.status === 'offline') return 'Offline';
+  if (screen.status === 'waiting') return 'Waiting for Screen';
+  if (screen.status === 'playing') return screen.queueDepth > 0 ? `Playing · ${screen.queueDepth} queued` : 'Playing';
+  if (screen.status === 'queued') return `Queued (${screen.queueDepth})`;
+  return 'Ready';
+};
+
 const triggerLabels: Record<TriggerType, string> = {
   join: 'Join', 'first-activity': 'First user activity', share: 'Share', follow: 'Follow', subscribe: 'Subscribe',
   likes: 'Sending likes (taps)', chat: 'Chat (any comment)', command: 'Commenting a command',
@@ -359,7 +367,7 @@ function ActionsEventsPage({onNavigate}: {onNavigate: (module: string) => void})
           <div className="overlay-effect-list"><span>Show Animation</span><span>Show Picture / GIF</span><span>Play Video File</span><span>Play YouTube Video</span><span>Show Alert (User + Text)</span></div>
           <p>All other effects run locally on the PC and do not enter the Overlay queue.</p>
           <p>Overlay uses a public HTTPS Cloudflare URL assigned to your saved TikTok username. Copy it into OBS or LIVE Studio and adjust the maximum queue size for each screen.</p>
-          <div className="data-grid overlay-table"><table><thead><tr><th>Screen Name</th><th>Screen URL (widget for OBS or Live Studio)</th><th>Max. queue length</th><th>Status</th></tr></thead><tbody>{screens.map((screen) => <tr key={screen.id}><td>Screen {screen.id}</td><td><button className="url-button" disabled={!screen.url || loadingConfiguration} onClick={() => copyUrl(screen)} title="Copy URL" type="button">{overlayUrl(screen)} <Clipboard size={13}/></button></td><td><input aria-label={`Screen ${screen.id} queue length`} type="number" min="0" max="1000" step="1" value={screen.queueLimit} onChange={(e) => updateQueue(screen.id, Number(e.target.value))}/></td><td><span className={`screen-status ${screen.status}`}>{screen.status === 'offline' ? 'Offline' : 'Ready'}</span></td></tr>)}</tbody></table></div>
+          <div className="data-grid overlay-table"><table><thead><tr><th>Screen Name</th><th>Screen URL (widget for OBS or Live Studio)</th><th>Max. queue length</th><th>Status</th></tr></thead><tbody>{screens.map((screen) => <tr key={screen.id}><td>Screen {screen.id}</td><td><button className="url-button" disabled={!screen.url || loadingConfiguration} onClick={() => copyUrl(screen)} title="Copy URL" type="button">{overlayUrl(screen)} <Clipboard size={13}/></button></td><td><input aria-label={`Screen ${screen.id} queue length`} type="number" min="0" max="1000" step="1" value={screen.queueLimit} onChange={(e) => updateQueue(screen.id, Number(e.target.value))}/></td><td><span className={`screen-status ${screen.status}`}>{screenStatusLabel(screen)}</span></td></tr>)}</tbody></table></div>
         </section>
 
         <section className="reference-section">

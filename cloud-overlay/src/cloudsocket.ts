@@ -59,6 +59,12 @@ export class CloudOverlaySocket {
     if (socket && socket.readyState < WebSocket.CLOSING) socket.close(1000, 'Overlay closed.');
   }
 
+  send(message: unknown): boolean {
+    if (!this.socket || this.socket.readyState !== WebSocket.OPEN) return false;
+    this.socket.send(JSON.stringify(message));
+    return true;
+  }
+
   private connect(): void {
     if (this.stopped) return;
     this.clearRetry();
