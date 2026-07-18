@@ -20,6 +20,8 @@ export function DisconnectLive():Promise<void>;
 
 export function ExportSettings():Promise<string>;
 
+export function GetAuthState():Promise<domain.AuthState>;
+
 export function GetBackendStatus():Promise<domain.BackendStatus>;
 
 export function GetGoalSettings():Promise<domain.GoalSettings>;
@@ -45,6 +47,10 @@ export function ListOverlayScreens():Promise<Array<domain.OverlayScreen>>;
 export function ListTimers():Promise<Array<domain.TimerRule>>;
 
 export function LoadSoundPreview(arg1:string):Promise<string>;
+
+export function Login(arg1:string,arg2:string):Promise<domain.AuthState>;
+
+export function Logout():Promise<void>;
 
 export function RefreshTikTokEventCatalog():Promise<domain.TikTokEventCatalog>;
 

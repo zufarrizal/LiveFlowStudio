@@ -411,3 +411,20 @@
   .setup-layout { grid-template-columns: 220px minmax(0,1fr); }.setup-content { width: calc(100vw - 284px); padding-inline: 18px; }.setup-card { padding-inline: 25px; }
   .setup-connect-grid { grid-template-columns: 1fr; gap: 14px; }.connection-fields { grid-template-columns: 1fr 1fr; }.connection-fields label:nth-child(3) { grid-column: 1 / -1; }.pro-card { grid-template-columns: 1fr; }
 }
+
+.login-page { width: 100%; height: 100%; display: grid; place-items: center; padding: 32px; background: radial-gradient(circle at 50% 20%,#263139 0,#1c2023 34%,#161616 78%); }
+.login-card { width: min(430px,100%); overflow: hidden; border: 1px solid #42484c; border-radius: 10px; background: #242424; box-shadow: 0 28px 80px #0009; }
+.login-brand { min-height: 94px; padding: 20px 28px; display: flex; align-items: center; gap: 14px; border-bottom: 1px solid #3c3c3c; background: #292929; }
+.login-brand > span { width: 48px; height: 48px; display: grid; place-items: center; border-radius: 50%; color: #fff; background: linear-gradient(145deg,#20add7,#167c9f); box-shadow: 0 5px 18px #0d719066; }
+.login-brand h1,.login-brand p,.login-form h2,.login-form p,.login-account-state h2,.login-account-state p { margin: 0; }
+.login-brand h1 { color: #f3f3f3; font-size: 20px; }.login-brand p { margin-top: 3px; color: #999; font-size: 11px; }
+.login-form { padding: 26px 28px 28px; display: flex; flex-direction: column; gap: 17px; }
+.login-form h2,.login-account-state h2 { color: #eee; font-size: 18px; }.login-form > div > p,.login-account-state > p { margin-top: 5px; color: #aaa; font-size: 12px; line-height: 1.5; }
+.login-form label { display: flex; flex-direction: column; gap: 6px; color: #c9c9c9; font-size: 12px; }
+.login-form input { width: 100%; height: 41px; padding: 0 12px; border: 1px solid #505050; border-radius: 4px; outline: 0; color: #eee; background: #2d2d2d; }.login-form input:focus { border-color: #1c9ec6; }
+.login-password { display: flex; }.login-password input { min-width: 0; border-radius: 4px 0 0 4px; }.login-password button { width: 42px; display: grid; place-items: center; border: 1px solid #505050; border-left: 0; border-radius: 0 4px 4px 0; color: #aaa; background: #303030; cursor: pointer; }
+.login-submit,.login-secondary { min-height: 41px; display: inline-flex; align-items: center; justify-content: center; gap: 8px; border-radius: 4px; cursor: pointer; font-weight: 700; }
+.login-submit { border: 1px solid #23a9d1; color: #fff; background: #1689ad; }.login-submit:hover:not(:disabled) { background: #1b9bc2; }.login-submit:disabled,.login-secondary:disabled { opacity: .5; cursor: not-allowed; }
+.login-form > small { color: #858585; font-size: 10px; line-height: 1.45; text-align: center; }.login-message { color: #9ecfe0; font-size: 11px !important; }.login-message.error { color: #f0869f; }
+.login-account-state { padding: 30px 28px; display: flex; flex-direction: column; align-items: center; text-align: center; }.login-account-state > svg { margin-bottom: 14px; color: #daae4b; }.login-account-state > div { width: 100%; margin: 22px 0; padding: 12px; display: flex; flex-direction: column; gap: 3px; border: 1px solid #444; border-radius: 4px; background: #292929; }.login-account-state span { color: #888; font-size: 10px; }.login-account-state strong { color: #ddd; font-size: 12px; }
+.login-secondary { width: 100%; border: 1px solid #555; color: #ddd; background: #303030; }

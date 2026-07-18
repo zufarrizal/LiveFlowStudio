@@ -177,6 +177,16 @@ export type ToastItem = {
   detail: string;
 };
 
+export type AuthState = {
+  authenticated: boolean;
+  authorized: boolean;
+  userId: string;
+  email: string;
+  tiktokUsername: string;
+  message: string;
+  expiresAt?: string;
+};
+
 export type SetupSettings = {
   tiktokUsername: string;
   currencyName: string;

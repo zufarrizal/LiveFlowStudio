@@ -3,6 +3,10 @@
   "name": "liveflow-overlay",
   "main": "./src/worker/index.ts",
   "compatibility_date": "2026-07-18",
+  "vars": {
+    "SUPABASE_URL": "https://aarxesjnparsdpzrjbpt.supabase.co",
+    "SUPABASE_PUBLISHABLE_KEY": "sb_publishable_UB0QbjR7W_uQS3dNxpy4ww_Xe7d7y_P"
+  },
   "assets": {
     "directory": "./dist",
     "binding": "ASSETS",

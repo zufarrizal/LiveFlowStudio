@@ -1,6 +1,6 @@
 # LiveFlow Cloud Overlay
 
-Cloudflare-hosted transparent overlay for TikTok LIVE Studio and OBS. This project receives transient `ExecutionJob` broadcasts from Supabase Realtime and never stores TikTok events.
+Cloudflare-hosted transparent overlay for TikTok LIVE Studio and OBS. This project receives transient `ExecutionJob` messages from the desktop publisher and never stores TikTok events.
 
 Only these effects are rendered:
 
@@ -36,9 +36,11 @@ These are optional overrides. The current Supabase project URL and publishable b
 
 The publishable key is intended for browser use. Never add a Supabase secret key or `service_role` key to Cloudflare build variables prefixed with `VITE_`.
 
-## Supabase Realtime mode
+## Supabase configuration
 
-The current desktop integration sends transient jobs through the public Realtime Broadcast REST endpoint using the project's publishable key. Broadcast payloads are delivered to connected overlays and are not inserted into an application event table. Full private-channel authorization requires the planned Supabase Auth login stage.
+Run `../supabase/auth.sql` once. The Worker verifies the desktop access token against Supabase JWKS and calls `get_my_tiktok_username()` using that user's JWT. Only a user assigned to the username in the WebSocket route can publish. The publishable key is safe to configure as a Worker variable; never use `service_role`.
+
+The browser overlay still has the temporary Supabase Realtime subscriber fallback. Broadcast payloads are not inserted into an application event table.
 
 ## Cloudflare realtime migration
 
@@ -53,7 +55,7 @@ WS  /ws/users/<username>/goals/<metric>
 WS  /ws/users/<username>/screens/<1-8>
 ```
 
-The publisher route requires `Authorization: Bearer <token>`. Configure the username-to-token map as a Cloudflare encrypted secret:
+The publisher route requires `Authorization: Bearer <Supabase access token>`. The desktop app supplies it automatically after login. `PUBLISHER_TOKENS_JSON` is retained only as an optional migration fallback:
 
 ```powershell
 npx wrangler secret put PUBLISHER_TOKENS_JSON
@@ -67,7 +69,7 @@ Secret value example (do not commit a real token):
 
 For local Worker development, copy `.dev.vars.example` to `.dev.vars` and replace its sample token. Subscriber routes do not expose publisher credentials. A newly connected publisher replaces the previous publisher for that username.
 
-The desktop application reads the matching token from `LIVEFLOW_CLOUD_PUBLISHER_TOKEN`. Publisher messages currently supported by the Durable Object are:
+The desktop application normally uses the current Supabase access token. It reads `LIVEFLOW_CLOUD_PUBLISHER_TOKEN` only when testing the legacy fallback. Publisher messages currently supported by the Durable Object are:
 
 ```text
 goals.sync

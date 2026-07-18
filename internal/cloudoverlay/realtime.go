@@ -41,10 +41,11 @@ type RealtimePublisher struct {
 	onStatus    func(RealtimeStatus)
 	onConnected func(string)
 
-	mu             sync.RWMutex
-	username       string
-	connected      bool
-	statusReported bool
+	mu                sync.RWMutex
+	username          string
+	credentialVersion uint64
+	connected         bool
+	statusReported    bool
 }
 
 func NewRealtimePublisher(parent context.Context, baseURL, token string, onStatus func(RealtimeStatus), onConnected func(string)) (*RealtimePublisher, error) {
@@ -71,6 +72,23 @@ func (p *RealtimePublisher) SetUsername(username string) {
 	p.mu.Lock()
 	changed := p.username != username
 	p.username = username
+	p.mu.Unlock()
+	if changed {
+		select {
+		case p.wake <- struct{}{}:
+		default:
+		}
+	}
+}
+
+func (p *RealtimePublisher) SetToken(token string) {
+	token = strings.TrimSpace(token)
+	p.mu.Lock()
+	changed := p.token != token
+	if changed {
+		p.token = token
+		p.credentialVersion++
+	}
 	p.mu.Unlock()
 	if changed {
 		select {
@@ -174,12 +192,12 @@ func (p *RealtimePublisher) run() {
 	defer close(p.done)
 	backoff := time.Second
 	for {
-		username, ok := p.waitForUsername()
+		username, token, credentialVersion, ok := p.waitForCredentials()
 		if !ok {
 			return
 		}
 		connection, _, err := p.dialer.DialContext(p.ctx, p.publisherURL(username), http.Header{
-			"Authorization": []string{"Bearer " + p.token},
+			"Authorization": []string{"Bearer " + token},
 			"User-Agent":    []string{"LiveFlowStudio/1.0"},
 		})
 		if err != nil {
@@ -196,7 +214,7 @@ func (p *RealtimePublisher) run() {
 		if p.onConnected != nil {
 			go p.onConnected(username)
 		}
-		err = p.serveConnection(connection, username)
+		err = p.serveConnection(connection, username, credentialVersion)
 		_ = connection.Close()
 		if p.ctx.Err() != nil {
 			return
@@ -205,17 +223,19 @@ func (p *RealtimePublisher) run() {
 	}
 }
 
-func (p *RealtimePublisher) waitForUsername() (string, bool) {
+func (p *RealtimePublisher) waitForCredentials() (string, string, uint64, bool) {
 	for {
 		p.mu.RLock()
 		username := p.username
+		token := p.token
+		version := p.credentialVersion
 		p.mu.RUnlock()
-		if username != "" {
-			return username, true
+		if username != "" && token != "" {
+			return username, token, version, true
 		}
 		select {
 		case <-p.ctx.Done():
-			return "", false
+			return "", "", 0, false
 		case <-p.wake:
 		}
 	}
@@ -234,7 +254,7 @@ func (p *RealtimePublisher) waitRetry(delay time.Duration) bool {
 	}
 }
 
-func (p *RealtimePublisher) serveConnection(connection *websocket.Conn, username string) error {
+func (p *RealtimePublisher) serveConnection(connection *websocket.Conn, username string, credentialVersion uint64) error {
 	readErrors := make(chan error, 1)
 	go func() {
 		for {
@@ -253,7 +273,7 @@ func (p *RealtimePublisher) serveConnection(connection *websocket.Conn, username
 			return p.ctx.Err()
 		case <-p.wake:
 			p.mu.RLock()
-			changed := p.username != username
+			changed := p.username != username || p.credentialVersion != credentialVersion
 			p.mu.RUnlock()
 			if changed {
 				return errors.New("publisher username changed")

@@ -1,4 +1,4 @@
-import {extractBearerToken, publisherTokenForUsername, tokensMatch} from './auth';
+import {authorizeSupabasePublisher, extractBearerToken, publisherTokenForUsername, tokensMatch} from './auth';
 import {LiveFlowUserHub} from './hub';
 import {parseWorkerWebSocketRoute} from './route';
 
@@ -6,6 +6,8 @@ interface Env {
   ASSETS: Fetcher;
   USER_HUBS: DurableObjectNamespace;
   PUBLISHER_TOKENS_JSON?: string;
+  SUPABASE_URL?: string;
+  SUPABASE_PUBLISHABLE_KEY?: string;
 }
 
 function jsonResponse(body: unknown, status = 200): Response {
@@ -33,10 +35,16 @@ export default {
       }
 
       if (route.kind === 'publisher') {
-        const configuredToken = publisherTokenForUsername(env.PUBLISHER_TOKENS_JSON, route.username);
-        if (!configuredToken) return jsonResponse({error: 'publisher_not_configured'}, 503);
         const suppliedToken = extractBearerToken(request.headers.get('Authorization'));
-        if (!tokensMatch(suppliedToken, configuredToken)) return jsonResponse({error: 'unauthorized'}, 401);
+        const supabaseConfigured = Boolean(env.SUPABASE_URL && env.SUPABASE_PUBLISHABLE_KEY);
+        const supabaseAuthorized = supabaseConfigured
+          ? await authorizeSupabasePublisher(suppliedToken, route.username, env)
+          : false;
+        const legacyToken = publisherTokenForUsername(env.PUBLISHER_TOKENS_JSON, route.username);
+        const legacyAuthorized = Boolean(legacyToken) && tokensMatch(suppliedToken, legacyToken);
+        if (!supabaseAuthorized && !legacyAuthorized) {
+          return jsonResponse({error: suppliedToken ? 'unauthorized' : 'authentication_required'}, 401);
+        }
       }
 
       const id = env.USER_HUBS.idFromName(route.username);

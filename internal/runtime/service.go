@@ -47,35 +47,38 @@ type Options struct {
 }
 
 type Service struct {
-	ctx              context.Context
-	cancel           context.CancelFunc
-	store            *store.Store
-	monitor          *monitor.Monitor
-	overlay          *overlay.Server
-	engine           *engine.Engine
-	tiktok           *tiktok.Adapter
-	timers           *timers.Manager
-	ingest           chan domain.NormalizedEvent
-	emit             EmitFunc
-	mu               sync.RWMutex
-	live             bool
-	liveUsername     string
-	sessionID        string
-	eventCatalog     domain.TikTokEventCatalog
-	catalogVersion   uint64
-	connectorCancel  context.CancelFunc
-	connectorDone    chan struct{}
-	simulatedID      atomic.Int64
-	minecraftKey     string
-	soundLibrary     *soundlibrary.Client
-	usernameAccess   *accesscontrol.Supabase
-	audioDirectory   string
-	pictureDirectory string
-	videoDirectory   string
-	giftDirectory    string
-	cloudOverlay     *cloudoverlay.Publisher
-	cloudRealtime    *cloudoverlay.RealtimePublisher
-	setupUsername    string
+	ctx                context.Context
+	cancel             context.CancelFunc
+	store              *store.Store
+	monitor            *monitor.Monitor
+	overlay            *overlay.Server
+	engine             *engine.Engine
+	tiktok             *tiktok.Adapter
+	timers             *timers.Manager
+	ingest             chan domain.NormalizedEvent
+	emit               EmitFunc
+	mu                 sync.RWMutex
+	cloudConfigMu      sync.Mutex
+	live               bool
+	liveUsername       string
+	sessionID          string
+	eventCatalog       domain.TikTokEventCatalog
+	catalogVersion     uint64
+	connectorCancel    context.CancelFunc
+	connectorDone      chan struct{}
+	simulatedID        atomic.Int64
+	minecraftKey       string
+	soundLibrary       *soundlibrary.Client
+	usernameAccess     *accesscontrol.Supabase
+	audioDirectory     string
+	pictureDirectory   string
+	videoDirectory     string
+	giftDirectory      string
+	cloudOverlay       *cloudoverlay.Publisher
+	cloudRealtime      *cloudoverlay.RealtimePublisher
+	setupUsername      string
+	authorizedUsername string
+	authRequired       bool
 }
 
 func New(parent context.Context, emit EmitFunc) (*Service, error) {
@@ -146,17 +149,7 @@ func NewWithOptions(parent context.Context, emit EmitFunc, options Options) (*Se
 		}
 	}
 	if setup.PublicOverlayURL != "" && strings.TrimSpace(options.CloudPublisherToken) != "" {
-		s.cloudRealtime, err = cloudoverlay.NewRealtimePublisher(s.ctx, setup.PublicOverlayURL, options.CloudPublisherToken, func(status cloudoverlay.RealtimeStatus) {
-			level := "warning"
-			title := "Cloudflare realtime disconnected"
-			if status.Connected {
-				level = "success"
-				title = "Cloudflare realtime connected"
-			}
-			s.monitor.Add("overlay", title, fmt.Sprintf("@%s · %s", status.Username, status.Detail), level)
-		}, func(username string) {
-			go s.syncRealtimeGoals(username)
-		})
+		s.cloudRealtime, err = s.newRealtimePublisher(setup.PublicOverlayURL, options.CloudPublisherToken)
 		if err != nil {
 			repo.Close()
 			cancel()
@@ -216,6 +209,20 @@ func NewWithOptions(parent context.Context, emit EmitFunc, options Options) (*Se
 	}
 	s.monitor.Add("system", "Backend ready", "TikPirate memory-only pipeline started", "success")
 	return s, nil
+}
+
+func (s *Service) newRealtimePublisher(baseURL, token string) (*cloudoverlay.RealtimePublisher, error) {
+	return cloudoverlay.NewRealtimePublisher(s.ctx, baseURL, token, func(status cloudoverlay.RealtimeStatus) {
+		level := "warning"
+		title := "Cloudflare realtime disconnected"
+		if status.Connected {
+			level = "success"
+			title = "Cloudflare realtime connected"
+		}
+		s.monitor.Add("overlay", title, fmt.Sprintf("@%s · %s", status.Username, status.Detail), level)
+	}, func(username string) {
+		go s.syncRealtimeGoals(username)
+	})
 }
 
 func (s *Service) publish(topic string, data interface{}) {
@@ -1122,14 +1129,81 @@ func (s *Service) SetupSettings(ctx context.Context) (domain.SetupSettings, erro
 	return s.store.SetupSettings(ctx)
 }
 
+func (s *Service) ConfigureCloudAuth(ctx context.Context, accessToken, username string) error {
+	accessToken = strings.TrimSpace(accessToken)
+	username = accesscontrol.NormalizeTikTokUsername(username)
+	if accessToken == "" || username == "" {
+		return errors.New("authenticated Supabase session and assigned TikTok username are required")
+	}
+	settings, err := s.store.SetupSettings(ctx)
+	if err != nil {
+		return err
+	}
+	if settings.PublicOverlayURL == "" {
+		settings.PublicOverlayURL = cloudoverlay.DefaultBaseURL
+	}
+	settings.TikTokUsername = username
+	saved, err := s.store.SaveSetupSettings(ctx, settings)
+	if err != nil {
+		return err
+	}
+
+	s.cloudConfigMu.Lock()
+	defer s.cloudConfigMu.Unlock()
+	s.mu.Lock()
+	s.authRequired = true
+	s.authorizedUsername = username
+	s.setupUsername = username
+	realtime := s.cloudRealtime
+	s.mu.Unlock()
+	if realtime == nil {
+		realtime, err = s.newRealtimePublisher(saved.PublicOverlayURL, accessToken)
+		if err != nil {
+			return err
+		}
+		s.mu.Lock()
+		s.cloudRealtime = realtime
+		s.mu.Unlock()
+	} else {
+		realtime.SetToken(accessToken)
+	}
+	realtime.SetUsername(username)
+	s.publish("setup.updated", saved)
+	for _, screen := range s.ListOverlayScreens() {
+		s.publish("overlay.status", screen)
+	}
+	return nil
+}
+
+func (s *Service) ClearCloudAuth() {
+	s.DisconnectLive()
+	s.cloudConfigMu.Lock()
+	defer s.cloudConfigMu.Unlock()
+	s.mu.Lock()
+	s.authRequired = true
+	s.authorizedUsername = ""
+	realtime := s.cloudRealtime
+	s.mu.Unlock()
+	if realtime != nil {
+		realtime.SetUsername("")
+		realtime.SetToken("")
+	}
+}
+
 func (s *Service) SaveSetupSettings(ctx context.Context, settings domain.SetupSettings) (domain.SetupSettings, error) {
 	s.mu.RLock()
 	publisherConfigured := s.cloudOverlay != nil || s.cloudRealtime != nil
+	authRequired := s.authRequired
+	authorizedUsername := s.authorizedUsername
 	s.mu.RUnlock()
 	if publisherConfigured && settings.PublicOverlayURL == "" {
 		settings.PublicOverlayURL = cloudoverlay.DefaultBaseURL
 	}
-	settings.TikTokUsername = accesscontrol.NormalizeTikTokUsername(settings.TikTokUsername)
+	if authRequired {
+		settings.TikTokUsername = authorizedUsername
+	} else {
+		settings.TikTokUsername = accesscontrol.NormalizeTikTokUsername(settings.TikTokUsername)
+	}
 	if settings.TikTokUsername != "" {
 		if err := s.requireTikTokUsernameAccess(ctx, settings.TikTokUsername); err != nil {
 			return settings, err
@@ -1178,6 +1252,25 @@ func (s *Service) TikTokProfile(ctx context.Context, username string) (domain.Ti
 func (s *Service) CheckTikTokUsernameAccess(ctx context.Context, username string) (domain.TikTokUsernameAccessResult, error) {
 	username = accesscontrol.NormalizeTikTokUsername(username)
 	result := domain.TikTokUsernameAccessResult{Username: username}
+	s.mu.RLock()
+	authRequired := s.authRequired
+	authorizedUsername := s.authorizedUsername
+	s.mu.RUnlock()
+	if authRequired {
+		if authorizedUsername == "" {
+			result.Message = "Sign in with an account assigned by Admin first."
+			return result, nil
+		}
+		result.Allowed = username != "" && username == authorizedUsername
+		if result.Allowed {
+			result.Message = "This TikTok username is assigned to your account by Admin."
+		} else if username == "" {
+			result.Message = "Your account is assigned to @" + authorizedUsername + "."
+		} else {
+			result.Message = "This account can only use @" + authorizedUsername + "."
+		}
+		return result, nil
+	}
 	if username == "" {
 		result.Message = "Enter a TikTok username first."
 		return result, nil

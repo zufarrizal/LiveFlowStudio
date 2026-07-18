@@ -38,6 +38,10 @@ export function ExportSettings() {
   return window['go']['main']['App']['ExportSettings']();
 }
 
+export function GetAuthState() {
+  return window['go']['main']['App']['GetAuthState']();
+}
+
 export function GetBackendStatus() {
   return window['go']['main']['App']['GetBackendStatus']();
 }
@@ -88,6 +92,14 @@ export function ListTimers() {
 
 export function LoadSoundPreview(arg1) {
   return window['go']['main']['App']['LoadSoundPreview'](arg1);
+}
+
+export function Login(arg1, arg2) {
+  return window['go']['main']['App']['Login'](arg1, arg2);
+}
+
+export function Logout() {
+  return window['go']['main']['App']['Logout']();
 }
 
 export function RefreshTikTokEventCatalog() {

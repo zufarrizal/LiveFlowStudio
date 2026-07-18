@@ -1,5 +1,5 @@
 import {describe, expect, it} from 'vitest';
-import {extractBearerToken, publisherTokenForUsername, tokensMatch} from './auth';
+import {extractBearerToken, normalizeTikTokUsername, publisherTokenForUsername, tokensMatch} from './auth';
 
 describe('publisher authentication', () => {
   it('extracts bearer tokens', () => {
@@ -18,5 +18,9 @@ describe('publisher authentication', () => {
     expect(tokensMatch('same-token', 'same-token')).toBe(true);
     expect(tokensMatch('same-token', 'other-token')).toBe(false);
     expect(tokensMatch('short', 'longer')).toBe(false);
+  });
+
+  it('normalizes the assigned TikTok username', () => {
+    expect(normalizeTikTokUsername('  @@WaletAgensi ')).toBe('waletagensi');
   });
 });

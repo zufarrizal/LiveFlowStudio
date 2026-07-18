@@ -11,14 +11,15 @@ import {AppShell} from './components/AppShell';
 import {CatalogIcon, CatalogItemSelect} from './components/CatalogItemSelect';
 import {EventEditorModal} from './components/EventEditorModal';
 import {GoalsPage} from './components/GoalsPage';
+import {LoginPage} from './components/LoginPage';
 import {useTransientMessage} from './hooks/useTransientMessage';
 import {SetupPage} from './pages/SetupPage';
 import {initialScreens, initialTimers} from './mockData';
-import type {ActionItem, AudienceType, EffectType, EventRule, OverlayScreen, SetupSettings, TikTokEventCatalog, TimerRule, ToastItem, TriggerType} from './types';
+import type {ActionItem, AudienceType, AuthState, EffectType, EventRule, OverlayScreen, SetupSettings, TikTokEventCatalog, TimerRule, ToastItem, TriggerType} from './types';
 import {usesOverlayScreen} from './types';
 import {
-  ConnectLive, DeleteAction, DeleteEventRule, DisconnectLive, GetBackendStatus, GetSetupSettings, GetTikTokEventCatalog,
-  GetTikTokProfile, ListActions, ListEventRules, ListOverlayScreens, RefreshTikTokEventCatalog, SaveAction, SaveEventRule,
+  ConnectLive, DeleteAction, DeleteEventRule, DisconnectLive, GetAuthState, GetBackendStatus, GetSetupSettings, GetTikTokEventCatalog,
+  GetTikTokProfile, ListActions, ListEventRules, ListOverlayScreens, Login, Logout, RefreshTikTokEventCatalog, SaveAction, SaveEventRule,
   SetActionsEnabled, SetOverlayQueueLimit, SimulateEvent,
 } from '../wailsjs/go/main/App';
 import {domain} from '../wailsjs/go/models';
@@ -384,12 +385,59 @@ function ActionsEventsPage({onNavigate}: {onNavigate: (module: string) => void})
 }
 
 function App() {
+  const desktopRuntime = hasWailsRuntime();
+  const [authState, setAuthState] = useState<AuthState>({
+    authenticated: !desktopRuntime, authorized: !desktopRuntime, userId: '', email: '', tiktokUsername: '',
+    message: desktopRuntime ? 'Checking your saved session...' : '',
+  });
+  const [authLoading, setAuthLoading] = useState(desktopRuntime);
   const [module, setModule] = useState('Setup');
   const [live, setLive] = useState(false);
   const [connecting, setConnecting] = useState(false);
   const [profile, setProfile] = useState<ShellProfile>({username: '', nickname: '', avatarUrl: ''});
   const activeAudio = useRef<Set<HTMLAudioElement>>(new Set());
   const profileRequest = useRef(0);
+
+  useEffect(() => {
+    if (!desktopRuntime) return;
+    let cancelled = false;
+    const cancelAuth = EventsOn('auth.updated', (state: AuthState) => {
+      if (!cancelled) {
+        setAuthState(state);
+        setAuthLoading(false);
+      }
+    });
+    void GetAuthState().then((state) => {
+      if (!cancelled) setAuthState(state);
+    }).catch((error) => {
+      if (!cancelled) setAuthState({authenticated: false, authorized: false, userId: '', email: '', tiktokUsername: '', message: String(error)});
+    }).finally(() => {
+      if (!cancelled) setAuthLoading(false);
+    });
+    return () => {cancelled = true; cancelAuth();};
+  }, [desktopRuntime]);
+
+  const login = useCallback(async (email: string, password: string) => {
+    setAuthLoading(true);
+    try {
+      const state = await Login(email, password);
+      setAuthState(state);
+    } finally {
+      setAuthLoading(false);
+    }
+  }, []);
+
+  const logout = useCallback(async () => {
+    setAuthLoading(true);
+    try {
+      await Logout();
+      setAuthState({authenticated: false, authorized: false, userId: '', email: '', tiktokUsername: '', message: 'You have been signed out.'});
+      setLive(false);
+      setProfile({username: '', nickname: '', avatarUrl: ''});
+    } finally {
+      setAuthLoading(false);
+    }
+  }, []);
 
   const refreshProfile = useCallback(async (username: string) => {
     const clean = username.trim().replace(/^@+/, '').toLowerCase();
@@ -407,7 +455,7 @@ function App() {
   }, []);
 
   useEffect(() => {
-    if (!hasWailsRuntime()) return;
+    if (!hasWailsRuntime() || !authState.authorized) return;
     let cancelled = false;
     void Promise.all([GetSetupSettings(), GetBackendStatus()]).then(([settings, status]) => {
       if (cancelled) return;
@@ -428,7 +476,7 @@ function App() {
       cancelLive();
       window.clearInterval(timer);
     };
-  }, [refreshProfile]);
+  }, [authState.authorized, authState.tiktokUsername, refreshProfile]);
 
   const toggleLive = useCallback(async () => {
     if (connecting) return;
@@ -488,12 +536,14 @@ function App() {
 
   const location = module === 'Actions' ? 'Actions & Events' : module === 'Overlays' ? 'Goal Overlays' : module;
   const page = module === 'Setup'
-    ? <SetupPage connecting={connecting} live={live} onLiveToggle={toggleLive} onSettingsSaved={(settings) => void refreshProfile(settings.tiktokUsername)}/>
+    ? <SetupPage accountEmail={authState.email} assignedUsername={authState.tiktokUsername} connecting={connecting} live={live} onLiveToggle={toggleLive} onLogout={logout} onSettingsSaved={(settings) => void refreshProfile(settings.tiktokUsername)}/>
     : module === 'Actions'
       ? <ActionsEventsPage onNavigate={setModule}/>
       : module === 'Overlays'
         ? <GoalsPage/>
       : <div className="module-placeholder"><h1>{module}</h1><p>This module uses the shared LiveFlow header and navigation. Its feature page will be implemented in a later stage.</p></div>;
+
+  if (authLoading || !authState.authorized) return <LoginPage loading={authLoading} onLogin={login} onLogout={logout} state={authState}/>;
 
   return <AppShell activeModule={module} avatarUrl={profile.avatarUrl} connecting={connecting} live={live} location={location} nickname={profile.nickname} onLiveToggle={() => void toggleLive().catch((error) => console.error('TikTok connection failed', error))} onNavigate={setModule} username={profile.username}>{page}</AppShell>;
 }

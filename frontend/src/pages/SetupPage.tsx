@@ -13,9 +13,12 @@ import {
 import {domain} from '../../wailsjs/go/models';
 
 type SetupPageProps = {
+  accountEmail: string;
+  assignedUsername: string;
   live: boolean;
   connecting: boolean;
   onLiveToggle: () => Promise<void>;
+  onLogout: () => Promise<void>;
   onSettingsSaved: (settings: SetupSettings) => void;
 };
 type UsernameAccess = {state: 'unknown' | 'checking' | 'allowed' | 'denied' | 'error'; message: string};
@@ -62,7 +65,7 @@ function ConnectionFields({kind, address, port, onAddress, onPort, password, onP
   </div>;
 }
 
-export function SetupPage({live, connecting, onLiveToggle, onSettingsSaved}: SetupPageProps) {
+export function SetupPage({accountEmail, assignedUsername, live, connecting, onLiveToggle, onLogout, onSettingsSaved}: SetupPageProps) {
   const [settings, setSettings] = useState<SetupSettings>(defaults);
   const [savedSettings, setSavedSettings] = useState<SetupSettings>(defaults);
   const [loading, setLoading] = useState(true);
@@ -94,7 +97,7 @@ export function SetupPage({live, connecting, onLiveToggle, onSettingsSaved}: Set
       try {
         const stored = await GetSetupSettings();
         if (!cancelled) {
-          const loaded = {...defaults, ...stored} as SetupSettings;
+          const loaded = {...defaults, ...stored, tiktokUsername: assignedUsername || stored.tiktokUsername} as SetupSettings;
           setSettings(loaded); setSavedSettings(loaded);
         }
       } catch (error) {
@@ -105,7 +108,7 @@ export function SetupPage({live, connecting, onLiveToggle, onSettingsSaved}: Set
     };
     void load();
     return () => {cancelled = true;};
-  }, []);
+  }, [assignedUsername]);
 
   useEffect(() => {
     if (!hasWailsRuntime() || !storedUsername) {
@@ -225,7 +228,7 @@ export function SetupPage({live, connecting, onLiveToggle, onSettingsSaved}: Set
         <header className="setup-heading"><div><h1>Setup</h1><p>Here you can define the basic settings.</p></div><button className="save-settings-button" disabled={!dirty || saving || loading} onClick={save} type="button">{saving ? <LoaderCircle className="spin" size={17}/> : <Save size={17}/>}Save settings</button></header>
 
         {loading ? <div className="setup-loading"><LoaderCircle className="spin"/>Loading configuration...</div> : <>
-          <section className="setup-card" id="setup-connect"><div className="setup-connect-grid"><div className="tiktok-name-field"><label><span>Your TikTok Name <em>(Required!)</em></span><input value={settings.tiktokUsername} onChange={(event) => patch('tiktokUsername', event.target.value)} placeholder="TikTok @username"/></label><div className={`username-access ${usernameChanged ? 'unknown' : usernameAccess.state}`}>{usernameChanged || usernameAccess.state === 'unknown' ? <CircleHelp size={15}/> : usernameAccess.state === 'checking' ? <LoaderCircle className="spin" size={15}/> : usernameAccess.state === 'allowed' ? <ShieldCheck size={15}/> : <AlertTriangle size={15}/>}<span>{usernameChanged ? 'Save settings to verify this username with Supabase.' : usernameAccess.message}</span></div></div><button className={`secondary-button live-button ${live ? 'connected' : ''}`} disabled={connecting} onClick={toggleLive} type="button">{connecting ? <LoaderCircle className="spin" size={16}/> : <Link2 size={16}/>} {live ? 'Disconnect TikTok LIVE' : 'Connect to TikTok LIVE'}</button></div></section>
+          <section className="setup-card" id="setup-connect"><div className="setup-connect-grid"><div className="tiktok-name-field"><label><span>Your TikTok Name <em>(Assigned by Admin)</em></span><input readOnly value={settings.tiktokUsername} placeholder="TikTok @username"/></label><div className={`username-access ${usernameChanged ? 'unknown' : usernameAccess.state}`}>{usernameChanged || usernameAccess.state === 'unknown' ? <CircleHelp size={15}/> : usernameAccess.state === 'checking' ? <LoaderCircle className="spin" size={15}/> : usernameAccess.state === 'allowed' ? <ShieldCheck size={15}/> : <AlertTriangle size={15}/>}<span>{usernameChanged ? 'The account assignment is being applied.' : usernameAccess.message}</span></div></div><button className={`secondary-button live-button ${live ? 'connected' : ''}`} disabled={connecting} onClick={toggleLive} type="button">{connecting ? <LoaderCircle className="spin" size={16}/> : <Link2 size={16}/>} {live ? 'Disconnect TikTok LIVE' : 'Connect to TikTok LIVE'}</button></div></section>
 
           <section className="setup-card" id="setup-points"><h2>Points System</h2><label className="wide-field"><span>Name of your currency</span><input value={settings.currencyName} onChange={(event) => patch('currencyName', event.target.value)}/></label><div className="point-rates"><ToggleRow checked={settings.pointsPerCoinEnabled} label="Points per coin" onChange={(value) => patch('pointsPerCoinEnabled', value)}><input type="number" min="0" step="0.1" value={settings.pointsPerCoin} onChange={(event) => patch('pointsPerCoin', Number(event.target.value))}/></ToggleRow><ToggleRow checked={settings.pointsPerShareEnabled} label="Points per share" onChange={(value) => patch('pointsPerShareEnabled', value)}><input type="number" min="0" step="0.1" value={settings.pointsPerShare} onChange={(event) => patch('pointsPerShare', Number(event.target.value))}/></ToggleRow><ToggleRow checked={settings.pointsPerChatMinuteEnabled} label="Points per chat minute" onChange={(value) => patch('pointsPerChatMinuteEnabled', value)}><input type="number" min="0" step="0.1" value={settings.pointsPerChatMinute} onChange={(event) => patch('pointsPerChatMinute', Number(event.target.value))}/></ToggleRow></div></section>
 
@@ -243,7 +246,7 @@ export function SetupPage({live, connecting, onLiveToggle, onSettingsSaved}: Set
 
           <section className="setup-card pro-card" id="setup-pro"><div><span className="plan-pill">FREE</span><h2>LiveFlow Pro 🚀</h2><p>TikTok username access is managed remotely through Supabase.</p></div><div className="plan-features"><span><Check/>Actions &amp; Events</span><span><Check/>8 Overlay Screens</span><span><Check/>Event Simulator</span><span><Check/>In-memory event processing</span></div><button className="secondary-button" disabled type="button"><Sparkles size={16}/>Upgrade later</button></section>
 
-          <section className="setup-card" id="setup-account"><h2>Your Account</h2><div className="account-placeholder"><ShieldCheck size={32}/><div><strong>Supabase username access is enabled</strong><p>The saved TikTok username must be active in the Supabase allowlist. Full account authentication can be added separately.</p></div><button className="secondary-button" disabled type="button"><LogOut size={16}/>Logout</button></div></section>
+          <section className="setup-card" id="setup-account"><h2>Your Account</h2><div className="account-placeholder"><ShieldCheck size={32}/><div><strong>{accountEmail}</strong><p>Your account is enabled by Admin for TikTok @{assignedUsername}. The login session is stored in Windows Credential Manager.</p></div><button className="secondary-button" onClick={() => void onLogout()} type="button"><LogOut size={16}/>Logout</button></div></section>
 
           <section className="setup-card" id="setup-transfer"><h2>Import / Export Settings</h2><p>Move the current profile configuration between desktop installations. Event data and point balances are never included.</p><div className="button-row"><button className="secondary-button" onClick={importConfiguration} type="button"><Upload size={16}/>Import Settings from file</button><button className="secondary-button" onClick={exportConfiguration} type="button"><Download size={16}/>Export Settings</button></div></section>
 

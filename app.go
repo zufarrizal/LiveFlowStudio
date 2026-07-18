@@ -3,8 +3,12 @@ package main
 import (
 	"context"
 	"errors"
+	"os"
+	"strings"
 	"sync"
 
+	"LiveFlowStudio/internal/accesscontrol"
+	"LiveFlowStudio/internal/auth"
 	"LiveFlowStudio/internal/domain"
 	backend "LiveFlowStudio/internal/runtime"
 	wailsruntime "github.com/wailsapp/wails/v2/pkg/runtime"
@@ -14,6 +18,7 @@ type App struct {
 	ctx     context.Context
 	mu      sync.RWMutex
 	backend *backend.Service
+	auth    *auth.Client
 	initErr error
 }
 
@@ -22,8 +27,36 @@ func NewApp() *App { return &App{} }
 func (a *App) startup(ctx context.Context) {
 	a.ctx = ctx
 	service, err := backend.New(ctx, func(topic string, data interface{}) { wailsruntime.EventsEmit(ctx, topic, data) })
+	var authClient *auth.Client
+	if err == nil {
+		projectURL := strings.TrimSpace(os.Getenv("LIVEFLOW_SUPABASE_URL"))
+		if projectURL == "" {
+			projectURL = accesscontrol.DefaultProjectURL
+		}
+		publishableKey := strings.TrimSpace(os.Getenv("LIVEFLOW_SUPABASE_PUBLISHABLE_KEY"))
+		if publishableKey == "" {
+			publishableKey = accesscontrol.DefaultPublishableKey
+		}
+		authClient, err = auth.New(projectURL, publishableKey, nil)
+		if err == nil {
+			authClient.SetOnChange(func(update auth.SessionUpdate) {
+				state := update.State
+				if state.Authorized && update.AccessToken != "" {
+					if configureErr := service.ConfigureCloudAuth(ctx, update.AccessToken, state.TikTokUsername); configureErr != nil {
+						state.Authorized = false
+						state.Message = "Account is valid, but the application could not be configured: " + configureErr.Error()
+					}
+				} else {
+					service.ClearCloudAuth()
+				}
+				wailsruntime.EventsEmit(ctx, "auth.updated", state)
+			})
+			authClient.Start(ctx)
+		}
+	}
 	a.mu.Lock()
 	a.backend = service
+	a.auth = authClient
 	a.initErr = err
 	a.mu.Unlock()
 }
@@ -31,8 +64,13 @@ func (a *App) startup(ctx context.Context) {
 func (a *App) shutdown(_ context.Context) {
 	a.mu.Lock()
 	service := a.backend
+	authClient := a.auth
 	a.backend = nil
+	a.auth = nil
 	a.mu.Unlock()
+	if authClient != nil {
+		authClient.Close()
+	}
 	if service != nil {
 		_ = service.Close()
 	}
@@ -47,7 +85,46 @@ func (a *App) service() (*backend.Service, error) {
 	if a.backend == nil {
 		return nil, errors.New("backend is not ready")
 	}
+	if a.auth == nil || !a.auth.CachedState().Authorized {
+		return nil, errors.New("sign in with an account enabled by Admin first")
+	}
 	return a.backend, nil
+}
+
+func (a *App) authClient() (*auth.Client, error) {
+	a.mu.RLock()
+	defer a.mu.RUnlock()
+	if a.initErr != nil {
+		return nil, a.initErr
+	}
+	if a.auth == nil {
+		return nil, errors.New("Supabase Auth is not ready")
+	}
+	return a.auth, nil
+}
+
+func (a *App) GetAuthState() (domain.AuthState, error) {
+	client, err := a.authClient()
+	if err != nil {
+		return domain.AuthState{}, err
+	}
+	return client.Restore(a.ctx)
+}
+
+func (a *App) Login(email, password string) (domain.AuthState, error) {
+	client, err := a.authClient()
+	if err != nil {
+		return domain.AuthState{}, err
+	}
+	return client.SignIn(a.ctx, email, password)
+}
+
+func (a *App) Logout() error {
+	client, err := a.authClient()
+	if err != nil {
+		return err
+	}
+	return client.SignOut(a.ctx)
 }
 
 func (a *App) GetBackendStatus() (domain.BackendStatus, error) {

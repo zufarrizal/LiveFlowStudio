@@ -83,6 +83,44 @@ func TestServiceProcessesSimulatedEventWithoutPersistingEvents(t *testing.T) {
 	t.Fatal("simulated follow event was not processed")
 }
 
+func TestSupabaseAuthAssignmentLocksSetupUsername(t *testing.T) {
+	cloud := httptest.NewServer(http.NotFoundHandler())
+	defer cloud.Close()
+	service, err := NewWithOptions(context.Background(), nil, Options{
+		DatabasePath: filepath.Join(t.TempDir(), "auth.db"), OverlayAddress: "127.0.0.1:0",
+		CloudOverlayURL: cloud.URL,
+	})
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer service.Close()
+
+	if err := service.ConfigureCloudAuth(context.Background(), "supabase-jwt", "@@WaletAgensi"); err != nil {
+		t.Fatal(err)
+	}
+	access, err := service.CheckTikTokUsernameAccess(context.Background(), "waletagensi")
+	if err != nil || !access.Allowed {
+		t.Fatalf("assigned username should be allowed: %+v, %v", access, err)
+	}
+	access, err = service.CheckTikTokUsernameAccess(context.Background(), "someone-else")
+	if err != nil || access.Allowed {
+		t.Fatalf("different username should be denied: %+v, %v", access, err)
+	}
+
+	settings, err := service.SetupSettings(context.Background())
+	if err != nil {
+		t.Fatal(err)
+	}
+	settings.TikTokUsername = "someone-else"
+	saved, err := service.SaveSetupSettings(context.Background(), settings)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if saved.TikTokUsername != "waletagensi" {
+		t.Fatalf("setup username was not locked to the Admin assignment: %+v", saved)
+	}
+}
+
 func TestGoalProgressFromSimulatorAndActionPersistsInSQLite(t *testing.T) {
 	databasePath := filepath.Join(t.TempDir(), "goals.db")
 	service, err := NewWithOptions(context.Background(), nil, Options{DatabasePath: databasePath, OverlayAddress: "127.0.0.1:0"})
