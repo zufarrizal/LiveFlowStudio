@@ -322,23 +322,25 @@
 .goal-preview-row { margin-top: 14px; display: grid; grid-template-columns: 34px minmax(0,1fr) 34px auto; align-items: center; gap: 10px; }
 .goal-preview-row > button { width: 34px; padding: 0; }
 .goal-preview-row > span { min-width: 64px; color: #aaa; font-size: 10px; }
-.goal-preview { --preview-progress: #941e41; --preview-remaining: #5ab1d6; --preview-background: rgb(23 139 189 / 60%); --preview-font: #d6eaff; min-height: 96px; padding: 12px 16px; overflow: hidden; border-radius: 8px; color: var(--preview-font); background: var(--preview-background); font-size: 13px; }
-.goal-preview > strong { display: block; margin-bottom: 7px; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
-.goal-preview-track { position: relative; height: 31px; overflow: hidden; border: 2px solid rgb(255 255 255 / 25%); border-radius: 5px; background: var(--preview-remaining); }
+.goal-preview { --preview-progress: #941e41; --preview-remaining: #5ab1d6; --preview-background: rgb(23 139 189 / 60%); --preview-font: #d6eaff; min-height: 70px; padding: 8px 12px; overflow: hidden; border-radius: 7px; color: var(--preview-font); background: var(--preview-background); font-size: 12px; }
+.goal-preview-header { min-width: 0; margin-bottom: 6px; display: flex; align-items: baseline; justify-content: space-between; gap: 14px; }
+.goal-preview-header > strong { min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; font-size: 13px; }
+.goal-preview-data { flex: 0 0 auto; display: flex; align-items: baseline; gap: 3px; white-space: nowrap; line-height: 1; }
+.goal-preview-data b:first-child { font-size: 22px; }.goal-preview-data b:not(:first-child) { font-size: 17px; }.goal-preview-data i { opacity: .6; font-size: 14px; }.goal-preview-data small { margin-left: 3px; font-size: 9px; opacity: .8; }
+.goal-preview-track { position: relative; height: 23px; overflow: hidden; border: 2px solid rgb(255 255 255 / 25%); border-radius: 5px; background: var(--preview-remaining); }
 .goal-preview-track i { position: absolute; inset: 0 auto 0 0; background: var(--preview-progress); }
-.goal-preview-track span { position: absolute; inset: 0; display: grid; place-items: center; color: white; font-style: normal; font-weight: 700; text-shadow: 0 1px 4px #000; }
-.goal-preview small { margin-top: 5px; display: block; text-align: right; opacity: .9; }
+.goal-preview-track span { position: absolute; inset: 0; display: grid; place-items: center; color: white; font-size: 15px; font-style: normal; font-weight: 800; text-shadow: 0 1px 4px #000; }
 .preview-parallelogram .goal-preview-track { margin-inline: 6px; transform: skewX(-9deg); }
 .preview-parallelogram .goal-preview-track span { transform: skewX(9deg); }
 .preview-style-2 { border: 2px solid var(--preview-progress); border-radius: 18px; background: #15191e; }
 .preview-style-2 .goal-preview-track { border-radius: 999px; }
 .preview-style-3 { padding-left: 24px; border-left: 8px solid var(--preview-progress); border-radius: 2px; background: linear-gradient(90deg,var(--preview-background),#161616); }
-.preview-style-3 .goal-preview-track { height: 23px; border: 0; border-radius: 1px; }
+.preview-style-3 .goal-preview-track { height: 18px; border: 0; border-radius: 1px; }
 .preview-style-4 { border: 1px solid #777; background: #080b11; box-shadow: inset 0 0 18px var(--preview-progress); }
-.preview-style-5 { min-height: 74px; padding-inline: 2px; border-radius: 0; background: transparent; }
-.preview-style-5 .goal-preview-track { height: 19px; border: 0; border-radius: 0; }
-.preview-style-6 { display: grid; grid-template-columns: 160px 1fr; align-items: center; gap: 7px 14px; }
-.preview-style-6 > strong { margin: 0; }.preview-style-6 small { grid-column: 2; margin-top: -5px; }
+.preview-style-5 { min-height: 54px; padding: 3px 2px; border-radius: 0; background: transparent; }
+.preview-style-5 .goal-preview-track { height: 14px; border: 0; border-radius: 0; }
+.preview-style-6 { padding-inline: 18px; border-radius: 999px; }
+.preview-style-6 .goal-preview-track { height: 18px; border-radius: 999px; }
 .preview-style-7 { border-radius: 3px 20px; background: linear-gradient(135deg,var(--preview-background),var(--preview-progress)); }
 .custom-goals-heading { margin: 34px 0 20px; }
 .goal-general-settings { margin-top: 14px; padding: 15px 18px; display: grid; grid-template-columns: minmax(0,1fr) auto; gap: 10px 20px; border: 1px solid #3e3e3e; background: #232323; }

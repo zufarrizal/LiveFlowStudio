@@ -22,7 +22,7 @@ body,
   display: flex;
   align-items: center;
   justify-content: center;
-  padding: clamp(12px, 3vw, 48px);
+  padding: clamp(8px, 2vw, 28px);
   text-align: left;
 }
 
@@ -34,35 +34,45 @@ body,
   --goal-progress-color: #941e41;
   --goal-remaining-color: #5ab1d6;
   --goal-font-size: 50px;
-  --goal-line-height: 1.6;
+  --goal-row-gap: 8px;
   --goal-letter-spacing: 0px;
   width: min(1100px, 94vw);
-  padding: clamp(16px, 2.5vw, 30px);
-  border-radius: 16px;
+  padding: clamp(10px, 1.4vw, 18px);
+  border-radius: 12px;
   color: var(--goal-font-color);
   background: var(--goal-background);
   font-family: var(--goal-font), Arial, sans-serif;
-  font-size: clamp(16px, calc(var(--goal-font-size) * .5), var(--goal-font-size));
   font-weight: 700;
-  line-height: var(--goal-line-height);
   letter-spacing: var(--goal-letter-spacing);
-  filter: drop-shadow(0 8px 20px rgb(0 0 0 / 35%));
+  filter: drop-shadow(0 5px 14px rgb(0 0 0 / 35%));
+}
+
+.goal-header {
+  min-width: 0;
+  margin-bottom: var(--goal-row-gap);
+  display: flex;
+  align-items: baseline;
+  justify-content: space-between;
+  gap: clamp(14px, 3vw, 40px);
 }
 
 .goal-title {
-  margin-bottom: 10px;
+  min-width: 0;
+  flex: 1;
   overflow: hidden;
   text-overflow: ellipsis;
   white-space: nowrap;
+  font-size: clamp(17px, calc(var(--goal-font-size) * .5), 30px);
+  line-height: 1;
   text-shadow: 0 2px 8px rgb(0 0 0 / 40%);
 }
 
 .goal-progress {
   position: relative;
-  height: clamp(42px, 9vw, 86px);
+  height: clamp(24px, 4vw, 38px);
   overflow: hidden;
-  border: 3px solid rgb(255 255 255 / 32%);
-  border-radius: 10px;
+  border: 2px solid rgb(255 255 255 / 32%);
+  border-radius: 7px;
   background: var(--goal-remaining-color);
 }
 
@@ -80,17 +90,28 @@ body,
   display: grid;
   place-items: center;
   color: var(--goal-percentage-color);
-  font-size: .72em;
+  font-size: clamp(16px, calc(var(--goal-font-size) * .48), 30px);
+  line-height: 1;
   text-shadow: 0 2px 7px rgb(0 0 0 / 70%);
 }
 
 .goal-detail {
-  margin-top: 7px;
+  flex: 0 0 auto;
+  display: flex;
+  align-items: baseline;
+  gap: .16em;
+  white-space: nowrap;
+  font-size: clamp(28px, var(--goal-font-size), 68px);
+  font-weight: 800;
+  line-height: .86;
   text-align: right;
-  font-size: .46em;
-  font-weight: 600;
-  opacity: .94;
+  text-shadow: 0 2px 8px rgb(0 0 0 / 45%);
 }
+
+.goal-current { font-size: 1.12em; }
+.goal-separator { font-size: .7em; opacity: .62; }
+.goal-target { font-size: .82em; opacity: .92; }
+.goal-unit { margin-left: .25em; font-size: .34em; font-weight: 700; opacity: .84; }
 
 .goal-parallelogram .goal-progress {
   margin-inline: 12px;
@@ -103,18 +124,18 @@ body,
 
 .goal-style-2 {
   border: 2px solid var(--goal-progress-color);
-  border-radius: 28px;
+  border-radius: 20px;
   background: color-mix(in srgb, var(--goal-background) 72%, #05070c);
 }
 .goal-style-2 .goal-progress { border-radius: 999px; }
 
 .goal-style-3 {
-  padding-left: clamp(24px, 4vw, 48px);
-  border-left: 12px solid var(--goal-progress-color);
+  padding-left: clamp(18px, 3vw, 34px);
+  border-left: 9px solid var(--goal-progress-color);
   border-radius: 3px;
   background: linear-gradient(90deg, var(--goal-background), rgb(0 0 0 / 18%));
 }
-.goal-style-3 .goal-progress { height: clamp(28px, 6vw, 56px); border: 0; border-radius: 2px; }
+.goal-style-3 .goal-progress { height: clamp(20px, 3vw, 30px); border: 0; border-radius: 2px; }
 
 .goal-style-4 {
   border: 1px solid rgb(255 255 255 / 35%);
@@ -124,21 +145,19 @@ body,
 .goal-style-4 .goal-progress { border-color: var(--goal-progress-color); box-shadow: 0 0 18px var(--goal-progress-color); }
 
 .goal-style-5 {
-  padding: 8px 2px;
+  padding: 4px 2px;
   border-radius: 0;
   background: transparent;
   filter: drop-shadow(0 4px 8px rgb(0 0 0 / 75%));
 }
-.goal-style-5 .goal-progress { height: clamp(20px, 4vw, 38px); border: 0; border-radius: 0; }
+.goal-style-5 .goal-progress { height: clamp(14px, 2.5vw, 24px); border: 0; border-radius: 0; }
 
 .goal-style-6 {
-  display: grid;
-  grid-template-columns: minmax(180px, .45fr) 1fr;
-  align-items: center;
-  gap: 18px 28px;
+  border-radius: 999px;
+  padding-inline: clamp(18px, 3vw, 34px);
 }
-.goal-style-6 .goal-title { margin: 0; }
-.goal-style-6 .goal-detail { grid-column: 2; margin: -16px 0 0; }
+.goal-style-6 .goal-header { margin-bottom: 6px; }
+.goal-style-6 .goal-progress { height: clamp(18px, 3vw, 28px); border-radius: 999px; }
 
 .goal-style-7 {
   border-radius: 4px 30px 4px 30px;

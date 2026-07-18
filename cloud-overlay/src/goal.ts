@@ -21,16 +21,38 @@ export function renderGoal(stage: HTMLElement, goal: GoalState): void {
   widget.style.setProperty('--goal-progress-color', goal.appearance.progressColor);
   widget.style.setProperty('--goal-remaining-color', goal.appearance.remainingColor);
   widget.style.setProperty('--goal-font-size', `${goal.appearance.fontSize}px`);
-  widget.style.setProperty('--goal-line-height', String(0.8 + goal.appearance.lineSpacing / 100));
+  widget.style.setProperty('--goal-row-gap', `${4 + goal.appearance.lineSpacing / 20}px`);
   widget.style.setProperty('--goal-letter-spacing', `${(goal.appearance.letterSpacing - 50) / 20}px`);
   widget.dataset.variation = goal.appearance.variation;
 
+  const header = document.createElement('div');
+  header.className = 'goal-header';
   if (goal.appearance.showTitle) {
     const title = document.createElement('div');
     title.className = 'goal-title';
     title.textContent = goal.title;
-    widget.append(title);
+    header.append(title);
   }
+
+  const detail = document.createElement('div');
+  detail.className = 'goal-detail';
+  const current = document.createElement('strong');
+  current.className = 'goal-current';
+  current.textContent = numberFormat.format(goal.current);
+  const separator = document.createElement('span');
+  separator.className = 'goal-separator';
+  separator.textContent = '/';
+  const target = document.createElement('strong');
+  target.className = 'goal-target';
+  target.textContent = numberFormat.format(goal.target);
+  detail.append(current, separator, target);
+  if (goal.unit) {
+    const unit = document.createElement('span');
+    unit.className = 'goal-unit';
+    unit.textContent = goal.unit;
+    detail.append(unit);
+  }
+  header.append(detail);
 
   const progress = document.createElement('div');
   progress.className = 'goal-progress';
@@ -42,10 +64,7 @@ export function renderGoal(stage: HTMLElement, goal: GoalState): void {
   percent.textContent = `${Math.round(percentage)}%`;
   progress.append(fill, percent);
 
-  const detail = document.createElement('div');
-  detail.className = 'goal-detail';
-  detail.textContent = `${numberFormat.format(goal.current)} / ${numberFormat.format(goal.target)}${goal.unit ? ` ${goal.unit}` : ''}`;
-  widget.append(progress, detail);
+  widget.append(header, progress);
   stage.append(widget);
 }
 

@@ -163,7 +163,7 @@ function GoalCard({goal, actions, saving, onChange, onCopy, onCustomize, onSave,
 function GoalPreview({goal}: {goal: GoalOverlay}) {
   const percentage = Math.min(100, Math.max(0, goal.current / Math.max(1, goal.target) * 100));
   const style = {'--preview-progress': goal.appearance.progressColor, '--preview-remaining': goal.appearance.remainingColor, '--preview-background': goal.appearance.backgroundColor, '--preview-font': goal.appearance.fontColor} as CSSProperties;
-  return <div className={`goal-preview preview-style-${goal.style}${goal.appearance.parallelogram ? ' preview-parallelogram' : ''}`} style={style}>{goal.appearance.showTitle && <strong>{goal.title}</strong>}<div className="goal-preview-track"><i style={{width: `${percentage}%`}}/><span>{Math.round(percentage)}%</span></div><small>{goal.current.toLocaleString()} / {goal.target.toLocaleString()} {goal.unit}</small></div>;
+  return <div className={`goal-preview preview-style-${goal.style}${goal.appearance.parallelogram ? ' preview-parallelogram' : ''}`} style={style}><div className="goal-preview-header">{goal.appearance.showTitle && <strong>{goal.title}</strong>}<span className="goal-preview-data"><b>{goal.current.toLocaleString()}</b><i>/</i><b>{goal.target.toLocaleString()}</b>{goal.unit && <small>{goal.unit}</small>}</span></div><div className="goal-preview-track"><i style={{width: `${percentage}%`}}/><span>{Math.round(percentage)}%</span></div></div>;
 }
 
 function GoalCustomizeModal({goal, saving, onClose, onSave}: {goal: GoalOverlay; saving: boolean; onClose: () => void; onSave: (appearance: GoalAppearance) => Promise<void>}) {
