@@ -1,5 +1,5 @@
-import {useEffect, useMemo, useState, type CSSProperties} from 'react';
-import {Check, ChevronLeft, ChevronRight, Clipboard, LoaderCircle, Play, Save, Settings2} from 'lucide-react';
+import {useEffect, useMemo, useRef, useState, type CSSProperties} from 'react';
+import {Check, ChevronLeft, ChevronRight, Clipboard, LoaderCircle, Play, RotateCcw, Save, Settings2} from 'lucide-react';
 import {EventsOn} from '../../wailsjs/runtime/runtime';
 import {AdjustGoal, GetGoalSettings, ListActions, ListGoals, SaveGoal, SaveGoalSettings, TestGoal} from '../../wailsjs/go/main/App';
 import {domain} from '../../wailsjs/go/models';
@@ -19,6 +19,7 @@ export function GoalsPage() {
   const [saving, setSaving] = useState('');
   const [loading, setLoading] = useState(true);
   const [notice, setNotice] = useState('');
+  const dirtyGoalFields = useRef(new Map<string, Set<keyof GoalOverlay>>());
 
   const reload = async () => {
     const [loadedGoals, loadedSettings, loadedActions] = await Promise.all([ListGoals(), GetGoalSettings(), ListActions()]);
@@ -26,22 +27,29 @@ export function GoalsPage() {
     setSettings(loadedSettings as GoalSettings);
     setSavedSettings(loadedSettings as GoalSettings);
     setActions(loadedActions as ActionItem[]);
+    dirtyGoalFields.current.clear();
   };
 
   useEffect(() => {
     let cancelled = false;
     void reload().catch((error) => !cancelled && setNotice(error instanceof Error ? error.message : String(error))).finally(() => !cancelled && setLoading(false));
     const cancelGoals = EventsOn('goals.updated', (incoming: GoalOverlay[]) => {
-      setGoals((current) => incoming.map((goal) => ({...goal, url: current.find((item) => item.metric === goal.metric)?.url || goal.url})));
+      setGoals((current) => incoming.map((goal) => mergeGoalUpdate(current.find((item) => item.metric === goal.metric), goal, dirtyGoalFields.current.get(goal.metric))));
     });
     return () => {cancelled = true; cancelGoals();};
   }, []);
 
-  const updateGoal = (metric: string, patch: Partial<GoalOverlay>) => setGoals((current) => current.map((goal) => goal.metric === metric ? {...goal, ...patch} : goal));
+  const updateGoal = (metric: string, patch: Partial<GoalOverlay>) => {
+    const fields = dirtyGoalFields.current.get(metric) ?? new Set<keyof GoalOverlay>();
+    (Object.keys(patch) as Array<keyof GoalOverlay>).forEach((field) => fields.add(field));
+    dirtyGoalFields.current.set(metric, fields);
+    setGoals((current) => current.map((goal) => goal.metric === metric ? {...goal, ...patch} : goal));
+  };
   const saveGoal = async (goal: GoalOverlay, appearance?: GoalAppearance) => {
     setSaving(goal.metric);
     try {
       const saved = await SaveGoal(new domain.GoalOverlay({...goal, appearance: appearance ?? goal.appearance}));
+      dirtyGoalFields.current.delete(goal.metric);
       setGoals((current) => current.map((item) => item.metric === goal.metric ? saved as GoalOverlay : item));
       setNotice(`${goal.label} saved to SQLite and sent to Cloudflare.`);
       setCustomizing(null);
@@ -64,12 +72,13 @@ export function GoalsPage() {
       setSaving('');
     }
   };
-  const adjustCustom = async (goal: GoalOverlay) => {
+  const adjustProgress = async (goal: GoalOverlay, operation: 'set' | 'reset', value = 0) => {
     setSaving(`adjust-${goal.metric}`);
     try {
-      await AdjustGoal(goal.metric, 'set', Math.max(0, Math.trunc(customValues[goal.metric] ?? goal.current)));
-      await reload();
-      setNotice(`${goal.label} value updated.`);
+      const adjusted = await AdjustGoal(goal.metric, operation, Math.max(0, Math.trunc(value))) as GoalOverlay;
+      setGoals((current) => current.map((item) => item.metric === goal.metric ? mergeGoalUpdate(item, adjusted, dirtyGoalFields.current.get(goal.metric)) : item));
+      if (isCustom(goal)) setCustomValues((current) => ({...current, [goal.metric]: adjusted.current}));
+      setNotice(operation === 'reset' ? `${goal.label} progress reset to 0.` : `${goal.label} value updated.`);
     } catch (error) {
       setNotice(error instanceof Error ? error.message : String(error));
     } finally {
@@ -108,7 +117,7 @@ export function GoalsPage() {
       </section>
 
       {loading ? <div className="goals-loading"><LoaderCircle className="spin" size={20}/> Loading Goal Overlays...</div> : builtInGoals.map((goal) => (
-        <GoalCard key={goal.metric} goal={goal} actions={actions} saving={saving} onChange={(patch) => updateGoal(goal.metric, patch)} onCopy={() => void copyURL(goal)} onCustomize={() => setCustomizing(goal)} onSave={() => void saveGoal(goal)} onTest={() => void testGoal(goal)}/>
+        <GoalCard key={goal.metric} goal={goal} actions={actions} saving={saving} onChange={(patch) => updateGoal(goal.metric, patch)} onCopy={() => void copyURL(goal)} onCustomize={() => setCustomizing(goal)} onReset={() => void adjustProgress(goal, 'reset')} onSave={() => void saveGoal(goal)} onTest={() => void testGoal(goal)}/>
       ))}
 
       {!loading && <section className="custom-goals-heading">
@@ -123,7 +132,7 @@ export function GoalsPage() {
       </section>}
 
       {customGoals.map((goal) => (
-        <GoalCard key={goal.metric} goal={goal} actions={actions} saving={saving} onChange={(patch) => updateGoal(goal.metric, patch)} onCopy={() => void copyURL(goal)} onCustomize={() => setCustomizing(goal)} onSave={() => void saveGoal(goal)} onTest={() => void testGoal(goal)} customControl={{value: customValues[goal.metric] ?? goal.current, onValue: (value) => setCustomValues((current) => ({...current, [goal.metric]: value})), onSet: () => void adjustCustom(goal)}}/>
+        <GoalCard key={goal.metric} goal={goal} actions={actions} saving={saving} onChange={(patch) => updateGoal(goal.metric, patch)} onCopy={() => void copyURL(goal)} onCustomize={() => setCustomizing(goal)} onReset={() => void adjustProgress(goal, 'reset')} onSave={() => void saveGoal(goal)} onTest={() => void testGoal(goal)} customControl={{value: customValues[goal.metric] ?? goal.current, onValue: (value) => setCustomValues((current) => ({...current, [goal.metric]: value})), onSet: () => void adjustProgress(goal, 'set', customValues[goal.metric] ?? goal.current)}}/>
       ))}
 
       {customizing && <GoalCustomizeModal goal={customizing} saving={saving === customizing.metric} onClose={() => setCustomizing(null)} onSave={(appearance) => saveGoal(customizing, appearance)}/>}
@@ -138,15 +147,16 @@ type GoalCardProps = {
   onChange: (patch: Partial<GoalOverlay>) => void;
   onCopy: () => void;
   onCustomize: () => void;
+  onReset: () => void;
   onSave: () => void;
   onTest: () => void;
   customControl?: {value: number; onValue: (value: number) => void; onSet: () => void};
 };
 
-function GoalCard({goal, actions, saving, onChange, onCopy, onCustomize, onSave, onTest, customControl}: GoalCardProps) {
+function GoalCard({goal, actions, saving, onChange, onCopy, onCustomize, onReset, onSave, onTest, customControl}: GoalCardProps) {
   const busy = saving === goal.metric;
   return <section className="goal-card">
-    <div className="goal-card-title"><h2>{goal.label}</h2>{customControl && <div className="goal-manual-control"><label>Change Value:<input type="number" min="0" value={customControl.value} onChange={(event) => customControl.onValue(Number(event.target.value))}/></label><button disabled={saving === `adjust-${goal.metric}`} onClick={customControl.onSet} type="button">Set</button></div>}</div>
+    <div className="goal-card-title"><h2>{goal.label}</h2><div className="goal-manual-control">{customControl && <><label>Change Value:<input type="number" min="0" value={customControl.value} onChange={(event) => customControl.onValue(Number(event.target.value))}/></label><button disabled={saving === `adjust-${goal.metric}`} onClick={customControl.onSet} type="button">Set</button></>}<button disabled={saving === `adjust-${goal.metric}`} onClick={onReset} type="button"><RotateCcw size={14}/> Reset progress</button></div></div>
     <div className="goal-config-grid goal-config-header"><span>Goal:</span><span>Title:</span><span>When reached:</span><span>Action on reaching:</span></div>
     <div className="goal-config-grid">
       <input aria-label={`${goal.label} target`} type="number" min="1" value={goal.target} onChange={(event) => onChange({target: Math.max(1, Number(event.target.value))})}/>
@@ -158,6 +168,15 @@ function GoalCard({goal, actions, saving, onChange, onCopy, onCustomize, onSave,
     <div className="goal-url-row"><input readOnly value={goal.url}/><button disabled={!goal.url} onClick={onCopy} type="button"><Clipboard size={15}/> Copy URL</button><button disabled={!goal.url || saving === `test-${goal.metric}`} onClick={onTest} type="button"><Play size={15}/> Test</button><button onClick={onCustomize} type="button"><Settings2 size={15}/> Customize</button></div>
     <div className="goal-preview-row"><button aria-label="Previous goal style" disabled={goal.style <= 1} onClick={() => onChange({style: Math.max(1, goal.style - 1)})} type="button"><ChevronLeft size={18}/></button><GoalPreview goal={goal}/><button aria-label="Next goal style" disabled={goal.style >= 7} onClick={() => onChange({style: Math.min(7, goal.style + 1)})} type="button"><ChevronRight size={18}/></button><span>Style: {goal.style}/7</span></div>
   </section>;
+}
+
+function mergeGoalUpdate(draft: GoalOverlay | undefined, incoming: GoalOverlay, dirtyFields?: Set<keyof GoalOverlay>): GoalOverlay {
+  if (!draft) return incoming;
+  const merged = {...incoming, url: draft.url || incoming.url};
+  dirtyFields?.forEach((field) => {
+    (merged as unknown as Record<keyof GoalOverlay, GoalOverlay[keyof GoalOverlay]>)[field] = draft[field];
+  });
+  return merged;
 }
 
 function GoalPreview({goal}: {goal: GoalOverlay}) {

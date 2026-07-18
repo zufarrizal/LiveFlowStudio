@@ -147,6 +147,98 @@ likesUpdated:
 	}
 }
 
+func TestGoalRealtimeUpdatesEmitWithoutCloudOverlayAndCanReset(t *testing.T) {
+	updates := make(chan []domain.GoalOverlay, 16)
+	service, err := NewWithOptions(context.Background(), func(topic string, data interface{}) {
+		if topic != "goals.updated" {
+			return
+		}
+		goals, ok := data.([]domain.GoalOverlay)
+		if !ok {
+			return
+		}
+		select {
+		case updates <- goals:
+		default:
+		}
+	}, Options{DatabasePath: filepath.Join(t.TempDir(), "goal-realtime.db"), OverlayAddress: "127.0.0.1:0"})
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer service.Close()
+
+	if err := service.Simulate(domain.TriggerLikes, "17"); err != nil {
+		t.Fatal(err)
+	}
+	waitForGoalValue(t, updates, domain.GoalLikes, 17)
+
+	reset, err := service.AdjustGoal(context.Background(), domain.GoalAdjustment{Metric: domain.GoalLikes, Operation: "reset"})
+	if err != nil {
+		t.Fatal(err)
+	}
+	if reset.Current != 0 || reset.Hidden {
+		t.Fatalf("reset goal=%+v, want current=0 and visible", reset)
+	}
+	waitForGoalValue(t, updates, domain.GoalLikes, 0)
+}
+
+func TestGoalProgressTracksNormalizedLiveEvents(t *testing.T) {
+	service, err := NewWithOptions(context.Background(), nil, Options{DatabasePath: filepath.Join(t.TempDir(), "goal-live-events.db"), OverlayAddress: "127.0.0.1:0"})
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer service.Close()
+
+	for _, event := range []domain.NormalizedEvent{
+		{Trigger: domain.TriggerLikes, LikeCount: 23},
+		{Trigger: domain.TriggerShare},
+		{Trigger: domain.TriggerFollow},
+		{Trigger: domain.TriggerSubscribe},
+		{Trigger: domain.TriggerGiftSpecific, GiftCoins: 25, GiftFinal: true},
+		{Trigger: domain.TriggerViewerCount, ViewerCount: 321},
+	} {
+		service.processGoalEvent(event)
+	}
+
+	want := map[domain.GoalMetric]int64{
+		domain.GoalLikes: 23, domain.GoalShares: 1, domain.GoalFollows: 1,
+		domain.GoalSubscribers: 1, domain.GoalCoins: 25, domain.GoalViewers: 321,
+	}
+	goals, err := service.ListGoals(context.Background())
+	if err != nil {
+		t.Fatal(err)
+	}
+	for _, goal := range goals {
+		if value, ok := want[goal.Metric]; ok {
+			if goal.Current != value {
+				t.Fatalf("goal %s current=%d, want %d", goal.Metric, goal.Current, value)
+			}
+			delete(want, goal.Metric)
+		}
+	}
+	if len(want) != 0 {
+		t.Fatalf("live goal metrics were not updated: %+v", want)
+	}
+}
+
+func waitForGoalValue(t *testing.T, updates <-chan []domain.GoalOverlay, metric domain.GoalMetric, value int64) {
+	t.Helper()
+	deadline := time.NewTimer(2 * time.Second)
+	defer deadline.Stop()
+	for {
+		select {
+		case goals := <-updates:
+			for _, goal := range goals {
+				if goal.Metric == metric && goal.Current == value {
+					return
+				}
+			}
+		case <-deadline.C:
+			t.Fatalf("goal %s did not emit realtime value %d", metric, value)
+		}
+	}
+}
+
 func TestGiftCatalogImageURLIsReplacedWithLocalMediaURL(t *testing.T) {
 	imageServer := httptest.NewServer(http.HandlerFunc(func(writer http.ResponseWriter, _ *http.Request) {
 		writer.Header().Set("Content-Type", "image/png")

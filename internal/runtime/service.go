@@ -921,21 +921,24 @@ func (s *Service) goalBroadcastLoop() {
 }
 
 func (s *Service) broadcastGoals(reportFailure bool) {
-	username, publisher := s.goalUsername()
-	if publisher == nil || username == "" || s.ctx.Err() != nil {
+	if s.ctx.Err() != nil {
 		return
 	}
 	goals, err := s.store.ListGoals(s.ctx)
-	if err == nil {
-		err = publisher.PublishGoals(s.ctx, username, goals)
-	}
 	if err != nil {
 		if reportFailure {
-			s.monitor.Add("goals", "Cloud goals delivery failed", err.Error(), "warning")
+			s.monitor.Add("goals", "Goal refresh failed", err.Error(), "warning")
 		}
 		return
 	}
 	s.publish("goals.updated", goals)
+	username, publisher := s.goalUsername()
+	if publisher == nil || username == "" {
+		return
+	}
+	if err := publisher.PublishGoals(s.ctx, username, goals); err != nil && reportFailure {
+		s.monitor.Add("goals", "Cloud goals delivery failed", err.Error(), "warning")
+	}
 }
 
 func (s *Service) ListOverlayScreens() []domain.OverlayScreen {
