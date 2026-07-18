@@ -2,6 +2,7 @@ package cloudoverlay
 
 import (
 	"context"
+	"encoding/json"
 	"errors"
 	"fmt"
 	"net/http"
@@ -32,18 +33,19 @@ type realtimeRequest struct {
 }
 
 type RealtimePublisher struct {
-	ctx         context.Context
-	cancel      context.CancelFunc
-	baseURL     string
-	token       string
-	dialer      *websocket.Dialer
-	requests    chan realtimeRequest
-	wake        chan struct{}
-	done        chan struct{}
-	sessionID   string
-	sequence    atomic.Uint64
-	onStatus    func(RealtimeStatus)
-	onConnected func(string)
+	ctx          context.Context
+	cancel       context.CancelFunc
+	baseURL      string
+	token        string
+	dialer       *websocket.Dialer
+	requests     chan realtimeRequest
+	wake         chan struct{}
+	done         chan struct{}
+	sessionID    string
+	sequence     atomic.Uint64
+	onStatus     func(RealtimeStatus)
+	onConnected  func(string)
+	mediaHandler MediaHandler
 
 	mu                sync.RWMutex
 	username          string
@@ -101,6 +103,12 @@ func (p *RealtimePublisher) SetToken(token string) {
 		default:
 		}
 	}
+}
+
+func (p *RealtimePublisher) SetMediaHandler(handler MediaHandler) {
+	p.mu.Lock()
+	p.mediaHandler = handler
+	p.mu.Unlock()
 }
 
 func (p *RealtimePublisher) Connected() bool {
@@ -261,10 +269,17 @@ func (p *RealtimePublisher) waitRetry(delay time.Duration) bool {
 
 func (p *RealtimePublisher) serveConnection(connection *websocket.Conn, username string, credentialVersion uint64) error {
 	readErrors := make(chan error, 1)
+	incoming := make(chan []byte, 8)
 	go func() {
 		for {
-			if _, _, err := connection.ReadMessage(); err != nil {
+			_, message, err := connection.ReadMessage()
+			if err != nil {
 				readErrors <- err
+				return
+			}
+			select {
+			case incoming <- message:
+			case <-p.ctx.Done():
 				return
 			}
 		}
@@ -285,6 +300,24 @@ func (p *RealtimePublisher) serveConnection(connection *websocket.Conn, username
 			}
 		case err := <-readErrors:
 			return err
+		case message := <-incoming:
+			var mediaRequest MediaRequest
+			if err := json.Unmarshal(message, &mediaRequest); err != nil || mediaRequest.Type != "media.request" {
+				continue
+			}
+			p.mu.RLock()
+			handler := p.mediaHandler
+			p.mu.RUnlock()
+			response := MediaResponse{Type: "media.response", RequestID: mediaRequest.RequestID, Status: http.StatusServiceUnavailable, Error: "local media handler is unavailable"}
+			if handler != nil {
+				response = handler(mediaRequest)
+				response.Type = "media.response"
+				response.RequestID = mediaRequest.RequestID
+			}
+			_ = connection.SetWriteDeadline(time.Now().Add(10 * time.Second))
+			if err := connection.WriteJSON(response); err != nil {
+				return err
+			}
 		case request := <-p.requests:
 			if request.ctx.Err() != nil {
 				request.result <- request.ctx.Err()

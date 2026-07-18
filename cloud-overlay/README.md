@@ -44,6 +44,7 @@ GET /api/liveflow/health
 WS  /ws/users/<username>/publisher
 WS  /ws/users/<username>/goals/<metric>
 WS  /ws/users/<username>/screens/<1-8>
+GET /<username>/media/video/<asset-id>
 ```
 
 The publisher route requires `Authorization: Bearer <Supabase access token>`. The desktop app supplies it automatically after login. `PUBLISHER_TOKENS_JSON` is retained only as an optional migration fallback:
@@ -68,7 +69,10 @@ goal.update
 overlay.job
 overlay.clear
 ping
+media.request / media.response
 ```
+
+Saved local videos are requested on demand through the authenticated desktop publisher. The Worker returns bounded HTTP `206 Partial Content` responses, so the browser can stream and seek without uploading the file to Supabase Storage. The desktop application must remain open and signed in while the video is playing.
 
 ## URLs
 

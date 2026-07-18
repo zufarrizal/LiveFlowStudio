@@ -20,6 +20,13 @@ function safeMediaURL(value: string): string {
   }
 }
 
+export function localVideoURL(assetId: string, pathname = location.pathname, origin = location.origin): string {
+  if (!/^[a-f0-9]{64}\.(?:mp4|webm|ogv|m4v)$/i.test(assetId)) return '';
+  const parts = pathname.split('/').filter(Boolean);
+  if (parts.length < 3 || parts[1]?.toLowerCase() !== 'screen') return '';
+  return `${origin}/${encodeURIComponent(parts[0])}/media/video/${encodeURIComponent(assetId.toLowerCase())}`;
+}
+
 function youtubeEmbed(value: string): string {
   if (!value) return '';
   try {
@@ -84,7 +91,8 @@ export function renderOverlayJob(stage: HTMLElement, job: OverlayJob): void {
   }
 
   if (job.effects.includes('video')) {
-    const source = safeMediaURL(textSetting(job.settings, 'videoUrl', 'videoURL', 'video', 'videoAsset'));
+    const asset = textSetting(job.settings, 'videoAsset');
+    const source = localVideoURL(asset) || safeMediaURL(textSetting(job.settings, 'videoUrl', 'videoURL', 'video'));
     if (source) {
       const video = document.createElement('video');
       video.src = source;

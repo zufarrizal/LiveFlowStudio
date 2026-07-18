@@ -1,10 +1,12 @@
 package cloudoverlay
 
 import (
+	"bytes"
 	"context"
 	"encoding/json"
 	"net/http"
 	"net/http/httptest"
+	"strings"
 	"testing"
 	"time"
 
@@ -98,6 +100,47 @@ func TestRealtimePublisherSendsFullGoalSync(t *testing.T) {
 	}
 	if message["type"] != "goals.sync" || len(indexed) != 2 || indexed["likes"].Metric != domain.GoalLikes {
 		t.Fatalf("unexpected goals sync: %+v", message)
+	}
+}
+
+func TestRealtimePublisherAnswersMediaRequest(t *testing.T) {
+	responses := make(chan MediaResponse, 1)
+	server := httptest.NewServer(http.HandlerFunc(func(writer http.ResponseWriter, request *http.Request) {
+		connection, err := (&websocket.Upgrader{CheckOrigin: func(*http.Request) bool { return true }}).Upgrade(writer, request, nil)
+		if err != nil {
+			return
+		}
+		defer connection.Close()
+		if err := connection.WriteJSON(MediaRequest{
+			Type: "media.request", RequestID: "media-1", Kind: "video",
+			AssetID: strings.Repeat("a", 64) + ".mp4", Range: "bytes=0-", MaxBytes: 1024,
+		}); err != nil {
+			return
+		}
+		var response MediaResponse
+		if err := connection.ReadJSON(&response); err == nil {
+			responses <- response
+		}
+	}))
+	defer server.Close()
+
+	publisher, err := NewRealtimePublisher(context.Background(), server.URL, "publisher-secret", nil, nil)
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer publisher.Close()
+	publisher.SetMediaHandler(func(request MediaRequest) MediaResponse {
+		return MediaResponse{Status: http.StatusPartialContent, ContentType: "video/mp4", ContentRange: "bytes 0-2/3", Data: []byte{1, 2, 3}}
+	})
+	publisher.SetUsername("waletagensi")
+
+	select {
+	case response := <-responses:
+		if response.Type != "media.response" || response.RequestID != "media-1" || response.Status != http.StatusPartialContent || !bytes.Equal(response.Data, []byte{1, 2, 3}) {
+			t.Fatalf("unexpected media response: %+v", response)
+		}
+	case <-time.After(3 * time.Second):
+		t.Fatal("timed out waiting for media response")
 	}
 }
 

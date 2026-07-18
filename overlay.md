@@ -274,6 +274,15 @@ Pengembang tetap perlu:
 4. Mengubah renderer cloud agar URL media menggunakan route HTTPS `workers.dev`.
 5. Menguji Picture/GIF, video seek, reconnect, aplikasi offline, dan beberapa request bersamaan.
 
+### Status relay video
+
+- Route `/<username>/media/video/<asset-id>` sudah diterapkan pada Worker.
+- Durable Object meminta byte range video melalui koneksi publisher yang terautentikasi.
+- Backend Go hanya membaca nama asset video hash yang valid dari direktori media lokal.
+- Setiap response dibatasi maksimal 1 MB dan dikembalikan sebagai HTTP `206 Partial Content` dengan `Content-Range`.
+- Video tidak diunggah atau disimpan permanen di Supabase maupun Cloudflare.
+- Relay Picture/GIF masih menjadi tahap berikutnya dan tidak termasuk perubahan relay video ini.
+
 ## Verifikasi
 
 - Unit test Go publisher menggunakan server mock.

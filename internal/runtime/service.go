@@ -212,7 +212,7 @@ func NewWithOptions(parent context.Context, emit EmitFunc, options Options) (*Se
 }
 
 func (s *Service) newRealtimePublisher(baseURL, token string) (*cloudoverlay.RealtimePublisher, error) {
-	return cloudoverlay.NewRealtimePublisher(s.ctx, baseURL, token, func(status cloudoverlay.RealtimeStatus) {
+	publisher, err := cloudoverlay.NewRealtimePublisher(s.ctx, baseURL, token, func(status cloudoverlay.RealtimeStatus) {
 		level := "warning"
 		title := "Cloudflare realtime disconnected"
 		if status.Connected {
@@ -223,6 +223,13 @@ func (s *Service) newRealtimePublisher(baseURL, token string) (*cloudoverlay.Rea
 	}, func(username string) {
 		go s.syncRealtimeGoals(username)
 	})
+	if err != nil {
+		return nil, err
+	}
+	publisher.SetMediaHandler(func(request cloudoverlay.MediaRequest) cloudoverlay.MediaResponse {
+		return cloudoverlay.ReadVideoAsset(request, s.videoDirectory)
+	})
+	return publisher, nil
 }
 
 func (s *Service) publish(topic string, data interface{}) {

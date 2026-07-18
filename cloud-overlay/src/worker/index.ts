@@ -1,5 +1,6 @@
 import {authorizeSupabasePublisher, extractBearerToken, publisherTokenForUsername, tokensMatch} from './auth';
 import {LiveFlowUserHub} from './hub';
+import {parseWorkerMediaRoute} from './media';
 import {parseWorkerWebSocketRoute} from './route';
 
 interface Env {
@@ -48,6 +49,12 @@ export default {
       }
 
       const id = env.USER_HUBS.idFromName(route.username);
+      return env.USER_HUBS.get(id).fetch(request);
+    }
+
+    const mediaRoute = parseWorkerMediaRoute(url.pathname);
+    if (mediaRoute) {
+      const id = env.USER_HUBS.idFromName(mediaRoute.username);
       return env.USER_HUBS.get(id).fetch(request);
     }
 

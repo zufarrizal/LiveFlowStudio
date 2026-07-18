@@ -1,5 +1,6 @@
 import {goalMetrics, type GoalMetric} from '../types';
 import {parseWorkerWebSocketRoute, type WorkerWebSocketRoute} from './route';
+import {decodeMediaData, parseWorkerMediaRoute, type MediaResponseMessage, type WorkerMediaRoute} from './media';
 
 type SocketAttachment =
   | {role: 'publisher'}
@@ -8,6 +9,7 @@ type SocketAttachment =
 
 type PublisherMessage = Record<string, unknown> & {type: string};
 type GoalStoredState = {goal: Record<string, unknown>; sessionId?: string; sequence?: number};
+type PendingMediaRequest = {resolve: (response: MediaResponseMessage | null) => void; timer: ReturnType<typeof setTimeout>};
 
 function jsonMessage(value: unknown): string {
   return JSON.stringify(value);
@@ -30,9 +32,13 @@ function orderingMetadata(payload: PublisherMessage): {sessionId?: string; seque
 }
 
 export class LiveFlowUserHub implements DurableObject {
+  private readonly pendingMedia = new Map<string, PendingMediaRequest>();
+
   constructor(private readonly state: DurableObjectState) {}
 
   async fetch(request: Request): Promise<Response> {
+    const mediaRoute = parseWorkerMediaRoute(new URL(request.url).pathname);
+    if (mediaRoute) return this.serveMedia(request, mediaRoute);
     if (request.headers.get('Upgrade')?.toLowerCase() !== 'websocket') {
       return new Response('WebSocket upgrade required.', {status: 426});
     }
@@ -62,6 +68,10 @@ export class LiveFlowUserHub implements DurableObject {
     }
     if (!isRecord(payload) || typeof payload.type !== 'string') {
       socket.send(jsonMessage({type: 'error', code: 'invalid_message'}));
+      return;
+    }
+    if (attachment?.role === 'publisher' && payload.type === 'media.response') {
+      this.acceptMediaResponse(payload);
       return;
     }
     if (payload.type === 'ping') {
@@ -167,5 +177,67 @@ export class LiveFlowUserHub implements DurableObject {
         socket.close(1011, 'Delivery failed.');
       }
     }
+  }
+
+  private async serveMedia(request: Request, route: WorkerMediaRoute): Promise<Response> {
+    if (request.method !== 'GET' && request.method !== 'HEAD') {
+      return new Response('Method not allowed.', {status: 405, headers: {Allow: 'GET, HEAD'}});
+    }
+    const publisher = this.state.getWebSockets('publisher')[0];
+    if (!publisher) return new Response('The LiveFlow Studio publisher is offline.', {status: 503});
+
+    const requestId = crypto.randomUUID();
+    const reply = new Promise<MediaResponseMessage | null>((resolve) => {
+      const timer = setTimeout(() => {
+        this.pendingMedia.delete(requestId);
+        resolve(null);
+      }, 12_000);
+      this.pendingMedia.set(requestId, {resolve, timer});
+    });
+    try {
+      publisher.send(jsonMessage({
+        type: 'media.request', requestId, kind: route.kind, assetId: route.assetId,
+        range: request.headers.get('Range') ?? '', maxBytes: 1_048_576,
+      }));
+    } catch {
+      const pending = this.pendingMedia.get(requestId);
+      if (pending) clearTimeout(pending.timer);
+      this.pendingMedia.delete(requestId);
+      return new Response('The local media publisher disconnected.', {status: 503});
+    }
+
+    const response = await reply;
+    if (!response) return new Response('Timed out while reading local media.', {status: 504});
+    if (response.status < 200 || response.status >= 300) {
+      return new Response(response.error || 'Local media is unavailable.', {status: response.status || 502});
+    }
+    const bytes = decodeMediaData(response.data ?? '');
+    if (!bytes) return new Response('The local media response was invalid.', {status: 502});
+    const headers = new Headers({
+      'Accept-Ranges': 'bytes',
+      'Cache-Control': 'no-store',
+      'Content-Length': String(bytes.byteLength),
+      'Content-Type': response.contentType || 'application/octet-stream',
+    });
+    if (response.contentRange) headers.set('Content-Range', response.contentRange);
+    const body = new ArrayBuffer(bytes.byteLength);
+    new Uint8Array(body).set(bytes);
+    return new Response(request.method === 'HEAD' ? null : body, {status: response.status, headers});
+  }
+
+  private acceptMediaResponse(payload: Record<string, unknown>): void {
+    const requestId = typeof payload.requestId === 'string' ? payload.requestId : '';
+    const pending = this.pendingMedia.get(requestId);
+    if (!pending) return;
+    clearTimeout(pending.timer);
+    this.pendingMedia.delete(requestId);
+    pending.resolve({
+      type: 'media.response', requestId,
+      status: Number.isInteger(payload.status) ? Number(payload.status) : 502,
+      contentType: typeof payload.contentType === 'string' ? payload.contentType : undefined,
+      contentRange: typeof payload.contentRange === 'string' ? payload.contentRange : undefined,
+      data: typeof payload.data === 'string' ? payload.data : undefined,
+      error: typeof payload.error === 'string' ? payload.error : undefined,
+    });
   }
 }
