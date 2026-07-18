@@ -21,6 +21,7 @@ export namespace domain {
 	    createdAt: any;
 	    // Go type: time
 	    updatedAt: any;
+
 	    static createFrom(source: any = {}) {
 	        return new Action(source);
 	    }
@@ -43,6 +44,52 @@ export namespace domain {
 	        this.repeatGiftCombo = source["repeatGiftCombo"];
 	        this.skipOnNext = source["skipOnNext"];
 	        this.effectSettings = source["effectSettings"];
+	        this.createdAt = this.convertValues(source["createdAt"], null);
+	        this.updatedAt = this.convertValues(source["updatedAt"], null);
+	    }
+
+		convertValues(a: any, classs: any, asMap: boolean = false): any {
+		    if (!a) {
+		        return a;
+		    }
+		    if (a.slice && a.map) {
+		        return (a as any[]).map(elem => this.convertValues(elem, classs));
+		    } else if ("object" === typeof a) {
+		        if (asMap) {
+		            for (const key of Object.keys(a)) {
+		                a[key] = new classs(a[key]);
+		            }
+		            return a;
+		        }
+		        return new classs(a);
+		    }
+		    return a;
+		}
+	}
+	export class ActionPreset {
+	    id: string;
+	    name: string;
+	    active: boolean;
+	    actionsEnabled: boolean;
+	    actionCount: number;
+	    eventCount: number;
+	    // Go type: time
+	    createdAt: any;
+	    // Go type: time
+	    updatedAt: any;
+
+	    static createFrom(source: any = {}) {
+	        return new ActionPreset(source);
+	    }
+
+	    constructor(source: any = {}) {
+	        if ('string' === typeof source) source = JSON.parse(source);
+	        this.id = source["id"];
+	        this.name = source["name"];
+	        this.active = source["active"];
+	        this.actionsEnabled = source["actionsEnabled"];
+	        this.actionCount = source["actionCount"];
+	        this.eventCount = source["eventCount"];
 	        this.createdAt = this.convertValues(source["createdAt"], null);
 	        this.updatedAt = this.convertValues(source["updatedAt"], null);
 	    }
@@ -260,9 +307,11 @@ export namespace domain {
 	    url: string;
 	    // Go type: time
 	    updatedAt: any;
+
 	    static createFrom(source: any = {}) {
 	        return new GoalOverlay(source);
 	    }
+
 	    constructor(source: any = {}) {
 	        if ('string' === typeof source) source = JSON.parse(source);
 	        this.metric = source["metric"];
@@ -302,9 +351,11 @@ export namespace domain {
 	export class GoalSettings {
 	    resetCustomOnConnect: boolean;
 	    pollMode: boolean;
+
 	    static createFrom(source: any = {}) {
 	        return new GoalSettings(source);
 	    }
+
 	    constructor(source: any = {}) {
 	        if ('string' === typeof source) source = JSON.parse(source);
 	        this.resetCustomOnConnect = source["resetCustomOnConnect"];

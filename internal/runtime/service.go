@@ -416,6 +416,32 @@ func (s *Service) ListActions(ctx context.Context) ([]domain.Action, error) {
 	return s.store.ListActions(ctx)
 }
 
+func (s *Service) ListActionPresets(ctx context.Context) ([]domain.ActionPreset, error) {
+	return s.store.ListActionPresets(ctx)
+}
+
+func (s *Service) CreateActionPreset(ctx context.Context, name string) (domain.ActionPreset, error) {
+	return s.store.CreateActionPreset(ctx, name)
+}
+
+func (s *Service) RenameActionPreset(ctx context.Context, id, name string) (domain.ActionPreset, error) {
+	return s.store.RenameActionPreset(ctx, id, name)
+}
+
+func (s *Service) SelectActionPreset(ctx context.Context, id string) error {
+	if err := s.store.SelectActionPreset(ctx, id); err != nil {
+		return err
+	}
+	return s.engine.Refresh(ctx)
+}
+
+func (s *Service) DeleteActionPreset(ctx context.Context, id string) error {
+	if err := s.store.DeleteActionPreset(ctx, id); err != nil {
+		return err
+	}
+	return s.engine.Refresh(ctx)
+}
+
 func (s *Service) EventCatalog() domain.TikTokEventCatalog {
 	s.mu.RLock()
 	defer s.mu.RUnlock()
@@ -1104,11 +1130,18 @@ func (s *Service) SetupSettings(ctx context.Context) (domain.SetupSettings, erro
 	return s.store.SetupSettings(ctx)
 }
 
-func (s *Service) ConfigureCloudAuth(ctx context.Context, accessToken, username string) error {
+func (s *Service) ConfigureCloudAuth(ctx context.Context, accessToken, userID, username string) error {
 	accessToken = strings.TrimSpace(accessToken)
+	userID = strings.TrimSpace(userID)
 	username = accesscontrol.NormalizeTikTokUsername(username)
-	if accessToken == "" || username == "" {
+	if accessToken == "" || userID == "" || username == "" {
 		return errors.New("authenticated Supabase session and assigned TikTok username are required")
+	}
+	if err := s.store.SetActionPresetOwner(ctx, userID); err != nil {
+		return fmt.Errorf("configure action presets: %w", err)
+	}
+	if err := s.engine.Refresh(ctx); err != nil {
+		return err
 	}
 	settings, err := s.store.SetupSettings(ctx)
 	if err != nil {
@@ -1150,8 +1183,10 @@ func (s *Service) ConfigureCloudAuth(ctx context.Context, accessToken, username 
 	return nil
 }
 
-func (s *Service) ClearCloudAuth() {
+func (s *Service) ClearCloudAuth(ctx context.Context) {
 	s.DisconnectLive()
+	_ = s.store.SetActionPresetOwner(ctx, "")
+	_ = s.engine.Refresh(ctx)
 	s.cloudConfigMu.Lock()
 	defer s.cloudConfigMu.Unlock()
 	s.mu.Lock()

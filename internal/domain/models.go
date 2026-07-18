@@ -78,6 +78,17 @@ type Action struct {
 	UpdatedAt       time.Time              `json:"updatedAt"`
 }
 
+type ActionPreset struct {
+	ID             string    `json:"id"`
+	Name           string    `json:"name"`
+	Active         bool      `json:"active"`
+	ActionsEnabled bool      `json:"actionsEnabled"`
+	ActionCount    int       `json:"actionCount"`
+	EventCount     int       `json:"eventCount"`
+	CreatedAt      time.Time `json:"createdAt"`
+	UpdatedAt      time.Time `json:"updatedAt"`
+}
+
 func (a *Action) Validate() error {
 	a.Name = strings.TrimSpace(a.Name)
 	if a.ID == "" {

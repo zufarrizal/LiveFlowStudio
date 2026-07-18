@@ -12,6 +12,7 @@ import (
 	"os"
 	"path/filepath"
 	"strings"
+	"sync"
 	"time"
 
 	"LiveFlowStudio/internal/domain"
@@ -19,9 +20,13 @@ import (
 )
 
 type Store struct {
-	db   *sql.DB
-	path string
+	db          *sql.DB
+	path        string
+	presetMu    sync.RWMutex
+	presetOwner string
 }
+
+const localPresetOwner = "local"
 
 func DefaultPath() (string, error) {
 	root := os.Getenv("LOCALAPPDATA")
@@ -55,7 +60,7 @@ func Open(path string) (*Store, error) {
 		return nil, err
 	}
 	db.SetMaxOpenConns(1)
-	s := &Store{db: db, path: path}
+	s := &Store{db: db, path: path, presetOwner: localPresetOwner}
 	if err := s.migrate(context.Background()); err != nil {
 		db.Close()
 		return nil, err
@@ -72,6 +77,11 @@ func (s *Store) migrate(ctx context.Context) error {
 		`PRAGMA foreign_keys=ON`,
 		`PRAGMA busy_timeout=5000`,
 		`CREATE TABLE IF NOT EXISTS settings (key TEXT PRIMARY KEY, value TEXT NOT NULL, updated_at TEXT NOT NULL)`,
+		`CREATE TABLE IF NOT EXISTS action_presets (
+			id TEXT PRIMARY KEY, owner_id TEXT NOT NULL, name TEXT NOT NULL COLLATE NOCASE,
+			active INTEGER NOT NULL DEFAULT 0, actions_enabled INTEGER NOT NULL DEFAULT 1,
+			created_at TEXT NOT NULL, updated_at TEXT NOT NULL, UNIQUE(owner_id, name)
+		)`,
 		`CREATE TABLE IF NOT EXISTS actions (
 			id TEXT PRIMARY KEY, name TEXT NOT NULL COLLATE NOCASE UNIQUE, description TEXT NOT NULL,
 			enabled INTEGER NOT NULL, effects_json TEXT NOT NULL, screen INTEGER NOT NULL CHECK(screen BETWEEN 1 AND 8),
@@ -136,8 +146,10 @@ func (s *Store) migrate(ctx context.Context) error {
 	if _, err := s.db.ExecContext(ctx, `INSERT OR IGNORE INTO settings(key,value,updated_at) VALUES('goal_settings', ?, ?)`, goalSettingsJSON, now); err != nil {
 		return err
 	}
-	_, err = s.db.ExecContext(ctx, `INSERT OR IGNORE INTO settings(key, value, updated_at) VALUES('actions_enabled', 'true', ?)`, now)
-	return err
+	if _, err = s.db.ExecContext(ctx, `INSERT OR IGNORE INTO settings(key, value, updated_at) VALUES('actions_enabled', 'true', ?)`, now); err != nil {
+		return err
+	}
+	return s.migrateActionPresetTables(ctx)
 }
 
 func stamp(t time.Time) string { return t.UTC().Format(time.RFC3339Nano) }
@@ -154,19 +166,23 @@ func boolInt(value bool) int {
 func marshal(value interface{}) (string, error) { b, err := json.Marshal(value); return string(b), err }
 
 func (s *Store) ActionsEnabled(ctx context.Context) (bool, error) {
-	var value string
-	if err := s.db.QueryRowContext(ctx, `SELECT value FROM settings WHERE key='actions_enabled'`).Scan(&value); err != nil {
+	presetID, err := s.activePresetID(ctx)
+	if err != nil {
 		return false, err
 	}
-	return value == "true", nil
+	var enabled int
+	if err := s.db.QueryRowContext(ctx, `SELECT actions_enabled FROM action_presets WHERE id=?`, presetID).Scan(&enabled); err != nil {
+		return false, err
+	}
+	return enabled != 0, nil
 }
 
 func (s *Store) SetActionsEnabled(ctx context.Context, enabled bool) error {
-	value := "false"
-	if enabled {
-		value = "true"
+	presetID, err := s.activePresetID(ctx)
+	if err != nil {
+		return err
 	}
-	_, err := s.db.ExecContext(ctx, `INSERT INTO settings(key,value,updated_at) VALUES('actions_enabled',?,?) ON CONFLICT(key) DO UPDATE SET value=excluded.value, updated_at=excluded.updated_at`, value, stamp(time.Now()))
+	_, err = s.db.ExecContext(ctx, `UPDATE action_presets SET actions_enabled=?,updated_at=? WHERE id=?`, boolInt(enabled), stamp(time.Now()), presetID)
 	return err
 }
 
@@ -217,7 +233,11 @@ func (s *Store) SaveSetupSettings(ctx context.Context, settings domain.SetupSett
 }
 
 func (s *Store) ListActions(ctx context.Context) ([]domain.Action, error) {
-	rows, err := s.db.QueryContext(ctx, `SELECT id,name,description,enabled,effects_json,screen,duration,points_add,points_remove,volume,global_cooldown,user_cooldown,fade,repeat_gift_combo,skip_on_next,effect_settings_json,created_at,updated_at FROM actions ORDER BY created_at`)
+	presetID, err := s.activePresetID(ctx)
+	if err != nil {
+		return nil, err
+	}
+	rows, err := s.db.QueryContext(ctx, `SELECT id,name,description,enabled,effects_json,screen,duration,points_add,points_remove,volume,global_cooldown,user_cooldown,fade,repeat_gift_combo,skip_on_next,effect_settings_json,created_at,updated_at FROM actions WHERE preset_id=? ORDER BY created_at`, presetID)
 	if err != nil {
 		return nil, err
 	}
@@ -280,9 +300,18 @@ func (s *Store) SaveAction(ctx context.Context, action domain.Action) (domain.Ac
 	if err != nil {
 		return action, err
 	}
-	_, err = s.db.ExecContext(ctx, `INSERT INTO actions(id,name,description,enabled,effects_json,screen,duration,points_add,points_remove,volume,global_cooldown,user_cooldown,fade,repeat_gift_combo,skip_on_next,effect_settings_json,created_at,updated_at)
-		VALUES(?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?) ON CONFLICT(id) DO UPDATE SET name=excluded.name,description=excluded.description,enabled=excluded.enabled,effects_json=excluded.effects_json,screen=excluded.screen,duration=excluded.duration,points_add=excluded.points_add,points_remove=excluded.points_remove,volume=excluded.volume,global_cooldown=excluded.global_cooldown,user_cooldown=excluded.user_cooldown,fade=excluded.fade,repeat_gift_combo=excluded.repeat_gift_combo,skip_on_next=excluded.skip_on_next,effect_settings_json=excluded.effect_settings_json,updated_at=excluded.updated_at`,
-		action.ID, action.Name, action.Description, boolInt(action.Enabled), effectsJSON, action.Screen, action.Duration, action.PointsAdd, action.PointsRemove, action.Volume, action.GlobalCooldown, action.UserCooldown, boolInt(action.Fade), boolInt(action.RepeatGiftCombo), boolInt(action.SkipOnNext), settingsJSON, stamp(action.CreatedAt), stamp(action.UpdatedAt))
+	presetID, err := s.activePresetID(ctx)
+	if err != nil {
+		return action, err
+	}
+	result, err := s.db.ExecContext(ctx, `INSERT INTO actions(id,preset_id,name,description,enabled,effects_json,screen,duration,points_add,points_remove,volume,global_cooldown,user_cooldown,fade,repeat_gift_combo,skip_on_next,effect_settings_json,created_at,updated_at)
+		VALUES(?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?) ON CONFLICT(id) DO UPDATE SET name=excluded.name,description=excluded.description,enabled=excluded.enabled,effects_json=excluded.effects_json,screen=excluded.screen,duration=excluded.duration,points_add=excluded.points_add,points_remove=excluded.points_remove,volume=excluded.volume,global_cooldown=excluded.global_cooldown,user_cooldown=excluded.user_cooldown,fade=excluded.fade,repeat_gift_combo=excluded.repeat_gift_combo,skip_on_next=excluded.skip_on_next,effect_settings_json=excluded.effect_settings_json,updated_at=excluded.updated_at WHERE actions.preset_id=excluded.preset_id`,
+		action.ID, presetID, action.Name, action.Description, boolInt(action.Enabled), effectsJSON, action.Screen, action.Duration, action.PointsAdd, action.PointsRemove, action.Volume, action.GlobalCooldown, action.UserCooldown, boolInt(action.Fade), boolInt(action.RepeatGiftCombo), boolInt(action.SkipOnNext), settingsJSON, stamp(action.CreatedAt), stamp(action.UpdatedAt))
+	if err == nil {
+		if count, _ := result.RowsAffected(); count == 0 {
+			err = errors.New("action belongs to another preset")
+		}
+	}
 	return action, err
 }
 
@@ -305,7 +334,11 @@ func (s *Store) DeleteAction(ctx context.Context, id string) error {
 			}
 		}
 	}
-	result, err := s.db.ExecContext(ctx, `DELETE FROM actions WHERE id=?`, id)
+	presetID, err := s.activePresetID(ctx)
+	if err != nil {
+		return err
+	}
+	result, err := s.db.ExecContext(ctx, `DELETE FROM actions WHERE id=? AND preset_id=?`, id, presetID)
 	if err != nil {
 		return err
 	}
@@ -317,7 +350,11 @@ func (s *Store) DeleteAction(ctx context.Context, id string) error {
 }
 
 func (s *Store) ListEventRules(ctx context.Context) ([]domain.EventRule, error) {
-	rows, err := s.db.QueryContext(ctx, `SELECT id,active,audience,audience_value,trigger,condition_value,all_action_ids_json,random_action_ids_json,team_level,points_level,priority,created_at,updated_at FROM event_rules ORDER BY priority,created_at`)
+	presetID, err := s.activePresetID(ctx)
+	if err != nil {
+		return nil, err
+	}
+	rows, err := s.db.QueryContext(ctx, `SELECT id,active,audience,audience_value,trigger,condition_value,all_action_ids_json,random_action_ids_json,team_level,points_level,priority,created_at,updated_at FROM event_rules WHERE preset_id=? ORDER BY priority,created_at`, presetID)
 	if err != nil {
 		return nil, err
 	}
@@ -360,12 +397,25 @@ func (s *Store) SaveEventRule(ctx context.Context, rule domain.EventRule, capabi
 	if err != nil {
 		return rule, err
 	}
-	_, err = s.db.ExecContext(ctx, `INSERT INTO event_rules(id,active,audience,audience_value,trigger,condition_value,all_action_ids_json,random_action_ids_json,team_level,points_level,priority,created_at,updated_at) VALUES(?,?,?,?,?,?,?,?,?,?,?,?,?) ON CONFLICT(id) DO UPDATE SET active=excluded.active,audience=excluded.audience,audience_value=excluded.audience_value,trigger=excluded.trigger,condition_value=excluded.condition_value,all_action_ids_json=excluded.all_action_ids_json,random_action_ids_json=excluded.random_action_ids_json,team_level=excluded.team_level,points_level=excluded.points_level,priority=excluded.priority,updated_at=excluded.updated_at`, rule.ID, boolInt(rule.Active), rule.Audience, rule.AudienceValue, rule.Trigger, rule.Condition, allJSON, randomJSON, rule.TeamLevel, rule.PointsLevel, rule.Priority, stamp(rule.CreatedAt), stamp(rule.UpdatedAt))
+	presetID, err := s.activePresetID(ctx)
+	if err != nil {
+		return rule, err
+	}
+	result, err := s.db.ExecContext(ctx, `INSERT INTO event_rules(id,preset_id,active,audience,audience_value,trigger,condition_value,all_action_ids_json,random_action_ids_json,team_level,points_level,priority,created_at,updated_at) VALUES(?,?,?,?,?,?,?,?,?,?,?,?,?,?) ON CONFLICT(id) DO UPDATE SET active=excluded.active,audience=excluded.audience,audience_value=excluded.audience_value,trigger=excluded.trigger,condition_value=excluded.condition_value,all_action_ids_json=excluded.all_action_ids_json,random_action_ids_json=excluded.random_action_ids_json,team_level=excluded.team_level,points_level=excluded.points_level,priority=excluded.priority,updated_at=excluded.updated_at WHERE event_rules.preset_id=excluded.preset_id`, rule.ID, presetID, boolInt(rule.Active), rule.Audience, rule.AudienceValue, rule.Trigger, rule.Condition, allJSON, randomJSON, rule.TeamLevel, rule.PointsLevel, rule.Priority, stamp(rule.CreatedAt), stamp(rule.UpdatedAt))
+	if err == nil {
+		if count, _ := result.RowsAffected(); count == 0 {
+			err = errors.New("event rule belongs to another preset")
+		}
+	}
 	return rule, err
 }
 
 func (s *Store) DeleteEventRule(ctx context.Context, id string) error {
-	result, err := s.db.ExecContext(ctx, `DELETE FROM event_rules WHERE id=?`, id)
+	presetID, err := s.activePresetID(ctx)
+	if err != nil {
+		return err
+	}
+	result, err := s.db.ExecContext(ctx, `DELETE FROM event_rules WHERE id=? AND preset_id=?`, id, presetID)
 	if err != nil {
 		return err
 	}
@@ -787,13 +837,20 @@ func (s *Store) ImportConfig(ctx context.Context, archive domain.ConfigArchive, 
 	if err != nil {
 		return err
 	}
+	presetID, err := s.activePresetID(ctx)
+	if err != nil {
+		return err
+	}
 	tx, err := s.db.BeginTx(ctx, nil)
 	if err != nil {
 		return err
 	}
 	defer tx.Rollback()
-	for _, statement := range []string{`DELETE FROM timers`, `DELETE FROM event_rules`, `DELETE FROM actions`} {
-		if _, err := tx.ExecContext(ctx, statement); err != nil {
+	if _, err := tx.ExecContext(ctx, `DELETE FROM timers`); err != nil {
+		return err
+	}
+	for _, statement := range []string{`DELETE FROM event_rules WHERE preset_id=?`, `DELETE FROM actions WHERE preset_id=?`} {
+		if _, err := tx.ExecContext(ctx, statement, presetID); err != nil {
 			return err
 		}
 	}
@@ -805,7 +862,7 @@ func (s *Store) ImportConfig(ctx context.Context, archive domain.ConfigArchive, 
 		action.UpdatedAt = now
 		effectsJSON, _ := marshal(action.Effects)
 		settingsJSON, _ := marshal(action.EffectSettings)
-		if _, err := tx.ExecContext(ctx, `INSERT INTO actions(id,name,description,enabled,effects_json,screen,duration,points_add,points_remove,volume,global_cooldown,user_cooldown,fade,repeat_gift_combo,skip_on_next,effect_settings_json,created_at,updated_at) VALUES(?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?)`, action.ID, action.Name, action.Description, boolInt(action.Enabled), effectsJSON, action.Screen, action.Duration, action.PointsAdd, action.PointsRemove, action.Volume, action.GlobalCooldown, action.UserCooldown, boolInt(action.Fade), boolInt(action.RepeatGiftCombo), boolInt(action.SkipOnNext), settingsJSON, stamp(action.CreatedAt), stamp(action.UpdatedAt)); err != nil {
+		if _, err := tx.ExecContext(ctx, `INSERT INTO actions(id,preset_id,name,description,enabled,effects_json,screen,duration,points_add,points_remove,volume,global_cooldown,user_cooldown,fade,repeat_gift_combo,skip_on_next,effect_settings_json,created_at,updated_at) VALUES(?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?)`, action.ID, presetID, action.Name, action.Description, boolInt(action.Enabled), effectsJSON, action.Screen, action.Duration, action.PointsAdd, action.PointsRemove, action.Volume, action.GlobalCooldown, action.UserCooldown, boolInt(action.Fade), boolInt(action.RepeatGiftCombo), boolInt(action.SkipOnNext), settingsJSON, stamp(action.CreatedAt), stamp(action.UpdatedAt)); err != nil {
 			return err
 		}
 	}
@@ -816,7 +873,7 @@ func (s *Store) ImportConfig(ctx context.Context, archive domain.ConfigArchive, 
 		rule.UpdatedAt = now
 		allJSON, _ := marshal(rule.AllActionIDs)
 		randomJSON, _ := marshal(rule.RandomActionIDs)
-		if _, err := tx.ExecContext(ctx, `INSERT INTO event_rules(id,active,audience,audience_value,trigger,condition_value,all_action_ids_json,random_action_ids_json,team_level,points_level,priority,created_at,updated_at) VALUES(?,?,?,?,?,?,?,?,?,?,?,?,?)`, rule.ID, boolInt(rule.Active), rule.Audience, rule.AudienceValue, rule.Trigger, rule.Condition, allJSON, randomJSON, rule.TeamLevel, rule.PointsLevel, rule.Priority, stamp(rule.CreatedAt), stamp(rule.UpdatedAt)); err != nil {
+		if _, err := tx.ExecContext(ctx, `INSERT INTO event_rules(id,preset_id,active,audience,audience_value,trigger,condition_value,all_action_ids_json,random_action_ids_json,team_level,points_level,priority,created_at,updated_at) VALUES(?,?,?,?,?,?,?,?,?,?,?,?,?,?)`, rule.ID, presetID, boolInt(rule.Active), rule.Audience, rule.AudienceValue, rule.Trigger, rule.Condition, allJSON, randomJSON, rule.TeamLevel, rule.PointsLevel, rule.Priority, stamp(rule.CreatedAt), stamp(rule.UpdatedAt)); err != nil {
 			return err
 		}
 	}
@@ -837,11 +894,7 @@ func (s *Store) ImportConfig(ctx context.Context, archive domain.ConfigArchive, 
 	if _, err := tx.ExecContext(ctx, `INSERT INTO settings(key,value,updated_at) VALUES('setup_settings',?,?) ON CONFLICT(key) DO UPDATE SET value=excluded.value,updated_at=excluded.updated_at`, setupJSON, stamp(now)); err != nil {
 		return err
 	}
-	actionsEnabled := "false"
-	if archive.ActionsEnabled {
-		actionsEnabled = "true"
-	}
-	if _, err := tx.ExecContext(ctx, `INSERT INTO settings(key,value,updated_at) VALUES('actions_enabled',?,?) ON CONFLICT(key) DO UPDATE SET value=excluded.value,updated_at=excluded.updated_at`, actionsEnabled, stamp(now)); err != nil {
+	if _, err := tx.ExecContext(ctx, `UPDATE action_presets SET actions_enabled=?,updated_at=? WHERE id=?`, boolInt(archive.ActionsEnabled), stamp(now), presetID); err != nil {
 		return err
 	}
 	return tx.Commit()

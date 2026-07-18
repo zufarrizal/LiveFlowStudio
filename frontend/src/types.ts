@@ -45,6 +45,17 @@ export type ActionItem = {
   updatedAt?: unknown;
 };
 
+export type ActionPreset = {
+  id: string;
+  name: string;
+  active: boolean;
+  actionsEnabled: boolean;
+  actionCount: number;
+  eventCount: number;
+  createdAt?: unknown;
+  updatedAt?: unknown;
+};
+
 export type SoundLibraryItem = {
   id: string;
   name: string;

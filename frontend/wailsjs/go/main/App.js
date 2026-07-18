@@ -18,8 +18,16 @@ export function ConnectLive(arg1) {
   return window['go']['main']['App']['ConnectLive'](arg1);
 }
 
+export function CreateActionPreset(arg1) {
+  return window['go']['main']['App']['CreateActionPreset'](arg1);
+}
+
 export function DeleteAction(arg1) {
   return window['go']['main']['App']['DeleteAction'](arg1);
+}
+
+export function DeleteActionPreset(arg1) {
+  return window['go']['main']['App']['DeleteActionPreset'](arg1);
 }
 
 export function DeleteEventRule(arg1) {
@@ -66,6 +74,10 @@ export function ImportSettings() {
   return window['go']['main']['App']['ImportSettings']();
 }
 
+export function ListActionPresets() {
+  return window['go']['main']['App']['ListActionPresets']();
+}
+
 export function ListActions() {
   return window['go']['main']['App']['ListActions']();
 }
@@ -106,6 +118,10 @@ export function RefreshTikTokEventCatalog() {
   return window['go']['main']['App']['RefreshTikTokEventCatalog']();
 }
 
+export function RenameActionPreset(arg1, arg2) {
+  return window['go']['main']['App']['RenameActionPreset'](arg1, arg2);
+}
+
 export function ResetAllPoints() {
   return window['go']['main']['App']['ResetAllPoints']();
 }
@@ -136,6 +152,10 @@ export function SaveTimer(arg1) {
 
 export function SearchSoundLibrary(arg1) {
   return window['go']['main']['App']['SearchSoundLibrary'](arg1);
+}
+
+export function SelectActionPreset(arg1) {
+  return window['go']['main']['App']['SelectActionPreset'](arg1);
 }
 
 export function SelectPictureFile() {

@@ -12,15 +12,16 @@ import {CatalogIcon, CatalogItemSelect} from './components/CatalogItemSelect';
 import {EventEditorModal} from './components/EventEditorModal';
 import {GoalsPage} from './components/GoalsPage';
 import {LoginPage} from './components/LoginPage';
+import {Modal} from './components/Modal';
 import {useTransientMessage} from './hooks/useTransientMessage';
 import {SetupPage} from './pages/SetupPage';
 import {initialScreens, initialTimers} from './mockData';
-import type {ActionItem, AudienceType, AuthState, EffectType, EventRule, OverlayScreen, SetupSettings, TikTokEventCatalog, TimerRule, ToastItem, TriggerType} from './types';
+import type {ActionItem, ActionPreset, AudienceType, AuthState, EffectType, EventRule, OverlayScreen, SetupSettings, TikTokEventCatalog, TimerRule, ToastItem, TriggerType} from './types';
 import {usesOverlayScreen} from './types';
 import {
-  ConnectLive, DeleteAction, DeleteEventRule, DisconnectLive, GetAuthState, GetBackendStatus, GetSetupSettings, GetTikTokEventCatalog,
-  GetTikTokProfile, ListActions, ListEventRules, ListOverlayScreens, Login, Logout, RefreshTikTokEventCatalog, SaveAction, SaveEventRule,
-  SetActionsEnabled, SetOverlayQueueLimit, SimulateEvent,
+  ConnectLive, CreateActionPreset, DeleteAction, DeleteActionPreset, DeleteEventRule, DisconnectLive, GetAuthState, GetBackendStatus, GetSetupSettings, GetTikTokEventCatalog,
+  GetTikTokProfile, ListActionPresets, ListActions, ListEventRules, ListOverlayScreens, Login, Logout, RefreshTikTokEventCatalog, RenameActionPreset, SaveAction, SaveEventRule,
+  SelectActionPreset, SetActionsEnabled, SetOverlayQueueLimit, SimulateEvent,
 } from '../wailsjs/go/main/App';
 import {domain} from '../wailsjs/go/models';
 import {EventsOn} from '../wailsjs/runtime/runtime';
@@ -40,6 +41,11 @@ const fromBackendAction = (action: domain.Action): ActionItem => ({
   globalCooldown: action.globalCooldown, userCooldown: action.userCooldown, fade: action.fade,
   repeatGiftCombo: action.repeatGiftCombo, skipOnNext: action.skipOnNext,
   effectSettings: action.effectSettings || {}, createdAt: action.createdAt, updatedAt: action.updatedAt,
+});
+
+const fromBackendPreset = (preset: domain.ActionPreset): ActionPreset => ({
+  id: preset.id, name: preset.name, active: preset.active, actionsEnabled: preset.actionsEnabled,
+  actionCount: preset.actionCount, eventCount: preset.eventCount, createdAt: preset.createdAt, updatedAt: preset.updatedAt,
 });
 
 const fromBackendEvent = (event: domain.EventRule): EventRule => ({
@@ -94,6 +100,9 @@ type ShellProfile = {username: string; nickname: string; avatarUrl: string};
 
 function ActionsEventsPage({onNavigate}: {onNavigate: (module: string) => void}) {
   const [enabled, setEnabled] = useState(true);
+  const [presets, setPresets] = useState<ActionPreset[]>([]);
+  const [presetBusy, setPresetBusy] = useState(false);
+  const [presetEditor, setPresetEditor] = useState<{mode: 'create' | 'rename'; name: string} | null>(null);
   const [actions, setActions] = useState<ActionItem[]>([]);
   const [events, setEvents] = useState<EventRule[]>([]);
   const [screens, setScreens] = useState<OverlayScreen[]>(initialScreens);
@@ -112,6 +121,7 @@ function ActionsEventsPage({onNavigate}: {onNavigate: (module: string) => void})
   const [simulating, setSimulating] = useState('');
   const [toasts, setToasts] = useState<ToastItem[]>([]);
   const overlaySettingsDirty = screens.some((screen) => savedQueueLimits[screen.id] !== screen.queueLimit);
+  const activePreset = presets.find((preset) => preset.active);
 
   const giftCatalogByCondition = useMemo(() => {
     const indexed = new Map<string, TikTokEventCatalog['gifts'][number]>();
@@ -153,8 +163,9 @@ function ActionsEventsPage({onNavigate}: {onNavigate: (module: string) => void})
     let cancelled = false;
     const loadConfiguration = async () => {
       try {
-        const [storedActions, storedEvents, storedScreens, status] = await Promise.all([ListActions(), ListEventRules(), ListOverlayScreens(), GetBackendStatus()]);
+        const [storedPresets, storedActions, storedEvents, storedScreens, status] = await Promise.all([ListActionPresets(), ListActions(), ListEventRules(), ListOverlayScreens(), GetBackendStatus()]);
         if (!cancelled) {
+          setPresets(storedPresets.map(fromBackendPreset));
           setActions(storedActions.map(fromBackendAction));
           setEvents(storedEvents.map(fromBackendEvent));
           const loadedScreens = storedScreens.map(fromBackendScreen);
@@ -226,11 +237,76 @@ function ActionsEventsPage({onNavigate}: {onNavigate: (module: string) => void})
 
   const upsertAction = (action: ActionItem) => setActions((old) => old.some((item) => item.id === action.id) ? old.map((item) => item.id === action.id ? action : item) : [...old, action]);
   const upsertEvent = (event: EventRule) => setEvents((old) => old.some((item) => item.id === event.id) ? old.map((item) => item.id === event.id ? event : item) : [...old, event]);
+  const refreshPresetSummary = async () => {
+    if (!hasWailsRuntime()) return;
+    setPresets((await ListActionPresets()).map(fromBackendPreset));
+  };
+  const reloadActivePreset = async () => {
+    const [storedPresets, storedActions, storedEvents, status] = await Promise.all([ListActionPresets(), ListActions(), ListEventRules(), GetBackendStatus()]);
+    setPresets(storedPresets.map(fromBackendPreset));
+    setActions(storedActions.map(fromBackendAction));
+    setEvents(storedEvents.map(fromBackendEvent));
+    setEnabled(status.actionsEnabled);
+    setActionEditor(null);
+    setEventEditor(null);
+  };
+
+  const selectPreset = async (id: string) => {
+    if (!hasWailsRuntime() || id === activePreset?.id) return;
+    setPresetBusy(true);
+    try {
+      await SelectActionPreset(id);
+      await reloadActivePreset();
+      notify('Preset activated', presets.find((preset) => preset.id === id)?.name || 'Actions and Events reloaded');
+    } catch (error) {
+      notify('Preset could not be activated', error instanceof Error ? error.message : String(error));
+    } finally {
+      setPresetBusy(false);
+    }
+  };
+
+  const savePreset = async () => {
+    if (!presetEditor || !presetEditor.name.trim() || !hasWailsRuntime()) return;
+    setPresetBusy(true);
+    try {
+      if (presetEditor.mode === 'create') {
+        const created = await CreateActionPreset(presetEditor.name.trim());
+        await SelectActionPreset(created.id);
+        await reloadActivePreset();
+        notify('Preset created', created.name);
+      } else if (activePreset) {
+        const renamed = await RenameActionPreset(activePreset.id, presetEditor.name.trim());
+        await refreshPresetSummary();
+        notify('Preset renamed', renamed.name);
+      }
+      setPresetEditor(null);
+    } catch (error) {
+      notify('Preset was not saved', error instanceof Error ? error.message : String(error));
+    } finally {
+      setPresetBusy(false);
+    }
+  };
+
+  const deletePreset = async () => {
+    if (!activePreset || presets.length <= 1 || !hasWailsRuntime()) return;
+    if (!window.confirm(`Delete preset "${activePreset.name}" and all of its Actions and Events?`)) return;
+    setPresetBusy(true);
+    try {
+      await DeleteActionPreset(activePreset.id);
+      await reloadActivePreset();
+      notify('Preset deleted', activePreset.name);
+    } catch (error) {
+      notify('Preset was not deleted', error instanceof Error ? error.message : String(error));
+    } finally {
+      setPresetBusy(false);
+    }
+  };
 
   const saveAction = async (action: ActionItem) => {
     try {
       const saved = hasWailsRuntime() ? fromBackendAction(await SaveAction(new domain.Action(action))) : action;
       upsertAction(saved);
+      await refreshPresetSummary();
       setActionEditor(null);
       notify('Action saved to SQLite', saved.name);
     } catch (error) {
@@ -241,6 +317,7 @@ function ActionsEventsPage({onNavigate}: {onNavigate: (module: string) => void})
     try {
       const saved = hasWailsRuntime() ? fromBackendEvent(await SaveEventRule(new domain.EventRule(event))) : event;
       upsertEvent(saved);
+      await refreshPresetSummary();
       setEventEditor(null);
       notify('Event saved to SQLite', `${triggerLabels[saved.trigger]} rule persisted`);
     } catch (error) {
@@ -278,6 +355,7 @@ function ActionsEventsPage({onNavigate}: {onNavigate: (module: string) => void})
     try {
       if (hasWailsRuntime()) await DeleteAction(action.id);
       setActions((old) => old.filter((item) => item.id !== action.id));
+      await refreshPresetSummary();
       notify('Action deleted', action.name);
     } catch (error) {
       notify('Action was not deleted', error instanceof Error ? error.message : String(error));
@@ -287,6 +365,7 @@ function ActionsEventsPage({onNavigate}: {onNavigate: (module: string) => void})
     try {
       if (hasWailsRuntime()) await DeleteEventRule(event.id);
       setEvents((old) => old.filter((item) => item.id !== event.id));
+      await refreshPresetSummary();
       notify('Event deleted', triggerLabels[event.trigger]);
     } catch (error) {
       notify('Event was not deleted', error instanceof Error ? error.message : String(error));
@@ -334,6 +413,26 @@ function ActionsEventsPage({onNavigate}: {onNavigate: (module: string) => void})
           <p>For this you must first define the action and then the event. The <a href="#overlay-settings">My Actions Overlay</a> is only required for visual effects in OBS/LIVE Studio; audio plays directly in this app.</p>
           <p>Build an action first, then connect it to one or more live triggers below.</p>
         </header>
+
+        <section className="preset-panel" aria-label="Actions and Events presets">
+          <div className="preset-summary">
+            <span>Active preset</span>
+            <strong>{activePreset?.name || (loadingConfiguration ? 'Loading...' : 'No preset')}</strong>
+            <small>{activePreset ? `${activePreset.actionCount} Actions · ${activePreset.eventCount} Events` : 'Actions and Events are grouped together'}</small>
+          </div>
+          <label className="preset-select">
+            <span>Preset</span>
+            <select disabled={loadingConfiguration || presetBusy || presets.length === 0} value={activePreset?.id || ''} onChange={(event) => void selectPreset(event.target.value)}>
+              {presets.map((preset) => <option key={preset.id} value={preset.id}>{preset.name}</option>)}
+            </select>
+          </label>
+          <span className="preset-limit">{presets.length} / 10</span>
+          <div className="preset-actions">
+            <button disabled={loadingConfiguration || presetBusy || presets.length >= 10} onClick={() => setPresetEditor({mode: 'create', name: ''})} type="button"><Plus size={15}/> New</button>
+            <button disabled={!activePreset || loadingConfiguration || presetBusy} onClick={() => setPresetEditor({mode: 'rename', name: activePreset?.name || ''})} type="button"><Pencil size={14}/> Rename</button>
+            <button className="danger" disabled={!activePreset || presets.length <= 1 || loadingConfiguration || presetBusy} onClick={() => void deletePreset()} type="button"><Trash2 size={14}/> Delete</button>
+          </div>
+        </section>
 
         <div className="setup-warning"><TriangleAlert size={17}/><span>Please run the <button onClick={() => onNavigate('Setup')} type="button">Setup</button> first to create your free LiveFlow account!</span></div>
 
@@ -387,6 +486,17 @@ function ActionsEventsPage({onNavigate}: {onNavigate: (module: string) => void})
 
       {actionEditor && <ActionEditorModal action={actionEditor === 'new' ? undefined : actionEditor} onClose={() => setActionEditor(null)} onSave={saveAction}/>} 
       {eventEditor && <EventEditorModal rule={eventEditor === 'new' ? undefined : eventEditor} actions={actions} onClose={() => setEventEditor(null)} onSave={saveEvent}/>} 
+      {presetEditor && <Modal
+        className="preset-modal"
+        title={presetEditor.mode === 'create' ? 'Create preset' : 'Rename preset'}
+        onClose={() => !presetBusy && setPresetEditor(null)}
+        footer={<><button className="modal-button muted" disabled={presetBusy} onClick={() => setPresetEditor(null)} type="button">Cancel</button><button className="modal-button save" disabled={presetBusy || !presetEditor.name.trim()} onClick={() => void savePreset()} type="button">{presetBusy ? 'Saving...' : 'Save'}</button></>}
+      >
+        <form className="preset-form" onSubmit={(event) => {event.preventDefault(); void savePreset();}}>
+          <label><span>Preset name</span><input autoFocus maxLength={50} value={presetEditor.name} onChange={(event) => setPresetEditor({...presetEditor, name: event.target.value})} placeholder="Example: Minecraft Stream"/></label>
+          <p>Actions, Events, and their Enabled status are stored together in this preset.</p>
+        </form>
+      </Modal>}
       <div className="toast-stack" aria-live="polite">{toasts.map((toast) => <div className="toast" key={toast.id}><Check size={16}/><span><strong>{toast.title}</strong><small>{toast.detail}</small></span><button aria-label="Dismiss notification" onClick={() => setToasts((old) => old.filter((item) => item.id !== toast.id))} type="button"><X size={14}/></button></div>)}</div>
     </>
   );

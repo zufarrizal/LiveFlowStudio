@@ -10,7 +10,11 @@ export function ClearMonitor():Promise<void>;
 
 export function ConnectLive(arg1:string):Promise<void>;
 
+export function CreateActionPreset(arg1:string):Promise<domain.ActionPreset>;
+
 export function DeleteAction(arg1:string):Promise<void>;
+
+export function DeleteActionPreset(arg1:string):Promise<void>;
 
 export function DeleteEventRule(arg1:string):Promise<void>;
 
@@ -34,6 +38,8 @@ export function GetTikTokProfile(arg1:string):Promise<domain.TikTokProfile>;
 
 export function ImportSettings():Promise<domain.ImportResult>;
 
+export function ListActionPresets():Promise<Array<domain.ActionPreset>>;
+
 export function ListActions():Promise<Array<domain.Action>>;
 
 export function ListEventRules():Promise<Array<domain.EventRule>>;
@@ -54,6 +60,8 @@ export function Logout():Promise<void>;
 
 export function RefreshTikTokEventCatalog():Promise<domain.TikTokEventCatalog>;
 
+export function RenameActionPreset(arg1:string,arg2:string):Promise<domain.ActionPreset>;
+
 export function ResetAllPoints():Promise<void>;
 
 export function SaveAction(arg1:domain.Action):Promise<domain.Action>;
@@ -69,6 +77,8 @@ export function SaveSetupSettings(arg1:domain.SetupSettings):Promise<domain.Setu
 export function SaveTimer(arg1:domain.TimerRule):Promise<domain.TimerRule>;
 
 export function SearchSoundLibrary(arg1:string):Promise<Array<domain.SoundLibraryItem>>;
+
+export function SelectActionPreset(arg1:string):Promise<void>;
 
 export function SelectPictureFile():Promise<string>;
 

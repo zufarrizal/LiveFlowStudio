@@ -2,6 +2,8 @@ package store
 
 import (
 	"context"
+	"database/sql"
+	"fmt"
 	"path/filepath"
 	"reflect"
 	"testing"
@@ -45,7 +47,7 @@ func TestStoreCRUDAndNoEventPersistenceTables(t *testing.T) {
 		t.Fatal(err)
 	}
 	defer rows.Close()
-	allowed := map[string]bool{"settings": true, "actions": true, "event_rules": true, "timers": true, "overlay_screens": true, "goal_overlays": true, "points_balances": true}
+	allowed := map[string]bool{"settings": true, "action_presets": true, "actions": true, "event_rules": true, "timers": true, "overlay_screens": true, "goal_overlays": true, "points_balances": true}
 	for rows.Next() {
 		var name string
 		if err := rows.Scan(&name); err != nil {
@@ -112,6 +114,129 @@ func TestUnsupportedActiveTriggerRejected(t *testing.T) {
 	rule := domain.EventRule{ID: "shop", Active: true, Audience: domain.AudienceEveryone, Trigger: domain.TriggerShopPurchase}
 	if _, err := repo.SaveEventRule(context.Background(), rule, domain.CapabilitySet{}); err == nil {
 		t.Fatal("expected unsupported active trigger to be rejected")
+	}
+}
+
+func TestActionPresetsIsolateActionsEventsAndEnabledState(t *testing.T) {
+	repo, err := Open(filepath.Join(t.TempDir(), "presets.db"))
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer repo.Close()
+	ctx := context.Background()
+	if err := repo.SetActionPresetOwner(ctx, "supabase-user-1"); err != nil {
+		t.Fatal(err)
+	}
+	presets, err := repo.ListActionPresets(ctx)
+	if err != nil || len(presets) != 1 || !presets[0].Active {
+		t.Fatalf("initial presets=%+v err=%v", presets, err)
+	}
+	firstID := presets[0].ID
+	firstAction := domain.Action{ID: "first-action", Name: "Welcome", Enabled: true, Effects: []domain.EffectType{domain.EffectAlert}, Screen: 1, Duration: 5, Volume: 100, EffectSettings: map[string]interface{}{"alertText": "Hello"}}
+	if _, err := repo.SaveAction(ctx, firstAction); err != nil {
+		t.Fatal(err)
+	}
+	firstEvent := domain.EventRule{ID: "first-event", Active: true, Audience: domain.AudienceEveryone, Trigger: domain.TriggerFollow, AllActionIDs: []string{firstAction.ID}}
+	if _, err := repo.SaveEventRule(ctx, firstEvent, domain.CapabilitySet{domain.TriggerFollow: true}); err != nil {
+		t.Fatal(err)
+	}
+	if err := repo.SetActionsEnabled(ctx, false); err != nil {
+		t.Fatal(err)
+	}
+	second, err := repo.CreateActionPreset(ctx, "Gaming")
+	if err != nil {
+		t.Fatal(err)
+	}
+	if err := repo.SelectActionPreset(ctx, second.ID); err != nil {
+		t.Fatal(err)
+	}
+	actions, err := repo.ListActions(ctx)
+	if err != nil || len(actions) != 0 {
+		t.Fatalf("second preset actions=%+v err=%v", actions, err)
+	}
+	enabled, err := repo.ActionsEnabled(ctx)
+	if err != nil || !enabled {
+		t.Fatalf("second preset enabled=%v err=%v", enabled, err)
+	}
+	secondAction := firstAction
+	secondAction.ID = "second-action"
+	if _, err := repo.SaveAction(ctx, secondAction); err != nil {
+		t.Fatalf("same action name should be valid in another preset: %v", err)
+	}
+	if err := repo.SelectActionPreset(ctx, firstID); err != nil {
+		t.Fatal(err)
+	}
+	actions, err = repo.ListActions(ctx)
+	if err != nil || len(actions) != 1 || actions[0].ID != firstAction.ID {
+		t.Fatalf("first preset actions=%+v err=%v", actions, err)
+	}
+	events, err := repo.ListEventRules(ctx)
+	if err != nil || len(events) != 1 || events[0].ID != firstEvent.ID {
+		t.Fatalf("first preset events=%+v err=%v", events, err)
+	}
+	enabled, err = repo.ActionsEnabled(ctx)
+	if err != nil || enabled {
+		t.Fatalf("first preset enabled=%v err=%v", enabled, err)
+	}
+}
+
+func TestActionPresetLimitIsTenPerOwner(t *testing.T) {
+	repo, err := Open(filepath.Join(t.TempDir(), "preset-limit.db"))
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer repo.Close()
+	ctx := context.Background()
+	if err := repo.SetActionPresetOwner(ctx, "supabase-user-limit"); err != nil {
+		t.Fatal(err)
+	}
+	for index := 2; index <= 10; index++ {
+		if _, err := repo.CreateActionPreset(ctx, fmt.Sprintf("Preset %d", index)); err != nil {
+			t.Fatalf("create preset %d: %v", index, err)
+		}
+	}
+	if _, err := repo.CreateActionPreset(ctx, "Preset 11"); err == nil {
+		t.Fatal("expected the eleventh preset to be rejected")
+	}
+	presets, err := repo.ListActionPresets(ctx)
+	if err != nil || len(presets) != 10 {
+		t.Fatalf("presets=%d err=%v", len(presets), err)
+	}
+}
+
+func TestActionPresetMigrationPreservesLegacyActionsAndEvents(t *testing.T) {
+	databasePath := filepath.Join(t.TempDir(), "legacy.db")
+	db, err := sql.Open("sqlite", databasePath)
+	if err != nil {
+		t.Fatal(err)
+	}
+	legacyStatements := []string{
+		`CREATE TABLE actions (id TEXT PRIMARY KEY, name TEXT NOT NULL COLLATE NOCASE UNIQUE, description TEXT NOT NULL, enabled INTEGER NOT NULL, effects_json TEXT NOT NULL, screen INTEGER NOT NULL, duration INTEGER NOT NULL, points_add INTEGER NOT NULL, points_remove INTEGER NOT NULL, volume INTEGER NOT NULL, global_cooldown INTEGER NOT NULL, user_cooldown INTEGER NOT NULL, fade INTEGER NOT NULL, repeat_gift_combo INTEGER NOT NULL, skip_on_next INTEGER NOT NULL, effect_settings_json TEXT NOT NULL, created_at TEXT NOT NULL, updated_at TEXT NOT NULL)`,
+		`CREATE TABLE event_rules (id TEXT PRIMARY KEY, active INTEGER NOT NULL, audience TEXT NOT NULL, audience_value TEXT NOT NULL, trigger TEXT NOT NULL, condition_value TEXT NOT NULL, all_action_ids_json TEXT NOT NULL, random_action_ids_json TEXT NOT NULL, team_level INTEGER NOT NULL, points_level INTEGER NOT NULL, priority INTEGER NOT NULL DEFAULT 0, created_at TEXT NOT NULL, updated_at TEXT NOT NULL)`,
+		`INSERT INTO actions VALUES('legacy-action','Legacy Action','',1,'["alert"]',1,5,0,0,100,0,0,1,0,0,'{"alertText":"Legacy"}','2026-01-01T00:00:00Z','2026-01-01T00:00:00Z')`,
+		`INSERT INTO event_rules VALUES('legacy-event',1,'everyone','','follow','','["legacy-action"]','[]',0,0,0,'2026-01-01T00:00:00Z','2026-01-01T00:00:00Z')`,
+	}
+	for _, statement := range legacyStatements {
+		if _, err := db.Exec(statement); err != nil {
+			t.Fatal(err)
+		}
+	}
+	if err := db.Close(); err != nil {
+		t.Fatal(err)
+	}
+	repo, err := Open(databasePath)
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer repo.Close()
+	ctx := context.Background()
+	actions, err := repo.ListActions(ctx)
+	if err != nil || len(actions) != 1 || actions[0].ID != "legacy-action" {
+		t.Fatalf("legacy actions=%+v err=%v", actions, err)
+	}
+	events, err := repo.ListEventRules(ctx)
+	if err != nil || len(events) != 1 || events[0].ID != "legacy-event" {
+		t.Fatalf("legacy events=%+v err=%v", events, err)
 	}
 }
 

@@ -42,12 +42,12 @@ func (a *App) startup(ctx context.Context) {
 			authClient.SetOnChange(func(update auth.SessionUpdate) {
 				state := update.State
 				if state.Authorized && update.AccessToken != "" {
-					if configureErr := service.ConfigureCloudAuth(ctx, update.AccessToken, state.TikTokUsername); configureErr != nil {
+					if configureErr := service.ConfigureCloudAuth(ctx, update.AccessToken, state.UserID, state.TikTokUsername); configureErr != nil {
 						state.Authorized = false
 						state.Message = "Account is valid, but the application could not be configured: " + configureErr.Error()
 					}
 				} else {
-					service.ClearCloudAuth()
+					service.ClearCloudAuth(ctx)
 				}
 				wailsruntime.EventsEmit(ctx, "auth.updated", state)
 			})
@@ -156,6 +156,41 @@ func (a *App) ListActions() ([]domain.Action, error) {
 		return nil, err
 	}
 	return service.ListActions(a.ctx)
+}
+func (a *App) ListActionPresets() ([]domain.ActionPreset, error) {
+	service, err := a.service()
+	if err != nil {
+		return nil, err
+	}
+	return service.ListActionPresets(a.ctx)
+}
+func (a *App) CreateActionPreset(name string) (domain.ActionPreset, error) {
+	service, err := a.service()
+	if err != nil {
+		return domain.ActionPreset{}, err
+	}
+	return service.CreateActionPreset(a.ctx, name)
+}
+func (a *App) RenameActionPreset(id, name string) (domain.ActionPreset, error) {
+	service, err := a.service()
+	if err != nil {
+		return domain.ActionPreset{}, err
+	}
+	return service.RenameActionPreset(a.ctx, id, name)
+}
+func (a *App) SelectActionPreset(id string) error {
+	service, err := a.service()
+	if err != nil {
+		return err
+	}
+	return service.SelectActionPreset(a.ctx, id)
+}
+func (a *App) DeleteActionPreset(id string) error {
+	service, err := a.service()
+	if err != nil {
+		return err
+	}
+	return service.DeleteActionPreset(a.ctx, id)
 }
 func (a *App) SaveAction(action domain.Action) (domain.Action, error) {
 	service, err := a.service()

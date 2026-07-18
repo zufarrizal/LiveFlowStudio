@@ -96,7 +96,7 @@ func TestSupabaseAuthAssignmentLocksSetupUsername(t *testing.T) {
 	}
 	defer service.Close()
 
-	if err := service.ConfigureCloudAuth(context.Background(), "supabase-jwt", "@@WaletAgensi"); err != nil {
+	if err := service.ConfigureCloudAuth(context.Background(), "supabase-jwt", "user-1", "@@WaletAgensi"); err != nil {
 		t.Fatal(err)
 	}
 	access, err := service.CheckTikTokUsernameAccess(context.Background(), "waletagensi")
