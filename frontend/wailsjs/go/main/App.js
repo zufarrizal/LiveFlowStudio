@@ -58,6 +58,10 @@ export function GetGoalSettings() {
   return window['go']['main']['App']['GetGoalSettings']();
 }
 
+export function GetKeystrokeSafetyStatus() {
+  return window['go']['main']['App']['GetKeystrokeSafetyStatus']();
+}
+
 export function GetSetupSettings() {
   return window['go']['main']['App']['GetSetupSettings']();
 }
@@ -168,6 +172,10 @@ export function SelectVideoFile() {
 
 export function SetActionsEnabled(arg1) {
   return window['go']['main']['App']['SetActionsEnabled'](arg1);
+}
+
+export function SetKeystrokesStopped(arg1) {
+  return window['go']['main']['App']['SetKeystrokesStopped'](arg1);
 }
 
 export function SetOverlayQueueLimit(arg1, arg2) {

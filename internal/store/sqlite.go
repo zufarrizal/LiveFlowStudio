@@ -767,6 +767,9 @@ func (s *Store) ExportConfig(ctx context.Context) (domain.ConfigArchive, error) 
 	if archive.Setup, err = s.SetupSettings(ctx); err != nil {
 		return archive, err
 	}
+	archive.Setup.OBSPassword = ""
+	archive.Setup.StreamerbotPassword = ""
+	archive.Setup.MinecraftKey = ""
 	if archive.Actions, err = s.ListActions(ctx); err != nil {
 		return archive, err
 	}

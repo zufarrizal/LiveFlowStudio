@@ -141,6 +141,10 @@
 .reference-section-title h2 { margin: 0; }
 .reference-section p { font-size: 14px; }
 .grid-toolbar { min-height: 58px; display: flex; align-items: center; gap: 60px; }
+.actions-section .grid-toolbar { gap: 16px; }
+.keystroke-stop-button { min-height: 38px; padding: 7px 13px; display: inline-flex; align-items: center; gap: 7px; border: 1px solid #8b5b24; border-radius: 4px; color: #efc88c; background: #352a1f; cursor: pointer; font-size: 12px; }
+.keystroke-stop-button:hover { border-color: #c98738; background: #423224; }
+.keystroke-stop-button.stopped { border-color: #bd3157; color: #ffd3df; background: #531d30; }
 .create-button { min-height: 38px; padding: 7px 18px; display: inline-flex; align-items: center; gap: 9px; border: 1px solid #555; border-radius: 4px; color: #e4e4e4; background: #292929; cursor: pointer; font-size: 13px; }
 .create-button:hover, .simulator-row button:hover, .gift-row button:hover { border-color: #777; background: #333; }
 .enabled-check { display: inline-flex; align-items: center; gap: 14px; font-size: 13px; }
@@ -301,6 +305,7 @@
 .conditional-config.media-config .field-button { width: 100%; align-self: start; margin-top: 18px; }
 .conditional-config.keystroke-config { grid-template-columns: minmax(0,1fr) 122px; }
 .keystroke-fields { min-width: 0; display: grid; grid-template-columns: minmax(0,1fr) 130px 110px; gap: 9px; }
+.keystroke-process-field { grid-column: 1 / -1; }
 .conditional-config.keystroke-config .field-button { width: 100%; align-self: start; margin-top: 18px; }
 .audio-save-hint { color: #8f8f8f; font-size: 10px; line-height: 1.35; }
 .audio-save-hint.error { color: #e07083; }

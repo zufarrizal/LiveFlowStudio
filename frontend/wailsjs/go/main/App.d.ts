@@ -30,6 +30,8 @@ export function GetBackendStatus():Promise<domain.BackendStatus>;
 
 export function GetGoalSettings():Promise<domain.GoalSettings>;
 
+export function GetKeystrokeSafetyStatus():Promise<domain.KeystrokeSafetyStatus>;
+
 export function GetSetupSettings():Promise<domain.SetupSettings>;
 
 export function GetTikTokEventCatalog():Promise<domain.TikTokEventCatalog>;
@@ -85,6 +87,8 @@ export function SelectPictureFile():Promise<string>;
 export function SelectVideoFile():Promise<string>;
 
 export function SetActionsEnabled(arg1:boolean):Promise<void>;
+
+export function SetKeystrokesStopped(arg1:boolean):Promise<domain.KeystrokeSafetyStatus>;
 
 export function SetOverlayQueueLimit(arg1:number,arg2:number):Promise<void>;
 

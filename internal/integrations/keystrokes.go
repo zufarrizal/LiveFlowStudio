@@ -3,9 +3,11 @@ package integrations
 import (
 	"errors"
 	"fmt"
+	"path/filepath"
 	"strconv"
 	"strings"
 	"time"
+	"unicode"
 )
 
 const (
@@ -123,6 +125,41 @@ func KeystrokeRepeatCount(repeats int64) (int, error) {
 		return 0, fmt.Errorf("keystroke press count must be between 1 and %d", MaxKeystrokeRepeats)
 	}
 	return int(repeats), nil
+}
+
+func NormalizeProcessName(value string) (string, error) {
+	value = strings.TrimSpace(value)
+	if value == "" {
+		return "", nil
+	}
+	if filepath.Base(value) != value {
+		return "", errors.New("foreground process must be a file name, not a path")
+	}
+	for _, character := range value {
+		if unicode.IsLetter(character) || unicode.IsDigit(character) || character == '.' || character == '-' || character == '_' || character == ' ' {
+			continue
+		}
+		return "", fmt.Errorf("foreground process contains unsupported character %q", character)
+	}
+	if !strings.HasSuffix(strings.ToLower(value), ".exe") {
+		value += ".exe"
+	}
+	return strings.ToLower(value), nil
+}
+
+func ForegroundProcessMatches(expected string) (string, bool, error) {
+	expected, err := NormalizeProcessName(expected)
+	if err != nil {
+		return "", false, err
+	}
+	if expected == "" {
+		return "", true, nil
+	}
+	actual, err := foregroundProcessName()
+	if err != nil {
+		return "", false, err
+	}
+	return actual, strings.EqualFold(actual, expected), nil
 }
 
 func parseKeystroke(value string) (keystrokeChord, error) {

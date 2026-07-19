@@ -157,6 +157,20 @@ func (a *App) ListActions() ([]domain.Action, error) {
 	}
 	return service.ListActions(a.ctx)
 }
+func (a *App) GetKeystrokeSafetyStatus() (domain.KeystrokeSafetyStatus, error) {
+	service, err := a.service()
+	if err != nil {
+		return domain.KeystrokeSafetyStatus{}, err
+	}
+	return service.KeystrokeSafetyStatus(), nil
+}
+func (a *App) SetKeystrokesStopped(stopped bool) (domain.KeystrokeSafetyStatus, error) {
+	service, err := a.service()
+	if err != nil {
+		return domain.KeystrokeSafetyStatus{}, err
+	}
+	return service.SetKeystrokesStopped(stopped), nil
+}
 func (a *App) ListActionPresets() ([]domain.ActionPreset, error) {
 	service, err := a.service()
 	if err != nil {

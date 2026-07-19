@@ -6,3 +6,47 @@ Report security issues privately to `masjuple96@gmail.com`. Include the affected
 
 The Supabase publishable key used by the desktop application is not a privileged secret. Database access must still be restricted by RLS and narrowly scoped RPC permissions. Signing certificates and service-role credentials must remain outside the repository and GitHub Actions unless stored as encrypted repository secrets for a reviewed signing workflow.
 
+## Security hardening backlog
+
+The following work is required before the first commercial production release. Implement it in this order and verify each item independently.
+
+Implementation status: completed and verified in source on 2026-07-19. Cloudflare production receives the Worker authorization change after the updated main branch is deployed.
+
+### 1. Protect local integration credentials and configuration exports
+
+- Move the OBS password, Streamer.bot password, and Minecraft ServerTap key out of SQLite and into Windows Credential Manager.
+- Keep only non-sensitive integration settings such as address, port, endpoint, and player selector in SQLite.
+- Existing installations must migrate saved credentials without silently losing them.
+- Configuration exports must never contain passwords, API keys, Supabase sessions, or other credentials.
+- Configuration imports must ignore or reject credential fields from older or untrusted files.
+
+### 2. Revalidate account authorization and revoke access promptly
+
+- Recheck the authenticated user's active TikTok username assignment with Supabase periodically, not only when the access token is close to refresh.
+- When an account is disabled, deleted, expired, reassigned, or cannot be verified beyond a short failure tolerance, disconnect TikTok LIVE and the Cloudflare publisher and block backend operations.
+- An already-open Cloudflare publisher connection must not remain authorized indefinitely after account access is revoked.
+- Remove the `app_metadata.tiktok_username` fallback so licensing fails closed when the authoritative RPC cannot be verified.
+
+### 3. Add safety controls for Simulate Keystrokes
+
+- Provide a visible global emergency stop that immediately prevents queued and new keystroke Actions from running.
+- Add an optional foreground-process allowlist so a keystroke runs only when the intended application is active.
+- Apply bounded press-count, hold-duration, queue, and execution-rate limits in the backend.
+- Treat imported keystroke Actions as dangerous: keep them disabled until the user reviews and explicitly enables them.
+- Record blocked and executed keystrokes in the local monitor without exposing credentials.
+
+### 4. Constrain Minecraft Command input
+
+- Treat TikTok-derived variables such as `{username}` and `{comment}` as untrusted input.
+- Validate variable values before inserting them into a Minecraft command and reject line breaks, control characters, or command separators supported by the target integration.
+- Prefer restricted variables or explicit safe modes for command arguments; do not allow viewer text to alter the command structure.
+- Treat imported Minecraft Command Actions as dangerous and require explicit review before enabling them.
+- Preserve the existing loopback-only ServerTap connection requirement.
+
+### 5. Remove legacy Cloudflare publisher-token authentication
+
+- Remove the `PUBLISHER_TOKENS_JSON` environment binding and its fallback authorization path from the Worker.
+- Supabase JWT verification plus the authenticated username-mapping RPC must be the only publisher authorization mechanism.
+- Keep viewer overlay URLs public, permanent, and username-based so TikTok LIVE Studio and OBS do not need to be reconfigured.
+- Do not place viewer tokens, random slugs, or authentication secrets in overlay URLs.
+- Viewers may render an overlay but must never be able to publish events, change state, or request publisher privileges.

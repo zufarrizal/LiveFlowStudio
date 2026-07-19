@@ -134,6 +134,54 @@ func TestExecuteEffectsSimulatesKeystroke(t *testing.T) {
 	}
 }
 
+func TestKeystrokeEmergencyStopBlocksExecution(t *testing.T) {
+	service, err := NewWithOptions(context.Background(), nil, Options{
+		DatabasePath: filepath.Join(t.TempDir(), "keystrokes.db"), OverlayAddress: "127.0.0.1:0",
+	})
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer service.Close()
+	executed := false
+	service.keystrokeExecutor = func(context.Context, string, time.Duration, int) error {
+		executed = true
+		return nil
+	}
+	status := service.SetKeystrokesStopped(true)
+	if !status.Stopped {
+		t.Fatal("emergency stop did not become active")
+	}
+	err = service.executeEffects(context.Background(), domain.ExecutionJob{
+		Name: "Blocked Shortcut", Screen: 1, Effects: []domain.EffectType{domain.EffectKeystroke},
+		Settings: map[string]interface{}{"keystroke": "F8", "keystrokeHoldMs": 10, "keystrokePressCount": 1},
+	})
+	if err == nil || executed {
+		t.Fatalf("emergency stop did not block execution: executed=%v err=%v", executed, err)
+	}
+}
+
+func TestKeystrokeRateLimitBlocksExcessivePresses(t *testing.T) {
+	service, err := NewWithOptions(context.Background(), nil, Options{
+		DatabasePath: filepath.Join(t.TempDir(), "keystrokes.db"), OverlayAddress: "127.0.0.1:0",
+	})
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer service.Close()
+	service.keystrokeExecutor = func(context.Context, string, time.Duration, int) error { return nil }
+	job := domain.ExecutionJob{
+		Name: "Rate Limited Shortcut", Screen: 1, Effects: []domain.EffectType{domain.EffectKeystroke},
+		Settings: map[string]interface{}{"keystroke": "F8", "keystrokeHoldMs": 0, "keystrokePressCount": maxKeystrokePressesPerMinute},
+	}
+	if err := service.executeEffects(context.Background(), job); err != nil {
+		t.Fatal(err)
+	}
+	job.Settings["keystrokePressCount"] = 1
+	if err := service.executeEffects(context.Background(), job); err == nil {
+		t.Fatal("press above the per-minute safety limit was accepted")
+	}
+}
+
 func TestSimulatedEventExecutesKeystrokeActionEndToEnd(t *testing.T) {
 	service, err := NewWithOptions(context.Background(), nil, Options{
 		DatabasePath:   filepath.Join(t.TempDir(), "keystrokes.db"),

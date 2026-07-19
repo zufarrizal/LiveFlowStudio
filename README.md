@@ -206,6 +206,7 @@ Dokumentasi implementasi overlay selengkapnya tersedia di [overlay.md](overlay.m
 | Data | Lokasi | Persisten |
 |---|---|---:|
 | Login session | Windows Credential Manager | Ya |
+| Password OBS/Streamer.bot dan Minecraft ServerTap key | Windows Credential Manager | Ya |
 | Setup, Actions, Events, preset, timer, goal, dan points | SQLite lokal | Ya |
 | Audio, Picture/GIF, video, dan gift icon | Folder media lokal | Ya |
 | Supabase user dan mapping TikTok username | Supabase Auth/database | Ya |
@@ -226,7 +227,7 @@ Folder data utama:
     └── gifts\
 ```
 
-Tutup aplikasi sebelum menyalin folder tersebut untuk backup. Jangan membagikan `app.db` karena dapat berisi konfigurasi dan credential koneksi lokal dalam plain text sesuai desain aplikasi lokal ini.
+Tutup aplikasi sebelum menyalin folder tersebut untuk backup. Jangan membagikan `app.db` karena tetap memuat konfigurasi operasional pengguna. Password integrasi dan Minecraft ServerTap key tidak disimpan di SQLite maupun dimasukkan ke file export konfigurasi.
 
 ## Arsitektur dan teknologi
 
@@ -385,7 +386,7 @@ Root directory: cloud-overlay
 Build non-production branches: disabled (disarankan)
 ```
 
-Worker memvalidasi access token Supabase dan mapping username sebelum menerima publisher WebSocket. Aplikasi pembeli tidak memerlukan `PUBLISHER_TOKENS_JSON`; secret tersebut hanya tersedia sebagai fallback migrasi lama.
+Worker memvalidasi access token Supabase dan mapping username sebelum menerima publisher WebSocket. Tidak ada fallback publisher token; Supabase Auth adalah satu-satunya jalur autentikasi publisher.
 
 Jangan menaruh Supabase `service_role`, database password, TikTok cookies, atau token pelanggan di Worker maupun source code.
 

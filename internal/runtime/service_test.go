@@ -16,6 +16,8 @@ import (
 
 	"LiveFlowStudio/internal/cloudoverlay"
 	"LiveFlowStudio/internal/domain"
+	"LiveFlowStudio/internal/localsecrets"
+	"LiveFlowStudio/internal/store"
 	"github.com/gorilla/websocket"
 )
 
@@ -448,12 +450,14 @@ func TestServicePublishesOnlyThroughCloudflareRealtime(t *testing.T) {
 	service, err := NewWithOptions(context.Background(), nil, Options{
 		DatabasePath: filepath.Join(t.TempDir(), "realtime.db"), OverlayAddress: "127.0.0.1:0",
 		SupabaseURL: server.URL, SupabasePublishableKey: "publishable-test-key", CloudOverlayURL: server.URL,
-		CloudPublisherToken: "publisher-secret",
 	})
 	if err != nil {
 		t.Fatal(err)
 	}
 	defer service.Close()
+	if err := service.ConfigureCloudAuth(context.Background(), "publisher-secret", "user-1", "waletagensi"); err != nil {
+		t.Fatal(err)
+	}
 	settings, err := service.SetupSettings(context.Background())
 	if err != nil {
 		t.Fatal(err)
@@ -692,6 +696,66 @@ func TestSimulatedGiftExecutesMinecraftCommandEndToEnd(t *testing.T) {
 		}
 	case <-time.After(2 * time.Second):
 		t.Fatal("simulated gift did not execute the Minecraft command")
+	}
+}
+
+func TestIntegrationCredentialsMigrateOutOfSQLiteAndExports(t *testing.T) {
+	directory := t.TempDir()
+	databasePath := filepath.Join(directory, "credentials.db")
+	repository, err := store.Open(databasePath)
+	if err != nil {
+		t.Fatal(err)
+	}
+	settings := domain.DefaultSetupSettings()
+	settings.OBSPassword = "obs-secret"
+	settings.StreamerbotPassword = "streamer-secret"
+	settings.MinecraftKey = "minecraft-secret"
+	if _, err := repository.SaveSetupSettings(context.Background(), settings); err != nil {
+		t.Fatal(err)
+	}
+	_ = repository.Close()
+
+	vault := localsecrets.NewMemoryVault()
+	service, err := NewWithOptions(context.Background(), nil, Options{
+		DatabasePath: databasePath, OverlayAddress: "127.0.0.1:0", IntegrationVault: vault,
+	})
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer service.Close()
+	loaded, err := service.SetupSettings(context.Background())
+	if err != nil {
+		t.Fatal(err)
+	}
+	if loaded.OBSPassword != "obs-secret" || loaded.StreamerbotPassword != "streamer-secret" || loaded.MinecraftKey != "minecraft-secret" {
+		t.Fatalf("migrated credentials were not available: %+v", loaded)
+	}
+
+	reopened, err := store.Open(databasePath)
+	if err != nil {
+		t.Fatal(err)
+	}
+	stored, err := reopened.SetupSettings(context.Background())
+	_ = reopened.Close()
+	if err != nil {
+		t.Fatal(err)
+	}
+	if stored.OBSPassword != "" || stored.StreamerbotPassword != "" || stored.MinecraftKey != "" {
+		t.Fatalf("credentials remained in SQLite: %+v", stored)
+	}
+
+	exportPath := filepath.Join(directory, "export.json")
+	if _, err := service.ExportSettings(context.Background(), exportPath); err != nil {
+		t.Fatal(err)
+	}
+	exported, err := os.ReadFile(exportPath)
+	if err != nil {
+		t.Fatal(err)
+	}
+	for _, secret := range []string{"obs-secret", "streamer-secret", "minecraft-secret"} {
+		if strings.Contains(string(exported), secret) {
+			t.Fatalf("configuration export leaked %q", secret)
+		}
 	}
 }
 

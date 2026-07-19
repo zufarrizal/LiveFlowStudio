@@ -141,3 +141,36 @@ func TestClientKeepsAuthenticatedStateWhenAdminMappingIsMissing(t *testing.T) {
 		t.Fatalf("unexpected pending state: %+v", state)
 	}
 }
+
+func TestClientRevalidateRevokesDisabledAccount(t *testing.T) {
+	enabled := true
+	server := httptest.NewTLSServer(http.HandlerFunc(func(writer http.ResponseWriter, request *http.Request) {
+		switch request.URL.Path {
+		case "/auth/v1/token":
+			_ = json.NewEncoder(writer).Encode(map[string]interface{}{
+				"access_token": "access", "refresh_token": "refresh", "expires_in": 3600,
+				"user": map[string]interface{}{"id": "user-4", "email": "active@example.com", "app_metadata": map[string]interface{}{"tiktok_username": "stale_fallback"}},
+			})
+		case "/rest/v1/rpc/get_my_tiktok_username":
+			if enabled {
+				_, _ = writer.Write([]byte(`"waletagensi"`))
+			} else {
+				_, _ = writer.Write([]byte(`null`))
+			}
+		default:
+			http.NotFound(writer, request)
+		}
+	}))
+	defer server.Close()
+	client, _ := New(server.URL, "publishable-test", NewMemoryVault())
+	client.httpClient = server.Client()
+	state, err := client.SignIn(context.Background(), "active@example.com", "password")
+	if err != nil || !state.Authorized {
+		t.Fatalf("initial authorization failed: state=%+v err=%v", state, err)
+	}
+	enabled = false
+	state, err = client.Revalidate(context.Background())
+	if err != nil || !state.Authenticated || state.Authorized || state.TikTokUsername != "" {
+		t.Fatalf("disabled account stayed authorized: state=%+v err=%v", state, err)
+	}
+}

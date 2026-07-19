@@ -500,6 +500,12 @@ type ConnectionTestResult struct {
 	LatencyMS int64  `json:"latencyMs"`
 }
 
+type KeystrokeSafetyStatus struct {
+	Stopped             bool `json:"stopped"`
+	Active              int  `json:"active"`
+	MaxPressesPerMinute int  `json:"maxPressesPerMinute"`
+}
+
 type TikTokUsernameAccessResult struct {
 	Username string `json:"username"`
 	Allowed  bool   `json:"allowed"`

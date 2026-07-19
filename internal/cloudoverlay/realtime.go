@@ -19,6 +19,8 @@ import (
 
 var ErrRealtimeUnavailable = errors.New("Cloudflare realtime publisher is unavailable")
 
+const publisherReauthorizationInterval = 4 * time.Minute
+
 type RealtimeStatus struct {
 	Connected bool
 	Username  string
@@ -309,7 +311,9 @@ func (p *RealtimePublisher) serveConnection(connection *websocket.Conn, username
 	}()
 
 	heartbeat := time.NewTicker(20 * time.Second)
+	reauthorize := time.NewTimer(publisherReauthorizationInterval)
 	defer heartbeat.Stop()
+	defer reauthorize.Stop()
 	for {
 		select {
 		case <-p.ctx.Done():
@@ -321,6 +325,8 @@ func (p *RealtimePublisher) serveConnection(connection *websocket.Conn, username
 			if changed {
 				return errors.New("publisher username changed")
 			}
+		case <-reauthorize.C:
+			return errors.New("publisher authorization refresh required")
 		case err := <-readErrors:
 			return err
 		case message := <-incoming:

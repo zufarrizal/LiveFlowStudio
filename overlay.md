@@ -189,7 +189,7 @@ Aplikasi desktop mengirim `goals.sync`, `goal.update`, `overlay.job`, `overlay.c
 - Subscriber browser Screen dan Goal selesai dipindahkan dari Supabase Realtime ke WebSocket Cloudflare, termasuk reconnect, heartbeat, initial Goal state, `sessionId`, `sequence`, dan deduplikasi `jobId` pada antrean Screen.
 - Supabase Auth selesai di kode: login email/password invite-only, pemulihan sesi otomatis, refresh token di Windows Credential Manager, dan penguncian username berdasarkan tabel `liveflow_accounts`.
 - Worker memverifikasi access token melalui JWKS Supabase lalu memanggil `get_my_tiktok_username()` menggunakan JWT user. `service_role` tidak digunakan.
-- Aplikasi desktop memasok access token tersebut ke publisher secara otomatis. `PUBLISHER_TOKENS_JSON` dan `LIVEFLOW_CLOUD_PUBLISHER_TOKEN` hanya dipertahankan sebagai fallback migrasi dan tidak perlu dikonfigurasi untuk pembeli.
+- Aplikasi desktop memasok access token Supabase tersebut ke publisher secara otomatis. Tidak ada fallback publisher token atau secret pada URL overlay.
 - Bundle browser production, publisher terautentikasi, WebSocket Screen/Goal, satu Goal, dan Action Screen sudah diverifikasi. Publisher Supabase Realtime lama telah dihapus dari runtime desktop.
 
 ## Media cloud
@@ -261,7 +261,7 @@ Setiap respons dikaitkan ke `requestId`. Potongan video diteruskan sebagai respo
 
 ### Keamanan
 
-- Koneksi publisher utama memakai access token Supabase dari sesi aplikasi dan token tidak diletakkan pada URL overlay. Token statis per username hanya tersedia sebagai fallback migrasi Worker.
+- Koneksi publisher memakai access token Supabase dari sesi aplikasi dan token tidak diletakkan pada URL overlay. Supabase Auth adalah satu-satunya autentikasi publisher.
 - Durable Object hanya menerima satu publisher aktif yang sah untuk username tersebut.
 - Validasi `asset-id`, jenis media, ukuran file, range, origin, dan jumlah request.
 - Jangan menerima path file dari browser. Pemetaan `asset-id` ke path hanya berada di SQLite/aplikasi lokal.

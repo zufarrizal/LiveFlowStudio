@@ -48,21 +48,9 @@ GET /<username>/media/video/<asset-id>
 GET /<username>/media/picture/<asset-id>
 ```
 
-The publisher route requires `Authorization: Bearer <Supabase access token>`. The desktop app supplies it automatically after login. `PUBLISHER_TOKENS_JSON` is retained only as an optional migration fallback:
+The publisher route requires `Authorization: Bearer <Supabase access token>`. The desktop app supplies it automatically after login. Supabase JWT verification and the authenticated username-mapping RPC are the only publisher authorization path. Subscriber routes do not expose publisher credentials, and a newly connected publisher replaces the previous publisher for that username.
 
-```powershell
-npx wrangler secret put PUBLISHER_TOKENS_JSON
-```
-
-Secret value example (do not commit a real token):
-
-```json
-{"waletagensi":"a-long-random-token"}
-```
-
-For legacy-token testing during local Worker development, copy `.dev.vars.example` to `.dev.vars` and replace its sample token. Subscriber routes do not expose publisher credentials. A newly connected publisher replaces the previous publisher for that username.
-
-The desktop application normally uses the current Supabase access token. It reads `LIVEFLOW_CLOUD_PUBLISHER_TOKEN` only when testing the legacy fallback. Publisher messages currently supported by the Durable Object are:
+Publisher messages currently supported by the Durable Object are:
 
 ```text
 goals.sync

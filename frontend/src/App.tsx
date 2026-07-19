@@ -4,7 +4,7 @@ import {
   faBolt, faCommentDots, faHeart, faRightToBracket, faShareNodes, faStar, faTerminal, faUserPlus,
 } from '@fortawesome/free-solid-svg-icons';
 import type {IconDefinition} from '@fortawesome/fontawesome-svg-core';
-import {Check, ChevronDown, Clipboard, LoaderCircle, Pencil, Plus, RefreshCw, Save, Search, Trash2, X} from 'lucide-react';
+import {Check, ChevronDown, Clipboard, LoaderCircle, Pencil, Plus, RefreshCw, Save, Search, ShieldAlert, Trash2, X} from 'lucide-react';
 import './App.css';
 import {ActionEditorModal} from './components/ActionEditorModal';
 import {AppShell} from './components/AppShell';
@@ -20,9 +20,9 @@ import type {ActionItem, ActionPreset, AudienceType, AuthState, EffectType, Even
 import {usesOverlayScreen} from './types';
 import {productionUI} from './productionFeatures';
 import {
-  ConnectLive, CreateActionPreset, DeleteAction, DeleteActionPreset, DeleteEventRule, DisconnectLive, GetAuthState, GetBackendStatus, GetSetupSettings, GetTikTokEventCatalog,
+  ConnectLive, CreateActionPreset, DeleteAction, DeleteActionPreset, DeleteEventRule, DisconnectLive, GetAuthState, GetBackendStatus, GetKeystrokeSafetyStatus, GetSetupSettings, GetTikTokEventCatalog,
   GetTikTokProfile, ListActionPresets, ListActions, ListEventRules, ListOverlayScreens, Login, Logout, RefreshTikTokEventCatalog, RenameActionPreset, SaveAction, SaveEventRule,
-  SelectActionPreset, SetActionsEnabled, SetOverlayQueueLimit, SimulateEvent,
+  SelectActionPreset, SetActionsEnabled, SetKeystrokesStopped, SetOverlayQueueLimit, SimulateEvent,
 } from '../wailsjs/go/main/App';
 import {domain} from '../wailsjs/go/models';
 import {EventsOn} from '../wailsjs/runtime/runtime';
@@ -123,6 +123,7 @@ function ActionsEventsPage() {
   const [catalogError, setCatalogError] = useTransientMessage();
   const [simulating, setSimulating] = useState('');
   const [toasts, setToasts] = useState<ToastItem[]>([]);
+  const [keystrokeSafety, setKeystrokeSafety] = useState({stopped: false, active: 0, maxPressesPerMinute: 120});
   const overlaySettingsDirty = screens.some((screen) => savedQueueLimits[screen.id] !== screen.queueLimit);
   const activePreset = presets.find((preset) => preset.active);
 
@@ -182,7 +183,7 @@ function ActionsEventsPage() {
     let cancelled = false;
     const loadConfiguration = async () => {
       try {
-        const [storedPresets, storedActions, storedEvents, storedScreens, status] = await Promise.all([ListActionPresets(), ListActions(), ListEventRules(), ListOverlayScreens(), GetBackendStatus()]);
+        const [storedPresets, storedActions, storedEvents, storedScreens, status, safety] = await Promise.all([ListActionPresets(), ListActions(), ListEventRules(), ListOverlayScreens(), GetBackendStatus(), GetKeystrokeSafetyStatus()]);
         if (!cancelled) {
           setPresets(storedPresets.map(fromBackendPreset));
           setActions(storedActions.map(fromBackendAction));
@@ -191,6 +192,7 @@ function ActionsEventsPage() {
           setScreens(loadedScreens);
           setSavedQueueLimits(queueLimitsByScreen(loadedScreens));
           setEnabled(status.actionsEnabled);
+          setKeystrokeSafety({stopped: safety.stopped, active: safety.active, maxPressesPerMinute: safety.maxPressesPerMinute});
         }
       } catch (error) {
         if (!cancelled) notify('Configuration load failed', error instanceof Error ? error.message : String(error));
@@ -204,7 +206,10 @@ function ActionsEventsPage() {
       const next = fromBackendScreen(screen);
       setScreens((current) => current.map((item) => item.id === next.id ? {...next, queueLimit: item.queueLimit} : item));
     });
-    return () => {cancelled = true; cancelOverlayListener();};
+    const cancelKeystrokeListener = EventsOn('keystroke.safety', (status: domain.KeystrokeSafetyStatus) => {
+      if (!cancelled) setKeystrokeSafety({stopped: status.stopped, active: status.active, maxPressesPerMinute: status.maxPressesPerMinute});
+    });
+    return () => {cancelled = true; cancelOverlayListener(); cancelKeystrokeListener();};
   }, [notify]);
 
   const refreshSimulatorCatalog = useCallback(async () => {
@@ -354,6 +359,16 @@ function ActionsEventsPage() {
       notify('Global state was not saved', error instanceof Error ? error.message : String(error));
     }
   };
+  const toggleKeystrokeEmergencyStop = async () => {
+    try {
+      const stopped = !keystrokeSafety.stopped;
+      const status = hasWailsRuntime() ? await SetKeystrokesStopped(stopped) : {...keystrokeSafety, stopped};
+      setKeystrokeSafety({stopped: status.stopped, active: status.active, maxPressesPerMinute: status.maxPressesPerMinute});
+      notify(status.stopped ? 'Keystrokes stopped' : 'Keystrokes resumed', status.stopped ? 'Active and queued keystroke Actions are blocked.' : `Safety limit: ${status.maxPressesPerMinute} presses per minute.`);
+    } catch (error) {
+      notify('Keystroke safety was not changed', error instanceof Error ? error.message : String(error));
+    }
+  };
   const toggleAction = async (action: ActionItem, value: boolean) => {
     try {
       const changed = {...action, enabled: value};
@@ -472,6 +487,7 @@ function ActionsEventsPage() {
           <div className="grid-toolbar">
             <button className="create-button" disabled={loadingConfiguration} onClick={() => setActionEditor('new')} type="button"><Plus size={20}/> Create new Action</button>
             <label className="enabled-check"><input type="checkbox" checked={enabled} disabled={loadingConfiguration} onChange={(e) => void toggleActionsEnabled(e.target.checked)}/><span>Enabled</span></label>
+            <button className={`keystroke-stop-button${keystrokeSafety.stopped ? ' stopped' : ''}`} disabled={loadingConfiguration} onClick={() => void toggleKeystrokeEmergencyStop()} title={`Maximum ${keystrokeSafety.maxPressesPerMinute} presses per minute`} type="button"><ShieldAlert size={16}/>{keystrokeSafety.stopped ? 'Resume Keystrokes' : 'Emergency Stop'}</button>
             <label className="grid-search"><Search size={18}/><input aria-label="Search existing actions" value={actionSearch} onChange={(e) => setActionSearch(e.target.value)} placeholder="Search existing actions..."/>{actionSearch && <button aria-label="Clear action search" onClick={() => setActionSearch('')} type="button"><X size={14}/></button>}</label>
           </div>
           <div className="data-grid action-grid">

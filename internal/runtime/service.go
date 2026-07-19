@@ -20,6 +20,7 @@ import (
 	"LiveFlowStudio/internal/domain"
 	"LiveFlowStudio/internal/engine"
 	"LiveFlowStudio/internal/integrations"
+	"LiveFlowStudio/internal/localsecrets"
 	"LiveFlowStudio/internal/mediaassets"
 	"LiveFlowStudio/internal/monitor"
 	"LiveFlowStudio/internal/overlay"
@@ -43,7 +44,7 @@ type Options struct {
 	SupabaseURL            string
 	SupabasePublishableKey string
 	CloudOverlayURL        string
-	CloudPublisherToken    string
+	IntegrationVault       localsecrets.Vault
 }
 
 type Service struct {
@@ -59,6 +60,7 @@ type Service struct {
 	emit               EmitFunc
 	mu                 sync.RWMutex
 	cloudConfigMu      sync.Mutex
+	credentialMu       sync.RWMutex
 	live               bool
 	liveUsername       string
 	sessionID          string
@@ -68,8 +70,15 @@ type Service struct {
 	connectorDone      chan struct{}
 	simulatedID        atomic.Int64
 	minecraftKey       string
+	integrationVault   localsecrets.Vault
+	integrationSecrets localsecrets.IntegrationCredentials
 	keystrokeExecutor  func(context.Context, string, time.Duration, int) error
 	keystrokeQueues    [8]sync.Mutex
+	keystrokeSafetyMu  sync.Mutex
+	keystrokesStopped  bool
+	keystrokeSequence  uint64
+	keystrokeCancels   map[uint64]context.CancelFunc
+	keystrokePresses   []time.Time
 	soundLibrary       *soundlibrary.Client
 	usernameAccess     *accesscontrol.Supabase
 	audioDirectory     string
@@ -93,7 +102,6 @@ func New(parent context.Context, emit EmitFunc) (*Service, error) {
 	}
 	return NewWithOptions(parent, emit, Options{
 		SupabaseURL: projectURL, SupabasePublishableKey: publishableKey, CloudOverlayURL: cloudoverlay.DefaultBaseURL,
-		CloudPublisherToken: strings.TrimSpace(os.Getenv("LIVEFLOW_CLOUD_PUBLISHER_TOKEN")),
 	})
 }
 
@@ -113,13 +121,30 @@ func NewWithOptions(parent context.Context, emit EmitFunc, options Options) (*Se
 		cancel()
 		return nil, err
 	}
+	credentialVault := options.IntegrationVault
+	if credentialVault == nil {
+		if executable := strings.ToLower(filepath.Base(os.Args[0])); strings.HasSuffix(executable, ".test") || strings.HasSuffix(executable, ".test.exe") {
+			credentialVault = localsecrets.NewMemoryVault()
+		} else {
+			credentialVault = localsecrets.NewDefaultVault()
+		}
+	}
+	integrationSecrets, err := migrateIntegrationCredentials(ctx, repo, credentialVault)
+	if err != nil {
+		repo.Close()
+		cancel()
+		return nil, err
+	}
 	s := &Service{ctx: ctx, cancel: cancel, store: repo, ingest: make(chan domain.NormalizedEvent, 10000), emit: emit,
 		eventCatalog: emptyEventCatalog(), soundLibrary: soundlibrary.New(), usernameAccess: usernameAccess,
-		keystrokeExecutor: integrations.SimulateKeystroke,
-		audioDirectory:    filepath.Join(filepath.Dir(repo.Path()), "media", "audio"),
-		pictureDirectory:  filepath.Join(filepath.Dir(repo.Path()), "media", "pictures"),
-		videoDirectory:    filepath.Join(filepath.Dir(repo.Path()), "media", "videos"),
-		giftDirectory:     filepath.Join(filepath.Dir(repo.Path()), "media", "gifts")}
+		keystrokeExecutor:  integrations.SimulateKeystroke,
+		integrationVault:   credentialVault,
+		integrationSecrets: integrationSecrets,
+		keystrokeCancels:   make(map[uint64]context.CancelFunc),
+		audioDirectory:     filepath.Join(filepath.Dir(repo.Path()), "media", "audio"),
+		pictureDirectory:   filepath.Join(filepath.Dir(repo.Path()), "media", "pictures"),
+		videoDirectory:     filepath.Join(filepath.Dir(repo.Path()), "media", "videos"),
+		giftDirectory:      filepath.Join(filepath.Dir(repo.Path()), "media", "gifts")}
 	s.monitor = monitor.New(500, func(item domain.MonitorItem) { s.publish("runtime.monitor", item) })
 	screens, err := repo.ListOverlayScreens(ctx)
 	if err != nil {
@@ -142,14 +167,6 @@ func NewWithOptions(parent context.Context, emit EmitFunc, options Options) (*Se
 		}
 	}
 	s.setupUsername = accesscontrol.NormalizeTikTokUsername(setup.TikTokUsername)
-	if setup.PublicOverlayURL != "" && strings.TrimSpace(options.CloudPublisherToken) != "" {
-		s.cloudRealtime, err = s.newRealtimePublisher(setup.PublicOverlayURL, options.CloudPublisherToken)
-		if err != nil {
-			repo.Close()
-			cancel()
-			return nil, err
-		}
-	}
 	overlayAddress := options.OverlayAddress
 	if overlayAddress == "" {
 		overlayAddress = "127.0.0.1:18080"
@@ -722,6 +739,11 @@ func (s *Service) SaveAction(ctx context.Context, action domain.Action) (domain.
 			action.EffectSettings["alertColor"] = "#dfdfdf"
 		}
 	}
+	if actionHasEffect(action, domain.EffectMinecraft) {
+		if err := integrations.ValidateMinecraftCommandTemplate(settingText(action.EffectSettings, "minecraft")); err != nil {
+			return action, fmt.Errorf("invalid Minecraft command: %w", err)
+		}
+	}
 	if actionHasEffect(action, domain.EffectKeystroke) {
 		normalized, err := integrations.NormalizeKeystroke(settingText(action.EffectSettings, "keystroke"))
 		if err != nil {
@@ -735,9 +757,14 @@ func (s *Service) SaveAction(ctx context.Context, action domain.Action) (domain.
 		if _, err := integrations.KeystrokeRepeatCount(pressCount); err != nil {
 			return action, err
 		}
+		foregroundProcess, err := integrations.NormalizeProcessName(settingText(action.EffectSettings, "keystrokeProcess"))
+		if err != nil {
+			return action, fmt.Errorf("invalid foreground process: %w", err)
+		}
 		action.EffectSettings["keystroke"] = normalized
 		action.EffectSettings["keystrokeHoldMs"] = holdMilliseconds
 		action.EffectSettings["keystrokePressCount"] = pressCount
+		action.EffectSettings["keystrokeProcess"] = foregroundProcess
 	}
 	saved, err := s.store.SaveAction(ctx, action)
 	if err == nil {
@@ -1146,8 +1173,163 @@ func (s *Service) SetOverlayQueueLimit(ctx context.Context, id, limit int) error
 func (s *Service) MonitorItems() []domain.MonitorItem { return s.monitor.List() }
 func (s *Service) ClearMonitor()                      { s.monitor.Clear() }
 
+const maxKeystrokePressesPerMinute = 120
+
+func (s *Service) KeystrokeSafetyStatus() domain.KeystrokeSafetyStatus {
+	s.keystrokeSafetyMu.Lock()
+	defer s.keystrokeSafetyMu.Unlock()
+	return domain.KeystrokeSafetyStatus{
+		Stopped: s.keystrokesStopped, Active: len(s.keystrokeCancels), MaxPressesPerMinute: maxKeystrokePressesPerMinute,
+	}
+}
+
+func (s *Service) SetKeystrokesStopped(stopped bool) domain.KeystrokeSafetyStatus {
+	s.keystrokeSafetyMu.Lock()
+	s.keystrokesStopped = stopped
+	if stopped {
+		for _, cancel := range s.keystrokeCancels {
+			cancel()
+		}
+	}
+	status := domain.KeystrokeSafetyStatus{
+		Stopped: s.keystrokesStopped, Active: len(s.keystrokeCancels), MaxPressesPerMinute: maxKeystrokePressesPerMinute,
+	}
+	s.keystrokeSafetyMu.Unlock()
+	state := "enabled"
+	detail := "Keystroke Actions may run"
+	level := "success"
+	if stopped {
+		state = "stopped"
+		detail = "Active and queued keystrokes were stopped"
+		level = "warning"
+	}
+	s.monitor.Add("security", "Keystroke safety "+state, detail, level)
+	s.publish("keystroke.safety", status)
+	return status
+}
+
+func (s *Service) runKeystroke(ctx context.Context, value string, hold time.Duration, presses int) error {
+	now := time.Now()
+	cutoff := now.Add(-time.Minute)
+	s.keystrokeSafetyMu.Lock()
+	if s.keystrokesStopped {
+		s.keystrokeSafetyMu.Unlock()
+		return errors.New("keystroke emergency stop is active")
+	}
+	firstCurrent := 0
+	for firstCurrent < len(s.keystrokePresses) && s.keystrokePresses[firstCurrent].Before(cutoff) {
+		firstCurrent++
+	}
+	s.keystrokePresses = append(s.keystrokePresses[:0], s.keystrokePresses[firstCurrent:]...)
+	if len(s.keystrokePresses)+presses > maxKeystrokePressesPerMinute {
+		s.keystrokeSafetyMu.Unlock()
+		return fmt.Errorf("keystroke rate limit exceeded: maximum %d presses per minute", maxKeystrokePressesPerMinute)
+	}
+	for index := 0; index < presses; index++ {
+		s.keystrokePresses = append(s.keystrokePresses, now)
+	}
+	s.keystrokeSequence++
+	id := s.keystrokeSequence
+	executionContext, cancel := context.WithCancel(ctx)
+	s.keystrokeCancels[id] = cancel
+	s.keystrokeSafetyMu.Unlock()
+	defer func() {
+		cancel()
+		s.keystrokeSafetyMu.Lock()
+		delete(s.keystrokeCancels, id)
+		s.keystrokeSafetyMu.Unlock()
+	}()
+	if s.keystrokeExecutor == nil {
+		return errors.New("keystroke executor is unavailable")
+	}
+	return s.keystrokeExecutor(executionContext, value, hold, presses)
+}
+
+func credentialsFromSetup(settings domain.SetupSettings) localsecrets.IntegrationCredentials {
+	return localsecrets.IntegrationCredentials{
+		OBSPassword:         strings.TrimSpace(settings.OBSPassword),
+		StreamerbotPassword: strings.TrimSpace(settings.StreamerbotPassword),
+		MinecraftKey:        strings.TrimSpace(settings.MinecraftKey),
+	}
+}
+
+func clearIntegrationCredentials(settings *domain.SetupSettings) {
+	settings.OBSPassword = ""
+	settings.StreamerbotPassword = ""
+	settings.MinecraftKey = ""
+}
+
+func applyIntegrationCredentials(settings *domain.SetupSettings, credentials localsecrets.IntegrationCredentials) {
+	settings.OBSPassword = credentials.OBSPassword
+	settings.StreamerbotPassword = credentials.StreamerbotPassword
+	settings.MinecraftKey = credentials.MinecraftKey
+}
+
+func migrateIntegrationCredentials(ctx context.Context, repo *store.Store, vault localsecrets.Vault) (localsecrets.IntegrationCredentials, error) {
+	credentials, err := vault.Load()
+	if errors.Is(err, localsecrets.ErrNotFound) {
+		credentials = localsecrets.IntegrationCredentials{}
+	} else if err != nil {
+		return credentials, fmt.Errorf("load integration credentials from Windows Credential Manager: %w", err)
+	}
+	settings, err := repo.SetupSettings(ctx)
+	if err != nil {
+		return credentials, err
+	}
+	legacy := credentialsFromSetup(settings)
+	if legacy.Empty() {
+		return credentials, nil
+	}
+	if legacy.OBSPassword != "" {
+		credentials.OBSPassword = legacy.OBSPassword
+	}
+	if legacy.StreamerbotPassword != "" {
+		credentials.StreamerbotPassword = legacy.StreamerbotPassword
+	}
+	if legacy.MinecraftKey != "" {
+		credentials.MinecraftKey = legacy.MinecraftKey
+	}
+	if err := vault.Save(credentials); err != nil {
+		return credentials, fmt.Errorf("migrate integration credentials to Windows Credential Manager: %w", err)
+	}
+	clearIntegrationCredentials(&settings)
+	if _, err := repo.SaveSetupSettings(ctx, settings); err != nil {
+		return credentials, fmt.Errorf("remove migrated credentials from SQLite: %w", err)
+	}
+	return credentials, nil
+}
+
+func (s *Service) saveSetupSettings(ctx context.Context, settings domain.SetupSettings) (domain.SetupSettings, error) {
+	if err := settings.Validate(); err != nil {
+		return settings, err
+	}
+	credentials := credentialsFromSetup(settings)
+	if err := s.integrationVault.Save(credentials); err != nil {
+		return settings, fmt.Errorf("save integration credentials in Windows Credential Manager: %w", err)
+	}
+	s.credentialMu.Lock()
+	s.integrationSecrets = credentials
+	s.credentialMu.Unlock()
+	redacted := settings
+	clearIntegrationCredentials(&redacted)
+	saved, err := s.store.SaveSetupSettings(ctx, redacted)
+	if err != nil {
+		return settings, err
+	}
+	applyIntegrationCredentials(&saved, credentials)
+	return saved, nil
+}
+
 func (s *Service) SetupSettings(ctx context.Context) (domain.SetupSettings, error) {
-	return s.store.SetupSettings(ctx)
+	settings, err := s.store.SetupSettings(ctx)
+	if err != nil {
+		return settings, err
+	}
+	s.credentialMu.RLock()
+	secrets := s.integrationSecrets
+	s.credentialMu.RUnlock()
+	applyIntegrationCredentials(&settings, secrets)
+	return settings, nil
 }
 
 func (s *Service) ConfigureCloudAuth(ctx context.Context, accessToken, userID, username string) error {
@@ -1163,7 +1345,7 @@ func (s *Service) ConfigureCloudAuth(ctx context.Context, accessToken, userID, u
 	if err := s.engine.Refresh(ctx); err != nil {
 		return err
 	}
-	settings, err := s.store.SetupSettings(ctx)
+	settings, err := s.SetupSettings(ctx)
 	if err != nil {
 		return err
 	}
@@ -1171,7 +1353,7 @@ func (s *Service) ConfigureCloudAuth(ctx context.Context, accessToken, userID, u
 		settings.PublicOverlayURL = cloudoverlay.DefaultBaseURL
 	}
 	settings.TikTokUsername = username
-	saved, err := s.store.SaveSetupSettings(ctx, settings)
+	saved, err := s.saveSetupSettings(ctx, settings)
 	if err != nil {
 		return err
 	}
@@ -1239,7 +1421,7 @@ func (s *Service) SaveSetupSettings(ctx context.Context, settings domain.SetupSe
 			return settings, err
 		}
 	}
-	saved, err := s.store.SaveSetupSettings(ctx, settings)
+	saved, err := s.saveSetupSettings(ctx, settings)
 	if err == nil {
 		err = s.engine.Refresh(ctx)
 	}
@@ -1369,14 +1551,15 @@ func (s *Service) executeEffects(ctx context.Context, job domain.ExecutionJob) e
 			if !ok {
 				rawCommand = job.Settings["minecraft"]
 			}
-			command := strings.TrimSpace(fmt.Sprint(rawCommand))
-			if command == "" || command == "<nil>" {
+			commandTemplate := strings.TrimSpace(fmt.Sprint(rawCommand))
+			if commandTemplate == "" || commandTemplate == "<nil>" {
 				return errors.New("Minecraft command is empty")
 			}
-			for key, value := range job.Context {
-				command = strings.ReplaceAll(command, "{"+key+"}", value)
+			command, renderErr := integrations.RenderMinecraftCommand(commandTemplate, job.Context)
+			if renderErr != nil {
+				return fmt.Errorf("render Minecraft command: %w", renderErr)
 			}
-			settings, err := s.store.SetupSettings(ctx)
+			settings, err := s.SetupSettings(ctx)
 			if err != nil {
 				return fmt.Errorf("load Minecraft settings: %w", err)
 			}
@@ -1413,11 +1596,16 @@ func (s *Service) executeEffects(ctx context.Context, job domain.ExecutionJob) e
 			if settingsErr != nil {
 				return fmt.Errorf("load keystroke settings: %w", settingsErr)
 			}
+			expectedProcess := settingText(job.Settings, "keystrokeProcess")
 			execute := func() error {
-				if s.keystrokeExecutor == nil {
-					return errors.New("keystroke executor is unavailable")
+				actualProcess, matches, processErr := integrations.ForegroundProcessMatches(expectedProcess)
+				if processErr != nil {
+					return fmt.Errorf("check foreground process: %w", processErr)
 				}
-				return s.keystrokeExecutor(ctx, normalized, holdDuration, pressCount)
+				if !matches {
+					return fmt.Errorf("keystroke blocked: foreground process is %s, expected %s", actualProcess, expectedProcess)
+				}
+				return s.runKeystroke(ctx, normalized, holdDuration, pressCount)
 			}
 			if setupSettings.QueueKeystrokesByScreen {
 				screenIndex := job.Screen - 1
@@ -1578,6 +1766,12 @@ func (s *Service) ImportSettings(ctx context.Context, path string) (domain.Impor
 	var archive domain.ConfigArchive
 	if err := decoder.Decode(&archive); err != nil {
 		return result, fmt.Errorf("decode configuration: %w", err)
+	}
+	clearIntegrationCredentials(&archive.Setup)
+	for index := range archive.Actions {
+		if actionHasEffect(archive.Actions[index], domain.EffectKeystroke) || actionHasEffect(archive.Actions[index], domain.EffectMinecraft) {
+			archive.Actions[index].Enabled = false
+		}
 	}
 	currentSetup, err := s.store.SetupSettings(ctx)
 	if err != nil {

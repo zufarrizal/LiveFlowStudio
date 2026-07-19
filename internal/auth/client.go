@@ -76,16 +76,22 @@ func (c *Client) Start(parent context.Context) {
 	ctx, cancel := context.WithCancel(parent)
 	c.cancel = cancel
 	go func() {
-		ticker := time.NewTicker(time.Minute)
-		defer ticker.Stop()
+		refreshTicker := time.NewTicker(time.Minute)
+		revalidationTicker := time.NewTicker(5 * time.Minute)
+		defer refreshTicker.Stop()
+		defer revalidationTicker.Stop()
 		for {
 			select {
 			case <-ctx.Done():
 				return
-			case <-ticker.C:
+			case <-refreshTicker.C:
 				refreshCtx, refreshCancel := context.WithTimeout(ctx, 20*time.Second)
 				_, _ = c.RefreshIfNeeded(refreshCtx)
 				refreshCancel()
+			case <-revalidationTicker.C:
+				validationCtx, validationCancel := context.WithTimeout(ctx, 20*time.Second)
+				_, _ = c.Revalidate(validationCtx)
+				validationCancel()
 			}
 		}
 	}()
@@ -157,6 +163,18 @@ func (c *Client) RefreshIfNeeded(ctx context.Context) (domain.AuthState, error) 
 	return c.refreshAndResolve(ctx, true)
 }
 
+// Revalidate checks the authoritative Supabase account mapping even while the
+// current access token is still valid. This promptly applies Admin disable,
+// expiry, deletion, and username reassignment changes.
+func (c *Client) Revalidate(ctx context.Context) (domain.AuthState, error) {
+	c.opMu.Lock()
+	defer c.opMu.Unlock()
+	if c.currentSession() == nil {
+		return c.CachedState(), nil
+	}
+	return c.refreshAndResolve(ctx, false)
+}
+
 func (c *Client) SignOut(ctx context.Context) error {
 	c.opMu.Lock()
 	defer c.opMu.Unlock()
@@ -224,9 +242,6 @@ func (c *Client) assignedTikTokUsername(ctx context.Context, current *session) (
 	err := c.request(ctx, http.MethodPost, "/rest/v1/rpc/get_my_tiktok_username", current.AccessToken, map[string]interface{}{}, &username)
 	if err == nil && username != nil {
 		return normalizeUsername(*username), nil
-	}
-	if fallback, ok := current.User.AppMetadata["tiktok_username"].(string); ok && normalizeUsername(fallback) != "" {
-		return normalizeUsername(fallback), nil
 	}
 	if err != nil {
 		return "", err
