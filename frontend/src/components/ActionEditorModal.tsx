@@ -5,6 +5,7 @@ import {Modal} from './Modal';
 import {SoundLibraryModal} from './SoundLibraryModal';
 import {SelectPictureFile, SelectVideoFile} from '../../wailsjs/go/main/App';
 import {useTransientMessage} from '../hooks/useTransientMessage';
+import {productionActionEffects, productionUI} from '../productionFeatures';
 
 type Props = {action?: ActionItem; onClose: () => void; onSave: (action: ActionItem) => void | Promise<void>};
 
@@ -40,7 +41,7 @@ const recordedKeyName = (event: KeyboardEvent): string | null => {
   return names[event.code] ?? null;
 };
 
-const effects: {id: EffectType; label: string}[] = [
+const allEffects: {id: EffectType; label: string}[] = [
   {id: 'animation', label: 'Show Animation'},
   {id: 'picture', label: 'Show Picture / GIF'},
   {id: 'audio', label: 'Play Audio'},
@@ -60,6 +61,8 @@ const effects: {id: EffectType; label: string}[] = [
   {id: 'streamerbot', label: 'Streamer.bot Action'},
   {id: 'timer-control', label: 'Control Timer'},
 ];
+
+const effects = allEffects.filter((effect) => productionActionEffects.has(effect.id));
 
 const blank = (): ActionItem => ({
   id: `action-${crypto.randomUUID()}`, name: '', description: '', enabled: true, effects: [],
@@ -162,12 +165,12 @@ export function ActionEditorModal({action, onClose, onSave}: Props) {
   const config = (id: EffectType) => {
     if (!form.effects.includes(id)) return null;
     switch (id) {
-      case 'animation': return <div className="conditional-config"><label>Animation<select value={String(settings.animation ?? '')} onChange={(e) => setSetting('animation', e.target.value)}><option value="">Select animation...</option><option>Confetti</option><option>Fireworks</option><option>Hearts</option></select></label><button className="field-button" type="button">Open Animation Library</button></div>;
+      case 'animation': return <div className="conditional-config"><label>Animation<select value={String(settings.animation ?? '')} onChange={(e) => setSetting('animation', e.target.value)}><option value="">Select animation...</option><option>Confetti</option><option>Fireworks</option><option>Hearts</option></select></label>{productionUI.animationLibrary && <button className="field-button" type="button">Open Animation Library</button>}</div>;
       case 'picture': return <div className="conditional-config media-config"><label>Picture / GIF file<input readOnly value={String(settings.pictureName ?? '')} placeholder="Choose PNG, JPG, GIF, or WebP..."/><small className={`audio-save-hint${pictureError ? ' error' : ''}`}>{pictureError || (settings.pictureAsset ? 'The picture is saved locally.' : settings.pictureSourcePath ? 'The picture will be copied locally when you save.' : 'No picture selected.')}</small></label><button className="field-button" disabled={selectingPicture} onClick={() => void choosePicture()} type="button">{selectingPicture ? 'Opening...' : 'Browse...'}</button></div>;
       case 'audio': return <div className="conditional-config media-config"><label>Selected audio<input readOnly value={String(settings.audioName ?? '')} placeholder="Choose a sound from the library..."/><small className="audio-save-hint">{settings.audioAsset ? 'Downloaded audio is available locally.' : settings.audioSourceURL ? 'This audio will be downloaded when you save.' : 'No audio selected.'}</small></label><button className="field-button" onClick={() => setSoundLibraryOpen(true)} type="button">Open Sound Library</button></div>;
       case 'video': return <div className="conditional-config media-config"><label>Video file<input readOnly value={String(settings.videoName ?? '')} placeholder="Choose MP4, WebM, OGV, or M4V..."/><small className={`audio-save-hint${videoError ? ' error' : ''}`}>{videoError || (settings.videoAsset ? 'The video is saved locally.' : settings.videoSourcePath ? 'The video will be copied locally when you save.' : 'No video selected.')}</small></label><button className="field-button" disabled={selectingVideo} onClick={() => void chooseVideo()} type="button">{selectingVideo ? 'Opening...' : 'Browse...'}</button></div>;
       case 'youtube': return <div className="conditional-config"><label>YouTube URL<input value={String(settings.youtube ?? '')} onChange={(e) => setSetting('youtube', e.target.value)} placeholder="https://www.youtube.com/watch?v=..."/></label></div>;
-      case 'alert': return <div className="conditional-config"><label>Alert Text<input value={String(settings.alertText ?? defaultAlertText)} onChange={(e) => setSetting('alertText', e.target.value)}/></label><label>Text Color<input type="color" value={String(settings.alertColor ?? defaultAlertColor)} onChange={(e) => setSetting('alertColor', e.target.value)}/></label><button className="field-button" type="button">Global Overlay Settings</button></div>;
+      case 'alert': return <div className="conditional-config"><label>Alert Text<input value={String(settings.alertText ?? defaultAlertText)} onChange={(e) => setSetting('alertText', e.target.value)}/></label><label>Text Color<input type="color" value={String(settings.alertColor ?? defaultAlertColor)} onChange={(e) => setSetting('alertColor', e.target.value)}/></label>{productionUI.globalOverlaySettings && <button className="field-button" type="button">Global Overlay Settings</button>}</div>;
       case 'tts': return <div className="conditional-config stacked"><label>Text to read<input value={String(settings.ttsText ?? 'Welcome {username}!')} onChange={(e) => setSetting('ttsText', e.target.value)}/></label><label>Voice<select><option>Default Voice</option><option>English Female</option><option>English Male</option></select></label><label>Voice speed <output>{String(settings.ttsSpeed ?? 50)}</output><input type="range" min="0" max="100" value={Number(settings.ttsSpeed ?? 50)} onChange={(e) => setSetting('ttsSpeed', Number(e.target.value))}/></label><label>Voice pitch <output>{String(settings.ttsPitch ?? 50)}</output><input type="range" min="0" max="100" value={Number(settings.ttsPitch ?? 50)} onChange={(e) => setSetting('ttsPitch', Number(e.target.value))}/></label><label className="simple-check"><input type="checkbox"/> Random Voice</label><button className="field-button" type="button">Test</button></div>;
       case 'chatbot': return <div className="conditional-config"><label>Chatbot Message<input value={String(settings.chatbot ?? 'Welcome to my broadcast!')} onChange={(e) => setSetting('chatbot', e.target.value)}/></label></div>;
       case 'obs-scene': return <div className="conditional-config"><label>OBS Scene<select><option>Select...</option><option>Main Scene</option><option>BRB Scene</option></select></label><button className="field-button" type="button">OBS Settings</button></div>;
@@ -222,9 +225,9 @@ export function ActionEditorModal({action, onClose, onSave}: Props) {
           {usesOverlay ? <label><span>Overlay Screen</span><select value={form.screen} onChange={(e) => update('screen', Number(e.target.value))}>{Array.from({length: 8}, (_, index) => <option key={index} value={index + 1}>Screen {index + 1}</option>)}</select></label> : <div className="local-action-note">This Action runs on the local PC and is not sent to an Overlay Screen.</div>}
           <label><span>Global Cooldown</span><span className="input-suffix"><input type="number" min="0" value={form.globalCooldown} onChange={(e) => update('globalCooldown', Number(e.target.value))}/><em>seconds</em></span></label>
           <label><span>User Cooldown</span><span className="input-suffix"><input type="number" min="0" value={form.userCooldown} onChange={(e) => update('userCooldown', Number(e.target.value))}/><em>seconds</em></span></label>
-          <label className="plain-setting"><span>Enable Fade-In/Out</span><input type="checkbox" checked={form.fade} onChange={(e) => update('fade', e.target.checked)}/></label>
+          {productionUI.actionFade && <label className="plain-setting"><span>Enable Fade-In/Out</span><input type="checkbox" checked={form.fade} onChange={(e) => update('fade', e.target.checked)}/></label>}
           <label className="plain-setting"><span>Repeat with gift combos</span><input type="checkbox" checked={form.repeatGiftCombo} onChange={(e) => update('repeatGiftCombo', e.target.checked)}/></label>
-          <label className="plain-setting"><span>Skip on next action</span><input type="checkbox" checked={form.skipOnNext} onChange={(e) => update('skipOnNext', e.target.checked)}/></label>
+          {productionUI.actionSkipOnNext && <label className="plain-setting"><span>Skip on next action</span><input type="checkbox" checked={form.skipOnNext} onChange={(e) => update('skipOnNext', e.target.checked)}/></label>}
           <label><span>Description</span><textarea value={form.description} onChange={(e) => update('description', e.target.value)} placeholder="Optional description"/></label>
         </div>
       </div>

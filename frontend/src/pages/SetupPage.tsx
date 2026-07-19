@@ -11,6 +11,7 @@ import {
   TestStreamerbotConnection,
 } from '../../wailsjs/go/main/App';
 import {domain} from '../../wailsjs/go/models';
+import {productionSetupSections, productionUI} from '../productionFeatures';
 
 type SetupPageProps = {
   accountEmail: string;
@@ -35,13 +36,15 @@ const defaults: SetupSettings = {
   tiktokLanguage: 'en-US',
 };
 
-const sections = [
+const allSections = [
   ['connect', 'Connect TikTok Account'], ['points', 'Points System'], ['subscriber', 'Subscriber Bonus'],
   ['levels', 'Level Settings'], ['obs', 'OBS Connection'], ['streamerbot', 'Streamer.bot Connection'],
   ['minecraft', 'Minecraft Connection'], ['reset', 'Reset Points'],
   ['account', 'Your Account'], ['transfer', 'Import / Export Settings'],
   ['advanced', 'Advanced Settings'], ['debug', 'Debug Options'],
 ] as const;
+
+const sections = allSections.filter(([id]) => productionSetupSections.has(id));
 
 const hasWailsRuntime = () => Boolean((window as typeof window & {go?: unknown}).go);
 
@@ -223,7 +226,7 @@ export function SetupPage({accountEmail, assignedUsername, live, connecting, onL
       </aside>
 
       <div className="setup-content">
-        <div className="desktop-banner">Get the free <strong>LiveFlow Desktop App</strong> for Windows to enjoy additional features and stability improvements!</div>
+        {productionUI.setupDesktopBanner && <div className="desktop-banner">Get the free <strong>LiveFlow Desktop App</strong> for Windows to enjoy additional features and stability improvements!</div>}
         <header className="setup-heading"><div><h1>Setup</h1><p>Here you can define the basic settings.</p></div><button className="save-settings-button" disabled={!dirty || saving || loading} onClick={save} type="button">{saving ? <LoaderCircle className="spin" size={17}/> : <Save size={17}/>}Save settings</button></header>
 
         {loading ? <div className="setup-loading"><LoaderCircle className="spin"/>Loading configuration...</div> : <>
@@ -235,9 +238,9 @@ export function SetupPage({accountEmail, assignedUsername, live, connecting, onL
 
           <section className="setup-card" id="setup-levels"><h2>Level Settings</h2><p>Viewers increase their level by collecting points. The multiplier raises the required points with each level.</p><div className="two-field-grid"><label><span>Level Points</span><input type="number" min="1" value={settings.levelPoints} onChange={(event) => patch('levelPoints', Number(event.target.value))}/></label><label><span>Level Multiplier</span><input type="number" min="1" step="0.1" value={settings.levelMultiplier} onChange={(event) => patch('levelMultiplier', Number(event.target.value))}/></label></div><button className="text-button" onClick={() => notify('Level preview', `Level 2 requires approximately ${Math.round(settings.levelPoints * settings.levelMultiplier)} ${settings.currencyName}.`)} type="button">Show list of levels <ChevronRight size={14}/></button></section>
 
-          <section className="setup-card" id="setup-obs"><h2>OBS Connection</h2><p>Control OBS to switch scenes and sources automatically from your Actions.</p><p>OBS 28 or newer is required. Enable the WebSocket Server in Tools → WebSocket Server Settings.</p><ConnectionFields kind="OBS" address={settings.obsAddress} port={settings.obsPort} onAddress={(value) => patch('obsAddress', value)} onPort={(value) => patch('obsPort', value)} password={settings.obsPassword} onPassword={(value) => patch('obsPassword', value)} onTest={() => testConnection('OBS')} testing={testing === 'OBS'}/></section>
+          {productionUI.setupOBS && <section className="setup-card" id="setup-obs"><h2>OBS Connection</h2><p>Control OBS to switch scenes and sources automatically from your Actions.</p><p>OBS 28 or newer is required. Enable the WebSocket Server in Tools → WebSocket Server Settings.</p><ConnectionFields kind="OBS" address={settings.obsAddress} port={settings.obsPort} onAddress={(value) => patch('obsAddress', value)} onPort={(value) => patch('obsPort', value)} password={settings.obsPassword} onPassword={(value) => patch('obsPassword', value)} onTest={() => testConnection('OBS')} testing={testing === 'OBS'}/></section>}
 
-          <section className="setup-card" id="setup-streamerbot"><h2>Streamer.bot Connection</h2><p>Trigger Streamer.bot Actions through your LiveFlow Actions &amp; Events.</p><p>Activate the WebSocket Server in Streamer.bot under Servers/Clients.</p><ConnectionFields kind="Streamer.bot" address={settings.streamerbotAddress} port={settings.streamerbotPort} onAddress={(value) => patch('streamerbotAddress', value)} onPort={(value) => patch('streamerbotPort', value)} password={settings.streamerbotPassword} onPassword={(value) => patch('streamerbotPassword', value)} onTest={() => testConnection('Streamer.bot')} testing={testing === 'Streamer.bot'} extraField={<label><span>Endpoint</span><input value={settings.streamerbotEndpoint} onChange={(event) => patch('streamerbotEndpoint', event.target.value)} placeholder="/"/></label>}/></section>
+          {productionUI.setupStreamerbot && <section className="setup-card" id="setup-streamerbot"><h2>Streamer.bot Connection</h2><p>Trigger Streamer.bot Actions through your LiveFlow Actions &amp; Events.</p><p>Activate the WebSocket Server in Streamer.bot under Servers/Clients.</p><ConnectionFields kind="Streamer.bot" address={settings.streamerbotAddress} port={settings.streamerbotPort} onAddress={(value) => patch('streamerbotAddress', value)} onPort={(value) => patch('streamerbotPort', value)} password={settings.streamerbotPassword} onPassword={(value) => patch('streamerbotPassword', value)} onTest={() => testConnection('Streamer.bot')} testing={testing === 'Streamer.bot'} extraField={<label><span>Endpoint</span><input value={settings.streamerbotEndpoint} onChange={(event) => patch('streamerbotEndpoint', event.target.value)} placeholder="/"/></label>}/></section>}
 
           <section className="setup-card" id="setup-minecraft"><h2>Minecraft Connection</h2><p>Control Minecraft to summon mobs or execute commands from your Actions.</p><div className="integration-note"><Gamepad2 size={22}/><span>Use either a local client mod or a compatible server plugin. Do not activate both at the same time.</span><ExternalLink size={16}/></div><ConnectionFields kind="Minecraft" address={settings.minecraftAddress} port={settings.minecraftPort} onAddress={(value) => patch('minecraftAddress', value)} onPort={(value) => patch('minecraftPort', value)} password={settings.minecraftKey} onPassword={(value) => patch('minecraftKey', value)} onTest={() => testConnection('Minecraft')} testing={testing === 'Minecraft'} extraField={<label><span>Player Name</span><input value={settings.minecraftPlayer} onChange={(event) => patch('minecraftPlayer', event.target.value)} placeholder="@a"/><small>Required for server plugins. Upper and lower case matter.</small></label>}/></section>
 
@@ -247,9 +250,9 @@ export function SetupPage({accountEmail, assignedUsername, live, connecting, onL
 
           <section className="setup-card" id="setup-transfer"><h2>Import / Export Settings</h2><p>Move the current profile configuration between desktop installations. Event data and point balances are never included.</p><div className="button-row"><button className="secondary-button" onClick={importConfiguration} type="button"><Upload size={16}/>Import Settings from file</button><button className="secondary-button" onClick={exportConfiguration} type="button"><Download size={16}/>Export Settings</button></div></section>
 
-          <section className="setup-card" id="setup-advanced"><h2>Advanced Settings</h2><div className="advanced-list"><ToggleRow checked={settings.useLocalizedGiftNames} label="Use localized gift names in overlays" onChange={(value) => patch('useLocalizedGiftNames', value)}/><ToggleRow checked={settings.useDisplayNames} label="Use display names of users in overlays (instead of @handles)" onChange={(value) => patch('useDisplayNames', value)}/><ToggleRow checked={settings.processFirstEmoteOnly} label="Process only first emote of message by Actions & Events" onChange={(value) => patch('processFirstEmoteOnly', value)}/><ToggleRow checked={settings.queueKeystrokesByScreen} label="Queue keystrokes by action screen" onChange={(value) => patch('queueKeystrokesByScreen', value)}/></div><label className="wide-field"><span>TikTok Language</span><input value={settings.tiktokLanguage} onChange={(event) => patch('tiktokLanguage', event.target.value)} placeholder="en-US"/><small>Use a language-country code such as en-US or id-ID.</small></label></section>
+          <section className="setup-card" id="setup-advanced"><h2>Advanced Settings</h2><div className="advanced-list">{productionUI.setupLocalization && <><ToggleRow checked={settings.useLocalizedGiftNames} label="Use localized gift names in overlays" onChange={(value) => patch('useLocalizedGiftNames', value)}/><ToggleRow checked={settings.useDisplayNames} label="Use display names of users in overlays (instead of @handles)" onChange={(value) => patch('useDisplayNames', value)}/><ToggleRow checked={settings.processFirstEmoteOnly} label="Process only first emote of message by Actions & Events" onChange={(value) => patch('processFirstEmoteOnly', value)}/></>}<ToggleRow checked={settings.queueKeystrokesByScreen} label="Queue keystrokes by action screen" onChange={(value) => patch('queueKeystrokesByScreen', value)}/></div>{productionUI.setupLocalization && <label className="wide-field"><span>TikTok Language</span><input value={settings.tiktokLanguage} onChange={(event) => patch('tiktokLanguage', event.target.value)} placeholder="en-US"/><small>Use a language-country code such as en-US or id-ID.</small></label>}</section>
 
-          <section className="setup-card" id="setup-debug"><h2>Debug Options</h2><div className="debug-box"><AlertTriangle size={25}/><div><strong>Use these options only when troubleshooting.</strong><p>Debug mode never writes raw TikTok events to disk.</p></div><button className="secondary-button" onClick={() => notify('Debug monitor ready', 'Use Live Monitor to inspect redacted runtime summaries.')} type="button"><Server size={16}/>Open Live Monitor</button></div></section>
+          {productionUI.setupDebug && <section className="setup-card" id="setup-debug"><h2>Debug Options</h2><div className="debug-box"><AlertTriangle size={25}/><div><strong>Use these options only when troubleshooting.</strong><p>Debug mode never writes raw TikTok events to disk.</p></div><button className="secondary-button" onClick={() => notify('Debug monitor ready', 'Use Live Monitor to inspect redacted runtime summaries.')} type="button"><Server size={16}/>Open Live Monitor</button></div></section>}
 
           <div className="settings-save-bar"><span>{dirty ? 'You have unsaved Setup changes.' : 'All Setup settings are saved.'}</span><button className="save-settings-button" disabled={!dirty || saving} onClick={save} type="button">{saving ? <LoaderCircle className="spin" size={17}/> : <Save size={17}/>}Save settings</button></div>
         </>}

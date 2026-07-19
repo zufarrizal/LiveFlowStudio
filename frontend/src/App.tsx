@@ -4,7 +4,7 @@ import {
   faBolt, faCommentDots, faHeart, faRightToBracket, faShareNodes, faStar, faTerminal, faUserPlus,
 } from '@fortawesome/free-solid-svg-icons';
 import type {IconDefinition} from '@fortawesome/fontawesome-svg-core';
-import {Check, ChevronDown, Clipboard, LoaderCircle, Pencil, Plus, RefreshCw, Save, Search, Trash2, TriangleAlert, X} from 'lucide-react';
+import {Check, ChevronDown, Clipboard, LoaderCircle, Pencil, Plus, RefreshCw, Save, Search, Trash2, X} from 'lucide-react';
 import './App.css';
 import {ActionEditorModal} from './components/ActionEditorModal';
 import {AppShell} from './components/AppShell';
@@ -18,6 +18,7 @@ import {SetupPage} from './pages/SetupPage';
 import {initialScreens, initialTimers} from './mockData';
 import type {ActionItem, ActionPreset, AudienceType, AuthState, EffectType, EventRule, OverlayScreen, SetupSettings, TikTokEventCatalog, TimerRule, ToastItem, TriggerType} from './types';
 import {usesOverlayScreen} from './types';
+import {productionUI} from './productionFeatures';
 import {
   ConnectLive, CreateActionPreset, DeleteAction, DeleteActionPreset, DeleteEventRule, DisconnectLive, GetAuthState, GetBackendStatus, GetSetupSettings, GetTikTokEventCatalog,
   GetTikTokProfile, ListActionPresets, ListActions, ListEventRules, ListOverlayScreens, Login, Logout, RefreshTikTokEventCatalog, RenameActionPreset, SaveAction, SaveEventRule,
@@ -98,7 +99,7 @@ const audienceLabels: Record<string, string> = {
 const queueLimitsByScreen = (screens: OverlayScreen[]) => Object.fromEntries(screens.map((screen) => [screen.id, screen.queueLimit])) as Record<number, number>;
 type ShellProfile = {username: string; nickname: string; avatarUrl: string};
 
-function ActionsEventsPage({onNavigate}: {onNavigate: (module: string) => void}) {
+function ActionsEventsPage() {
   const [enabled, setEnabled] = useState(true);
   const [presets, setPresets] = useState<ActionPreset[]>([]);
   const [presetBusy, setPresetBusy] = useState(false);
@@ -464,8 +465,6 @@ function ActionsEventsPage({onNavigate}: {onNavigate: (module: string) => void})
           </div>
         </section>
 
-        <div className="setup-warning"><TriangleAlert size={17}/><span>Please run the <button onClick={() => onNavigate('Setup')} type="button">Setup</button> first to create your free LiveFlow account!</span></div>
-
         <section className="reference-section actions-section">
           <h2>Actions</h2>
           <p>What do you want to happen? Here you can create new actions and edit the existing ones.</p>
@@ -499,11 +498,11 @@ function ActionsEventsPage({onNavigate}: {onNavigate: (module: string) => void})
           <div className="data-grid overlay-table"><table><thead><tr><th>Screen Name</th><th>Screen URL (widget for OBS or Live Studio)</th><th>Max. queue length</th><th>Status</th></tr></thead><tbody>{screens.map((screen) => <tr key={screen.id}><td>Screen {screen.id}</td><td><button className="url-button" disabled={!screen.url || loadingConfiguration} onClick={() => copyUrl(screen)} title="Copy URL" type="button">{overlayUrl(screen)} <Clipboard size={13}/></button></td><td><input aria-label={`Screen ${screen.id} queue length`} type="number" min="0" max="1000" step="1" value={screen.queueLimit} onChange={(e) => updateQueue(screen.id, Number(e.target.value))}/></td><td><span className={`screen-status ${screen.status}`}>{screenStatusLabel(screen)}</span></td></tr>)}</tbody></table></div>
         </section>
 
-        <section className="reference-section">
+        {productionUI.timerRules && <section className="reference-section">
           <h2>Timer</h2><p>You can execute your actions in adjustable time intervals.</p><p>The timer starts as soon as you are live.</p>
           <div className="grid-toolbar"><button className="create-button" onClick={() => setTimers((old) => [...old, {id: crypto.randomUUID(), active: true, interval: 5, actionId: ''}])} type="button"><Plus size={20}/> Create new Timer</button></div>
           <div className="data-grid timer-grid"><table><thead><tr><th/><th>Active</th><th>Interval (minutes)</th><th>Action to execute</th><th/></tr></thead><tbody>{timers.map((timer) => <tr key={timer.id}><td/><td><input aria-label="Timer active" type="checkbox" checked={timer.active} onChange={(e) => setTimers((old) => old.map((item) => item.id === timer.id ? {...item, active: e.target.checked} : item))}/></td><td><input aria-label="Timer interval" type="number" min="1" value={timer.interval} onChange={(e) => setTimers((old) => old.map((item) => item.id === timer.id ? {...item, interval: Number(e.target.value)} : item))}/></td><td><select value={timer.actionId} onChange={(e) => setTimers((old) => old.map((item) => item.id === timer.id ? {...item, actionId: e.target.value} : item))}><option value="">Select...</option>{actions.map((action) => <option key={action.id} value={action.id}>{action.name}</option>)}</select></td><td><button className="table-delete" aria-label="Delete timer" onClick={() => setTimers((old) => old.filter((item) => item.id !== timer.id))} type="button"><Trash2 size={15}/></button></td></tr>)}</tbody></table>{!timers.length && <div className="grid-empty small-empty">No Timers defined</div>}</div>
-        </section>
+        </section>}
 
         <section className="reference-section simulator-section">
           <h2>Event Simulator</h2><p>Simulated events use the same backend pipeline and active Event Rules as real TikTok events.</p>
@@ -686,7 +685,7 @@ function App() {
   const page = module === 'Setup'
     ? <SetupPage accountEmail={authState.email} assignedUsername={authState.tiktokUsername} connecting={connecting} live={live} onLiveToggle={toggleLive} onLogout={logout} onSettingsSaved={(settings) => void refreshProfile(settings.tiktokUsername)}/>
     : module === 'Actions'
-      ? <ActionsEventsPage onNavigate={setModule}/>
+      ? <ActionsEventsPage/>
       : module === 'Overlays'
         ? <GoalsPage/>
       : <div className="module-placeholder"><h1>{module}</h1><p>This module uses the shared LiveFlow header and navigation. Its feature page will be implemented in a later stage.</p></div>;
