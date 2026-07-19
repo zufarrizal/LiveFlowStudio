@@ -1,7 +1,10 @@
-import {ExternalLink, HeartHandshake, Mail, Server, ShieldCheck} from 'lucide-react';
+import {Camera, ExternalLink, Globe2, HeartHandshake, Mail, Server, ShieldCheck} from 'lucide-react';
 import {BrowserOpenURL} from '../../wailsjs/runtime/runtime';
 
-const SUPPORT_EMAIL = 'masjuple96@gmail.com';
+const SUPPORT_EMAIL = 'zufarrizal24@gmail.com';
+const GITHUB_URL = 'https://github.com/zufarrizal';
+const INSTAGRAM_URL = 'https://www.instagram.com/zufarrizal';
+const PORTFOLIO_URL = 'https://zufarrizal.github.io/zufarrizal/';
 const DONATION_URL = 'https://saweria.co/ZufarRizal';
 
 const openExternal = (url: string) => {
@@ -30,13 +33,23 @@ export function SupportPage() {
             <span className="support-eyebrow">Informasi kontak</span>
             <h2>Butuh bantuan?</h2>
             <p>Untuk kendala aplikasi, lisensi, akun, atau laporan bug, hubungi pengembang melalui email berikut.</p>
-            <div className="support-contact-box">
-              <small>Email support</small>
-              <strong>{SUPPORT_EMAIL}</strong>
+            <div className="support-contact-list">
+              <button onClick={() => openExternal(`mailto:${SUPPORT_EMAIL}?subject=LiveFlow%20Studio%20Support`)} type="button">
+                <Mail size={17}/><span><small>Email support</small><strong>{SUPPORT_EMAIL}</strong></span><ExternalLink size={14}/>
+              </button>
+              <button onClick={() => openExternal(GITHUB_URL)} type="button">
+                <span className="support-github-mark">GH</span><span><small>GitHub</small><strong>@zufarrizal</strong></span><ExternalLink size={14}/>
+              </button>
+              <button onClick={() => openExternal(INSTAGRAM_URL)} type="button">
+                <Camera size={17}/><span><small>Instagram</small><strong>@zufarrizal</strong></span><ExternalLink size={14}/>
+              </button>
+              <button onClick={() => openExternal(PORTFOLIO_URL)} type="button">
+                <Globe2 size={17}/><span><small>Website</small><strong>zufarrizal.github.io</strong></span><ExternalLink size={14}/>
+              </button>
             </div>
             <p className="support-hint">Sertakan versi aplikasi, username TikTok, dan detail kendala agar pemeriksaan lebih cepat.</p>
-            <button className="support-button secondary" onClick={() => openExternal(`mailto:${SUPPORT_EMAIL}?subject=LiveFlow%20Studio%20Support`)} type="button">
-              <Mail size={17}/> Hubungi via Email <ExternalLink size={15}/>
+            <button className="support-button secondary" onClick={() => openExternal(GITHUB_URL)} type="button">
+              Lihat Profil GitHub <ExternalLink size={15}/>
             </button>
           </div>
         </section>

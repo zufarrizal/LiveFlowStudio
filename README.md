@@ -499,7 +499,7 @@ Lihat [SECURITY.md](SECURITY.md), [SYARAT_DAN_KETENTUAN.md](SYARAT_DAN_KETENTUAN
 
 Untuk aktivasi akun, masalah installer, atau bantuan penggunaan, hubungi kanal resmi Walet Agensi.
 
-Developer/owner contact: `masjuple96@gmail.com`
+Developer/owner contact: `zufarrizal24@gmail.com` · [GitHub](https://github.com/zufarrizal) · [Instagram](https://www.instagram.com/zufarrizal) · [Website](https://zufarrizal.github.io/zufarrizal/)
 
 ---
 

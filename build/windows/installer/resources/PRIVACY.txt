@@ -27,5 +27,4 @@ Pengguna dapat menghapus data dengan menghapus folder %LOCALAPPDATA%\LiveFlowStu
 Credential OBS, Streamer.bot, dan Minecraft disimpan sebagai teks biasa di SQLite sesuai desain aplikasi lokal. Jangan gunakan credential yang sama dengan akun penting lain dan jangan membagikan app.db.
 
 6. KONTAK
-Pertanyaan privasi dapat dikirim ke masjuple96@gmail.com.
-
+Pertanyaan privasi dapat dikirim ke zufarrizal24@gmail.com.

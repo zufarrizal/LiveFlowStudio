@@ -49,5 +49,7 @@ Tutup aplikasi sebelum menyalin folder tersebut untuk backup. Jangan membagikan 
 - SmartScreen muncul: periksa bahwa installer berasal langsung dari Walet Agensi dan cocokkan checksum SHA-256 yang diberikan.
 
 DUKUNGAN
-Email: masjuple96@gmail.com
-
+Email: zufarrizal24@gmail.com
+GitHub: https://github.com/zufarrizal
+Instagram: https://www.instagram.com/zufarrizal
+Website: https://zufarrizal.github.io/zufarrizal/
