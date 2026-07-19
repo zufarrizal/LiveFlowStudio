@@ -19,6 +19,8 @@ import (
 
 var usernamePattern = regexp.MustCompile(`^[a-z0-9._]{2,24}$`)
 
+const maxTrialDays = 3650
+
 type adminClient struct {
 	projectURL string
 	secretKey  string
@@ -38,9 +40,10 @@ type authUsersResponse struct {
 }
 
 type accountMapping struct {
-	UserID         string `json:"user_id"`
-	TikTokUsername string `json:"tiktok_username"`
-	Active         bool   `json:"active"`
+	UserID         string     `json:"user_id"`
+	TikTokUsername string     `json:"tiktok_username"`
+	Active         bool       `json:"active"`
+	ExpiresAt      *time.Time `json:"expires_at"`
 }
 
 type allowedTikTokUser struct {
@@ -72,7 +75,7 @@ func (c *adminClient) listUsers(ctx context.Context) ([]AdminUser, error) {
 		return nil, err
 	}
 	var mappings []accountMapping
-	if err := c.request(ctx, http.MethodGet, "/rest/v1/liveflow_accounts?select=user_id,tiktok_username,active", nil, &mappings); err != nil {
+	if err := c.request(ctx, http.MethodGet, "/rest/v1/liveflow_accounts?select=user_id,tiktok_username,active,expires_at", nil, &mappings); err != nil {
 		return nil, err
 	}
 	var allowedUsers []allowedTikTokUser
@@ -92,8 +95,8 @@ func (c *adminClient) listUsers(ctx context.Context) ([]AdminUser, error) {
 	for _, user := range authResponse.Users {
 		mapping := byUser[user.ID]
 		allowed, allowedExists := allowedByUsername[mapping.TikTokUsername]
-		notExpired := allowed.ExpiresAt == nil || allowed.ExpiresAt.After(now)
-		item := AdminUser{ID: user.ID, Email: user.Email, TikTokUsername: mapping.TikTokUsername, Active: mapping.Active && allowedExists && allowed.Enabled && notExpired, CreatedAt: user.CreatedAt, EmailConfirmed: user.EmailConfirmedAt != nil}
+		expired := mapping.ExpiresAt != nil && !mapping.ExpiresAt.After(now)
+		item := AdminUser{ID: user.ID, Email: user.Email, TikTokUsername: mapping.TikTokUsername, Active: mapping.Active && allowedExists && allowed.Enabled, Expired: expired, ExpiresAt: mapping.ExpiresAt, CreatedAt: user.CreatedAt, EmailConfirmed: user.EmailConfirmedAt != nil}
 		if user.LastSignInAt != nil {
 			item.LastSignInAt = *user.LastSignInAt
 		}
@@ -112,6 +115,10 @@ func (c *adminClient) createUser(ctx context.Context, input CreateAdminUserInput
 	if email == "" || len(input.Password) < 8 {
 		return AdminUser{}, errors.New("email is required and password must contain at least 8 characters")
 	}
+	expiresAt, err := trialExpiration(input.TrialDays)
+	if err != nil {
+		return AdminUser{}, err
+	}
 	var created authUser
 	if err := c.request(ctx, http.MethodPost, "/auth/v1/admin/users", map[string]interface{}{
 		"email": email, "password": input.Password, "email_confirm": true,
@@ -123,12 +130,12 @@ func (c *adminClient) createUser(ctx context.Context, input CreateAdminUserInput
 		_ = c.request(ctx, http.MethodDelete, "/auth/v1/admin/users/"+url.PathEscape(created.ID), nil, nil)
 		return AdminUser{}, fmt.Errorf("create allowed TikTok user (new Auth user was rolled back): %w", err)
 	}
-	if err := c.upsertMapping(ctx, created.ID, username, true); err != nil {
+	if err := c.upsertMapping(ctx, created.ID, username, true, expiresAt); err != nil {
 		_ = c.restoreAllowedUser(ctx, username, previousAllowed)
 		_ = c.request(ctx, http.MethodDelete, "/auth/v1/admin/users/"+url.PathEscape(created.ID), nil, nil)
 		return AdminUser{}, fmt.Errorf("create account mapping (Auth user and allowlist were rolled back): %w", err)
 	}
-	return AdminUser{ID: created.ID, Email: created.Email, TikTokUsername: username, Active: true, EmailConfirmed: true, CreatedAt: created.CreatedAt}, nil
+	return AdminUser{ID: created.ID, Email: created.Email, TikTokUsername: username, Active: true, ExpiresAt: expiresAt, EmailConfirmed: true, CreatedAt: created.CreatedAt}, nil
 }
 
 func (c *adminClient) updateUser(ctx context.Context, input UpdateAdminUserInput) error {
@@ -146,6 +153,10 @@ func (c *adminClient) updateUser(ctx context.Context, input UpdateAdminUserInput
 	if err != nil {
 		return err
 	}
+	expiresAt, err := trialExpiration(input.TrialDays)
+	if err != nil {
+		return err
+	}
 	current, err := c.mappingForUser(ctx, input.ID)
 	if err != nil {
 		return err
@@ -154,7 +165,7 @@ func (c *adminClient) updateUser(ctx context.Context, input UpdateAdminUserInput
 	if err != nil {
 		return err
 	}
-	if err := c.upsertMapping(ctx, input.ID, username, input.Active); err != nil {
+	if err := c.upsertMapping(ctx, input.ID, username, input.Active, expiresAt); err != nil {
 		_ = c.restoreAllowedUser(ctx, username, previousAllowed)
 		return err
 	}
@@ -166,7 +177,7 @@ func (c *adminClient) updateUser(ctx context.Context, input UpdateAdminUserInput
 		if current == nil {
 			_ = c.deleteMapping(ctx, input.ID)
 		} else {
-			_ = c.upsertMapping(ctx, current.UserID, current.TikTokUsername, current.Active)
+			_ = c.upsertMapping(ctx, current.UserID, current.TikTokUsername, current.Active, current.ExpiresAt)
 		}
 		_ = c.restoreAllowedUser(ctx, username, previousAllowed)
 		return fmt.Errorf("update Supabase Auth user (username mapping was rolled back): %w", err)
@@ -179,8 +190,8 @@ func (c *adminClient) updateUser(ctx context.Context, input UpdateAdminUserInput
 	return nil
 }
 
-func (c *adminClient) upsertMapping(ctx context.Context, userID, username string, active bool) error {
-	payload := []accountMapping{{UserID: userID, TikTokUsername: username, Active: active}}
+func (c *adminClient) upsertMapping(ctx context.Context, userID, username string, active bool, expiresAt *time.Time) error {
+	payload := []accountMapping{{UserID: userID, TikTokUsername: username, Active: active, ExpiresAt: expiresAt}}
 	return c.requestWithHeaders(ctx, http.MethodPost, "/rest/v1/liveflow_accounts?on_conflict=user_id", payload, nil, map[string]string{"Prefer": "resolution=merge-duplicates,return=minimal"})
 }
 
@@ -191,7 +202,7 @@ func (c *adminClient) deleteMapping(ctx context.Context, userID string) error {
 
 func (c *adminClient) mappingForUser(ctx context.Context, userID string) (*accountMapping, error) {
 	var mappings []accountMapping
-	path := "/rest/v1/liveflow_accounts?select=user_id,tiktok_username,active&user_id=eq." + url.QueryEscape(userID)
+	path := "/rest/v1/liveflow_accounts?select=user_id,tiktok_username,active,expires_at&user_id=eq." + url.QueryEscape(userID)
 	if err := c.request(ctx, http.MethodGet, path, nil, &mappings); err != nil {
 		return nil, err
 	}
@@ -352,6 +363,17 @@ func normalizeAdminUsername(value string) (string, error) {
 		return "", errors.New("TikTok username must contain 2-24 lowercase letters, numbers, dots, or underscores")
 	}
 	return value, nil
+}
+
+func trialExpiration(days int) (*time.Time, error) {
+	if days < 0 || days > maxTrialDays {
+		return nil, fmt.Errorf("trial days must be between 0 and %d", maxTrialDays)
+	}
+	if days == 0 {
+		return nil, nil
+	}
+	expiresAt := time.Now().UTC().AddDate(0, 0, days)
+	return &expiresAt, nil
 }
 
 func firstAdminError(values ...string) string {

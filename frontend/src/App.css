@@ -565,4 +565,15 @@
 .login-submit { border: 1px solid #23a9d1; color: #fff; background: #1689ad; }.login-submit:hover:not(:disabled) { background: #1b9bc2; }.login-submit:disabled,.login-secondary:disabled { opacity: .5; cursor: not-allowed; }
 .login-form > small { color: #858585; font-size: 10px; line-height: 1.45; text-align: center; }.login-message { color: #9ecfe0; font-size: 11px !important; }.login-message.error { color: #f0869f; }
 .login-account-state { padding: 30px 28px; display: flex; flex-direction: column; align-items: center; text-align: center; }.login-account-state > svg { margin-bottom: 14px; color: #daae4b; }.login-account-state > div { width: 100%; margin: 22px 0; padding: 12px; display: flex; flex-direction: column; gap: 3px; border: 1px solid #444; border-radius: 4px; background: #292929; }.login-account-state span { color: #888; font-size: 10px; }.login-account-state strong { color: #ddd; font-size: 12px; }
+.login-account-state.expired > svg { color: #ee708d; }
+.account-expired-modal { width: min(500px,92vw); }
+.account-expired-content { padding: 24px; display: grid; grid-template-columns: 48px minmax(0,1fr); gap: 14px; }
+.account-expired-content > span { width: 48px; height: 48px; display: grid; place-items: center; border: 1px solid #7b3347; border-radius: 50%; color: #f07591; background: #3d252d; }
+.account-expired-content h3 { margin: 2px 0 7px; color: #f1f1f1; font-size: 16px; }
+.account-expired-content p { margin: 0; color: #aaa; font-size: 12px; line-height: 1.55; }
+.account-expired-date { grid-column: 1 / -1; margin-top: 4px; padding: 12px 14px; display: flex; align-items: center; gap: 10px; border: 1px solid #584047; border-radius: 6px; color: #ef9caf; background: #30272a; }
+.account-expired-date span { display: grid; gap: 2px; }
+.account-expired-date small { color: #957d84; font-size: 9px; text-transform: uppercase; letter-spacing: .05em; }
+.account-expired-date strong { color: #e8dfe1; font-size: 12px; }
+.account-expired-content .account-expired-help { grid-column: 1 / -1; padding-top: 2px; color: #8b8b8b; font-size: 10px; }
 .login-secondary { width: 100%; border: 1px solid #555; color: #ddd; background: #303030; }

@@ -19,6 +19,9 @@ export namespace main {
 	    email: string;
 	    tiktokUsername: string;
 	    active: boolean;
+	    expired: boolean;
+	    // Go type: time
+	    expiresAt: any;
 	    emailConfirmed: boolean;
 	    // Go type: time
 	    createdAt: any;
@@ -35,6 +38,8 @@ export namespace main {
 	        this.email = source["email"];
 	        this.tiktokUsername = source["tiktokUsername"];
 	        this.active = source["active"];
+	        this.expired = source["expired"];
+	        this.expiresAt = this.convertValues(source["expiresAt"], null);
 	        this.emailConfirmed = source["emailConfirmed"];
 	        this.createdAt = this.convertValues(source["createdAt"], null);
 	        this.lastSignInAt = this.convertValues(source["lastSignInAt"], null);
@@ -62,6 +67,7 @@ export namespace main {
 	    email: string;
 	    password: string;
 	    tiktokUsername: string;
+	    trialDays: number;
 
 	    static createFrom(source: any = {}) {
 	        return new CreateAdminUserInput(source);
@@ -72,6 +78,7 @@ export namespace main {
 	        this.email = source["email"];
 	        this.password = source["password"];
 	        this.tiktokUsername = source["tiktokUsername"];
+	        this.trialDays = source["trialDays"];
 	    }
 	}
 	export class UpdateAdminUserInput {
@@ -80,6 +87,7 @@ export namespace main {
 	    password: string;
 	    tiktokUsername: string;
 	    active: boolean;
+	    trialDays: number;
 
 	    static createFrom(source: any = {}) {
 	        return new UpdateAdminUserInput(source);
@@ -92,6 +100,7 @@ export namespace main {
 	        this.password = source["password"];
 	        this.tiktokUsername = source["tiktokUsername"];
 	        this.active = source["active"];
+	        this.trialDays = source["trialDays"];
 	    }
 	}
 

@@ -226,6 +226,7 @@ export type AuthState = {
   email: string;
   tiktokUsername: string;
   message: string;
+  expired: boolean;
   expiresAt?: string;
 };
 

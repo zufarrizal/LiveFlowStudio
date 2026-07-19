@@ -36,6 +36,13 @@ type SessionUpdate struct {
 	AccessToken string
 }
 
+type accountAccess struct {
+	TikTokUsername string     `json:"tiktok_username"`
+	Active         bool       `json:"active"`
+	Expired        bool       `json:"expired"`
+	ExpiresAt      *time.Time `json:"expires_at"`
+}
+
 type Client struct {
 	projectURL     string
 	publishableKey string
@@ -194,6 +201,13 @@ func (c *Client) refreshAndResolve(ctx context.Context, onlyIfNeeded bool) (doma
 	if current == nil {
 		return c.CachedState(), nil
 	}
+	cached := c.CachedState()
+	if cached.ExpiresAt != nil && !cached.ExpiresAt.After(time.Now().UTC()) && !cached.Expired {
+		cached.Authorized = false
+		cached.Expired = true
+		cached.Message = "Your LiveFlow Studio account access period has expired."
+		return c.setState(current, cached), nil
+	}
 	needsRefresh := current.ExpiresAt <= time.Now().Add(5*time.Minute).Unix()
 	if onlyIfNeeded && !needsRefresh {
 		return c.CachedState(), nil
@@ -219,34 +233,40 @@ func (c *Client) refreshAndResolve(ctx context.Context, onlyIfNeeded bool) (doma
 }
 
 func (c *Client) resolveState(ctx context.Context, current *session) (domain.AuthState, error) {
-	username, err := c.assignedTikTokUsername(ctx, current)
+	access, err := c.liveFlowAccess(ctx, current)
 	state := domain.AuthState{
 		Authenticated: true, UserID: current.User.ID, Email: current.User.Email,
-		TikTokUsername: username, ExpiresAt: time.Unix(current.ExpiresAt, 0).UTC(),
+		TikTokUsername: normalizeUsername(access.TikTokUsername), Expired: access.Expired, ExpiresAt: access.ExpiresAt,
 	}
 	if err != nil {
 		state.Message = "Signed in, but account access could not be verified: " + err.Error()
 		return c.setState(current, state), nil
 	}
-	state.Authorized = username != ""
+	state.Authorized = access.Active && !access.Expired && state.TikTokUsername != ""
 	if state.Authorized {
-		state.Message = "Account enabled by Admin."
+		if state.ExpiresAt != nil {
+			state.Message = "Trial account enabled by Admin."
+		} else {
+			state.Message = "Account enabled by Admin."
+		}
+	} else if state.Expired {
+		state.Message = "Your LiveFlow Studio account access period has expired."
 	} else {
 		state.Message = "This account does not have an active TikTok username assigned by Admin."
 	}
 	return c.setState(current, state), nil
 }
 
-func (c *Client) assignedTikTokUsername(ctx context.Context, current *session) (string, error) {
-	var username *string
-	err := c.request(ctx, http.MethodPost, "/rest/v1/rpc/get_my_tiktok_username", current.AccessToken, map[string]interface{}{}, &username)
-	if err == nil && username != nil {
-		return normalizeUsername(*username), nil
-	}
+func (c *Client) liveFlowAccess(ctx context.Context, current *session) (accountAccess, error) {
+	var access *accountAccess
+	err := c.request(ctx, http.MethodPost, "/rest/v1/rpc/get_my_liveflow_access", current.AccessToken, map[string]interface{}{}, &access)
 	if err != nil {
-		return "", err
+		return accountAccess{}, err
 	}
-	return "", nil
+	if access == nil {
+		return accountAccess{}, nil
+	}
+	return *access, nil
 }
 
 func (c *Client) request(ctx context.Context, method, path, accessToken string, payload, output interface{}) error {

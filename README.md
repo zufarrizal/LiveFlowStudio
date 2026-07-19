@@ -127,7 +127,7 @@ Selesaikan installer, lalu buka **LiveFlow Studio** dari Start Menu atau shortcu
 
 ### 2. Login
 
-Masukkan email dan password yang diberikan Admin. Jika akun belum aktif atau belum memiliki TikTok username, aplikasi akan menampilkan alasan penolakannya.
+Masukkan email dan password yang diberikan Admin. Jika akun belum aktif atau belum memiliki TikTok username, aplikasi akan menampilkan alasan penolakannya. Jika masa aktif trial telah habis, login ditolak dan modal kedaluwarsa menampilkan waktu berakhirnya akses.
 
 Sesi login dipulihkan otomatis saat aplikasi dibuka kembali. Gunakan tombol **Logout** pada header untuk keluar.
 
@@ -392,12 +392,14 @@ Baca [RELEASE_CHECKLIST.md](RELEASE_CHECKLIST.md) sebelum mengirim aplikasi kepa
 
 ## Supabase untuk owner
 
-Jalankan atau jalankan ulang [supabase/auth.sql](supabase/auth.sql) melalui Supabase SQL Editor. Schema tersebut menyediakan account mapping, allowlist, RPC, dan RLS yang dibutuhkan aplikasi serta Cloudflare Worker. RPC hanya mengembalikan username jika mapping aktif, allowlist aktif, dan `expires_at` belum lewat (atau bernilai `NULL`).
+Jalankan atau jalankan ulang [supabase/auth.sql](supabase/auth.sql) melalui Supabase SQL Editor. Schema tersebut menyediakan account mapping, allowlist, RPC, dan RLS yang dibutuhkan aplikasi serta Cloudflare Worker. Masa aktif akun disimpan pada `liveflow_accounts.expires_at` berdasarkan `user_id`: nilai `NULL` berarti permanen, sedangkan akun trial berisi waktu kedaluwarsa. RPC username tetap kompatibel dengan Cloudflare, sementara RPC status akses digunakan aplikasi desktop untuk mengenali trial yang sudah habis.
 
 `admin-app` adalah aplikasi Wails terpisah untuk:
 
 - membuat Supabase Auth user;
 - menyinkronkan `allowed_tiktok_users` dan `liveflow_accounts`;
+- membuat akun permanen atau trial berdasarkan jumlah hari;
+- menampilkan, memperpanjang, atau menghapus masa aktif akun;
 - mengubah email atau TikTok username;
 - mengaktifkan/menonaktifkan akses;
 - mereset password;

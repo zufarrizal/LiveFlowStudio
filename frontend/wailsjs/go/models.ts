@@ -119,6 +119,7 @@ export namespace domain {
 	    email: string;
 	    tiktokUsername: string;
 	    message: string;
+	    expired: boolean;
 	    // Go type: time
 	    expiresAt: any;
 	
@@ -134,6 +135,7 @@ export namespace domain {
 	        this.email = source["email"];
 	        this.tiktokUsername = source["tiktokUsername"];
 	        this.message = source["message"];
+	        this.expired = source["expired"];
 	        this.expiresAt = this.convertValues(source["expiresAt"], null);
 	    }
 	

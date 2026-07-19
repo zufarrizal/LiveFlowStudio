@@ -8,19 +8,22 @@ type AdminConfigState struct {
 }
 
 type AdminUser struct {
-	ID             string    `json:"id"`
-	Email          string    `json:"email"`
-	TikTokUsername string    `json:"tiktokUsername"`
-	Active         bool      `json:"active"`
-	EmailConfirmed bool      `json:"emailConfirmed"`
-	CreatedAt      time.Time `json:"createdAt"`
-	LastSignInAt   time.Time `json:"lastSignInAt"`
+	ID             string     `json:"id"`
+	Email          string     `json:"email"`
+	TikTokUsername string     `json:"tiktokUsername"`
+	Active         bool       `json:"active"`
+	Expired        bool       `json:"expired"`
+	ExpiresAt      *time.Time `json:"expiresAt"`
+	EmailConfirmed bool       `json:"emailConfirmed"`
+	CreatedAt      time.Time  `json:"createdAt"`
+	LastSignInAt   time.Time  `json:"lastSignInAt"`
 }
 
 type CreateAdminUserInput struct {
 	Email          string `json:"email"`
 	Password       string `json:"password"`
 	TikTokUsername string `json:"tiktokUsername"`
+	TrialDays      int    `json:"trialDays"`
 }
 
 type UpdateAdminUserInput struct {
@@ -29,4 +32,5 @@ type UpdateAdminUserInput struct {
 	Password       string `json:"password"`
 	TikTokUsername string `json:"tiktokUsername"`
 	Active         bool   `json:"active"`
+	TrialDays      int    `json:"trialDays"`
 }

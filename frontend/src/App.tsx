@@ -618,7 +618,7 @@ function App() {
   const desktopRuntime = hasWailsRuntime();
   const [authState, setAuthState] = useState<AuthState>({
     authenticated: !desktopRuntime, authorized: !desktopRuntime, userId: '', email: '', tiktokUsername: '',
-    message: desktopRuntime ? 'Checking your saved session...' : '',
+    message: desktopRuntime ? 'Checking your saved session...' : '', expired: false,
   });
   const [authLoading, setAuthLoading] = useState(desktopRuntime);
   const [module, setModule] = useState('Setup');
@@ -642,7 +642,7 @@ function App() {
     void GetAuthState().then((state) => {
       if (!cancelled) setAuthState(state);
     }).catch((error) => {
-      if (!cancelled) setAuthState({authenticated: false, authorized: false, userId: '', email: '', tiktokUsername: '', message: String(error)});
+      if (!cancelled) setAuthState({authenticated: false, authorized: false, userId: '', email: '', tiktokUsername: '', message: String(error), expired: false});
     }).finally(() => {
       if (!cancelled) setAuthLoading(false);
     });
@@ -663,7 +663,7 @@ function App() {
     setAuthLoading(true);
     try {
       await Logout();
-      setAuthState({authenticated: false, authorized: false, userId: '', email: '', tiktokUsername: '', message: 'You have been signed out.'});
+      setAuthState({authenticated: false, authorized: false, userId: '', email: '', tiktokUsername: '', message: 'You have been signed out.', expired: false});
       setLive(false);
       setProfile({username: '', nickname: '', avatarUrl: ''});
       setAuditEvents([]);

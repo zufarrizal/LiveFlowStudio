@@ -1,6 +1,7 @@
-import {useState, type FormEvent} from 'react';
-import {Eye, EyeOff, LoaderCircle, LockKeyhole, LogIn, LogOut, ShieldCheck} from 'lucide-react';
+import {useEffect, useState, type FormEvent} from 'react';
+import {CalendarClock, ClockAlert, Eye, EyeOff, LoaderCircle, LockKeyhole, LogIn, LogOut, ShieldCheck} from 'lucide-react';
 import type {AuthState} from '../types';
+import {Modal} from './Modal';
 
 type LoginPageProps = {
   state: AuthState;
@@ -14,6 +15,15 @@ export function LoginPage({state, loading, onLogin, onLogout}: LoginPageProps) {
   const [password, setPassword] = useState('');
   const [showPassword, setShowPassword] = useState(false);
   const [error, setError] = useState('');
+  const [expiryModalOpen, setExpiryModalOpen] = useState(state.expired);
+
+  useEffect(() => {
+    if (state.expired) setExpiryModalOpen(true);
+  }, [state.expired, state.expiresAt]);
+
+  const formattedExpiry = state.expiresAt
+    ? new Date(state.expiresAt).toLocaleString('id-ID', {dateStyle: 'long', timeStyle: 'short'})
+    : '';
 
   const submit = async (event: FormEvent) => {
     event.preventDefault();
@@ -28,9 +38,9 @@ export function LoginPage({state, loading, onLogin, onLogout}: LoginPageProps) {
   return <main className="login-page">
     <section className="login-card">
       <div className="login-brand"><span><LockKeyhole size={27}/></span><div><h1>LiveFlow Studio</h1><p>Desktop automation for TikTok LIVE</p></div></div>
-      {state.authenticated ? <div className="login-account-state">
-        <ShieldCheck size={38}/>
-        <h2>Account awaiting access</h2>
+      {state.authenticated ? <div className={`login-account-state ${state.expired ? 'expired' : ''}`}>
+        {state.expired ? <ClockAlert size={38}/> : <ShieldCheck size={38}/>}
+        <h2>{state.expired ? 'Account access expired' : 'Account awaiting access'}</h2>
         <p>{state.message}</p>
         <div><span>Signed in as</span><strong>{state.email}</strong></div>
         <button className="login-secondary" disabled={loading} onClick={() => void onLogout()} type="button"><LogOut size={17}/>Sign out</button>
@@ -43,5 +53,13 @@ export function LoginPage({state, loading, onLogin, onLogout}: LoginPageProps) {
         <small>Registration is managed by Admin. There is no public sign-up from this application.</small>
       </form>}
     </section>
+    {expiryModalOpen && state.expired && <Modal className="account-expired-modal" footer={<><button className="modal-button muted" onClick={() => setExpiryModalOpen(false)} type="button">Tutup</button><button className="modal-button save" disabled={loading} onClick={() => void onLogout()} type="button"><LogOut size={15}/>Logout</button></>} onClose={() => setExpiryModalOpen(false)} title="Masa Aktif Akun Habis">
+      <div className="account-expired-content">
+        <span><ClockAlert size={34}/></span>
+        <div><h3>Akses trial Anda telah berakhir</h3><p>Akun ini tidak dapat menggunakan LiveFlow Studio sampai masa aktif diperpanjang oleh Admin.</p></div>
+        {formattedExpiry && <div className="account-expired-date"><CalendarClock size={17}/><span><small>Berakhir pada</small><strong>{formattedExpiry}</strong></span></div>}
+        <p className="account-expired-help">Hubungi Admin atau pengembang untuk memperpanjang masa aktif akun Anda.</p>
+      </div>
+    </Modal>}
   </main>;
 }

@@ -453,13 +453,14 @@ type BackendStatus struct {
 }
 
 type AuthState struct {
-	Authenticated  bool      `json:"authenticated"`
-	Authorized     bool      `json:"authorized"`
-	UserID         string    `json:"userId"`
-	Email          string    `json:"email"`
-	TikTokUsername string    `json:"tiktokUsername"`
-	Message        string    `json:"message"`
-	ExpiresAt      time.Time `json:"expiresAt"`
+	Authenticated  bool       `json:"authenticated"`
+	Authorized     bool       `json:"authorized"`
+	UserID         string     `json:"userId"`
+	Email          string     `json:"email"`
+	TikTokUsername string     `json:"tiktokUsername"`
+	Message        string     `json:"message"`
+	Expired        bool       `json:"expired"`
+	ExpiresAt      *time.Time `json:"expiresAt"`
 }
 
 type SetupSettings struct {

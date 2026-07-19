@@ -48,9 +48,9 @@ func TestListUsersMarksExpiredAccountInactive(t *testing.T) {
 		case strings.HasPrefix(request.URL.Path, "/auth/v1/admin/users"):
 			_ = json.NewEncoder(response).Encode(authUsersResponse{Users: []authUser{{ID: "user-1", Email: "expired@example.com", CreatedAt: time.Now().UTC()}}})
 		case request.URL.Path == "/rest/v1/liveflow_accounts":
-			_ = json.NewEncoder(response).Encode([]accountMapping{{UserID: "user-1", TikTokUsername: "expireduser", Active: true}})
+			_ = json.NewEncoder(response).Encode([]accountMapping{{UserID: "user-1", TikTokUsername: "expireduser", Active: true, ExpiresAt: &expiredAt}})
 		case request.URL.Path == "/rest/v1/allowed_tiktok_users":
-			_ = json.NewEncoder(response).Encode([]allowedTikTokUser{{ID: "allowed-1", Username: "expireduser", NormalizedUsername: "expireduser", Enabled: true, ExpiresAt: &expiredAt}})
+			_ = json.NewEncoder(response).Encode([]allowedTikTokUser{{ID: "allowed-1", Username: "expireduser", NormalizedUsername: "expireduser", Enabled: true}})
 		default:
 			http.NotFound(response, request)
 		}
@@ -62,8 +62,8 @@ func TestListUsersMarksExpiredAccountInactive(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	if len(users) != 1 || users[0].Active {
-		t.Fatalf("expired account must be inactive: %+v", users)
+	if len(users) != 1 || !users[0].Active || !users[0].Expired || users[0].ExpiresAt == nil {
+		t.Fatalf("expired account status was not preserved: %+v", users)
 	}
 }
 
@@ -125,8 +125,12 @@ func TestCreateUserWritesAuthAllowlistAndAccountMapping(t *testing.T) {
 			if err := json.NewDecoder(request.Body).Decode(&payload); err != nil {
 				t.Fatal(err)
 			}
-			if len(payload) != 1 || payload[0].UserID != "new-user" || payload[0].TikTokUsername != "waletagensi" || !payload[0].Active {
+			if len(payload) != 1 || payload[0].UserID != "new-user" || payload[0].TikTokUsername != "waletagensi" || !payload[0].Active || payload[0].ExpiresAt == nil {
 				t.Fatalf("unexpected account mapping payload: %+v", payload)
+			}
+			remaining := time.Until(*payload[0].ExpiresAt)
+			if remaining < 6*24*time.Hour || remaining > 8*24*time.Hour {
+				t.Fatalf("trial expiry was not set to approximately 7 days: %v", payload[0].ExpiresAt)
 			}
 			writes["account"] = true
 			response.WriteHeader(http.StatusCreated)
@@ -136,11 +140,11 @@ func TestCreateUserWritesAuthAllowlistAndAccountMapping(t *testing.T) {
 	}))
 	defer server.Close()
 	client := &adminClient{projectURL: server.URL, secretKey: "sb_secret_test", httpClient: server.Client()}
-	created, err := client.createUser(context.Background(), CreateAdminUserInput{Email: "buyer@example.com", Password: "Live@3Flow", TikTokUsername: "@WaletAgensi"})
+	created, err := client.createUser(context.Background(), CreateAdminUserInput{Email: "buyer@example.com", Password: "Live@3Flow", TikTokUsername: "@WaletAgensi", TrialDays: 7})
 	if err != nil {
 		t.Fatal(err)
 	}
-	if created.TikTokUsername != "waletagensi" || !writes["auth"] || !writes["allowlist"] || !writes["account"] {
+	if created.TikTokUsername != "waletagensi" || created.ExpiresAt == nil || !writes["auth"] || !writes["allowlist"] || !writes["account"] {
 		t.Fatalf("registration did not write all stores: created=%+v writes=%+v", created, writes)
 	}
 }
@@ -246,5 +250,18 @@ func TestNormalizeAdminUsername(t *testing.T) {
 	}
 	if _, err := normalizeAdminUsername("not valid!"); err == nil {
 		t.Fatal("expected invalid username error")
+	}
+}
+
+func TestTrialExpirationSupportsPermanentAndRejectsInvalidDays(t *testing.T) {
+	permanent, err := trialExpiration(0)
+	if err != nil || permanent != nil {
+		t.Fatalf("zero days must create permanent access: expires=%v err=%v", permanent, err)
+	}
+	if _, err := trialExpiration(-1); err == nil {
+		t.Fatal("negative trial duration was accepted")
+	}
+	if _, err := trialExpiration(maxTrialDays + 1); err == nil {
+		t.Fatal("trial duration above limit was accepted")
 	}
 }
