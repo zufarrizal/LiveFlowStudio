@@ -18,9 +18,6 @@ export const productionActionEffects: ReadonlySet<EffectType> = new Set([
 
 export const productionSetupSections = new Set([
   'connect',
-  'points',
-  'subscriber',
-  'levels',
   'minecraft',
   'reset',
   'account',
