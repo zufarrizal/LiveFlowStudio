@@ -15,6 +15,7 @@ import {LoginPage} from './components/LoginPage';
 import {Modal} from './components/Modal';
 import {useTransientMessage} from './hooks/useTransientMessage';
 import {SetupPage} from './pages/SetupPage';
+import {SupportPage} from './pages/SupportPage';
 import {initialScreens, initialTimers} from './mockData';
 import type {ActionItem, ActionPreset, AudienceType, AuthState, EffectType, EventRule, OverlayScreen, SetupSettings, TikTokAuditEvent, TikTokEventCatalog, TimerRule, ToastItem, TriggerType} from './types';
 import {usesOverlayScreen} from './types';
@@ -786,6 +787,8 @@ function App() {
       ? <ActionsEventsPage auditEvents={auditEvents}/>
       : module === 'Overlays'
         ? <GoalsPage/>
+        : module === 'Support'
+          ? <SupportPage/>
       : <div className="module-placeholder"><h1>{module}</h1><p>This module uses the shared LiveFlow header and navigation. Its feature page will be implemented in a later stage.</p></div>;
 
   if (authLoading || !authState.authorized) return <LoginPage loading={authLoading} onLogin={login} onLogout={logout} state={authState}/>;

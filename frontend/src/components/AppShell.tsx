@@ -1,7 +1,7 @@
 import {useEffect, useState, type ReactNode} from 'react';
 import {
   Bell, Bolt, BotMessageSquare, CircleHelp, Gamepad2, Headphones, Home, Link2,
-  LayoutDashboard, LogOut, MessageSquare, Music2, Search, Settings2, UserRound, WalletCards,
+  HeartHandshake, LayoutDashboard, LogOut, MessageSquare, Music2, Search, Settings2, UserRound, WalletCards,
 } from 'lucide-react';
 import {productionModules, productionUI} from '../productionFeatures';
 
@@ -30,6 +30,7 @@ const allNavigationItems = [
   {label: 'Song', icon: Music2, color: 'magenta'},
   {label: 'Tools', icon: Gamepad2, color: 'indigo'},
   {label: 'Agencies', icon: BotMessageSquare, color: 'orange'},
+  {label: 'Support', icon: HeartHandshake, color: 'support'},
 ];
 
 const nav = allNavigationItems.filter((item) => productionModules.has(item.label));

@@ -2,7 +2,7 @@ import type {EffectType} from './types';
 
 // Initial production surface. Features stay in the codebase and can be exposed
 // again here after their backend execution path is complete and tested.
-export const productionModules = new Set(['Setup', 'Overlays', 'Actions']);
+export const productionModules = new Set(['Setup', 'Overlays', 'Actions', 'Support']);
 
 export const productionActionEffects: ReadonlySet<EffectType> = new Set([
   'animation',
