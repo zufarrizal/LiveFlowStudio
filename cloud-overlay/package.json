@@ -10,9 +10,6 @@
     "test": "vitest run",
     "deploy": "npm run build && wrangler deploy"
   },
-  "dependencies": {
-    "jose": "^6.2.3"
-  },
   "devDependencies": {
     "@cloudflare/workers-types": "^5.20260718.1",
     "typescript": "^7.0.2",

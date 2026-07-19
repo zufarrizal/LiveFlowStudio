@@ -1,11 +1,13 @@
-import {createRemoteJWKSet, jwtVerify} from 'jose';
-
 export interface SupabasePublisherEnv {
   SUPABASE_URL?: string;
   SUPABASE_PUBLISHABLE_KEY?: string;
 }
 
-const keySets = new Map<string, ReturnType<typeof createRemoteJWKSet>>();
+interface SupabaseAuthUser {
+  id?: unknown;
+  aud?: unknown;
+  role?: unknown;
+}
 
 export function extractBearerToken(header: string | null): string {
   if (!header) return '';
@@ -22,16 +24,18 @@ export async function authorizeSupabasePublisher(token: string, username: string
   const publishableKey = env.SUPABASE_PUBLISHABLE_KEY?.trim() ?? '';
   if (!token || !projectURL || !publishableKey) return false;
   try {
-    let keySet = keySets.get(projectURL);
-    if (!keySet) {
-      keySet = createRemoteJWKSet(new URL(`${projectURL}/auth/v1/.well-known/jwks.json`));
-      keySets.set(projectURL, keySet);
-    }
-    const {payload} = await jwtVerify(token, keySet, {
-      issuer: `${projectURL}/auth/v1`,
-      audience: 'authenticated',
+    const authResponse = await fetch(`${projectURL}/auth/v1/user`, {
+      method: 'GET',
+      headers: {
+        apikey: publishableKey,
+        Authorization: `Bearer ${token}`,
+      },
     });
-    if (!payload.sub || payload.role !== 'authenticated') return false;
+    if (!authResponse.ok) return false;
+
+    const authUser = await authResponse.json() as SupabaseAuthUser;
+    if (typeof authUser.id !== 'string' || !authUser.id.trim()) return false;
+    if (authUser.aud !== 'authenticated' || authUser.role !== 'authenticated') return false;
 
     const response = await fetch(`${projectURL}/rest/v1/rpc/get_my_tiktok_username`, {
       method: 'POST',
