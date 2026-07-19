@@ -1,9 +1,13 @@
-import {Camera, ExternalLink, Globe2, HeartHandshake, Mail, Server, ShieldCheck} from 'lucide-react';
+import {FontAwesomeIcon} from '@fortawesome/react-fontawesome';
+import {faGithub, faInstagram, faThreads} from '@fortawesome/free-brands-svg-icons';
+import {faArrowUpRightFromSquare, faEnvelope, faGlobe} from '@fortawesome/free-solid-svg-icons';
+import {ExternalLink, HeartHandshake, Server, ShieldCheck} from 'lucide-react';
 import {BrowserOpenURL} from '../../wailsjs/runtime/runtime';
 
 const SUPPORT_EMAIL = 'zufarrizal24@gmail.com';
 const GITHUB_URL = 'https://github.com/zufarrizal';
 const INSTAGRAM_URL = 'https://www.instagram.com/zufarrizal';
+const THREADS_URL = 'https://www.threads.com/@zufarrizal';
 const PORTFOLIO_URL = 'https://zufarrizal.github.io/zufarrizal/';
 const DONATION_URL = 'https://saweria.co/ZufarRizal';
 
@@ -28,28 +32,31 @@ export function SupportPage() {
 
       <div className="support-grid">
         <section className="support-card contact-card">
-          <div className="support-card-icon contact"><Mail size={24}/></div>
+          <div className="support-card-icon contact"><FontAwesomeIcon icon={faEnvelope}/></div>
           <div className="support-card-content">
             <span className="support-eyebrow">Informasi kontak</span>
             <h2>Butuh bantuan?</h2>
             <p>Untuk kendala aplikasi, lisensi, akun, atau laporan bug, hubungi pengembang melalui email berikut.</p>
             <div className="support-contact-list">
-              <button onClick={() => openExternal(`mailto:${SUPPORT_EMAIL}?subject=LiveFlow%20Studio%20Support`)} type="button">
-                <Mail size={17}/><span><small>Email support</small><strong>{SUPPORT_EMAIL}</strong></span><ExternalLink size={14}/>
+              <button className="support-contact-wide" onClick={() => openExternal(`mailto:${SUPPORT_EMAIL}?subject=LiveFlow%20Studio%20Support`)} type="button">
+                <FontAwesomeIcon fixedWidth icon={faEnvelope}/><span><small>Email support</small><strong>{SUPPORT_EMAIL}</strong></span><FontAwesomeIcon icon={faArrowUpRightFromSquare}/>
               </button>
               <button onClick={() => openExternal(GITHUB_URL)} type="button">
-                <span className="support-github-mark">GH</span><span><small>GitHub</small><strong>@zufarrizal</strong></span><ExternalLink size={14}/>
+                <FontAwesomeIcon fixedWidth icon={faGithub}/><span><small>GitHub</small><strong>@zufarrizal</strong></span><FontAwesomeIcon icon={faArrowUpRightFromSquare}/>
               </button>
               <button onClick={() => openExternal(INSTAGRAM_URL)} type="button">
-                <Camera size={17}/><span><small>Instagram</small><strong>@zufarrizal</strong></span><ExternalLink size={14}/>
+                <FontAwesomeIcon fixedWidth icon={faInstagram}/><span><small>Instagram</small><strong>@zufarrizal</strong></span><FontAwesomeIcon icon={faArrowUpRightFromSquare}/>
+              </button>
+              <button onClick={() => openExternal(THREADS_URL)} type="button">
+                <FontAwesomeIcon fixedWidth icon={faThreads}/><span><small>Threads</small><strong>@zufarrizal</strong></span><FontAwesomeIcon icon={faArrowUpRightFromSquare}/>
               </button>
               <button onClick={() => openExternal(PORTFOLIO_URL)} type="button">
-                <Globe2 size={17}/><span><small>Website</small><strong>zufarrizal.github.io</strong></span><ExternalLink size={14}/>
+                <FontAwesomeIcon fixedWidth icon={faGlobe}/><span><small>Website</small><strong>zufarrizal.github.io</strong></span><FontAwesomeIcon icon={faArrowUpRightFromSquare}/>
               </button>
             </div>
             <p className="support-hint">Sertakan versi aplikasi, username TikTok, dan detail kendala agar pemeriksaan lebih cepat.</p>
             <button className="support-button secondary" onClick={() => openExternal(GITHUB_URL)} type="button">
-              Lihat Profil GitHub <ExternalLink size={15}/>
+              <FontAwesomeIcon icon={faGithub}/> Lihat Profil GitHub <FontAwesomeIcon icon={faArrowUpRightFromSquare}/>
             </button>
           </div>
         </section>

@@ -67,12 +67,13 @@
 .support-contact-list { width: 100%; margin: 17px 0 13px; display: grid; grid-template-columns: repeat(2,minmax(0,1fr)); gap: 8px; }
 .support-contact-list button { min-width: 0; min-height: 54px; padding: 8px 10px; display: grid; grid-template-columns: 22px minmax(0,1fr) 15px; align-items: center; gap: 7px; border: 1px solid #424e53; border-radius: 6px; color: #55c4e8; background: #252d30; cursor: pointer; text-align: left; }
 .support-contact-list button:hover { border-color: #52717c; background: #29363b; }
+.support-contact-list .support-contact-wide { grid-column: 1 / -1; }
 .support-contact-list button > span:nth-child(2) { min-width: 0; display: grid; gap: 2px; }
 .support-contact-list small, .support-contact-list strong { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 .support-contact-list small { color: #8e9b9f; font-size: 8px; text-transform: uppercase; letter-spacing: .06em; }
 .support-contact-list strong { color: #e8f8fc; font-size: 10px; font-weight: 600; }
-.support-contact-list button > svg:last-child { color: #73888f; }
-.support-github-mark { width: 19px; height: 19px; display: grid; place-items: center; border-radius: 50%; color: #20282b; background: #55c4e8; font-size: 7px; font-weight: 900; }
+.support-contact-list button > svg:first-child { width: 17px; height: 17px; }
+.support-contact-list button > svg:last-child { width: 11px; height: 11px; color: #73888f; }
 .support-cost-list { width: 100%; margin: 17px 0 13px; display: grid; gap: 8px; }
 .support-cost-list > span { min-height: 48px; padding: 9px 11px; display: grid; grid-template-columns: 22px minmax(0,1fr); align-items: center; gap: 8px; border: 1px solid #443b3e; border-radius: 6px; color: #e65a82; background: #292426; }
 .support-cost-list > span > span { display: grid; gap: 2px; }
@@ -95,6 +96,7 @@
   .support-card { padding: 18px; grid-template-columns: 40px minmax(0,1fr); gap: 12px; }
   .support-card-icon { width: 40px; height: 40px; }
   .support-contact-list { grid-template-columns: 1fr; }
+  .support-contact-list .support-contact-wide { grid-column: auto; }
 }
 
 .setup-layout { min-height: 100%; display: grid; grid-template-columns: 258px minmax(0,1fr); background: #191919; }
