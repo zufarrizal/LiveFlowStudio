@@ -3,6 +3,7 @@ package main
 import (
 	"context"
 	"errors"
+	"fmt"
 	"os"
 	"strings"
 	"sync"
@@ -135,11 +136,41 @@ func (a *App) GetBackendStatus() (domain.BackendStatus, error) {
 	return service.Status(a.ctx)
 }
 func (a *App) ConnectLive(username string) error {
+	client, err := a.authClient()
+	if err != nil {
+		return err
+	}
+	state, err := client.Revalidate(a.ctx)
+	if err != nil {
+		return fmt.Errorf("revalidate Supabase authorization: %w", err)
+	}
+	assignedUsername, err := requireCurrentLiveAssignment(username, state)
+	if err != nil {
+		return err
+	}
 	service, err := a.service()
 	if err != nil {
 		return err
 	}
-	return service.ConnectLive(username)
+	return service.ConnectLive(assignedUsername)
+}
+
+func requireCurrentLiveAssignment(requestedUsername string, state domain.AuthState) (string, error) {
+	assignedUsername := accesscontrol.NormalizeTikTokUsername(state.TikTokUsername)
+	requestedUsername = accesscontrol.NormalizeTikTokUsername(requestedUsername)
+	if !state.Authenticated {
+		return "", errors.New("your Supabase session is no longer valid; sign in again")
+	}
+	if !state.Authorized || assignedUsername == "" {
+		if strings.TrimSpace(state.Message) != "" {
+			return "", errors.New(state.Message)
+		}
+		return "", errors.New("this account is no longer enabled by Admin")
+	}
+	if requestedUsername != assignedUsername {
+		return "", fmt.Errorf("Admin changed your TikTok username assignment to @%s; the app has been updated, press Connect again", assignedUsername)
+	}
+	return assignedUsername, nil
 }
 func (a *App) DisconnectLive() error {
 	service, err := a.service()

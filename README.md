@@ -158,6 +158,8 @@ Setiap akun dapat memiliki maksimal 10 preset. Action, Event, dan status Enabled
 
 Saat username sedang LIVE, klik **Connect to TikTok LIVE**. Status header akan berubah setelah sesi berhasil ditemukan dan listener aktif.
 
+Setiap penekanan tombol Connect memvalidasi ulang sesi dan mapping username langsung ke Supabase. Jika Admin menonaktifkan akun atau mengganti username, koneksi lama ditolak dan aplikasi menerapkan assignment terbaru sebelum pengguna dapat mencoba kembali.
+
 Gift catalog dimuat saat aplikasi dibuka atau ketika pengguna meminta refresh. Username yang sedang offline tetap dapat memakai metadata gift yang berhasil ditemukan oleh connector, tetapi event realtime hanya masuk saat LIVE.
 
 ## Actions dan efek

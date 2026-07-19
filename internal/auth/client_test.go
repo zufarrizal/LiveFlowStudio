@@ -174,3 +174,34 @@ func TestClientRevalidateRevokesDisabledAccount(t *testing.T) {
 		t.Fatalf("disabled account stayed authorized: state=%+v err=%v", state, err)
 	}
 }
+
+func TestClientRevalidateAppliesAdminUsernameReassignment(t *testing.T) {
+	assignedUsername := "old_username"
+	server := httptest.NewTLSServer(http.HandlerFunc(func(writer http.ResponseWriter, request *http.Request) {
+		switch request.URL.Path {
+		case "/auth/v1/token":
+			_ = json.NewEncoder(writer).Encode(map[string]interface{}{
+				"access_token": "access", "refresh_token": "refresh", "expires_in": 3600,
+				"user": map[string]interface{}{"id": "user-5", "email": "reassigned@example.com", "app_metadata": map[string]interface{}{}},
+			})
+		case "/rest/v1/rpc/get_my_tiktok_username":
+			_ = json.NewEncoder(writer).Encode(assignedUsername)
+		default:
+			http.NotFound(writer, request)
+		}
+	}))
+	defer server.Close()
+
+	client, _ := New(server.URL, "publishable-test", NewMemoryVault())
+	client.httpClient = server.Client()
+	state, err := client.SignIn(context.Background(), "reassigned@example.com", "password")
+	if err != nil || state.TikTokUsername != "old_username" {
+		t.Fatalf("initial assignment failed: state=%+v err=%v", state, err)
+	}
+
+	assignedUsername = "new_username"
+	state, err = client.Revalidate(context.Background())
+	if err != nil || !state.Authorized || state.TikTokUsername != "new_username" {
+		t.Fatalf("Admin reassignment was not applied immediately: state=%+v err=%v", state, err)
+	}
+}

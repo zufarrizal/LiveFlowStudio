@@ -623,6 +623,7 @@ function App() {
   const [module, setModule] = useState('Setup');
   const [live, setLive] = useState(false);
   const [connecting, setConnecting] = useState(false);
+  const [liveError, setLiveError] = useTransientMessage();
   const [profile, setProfile] = useState<ShellProfile>({username: '', nickname: '', avatarUrl: ''});
   const [auditEvents, setAuditEvents] = useState<TikTokAuditEvent[]>([]);
   const activeAudio = useRef<Set<HTMLAudioElement>>(new Set());
@@ -723,6 +724,7 @@ function App() {
     if (!profile.username) throw new Error('Save your TikTok username on Setup first.');
     setConnecting(true);
     try {
+      setLiveError('');
       if (live) {
         await DisconnectLive();
         setLive(false);
@@ -736,10 +738,13 @@ function App() {
       }
       if (!status.live) throw new Error(`TikTok did not confirm the LIVE connection for @${profile.username}.`);
       setLive(true);
+    } catch (error) {
+      setLiveError(error instanceof Error ? error.message : String(error));
+      throw error;
     } finally {
       setConnecting(false);
     }
-  }, [connecting, live, profile.username]);
+  }, [connecting, live, profile.username, setLiveError]);
 
   useEffect(() => {
     if (!hasWailsRuntime()) return;
@@ -785,7 +790,10 @@ function App() {
 
   if (authLoading || !authState.authorized) return <LoginPage loading={authLoading} onLogin={login} onLogout={logout} state={authState}/>;
 
-  return <AppShell activeModule={module} avatarUrl={profile.avatarUrl} connecting={connecting} live={live} location={location} nickname={profile.nickname} onLiveToggle={() => void toggleLive().catch((error) => console.error('TikTok connection failed', error))} onLogout={() => void logout()} onNavigate={setModule} username={profile.username}>{page}</AppShell>;
+  return <>
+    <AppShell activeModule={module} avatarUrl={profile.avatarUrl} connecting={connecting} live={live} location={location} nickname={profile.nickname} onLiveToggle={() => void toggleLive().catch((error) => console.error('TikTok connection failed', error))} onLogout={() => void logout()} onNavigate={setModule} username={profile.username}>{page}</AppShell>
+    {liveError && <div className="live-authorization-error" role="alert"><ShieldAlert size={18}/><span><strong>TikTok connection failed</strong><small>{liveError}</small></span></div>}
+  </>;
 }
 
 export default App;
