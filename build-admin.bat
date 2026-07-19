@@ -6,6 +6,7 @@ if /I "%~1"=="--no-pause" set "PAUSE_ON_EXIT=0"
 set "ROOT=%~dp0"
 set "ADMIN_ROOT=%ROOT%admin-app"
 set "OUTPUT=%ADMIN_ROOT%\build\bin\LiveFlowAdmin.exe"
+if exist "%ProgramFiles%\Go\bin\go.exe" set "PATH=%ProgramFiles%\Go\bin;%PATH%"
 
 title Build LiveFlow Admin
 cd /d "%ADMIN_ROOT%" || goto :failed

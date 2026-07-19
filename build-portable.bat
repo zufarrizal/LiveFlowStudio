@@ -5,6 +5,7 @@ set "PAUSE_ON_EXIT=1"
 if /I "%~1"=="--no-pause" set "PAUSE_ON_EXIT=0"
 set "ROOT=%~dp0"
 set "OUTPUT=%ROOT%build\bin\LiveFlowStudio.exe"
+if exist "%ProgramFiles%\Go\bin\go.exe" set "PATH=%ProgramFiles%\Go\bin;%PATH%"
 
 title Build LiveFlow Studio Portable
 cd /d "%ROOT%" || goto :failed

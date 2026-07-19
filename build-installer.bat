@@ -4,6 +4,7 @@ setlocal EnableExtensions
 set "PAUSE_ON_EXIT=1"
 if /I "%~1"=="--no-pause" set "PAUSE_ON_EXIT=0"
 set "ROOT=%~dp0"
+if exist "%ProgramFiles%\Go\bin\go.exe" set "PATH=%ProgramFiles%\Go\bin;%PATH%"
 
 title Build LiveFlow Studio Installer
 cd /d "%ROOT%" || goto :failed
