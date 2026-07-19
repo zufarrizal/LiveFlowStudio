@@ -4,7 +4,6 @@ import {parseWorkerMediaRoute} from './media';
 import {parseWorkerWebSocketRoute} from './route';
 
 interface Env {
-  ASSETS: Fetcher;
   USER_HUBS: DurableObjectNamespace;
   SUPABASE_URL?: string;
   SUPABASE_PUBLISHABLE_KEY?: string;
@@ -52,6 +51,6 @@ export default {
       return env.USER_HUBS.get(id).fetch(request);
     }
 
-    return env.ASSETS.fetch(request);
+    return jsonResponse({error: 'not_found'}, 404);
   },
 } satisfies ExportedHandler<Env>;
