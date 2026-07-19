@@ -369,7 +369,13 @@
 
 .goals-page { width: min(1100px, calc(100% - 48px)); margin: 24px auto 60px; color: #d7d7d7; }
 .goals-intro { margin-bottom: 24px; }
+.goals-intro-heading { display: flex; align-items: center; justify-content: space-between; gap: 16px; }
 .goals-intro h1 { margin: 0 0 12px; color: #56bfea; font-size: 25px; font-weight: 400; }
+.goals-intro-heading h1 { margin-bottom: 0; }
+.goal-reset-all { min-height: 34px; margin: 0; }
+.goal-reset-all:disabled { opacity: .45; cursor: not-allowed; }
+.goal-reset-modal { width: min(430px, 92vw); }
+.goal-reset-modal .modal-body p { margin: 0; color: #bbb; font-size: 12px; line-height: 1.6; }
 .goals-intro p, .custom-goals-heading > p { margin: 5px 0; color: #aaa; font-size: 12px; line-height: 1.55; }
 .goals-notice, .goals-warning { margin-top: 14px; min-height: 36px; padding: 8px 12px; display: flex; align-items: center; gap: 8px; border: 1px solid #39768a; border-radius: 4px; color: #c9eef8; background: #253940; font-size: 11px; }
 .goals-warning { border-color: #8a6c39; color: #f0d29e; background: #3b3427; }

@@ -130,6 +130,10 @@ export function ResetAllPoints() {
   return window['go']['main']['App']['ResetAllPoints']();
 }
 
+export function ResetAllGoals() {
+  return window['go']['main']['App']['ResetAllGoals']();
+}
+
 export function SaveAction(arg1) {
   return window['go']['main']['App']['SaveAction'](arg1);
 }

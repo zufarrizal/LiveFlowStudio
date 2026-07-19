@@ -105,6 +105,32 @@ func TestGoalOverlaysPersistAndApplyCompletionBehavior(t *testing.T) {
 	}
 }
 
+func TestResetAllGoalsResetsBuiltInAndCustomProgress(t *testing.T) {
+	repo, err := Open(filepath.Join(t.TempDir(), "reset-all-goals.db"))
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer repo.Close()
+	ctx := context.Background()
+	for _, metric := range []domain.GoalMetric{domain.GoalLikes, domain.GoalCustom1} {
+		if _, _, err := repo.AdjustGoal(ctx, domain.GoalAdjustment{Metric: metric, Operation: "set", Value: 23}); err != nil {
+			t.Fatal(err)
+		}
+	}
+	if err := repo.ResetAllGoals(ctx); err != nil {
+		t.Fatal(err)
+	}
+	goals, err := repo.ListGoals(ctx)
+	if err != nil {
+		t.Fatal(err)
+	}
+	for _, goal := range goals {
+		if goal.Current != 0 || goal.Hidden {
+			t.Fatalf("goal was not reset: %+v", goal)
+		}
+	}
+}
+
 func TestUnsupportedActiveTriggerRejected(t *testing.T) {
 	repo, err := Open(filepath.Join(t.TempDir(), "test.db"))
 	if err != nil {

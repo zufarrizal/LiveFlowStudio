@@ -660,6 +660,11 @@ func (s *Store) ResetSessionGoals(ctx context.Context, resetCustom bool) error {
 	return nil
 }
 
+func (s *Store) ResetAllGoals(ctx context.Context) error {
+	_, err := s.db.ExecContext(ctx, `UPDATE goal_overlays SET current_value=0,hidden=0,updated_at=?`, stamp(time.Now()))
+	return err
+}
+
 func (s *Store) ResetCustomGoals(ctx context.Context) error {
 	for _, metric := range []domain.GoalMetric{domain.GoalCustom1, domain.GoalCustom2, domain.GoalCustom3} {
 		if _, err := s.db.ExecContext(ctx, `UPDATE goal_overlays SET current_value=0,hidden=0,updated_at=? WHERE metric=?`, stamp(time.Now()), metric); err != nil {

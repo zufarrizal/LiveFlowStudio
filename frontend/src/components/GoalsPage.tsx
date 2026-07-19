@@ -1,7 +1,7 @@
 import {useEffect, useMemo, useRef, useState, type CSSProperties} from 'react';
 import {Check, ChevronLeft, ChevronRight, Clipboard, LoaderCircle, Play, RotateCcw, Save, Settings2} from 'lucide-react';
 import {EventsOn} from '../../wailsjs/runtime/runtime';
-import {AdjustGoal, GetGoalSettings, ListActions, ListGoals, SaveGoal, SaveGoalSettings, TestGoal} from '../../wailsjs/go/main/App';
+import {AdjustGoal, GetGoalSettings, ListActions, ListGoals, ResetAllGoals, SaveGoal, SaveGoalSettings, TestGoal} from '../../wailsjs/go/main/App';
 import {domain} from '../../wailsjs/go/models';
 import type {ActionItem, GoalAppearance, GoalOverlay, GoalSettings} from '../types';
 import {useTransientMessage} from '../hooks/useTransientMessage';
@@ -19,6 +19,7 @@ export function GoalsPage() {
   const [customizing, setCustomizing] = useState<GoalOverlay | null>(null);
   const [saving, setSaving] = useState('');
   const [loading, setLoading] = useState(true);
+  const [confirmResetAll, setConfirmResetAll] = useState(false);
   const [notice, setNotice] = useTransientMessage();
   const dirtyGoalFields = useRef(new Map<string, Set<keyof GoalOverlay>>());
 
@@ -97,6 +98,20 @@ export function GoalsPage() {
       setSaving('');
     }
   };
+  const resetAllGoals = async () => {
+    setSaving('reset-all');
+    try {
+      const resetGoals = await ResetAllGoals() as GoalOverlay[];
+      setGoals((current) => resetGoals.map((goal) => mergeGoalUpdate(current.find((item) => item.metric === goal.metric), goal, dirtyGoalFields.current.get(goal.metric))));
+      setCustomValues({});
+      setConfirmResetAll(false);
+      setNotice('All Goal Overlay progress reset to 0.');
+    } catch (error) {
+      setNotice(error instanceof Error ? error.message : String(error));
+    } finally {
+      setSaving('');
+    }
+  };
   const copyURL = async (goal: GoalOverlay) => {
     if (!goal.url) return;
     try {await navigator.clipboard.writeText(goal.url);} catch {/* clipboard can be unavailable in web preview */}
@@ -110,7 +125,7 @@ export function GoalsPage() {
   return (
     <div className="goals-page">
       <section className="goals-intro">
-        <h1>Goal Overlays</h1>
+        <div className="goals-intro-heading"><h1>Goal Overlays</h1><button className="danger-button goal-reset-all" disabled={loading || Boolean(saving)} onClick={() => setConfirmResetAll(true)} type="button">{saving === 'reset-all' ? <LoaderCircle className="spin" size={15}/> : <RotateCcw size={15}/>} Reset All</button></div>
         <p>Define Like, Share, Follow, Viewer, Coin, Point, Subscriber, and Custom Goals as public progress indicators.</p>
         <p>Copy a Cloudflare URL into OBS Browser Source or TikTok LIVE Studio. Goal values stay in local SQLite; only transient snapshots are sent through Supabase Realtime.</p>
         {notice && <div className="goals-notice"><Check size={15}/>{notice}</div>}
@@ -137,6 +152,7 @@ export function GoalsPage() {
       ))}
 
       {customizing && <GoalCustomizeModal goal={customizing} saving={saving === customizing.metric} onClose={() => setCustomizing(null)} onSave={(appearance) => saveGoal(customizing, appearance)}/>}
+      {confirmResetAll && <Modal title="Reset all Goal progress?" onClose={() => setConfirmResetAll(false)} className="goal-reset-modal" footer={<><button className="modal-button muted" disabled={saving === 'reset-all'} onClick={() => setConfirmResetAll(false)} type="button">Cancel</button><button className="danger-button compact-danger" disabled={saving === 'reset-all'} onClick={() => void resetAllGoals()} type="button">{saving === 'reset-all' ? 'Resetting...' : 'Reset All'}</button></>}><p>This resets all built-in and Custom Goal progress to 0. Goal configuration and appearance will not be changed.</p></Modal>}
     </div>
   );
 }

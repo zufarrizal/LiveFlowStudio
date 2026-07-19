@@ -981,6 +981,21 @@ func (s *Service) AdjustGoal(ctx context.Context, adjustment domain.GoalAdjustme
 	return goal, err
 }
 
+func (s *Service) ResetAllGoals(ctx context.Context) ([]domain.GoalOverlay, error) {
+	if err := s.requireAuthorizedSession(); err != nil {
+		return nil, err
+	}
+	if err := s.store.ResetAllGoals(ctx); err != nil {
+		return nil, err
+	}
+	go s.broadcastGoals(true)
+	if username, realtime := s.goalUsername(); realtime != nil && username != "" {
+		go s.syncRealtimeGoals(username)
+	}
+	s.monitor.Add("goals", "All goals reset", "Every Goal Overlay progress value was reset to 0", "success")
+	return s.ListGoals(ctx)
+}
+
 func (s *Service) TestGoal(ctx context.Context, metric domain.GoalMetric) error {
 	if err := s.requireAuthorizedSession(); err != nil {
 		return err

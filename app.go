@@ -399,6 +399,14 @@ func (a *App) AdjustGoal(metric, operation string, value int64) (domain.GoalOver
 	return service.AdjustGoal(a.ctx, domain.GoalAdjustment{Metric: domain.GoalMetric(metric), Operation: operation, Value: value})
 }
 
+func (a *App) ResetAllGoals() ([]domain.GoalOverlay, error) {
+	service, err := a.service()
+	if err != nil {
+		return nil, err
+	}
+	return service.ResetAllGoals(a.ctx)
+}
+
 func (a *App) TestGoal(metric string) error {
 	service, err := a.service()
 	if err != nil {

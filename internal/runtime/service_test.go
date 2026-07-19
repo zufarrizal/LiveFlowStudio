@@ -80,6 +80,35 @@ func TestServiceFailsClosedBeforeAuthenticatedAssignment(t *testing.T) {
 	}
 }
 
+func TestServiceResetAllGoalsReturnsUpdatedSnapshot(t *testing.T) {
+	service, err := NewWithOptions(context.Background(), nil, Options{
+		DatabasePath: filepath.Join(t.TempDir(), "reset-all-goals.db"), OverlayAddress: "127.0.0.1:0",
+	})
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer service.Close()
+	authorizeServiceForTest(t, service)
+
+	for _, metric := range []domain.GoalMetric{domain.GoalLikes, domain.GoalCustom2} {
+		if _, err := service.AdjustGoal(context.Background(), domain.GoalAdjustment{Metric: metric, Operation: "set", Value: 19}); err != nil {
+			t.Fatal(err)
+		}
+	}
+	goals, err := service.ResetAllGoals(context.Background())
+	if err != nil {
+		t.Fatal(err)
+	}
+	if len(goals) != 10 {
+		t.Fatalf("unexpected goal count: %d", len(goals))
+	}
+	for _, goal := range goals {
+		if goal.Current != 0 || goal.Hidden {
+			t.Fatalf("goal was not reset: %+v", goal)
+		}
+	}
+}
+
 func TestServiceProcessesSimulatedEventWithoutPersistingEvents(t *testing.T) {
 	databasePath := filepath.Join(t.TempDir(), "app.db")
 	service, err := NewWithOptions(context.Background(), nil, Options{
