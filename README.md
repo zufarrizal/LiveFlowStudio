@@ -20,6 +20,7 @@ Konfigurasi automasi disimpan secara lokal di SQLite. Event TikTok hanya diterim
 - Gift catalog beserta ikon, nama, dan diamond value; daftar diurutkan dari nilai terkecil.
 - Actions & Events tersimpan di SQLite dan langsung digunakan oleh rule engine Go.
 - Maksimal 10 preset Actions & Events untuk setiap akun Supabase.
+- Setup, Goals, Screens, Timers, preset, dan credential integrasi dipisahkan berdasarkan Supabase `user_id`.
 - Event Simulator menggunakan jalur backend yang sama dengan event TikTok asli.
 - Audit Log realtime menampilkan 15 event TikTok terbaru hanya di memori, tanpa menyimpannya ke database atau file.
 - Repeat gift combo, cooldown global/per-user, random Action, dan multiple Actions.
@@ -141,6 +142,8 @@ Pada halaman **Setup**:
 
 Semua pengaturan Setup memakai penyimpanan eksplisit. Perubahan belum tersimpan sebelum tombol **Save settings** ditekan.
 
+Data lokal mengikuti akun Supabase yang sedang login. Pergantian TikTok username oleh Admin tidak membuat konfigurasi baru karena kepemilikan menggunakan `user_id` yang stabil. Jika akun Supabase lain login pada Windows profile yang sama, akun tersebut mendapatkan Setup, Goal, Screen, Timer, Actions, Events, dan credential integrasinya sendiri.
+
 ### 4. Buat preset, Action, dan Event
 
 Pada halaman **Actions**:
@@ -238,6 +241,8 @@ Dokumentasi implementasi overlay selengkapnya tersedia di [overlay.md](overlay.m
 | Execution history | Memori proses | Tidak |
 | Job visual di Cloudflare | Relay/Durable Object sementara | Tidak sebagai histori |
 | Media overlay | Komputer pengguna, direlay saat diminta | Tidak di Supabase Storage |
+
+SQLite tetap menggunakan satu file `app.db`, tetapi konfigurasi operasional di dalamnya diberi scope Supabase `user_id`. Data instalasi lama otomatis diadopsi oleh akun terautentikasi pertama setelah upgrade; akun berikutnya menerima konfigurasi default yang terpisah. Credential OBS, Streamer.bot, dan Minecraft juga memakai target Windows Credential Manager yang berbeda untuk setiap `user_id`.
 
 Folder data utama:
 

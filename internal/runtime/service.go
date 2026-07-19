@@ -38,6 +38,8 @@ type localAudioPlayback struct {
 	Volume int    `json:"volume"`
 }
 
+const localAccountOwner = "local"
+
 type Options struct {
 	DatabasePath           string
 	OverlayAddress         string
@@ -72,6 +74,7 @@ type Service struct {
 	minecraftKey       string
 	integrationVault   localsecrets.Vault
 	integrationSecrets localsecrets.IntegrationCredentials
+	credentialOwner    string
 	keystrokeExecutor  func(context.Context, string, time.Duration, int) error
 	keystrokeQueues    [8]sync.Mutex
 	keystrokeSafetyMu  sync.Mutex
@@ -121,7 +124,7 @@ func NewWithOptions(parent context.Context, emit EmitFunc, options Options) (*Se
 			credentialVault = localsecrets.NewDefaultVault()
 		}
 	}
-	integrationSecrets, err := migrateIntegrationCredentials(ctx, repo, credentialVault)
+	integrationSecrets, err := migrateIntegrationCredentials(ctx, repo, credentialVault, localAccountOwner)
 	if err != nil {
 		repo.Close()
 		cancel()
@@ -133,6 +136,7 @@ func NewWithOptions(parent context.Context, emit EmitFunc, options Options) (*Se
 		keystrokeExecutor:  integrations.SimulateKeystroke,
 		integrationVault:   credentialVault,
 		integrationSecrets: integrationSecrets,
+		credentialOwner:    localAccountOwner,
 		keystrokeCancels:   make(map[uint64]context.CancelFunc),
 		audioDirectory:     filepath.Join(filepath.Dir(repo.Path()), "media", "audio"),
 		pictureDirectory:   filepath.Join(filepath.Dir(repo.Path()), "media", "pictures"),
@@ -1314,8 +1318,8 @@ func applyIntegrationCredentials(settings *domain.SetupSettings, credentials loc
 	settings.MinecraftKey = credentials.MinecraftKey
 }
 
-func migrateIntegrationCredentials(ctx context.Context, repo *store.Store, vault localsecrets.Vault) (localsecrets.IntegrationCredentials, error) {
-	credentials, err := vault.Load()
+func migrateIntegrationCredentials(ctx context.Context, repo *store.Store, vault localsecrets.Vault, ownerID string) (localsecrets.IntegrationCredentials, error) {
+	credentials, err := vault.Load(ownerID)
 	if errors.Is(err, localsecrets.ErrNotFound) {
 		credentials = localsecrets.IntegrationCredentials{}
 	} else if err != nil {
@@ -1338,7 +1342,7 @@ func migrateIntegrationCredentials(ctx context.Context, repo *store.Store, vault
 	if legacy.MinecraftKey != "" {
 		credentials.MinecraftKey = legacy.MinecraftKey
 	}
-	if err := vault.Save(credentials); err != nil {
+	if err := vault.Save(ownerID, credentials); err != nil {
 		return credentials, fmt.Errorf("migrate integration credentials to Windows Credential Manager: %w", err)
 	}
 	clearIntegrationCredentials(&settings)
@@ -1353,7 +1357,10 @@ func (s *Service) saveSetupSettings(ctx context.Context, settings domain.SetupSe
 		return settings, err
 	}
 	credentials := credentialsFromSetup(settings)
-	if err := s.integrationVault.Save(credentials); err != nil {
+	s.credentialMu.RLock()
+	ownerID := s.credentialOwner
+	s.credentialMu.RUnlock()
+	if err := s.integrationVault.Save(ownerID, credentials); err != nil {
 		return settings, fmt.Errorf("save integration credentials in Windows Credential Manager: %w", err)
 	}
 	s.credentialMu.Lock()
@@ -1367,6 +1374,60 @@ func (s *Service) saveSetupSettings(ctx context.Context, settings domain.SetupSe
 	}
 	applyIntegrationCredentials(&saved, credentials)
 	return saved, nil
+}
+
+func (s *Service) switchIntegrationCredentialOwner(ownerID string, adoptLocal bool) error {
+	ownerID = strings.TrimSpace(ownerID)
+	if ownerID == "" {
+		ownerID = localAccountOwner
+	}
+	if adoptLocal && ownerID != localAccountOwner {
+		localCredentials, err := s.integrationVault.Load(localAccountOwner)
+		if err == nil {
+			if err := s.integrationVault.Save(ownerID, localCredentials); err != nil {
+				return fmt.Errorf("adopt integration credentials for account: %w", err)
+			}
+			if err := s.integrationVault.Delete(localAccountOwner); err != nil {
+				return fmt.Errorf("remove adopted local integration credentials: %w", err)
+			}
+		} else if !errors.Is(err, localsecrets.ErrNotFound) {
+			return fmt.Errorf("load local integration credentials: %w", err)
+		}
+	}
+	credentials, err := s.integrationVault.Load(ownerID)
+	if errors.Is(err, localsecrets.ErrNotFound) {
+		credentials = localsecrets.IntegrationCredentials{}
+	} else if err != nil {
+		return fmt.Errorf("load account integration credentials: %w", err)
+	}
+	s.credentialMu.Lock()
+	s.credentialOwner = ownerID
+	s.integrationSecrets = credentials
+	s.credentialMu.Unlock()
+	return nil
+}
+
+func (s *Service) reloadAccountScopedRuntime(ctx context.Context) error {
+	if err := s.refreshEngine(ctx); err != nil {
+		return err
+	}
+	if s.timers != nil {
+		if err := s.timers.Reload(ctx); err != nil {
+			return err
+		}
+	}
+	screens, err := s.store.ListOverlayScreens(ctx)
+	if err != nil {
+		return err
+	}
+	for _, screen := range screens {
+		if err := s.overlay.SetQueueLimit(screen.ID, screen.QueueLimit); err != nil {
+			return err
+		}
+	}
+	go s.broadcastGoals(true)
+	s.publishOverlayScreenStatuses()
+	return nil
 }
 
 func (s *Service) SetupSettings(ctx context.Context) (domain.SetupSettings, error) {
@@ -1394,6 +1455,15 @@ func (s *Service) ConfigureCloudAuth(ctx context.Context, accessToken, userID, u
 	if err := s.usernameAccess.VerifyAuthenticatedAssignment(ctx, accessToken, userID, username); err != nil {
 		return fmt.Errorf("verify authenticated Supabase assignment: %w", err)
 	}
+	s.credentialMu.RLock()
+	previousOwner := s.credentialOwner
+	s.credentialMu.RUnlock()
+	s.mu.RLock()
+	previousUsername := s.authorizedUsername
+	s.mu.RUnlock()
+	if (previousOwner != "" && previousOwner != localAccountOwner && previousOwner != userID) || (previousUsername != "" && previousUsername != username) {
+		s.DisconnectLive()
+	}
 
 	s.mu.Lock()
 	s.authRequired = true
@@ -1410,11 +1480,18 @@ func (s *Service) ConfigureCloudAuth(ctx context.Context, accessToken, userID, u
 		if s.engine != nil {
 			s.engine.SetEnabled(false)
 		}
+		_, _ = s.store.SetAccountOwner(ctx, localAccountOwner)
+		_ = s.switchIntegrationCredentialOwner(localAccountOwner, false)
+		_ = s.reloadAccountScopedRuntime(ctx)
 	}()
-	if err := s.store.SetActionPresetOwner(ctx, userID); err != nil {
-		return fmt.Errorf("configure action presets: %w", err)
+	adoptedLocal, err := s.store.SetAccountOwner(ctx, userID)
+	if err != nil {
+		return fmt.Errorf("configure account-scoped storage: %w", err)
 	}
-	if err := s.refreshEngine(ctx); err != nil {
+	if err := s.switchIntegrationCredentialOwner(userID, adoptedLocal); err != nil {
+		return err
+	}
+	if err := s.reloadAccountScopedRuntime(ctx); err != nil {
 		return err
 	}
 	settings, err := s.SetupSettings(ctx)
@@ -1464,8 +1541,9 @@ func (s *Service) ClearCloudAuth(ctx context.Context) {
 	realtime := s.cloudRealtime
 	s.mu.Unlock()
 	s.engine.SetEnabled(false)
-	_ = s.store.SetActionPresetOwner(ctx, "")
-	_ = s.refreshEngine(ctx)
+	_, _ = s.store.SetAccountOwner(ctx, localAccountOwner)
+	_ = s.switchIntegrationCredentialOwner(localAccountOwner, false)
+	_ = s.reloadAccountScopedRuntime(ctx)
 	s.cloudConfigMu.Lock()
 	defer s.cloudConfigMu.Unlock()
 	if realtime != nil {

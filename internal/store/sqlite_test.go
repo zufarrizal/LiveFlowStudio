@@ -7,6 +7,7 @@ import (
 	"path/filepath"
 	"reflect"
 	"testing"
+	"time"
 
 	"LiveFlowStudio/internal/domain"
 )
@@ -47,7 +48,11 @@ func TestStoreCRUDAndNoEventPersistenceTables(t *testing.T) {
 		t.Fatal(err)
 	}
 	defer rows.Close()
-	allowed := map[string]bool{"settings": true, "action_presets": true, "actions": true, "event_rules": true, "timers": true, "overlay_screens": true, "goal_overlays": true, "points_balances": true}
+	allowed := map[string]bool{
+		"settings": true, "action_presets": true, "actions": true, "event_rules": true,
+		"timers": true, "overlay_screens": true, "goal_overlays": true, "points_balances": true,
+		"account_settings": true, "account_goal_overlays": true, "account_overlay_screens": true, "account_timers": true,
+	}
 	for rows.Next() {
 		var name string
 		if err := rows.Scan(&name); err != nil {
@@ -227,6 +232,166 @@ func TestActionPresetLimitIsTenPerOwner(t *testing.T) {
 	presets, err := repo.ListActionPresets(ctx)
 	if err != nil || len(presets) != 10 {
 		t.Fatalf("presets=%d err=%v", len(presets), err)
+	}
+}
+
+func TestAccountScopeIsolatesSetupGoalsScreensTimersAndPresets(t *testing.T) {
+	repo, err := Open(filepath.Join(t.TempDir(), "account-scope.db"))
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer repo.Close()
+	ctx := context.Background()
+
+	legacySetup := domain.DefaultSetupSettings()
+	legacySetup.CurrencyName = "Account One Coins"
+	if _, err := repo.SaveSetupSettings(ctx, legacySetup); err != nil {
+		t.Fatal(err)
+	}
+	if _, _, err := repo.AdjustGoal(ctx, domain.GoalAdjustment{Metric: domain.GoalLikes, Operation: "set", Value: 11}); err != nil {
+		t.Fatal(err)
+	}
+	if err := repo.SetOverlayQueueLimit(ctx, 1, 7); err != nil {
+		t.Fatal(err)
+	}
+	actionOne, err := repo.SaveAction(ctx, domain.Action{ID: "account-one-action", Name: "Account One Action", Enabled: true, Effects: []domain.EffectType{domain.EffectAlert}, Screen: 1, Duration: 1, Volume: 100})
+	if err != nil {
+		t.Fatal(err)
+	}
+	if _, err := repo.SaveTimer(ctx, domain.TimerRule{ID: "account-one-timer", Active: true, Interval: 5, ActionID: actionOne.ID}); err != nil {
+		t.Fatal(err)
+	}
+
+	adopted, err := repo.SetAccountOwner(ctx, "supabase-user-1")
+	if err != nil || !adopted {
+		t.Fatalf("first account did not adopt legacy workspace: adopted=%v err=%v", adopted, err)
+	}
+	assertAccountScope(t, repo, "Account One Coins", 11, 7, "account-one-action", "account-one-timer")
+
+	adopted, err = repo.SetAccountOwner(ctx, "supabase-user-2")
+	if err != nil || adopted {
+		t.Fatalf("second account unexpectedly adopted legacy workspace: adopted=%v err=%v", adopted, err)
+	}
+	assertAccountScope(t, repo, "Points", 0, 5, "", "")
+	setupTwo := domain.DefaultSetupSettings()
+	setupTwo.CurrencyName = "Account Two Stars"
+	if _, err := repo.SaveSetupSettings(ctx, setupTwo); err != nil {
+		t.Fatal(err)
+	}
+	if _, _, err := repo.AdjustGoal(ctx, domain.GoalAdjustment{Metric: domain.GoalLikes, Operation: "set", Value: 22}); err != nil {
+		t.Fatal(err)
+	}
+	if err := repo.SetOverlayQueueLimit(ctx, 1, 9); err != nil {
+		t.Fatal(err)
+	}
+	actionTwo, err := repo.SaveAction(ctx, domain.Action{ID: "account-two-action", Name: "Account Two Action", Enabled: true, Effects: []domain.EffectType{domain.EffectAlert}, Screen: 1, Duration: 1, Volume: 100})
+	if err != nil {
+		t.Fatal(err)
+	}
+	if _, err := repo.SaveTimer(ctx, domain.TimerRule{ID: "account-two-timer", Active: true, Interval: 6, ActionID: actionTwo.ID}); err != nil {
+		t.Fatal(err)
+	}
+	assertAccountScope(t, repo, "Account Two Stars", 22, 9, "account-two-action", "account-two-timer")
+
+	if _, err := repo.SetAccountOwner(ctx, "supabase-user-1"); err != nil {
+		t.Fatal(err)
+	}
+	assertAccountScope(t, repo, "Account One Coins", 11, 7, "account-one-action", "account-one-timer")
+}
+
+func TestAccountScopeMigrationPreservesLegacySetupForFirstAccount(t *testing.T) {
+	databasePath := filepath.Join(t.TempDir(), "legacy-account-scope.db")
+	db, err := sql.Open("sqlite", databasePath)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if _, err := db.Exec(`CREATE TABLE settings (key TEXT PRIMARY KEY, value TEXT NOT NULL, updated_at TEXT NOT NULL)`); err != nil {
+		t.Fatal(err)
+	}
+	legacy := domain.DefaultSetupSettings()
+	legacy.CurrencyName = "Legacy Diamonds"
+	legacy.MinecraftAddress = "127.0.0.9"
+	encoded, err := marshal(legacy)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if _, err := db.Exec(`INSERT INTO settings(key,value,updated_at) VALUES('setup_settings',?,?)`, encoded, stamp(time.Now())); err != nil {
+		t.Fatal(err)
+	}
+	if err := db.Close(); err != nil {
+		t.Fatal(err)
+	}
+
+	repo, err := Open(databasePath)
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer repo.Close()
+	ctx := context.Background()
+	local, err := repo.SetupSettings(ctx)
+	if err != nil || local.CurrencyName != "Legacy Diamonds" || local.MinecraftAddress != "127.0.0.9" {
+		t.Fatalf("legacy Setup was not copied into scoped storage: %+v err=%v", local, err)
+	}
+	var legacyRows int
+	if err := repo.db.QueryRowContext(ctx, `SELECT COUNT(*) FROM settings WHERE key='setup_settings'`).Scan(&legacyRows); err != nil {
+		t.Fatal(err)
+	}
+	if legacyRows != 0 {
+		t.Fatal("obsolete unscoped Setup row was not removed")
+	}
+	adopted, err := repo.SetAccountOwner(ctx, "first-auth-user")
+	if err != nil || !adopted {
+		t.Fatalf("legacy workspace was not adopted: adopted=%v err=%v", adopted, err)
+	}
+	first, err := repo.SetupSettings(ctx)
+	if err != nil || first.CurrencyName != "Legacy Diamonds" || first.MinecraftAddress != "127.0.0.9" {
+		t.Fatalf("first account lost legacy Setup: %+v err=%v", first, err)
+	}
+	if _, err := repo.SetAccountOwner(ctx, "second-auth-user"); err != nil {
+		t.Fatal(err)
+	}
+	second, err := repo.SetupSettings(ctx)
+	if err != nil || second.CurrencyName != "Points" || second.MinecraftAddress != "127.0.0.1" {
+		t.Fatalf("second account inherited legacy Setup: %+v err=%v", second, err)
+	}
+}
+
+func assertAccountScope(t *testing.T, repo *Store, currency string, likes int64, queueLimit int, actionID, timerID string) {
+	t.Helper()
+	ctx := context.Background()
+	settings, err := repo.SetupSettings(ctx)
+	if err != nil || settings.CurrencyName != currency {
+		t.Fatalf("unexpected scoped Setup: %+v err=%v", settings, err)
+	}
+	goal, err := repo.Goal(ctx, domain.GoalLikes)
+	if err != nil || goal.Current != likes {
+		t.Fatalf("unexpected scoped Goal: %+v err=%v", goal, err)
+	}
+	screens, err := repo.ListOverlayScreens(ctx)
+	if err != nil || len(screens) != 8 || screens[0].QueueLimit != queueLimit {
+		t.Fatalf("unexpected scoped Screens: %+v err=%v", screens, err)
+	}
+	actions, err := repo.ListActions(ctx)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if actionID == "" {
+		if len(actions) != 0 {
+			t.Fatalf("expected no scoped Actions, got %+v", actions)
+		}
+	} else if len(actions) != 1 || actions[0].ID != actionID {
+		t.Fatalf("unexpected scoped Actions: %+v", actions)
+	}
+	timers, err := repo.ListTimers(ctx)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if timerID == "" {
+		if len(timers) != 0 {
+			t.Fatalf("expected no scoped Timers, got %+v", timers)
+		}
+	} else if len(timers) != 1 || timers[0].ID != timerID {
+		t.Fatalf("unexpected scoped Timers: %+v", timers)
 	}
 }
 

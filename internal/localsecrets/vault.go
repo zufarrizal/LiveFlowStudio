@@ -18,40 +18,44 @@ func (c IntegrationCredentials) Empty() bool {
 }
 
 type Vault interface {
-	Load() (IntegrationCredentials, error)
-	Save(IntegrationCredentials) error
-	Delete() error
+	Load(ownerID string) (IntegrationCredentials, error)
+	Save(ownerID string, credentials IntegrationCredentials) error
+	Delete(ownerID string) error
 }
 
 type MemoryVault struct {
-	mu    sync.Mutex
-	value IntegrationCredentials
-	saved bool
+	mu     sync.Mutex
+	values map[string]IntegrationCredentials
 }
 
-func NewMemoryVault() *MemoryVault { return &MemoryVault{} }
+func NewMemoryVault() *MemoryVault {
+	return &MemoryVault{values: make(map[string]IntegrationCredentials)}
+}
 
-func (v *MemoryVault) Load() (IntegrationCredentials, error) {
+func (v *MemoryVault) Load(ownerID string) (IntegrationCredentials, error) {
 	v.mu.Lock()
 	defer v.mu.Unlock()
-	if !v.saved {
+	value, exists := v.values[ownerID]
+	if !exists {
 		return IntegrationCredentials{}, ErrNotFound
 	}
-	return v.value, nil
+	return value, nil
 }
 
-func (v *MemoryVault) Save(value IntegrationCredentials) error {
+func (v *MemoryVault) Save(ownerID string, value IntegrationCredentials) error {
 	v.mu.Lock()
 	defer v.mu.Unlock()
-	v.value = value
-	v.saved = true
+	if value.Empty() {
+		delete(v.values, ownerID)
+		return nil
+	}
+	v.values[ownerID] = value
 	return nil
 }
 
-func (v *MemoryVault) Delete() error {
+func (v *MemoryVault) Delete(ownerID string) error {
 	v.mu.Lock()
 	defer v.mu.Unlock()
-	v.value = IntegrationCredentials{}
-	v.saved = false
+	delete(v.values, ownerID)
 	return nil
 }

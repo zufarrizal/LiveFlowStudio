@@ -329,7 +329,7 @@ func (s *Store) DeleteActionPreset(ctx context.Context, id string) error {
 		return err
 	}
 	var timerRefs int
-	if err := s.db.QueryRowContext(ctx, `SELECT COUNT(*) FROM timers WHERE action_id IN (SELECT id FROM actions WHERE preset_id=?)`, id).Scan(&timerRefs); err != nil {
+	if err := s.db.QueryRowContext(ctx, `SELECT COUNT(*) FROM account_timers WHERE owner_id=? AND action_id IN (SELECT id FROM actions WHERE preset_id=?)`, ownerID, id).Scan(&timerRefs); err != nil {
 		return err
 	}
 	if timerRefs > 0 {

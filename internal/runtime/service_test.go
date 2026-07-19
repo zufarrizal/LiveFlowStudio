@@ -901,6 +901,115 @@ func TestIntegrationCredentialsMigrateOutOfSQLiteAndExports(t *testing.T) {
 	}
 }
 
+func TestAuthenticatedAccountsUseSeparateSetupGoalsScreensAndCredentials(t *testing.T) {
+	server := httptest.NewServer(http.HandlerFunc(func(writer http.ResponseWriter, request *http.Request) {
+		token := strings.TrimPrefix(request.Header.Get("Authorization"), "Bearer ")
+		userID, username := "", ""
+		switch token {
+		case "token-one":
+			userID, username = "user-one", "creator_one"
+		case "token-two":
+			userID, username = "user-two", "creator_two"
+		default:
+			http.Error(writer, "unauthorized", http.StatusUnauthorized)
+			return
+		}
+		switch request.URL.Path {
+		case "/auth/v1/user":
+			_ = json.NewEncoder(writer).Encode(map[string]string{"id": userID})
+		case "/rest/v1/rpc/get_my_tiktok_username":
+			_ = json.NewEncoder(writer).Encode(username)
+		default:
+			http.NotFound(writer, request)
+		}
+	}))
+	defer server.Close()
+
+	vault := localsecrets.NewMemoryVault()
+	service, err := NewWithOptions(context.Background(), nil, Options{
+		DatabasePath: filepath.Join(t.TempDir(), "account-runtime.db"), OverlayAddress: "127.0.0.1:0",
+		SupabaseURL: server.URL, SupabasePublishableKey: "publishable-test-key", CloudOverlayURL: server.URL,
+		IntegrationVault: vault,
+	})
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer service.Close()
+
+	if err := service.ConfigureCloudAuth(context.Background(), "token-one", "user-one", "creator_one"); err != nil {
+		t.Fatal(err)
+	}
+	settingsOne, err := service.SetupSettings(context.Background())
+	if err != nil {
+		t.Fatal(err)
+	}
+	settingsOne.CurrencyName = "One Coins"
+	settingsOne.OBSPassword = "one-obs-secret"
+	settingsOne.MinecraftKey = "one-minecraft-secret"
+	if _, err := service.SaveSetupSettings(context.Background(), settingsOne); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := service.AdjustGoal(context.Background(), domain.GoalAdjustment{Metric: domain.GoalLikes, Operation: "set", Value: 41}); err != nil {
+		t.Fatal(err)
+	}
+	if err := service.SetOverlayQueueLimit(context.Background(), 1, 7); err != nil {
+		t.Fatal(err)
+	}
+
+	service.ClearCloudAuth(context.Background())
+	if err := service.ConfigureCloudAuth(context.Background(), "token-two", "user-two", "creator_two"); err != nil {
+		t.Fatal(err)
+	}
+	settingsTwo, err := service.SetupSettings(context.Background())
+	if err != nil {
+		t.Fatal(err)
+	}
+	if settingsTwo.TikTokUsername != "creator_two" || settingsTwo.CurrencyName != "Points" || settingsTwo.OBSPassword != "" || settingsTwo.MinecraftKey != "" {
+		t.Fatalf("second account inherited first Setup or credentials: %+v", settingsTwo)
+	}
+	goalsTwo, err := service.ListGoals(context.Background())
+	if err != nil {
+		t.Fatal(err)
+	}
+	for _, goal := range goalsTwo {
+		if goal.Metric == domain.GoalLikes && goal.Current != 0 {
+			t.Fatalf("second account inherited first Goal progress: %+v", goal)
+		}
+	}
+	if screens := service.ListOverlayScreens(); len(screens) != 8 || screens[0].QueueLimit != 5 {
+		t.Fatalf("second account inherited first Screen settings: %+v", screens)
+	}
+
+	settingsTwo.CurrencyName = "Two Stars"
+	settingsTwo.OBSPassword = "two-obs-secret"
+	if _, err := service.SaveSetupSettings(context.Background(), settingsTwo); err != nil {
+		t.Fatal(err)
+	}
+	service.ClearCloudAuth(context.Background())
+	if err := service.ConfigureCloudAuth(context.Background(), "token-one", "user-one", "creator_one"); err != nil {
+		t.Fatal(err)
+	}
+	restoredOne, err := service.SetupSettings(context.Background())
+	if err != nil {
+		t.Fatal(err)
+	}
+	if restoredOne.TikTokUsername != "creator_one" || restoredOne.CurrencyName != "One Coins" || restoredOne.OBSPassword != "one-obs-secret" || restoredOne.MinecraftKey != "one-minecraft-secret" {
+		t.Fatalf("first account Setup or credentials were not restored: %+v", restoredOne)
+	}
+	goalsOne, err := service.ListGoals(context.Background())
+	if err != nil {
+		t.Fatal(err)
+	}
+	for _, goal := range goalsOne {
+		if goal.Metric == domain.GoalLikes && goal.Current != 41 {
+			t.Fatalf("first account Goal progress was not restored: %+v", goal)
+		}
+	}
+	if screens := service.ListOverlayScreens(); len(screens) != 8 || screens[0].QueueLimit != 7 {
+		t.Fatalf("first account Screen settings were not restored: %+v", screens)
+	}
+}
+
 func TestServiceExportsAndImportsConfigurationOnly(t *testing.T) {
 	directory := t.TempDir()
 	service, err := NewWithOptions(context.Background(), nil, Options{DatabasePath: filepath.Join(directory, "app.db"), OverlayAddress: "127.0.0.1:0"})

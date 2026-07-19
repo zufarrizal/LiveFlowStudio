@@ -149,6 +149,9 @@ func (s *Store) migrate(ctx context.Context) error {
 	if _, err = s.db.ExecContext(ctx, `INSERT OR IGNORE INTO settings(key, value, updated_at) VALUES('actions_enabled', 'true', ?)`, now); err != nil {
 		return err
 	}
+	if err := s.migrateAccountScopedTables(ctx); err != nil {
+		return err
+	}
 	return s.migrateActionPresetTables(ctx)
 }
 
@@ -207,7 +210,7 @@ func (s *Store) OverlayToken(ctx context.Context) (string, error) {
 func (s *Store) SetupSettings(ctx context.Context) (domain.SetupSettings, error) {
 	settings := domain.DefaultSetupSettings()
 	var value string
-	err := s.db.QueryRowContext(ctx, `SELECT value FROM settings WHERE key='setup_settings'`).Scan(&value)
+	err := s.db.QueryRowContext(ctx, `SELECT value FROM account_settings WHERE owner_id=? AND key='setup_settings'`, s.presetOwnerID()).Scan(&value)
 	if errors.Is(err, sql.ErrNoRows) {
 		return settings, nil
 	}
@@ -228,7 +231,7 @@ func (s *Store) SaveSetupSettings(ctx context.Context, settings domain.SetupSett
 	if err != nil {
 		return settings, err
 	}
-	_, err = s.db.ExecContext(ctx, `INSERT INTO settings(key,value,updated_at) VALUES('setup_settings',?,?) ON CONFLICT(key) DO UPDATE SET value=excluded.value,updated_at=excluded.updated_at`, value, stamp(time.Now()))
+	_, err = s.db.ExecContext(ctx, `INSERT INTO account_settings(owner_id,key,value,updated_at) VALUES(?,'setup_settings',?,?) ON CONFLICT(owner_id,key) DO UPDATE SET value=excluded.value,updated_at=excluded.updated_at`, s.presetOwnerID(), value, stamp(time.Now()))
 	return settings, err
 }
 
@@ -275,7 +278,11 @@ func scanAction(row scanner) (domain.Action, error) {
 }
 
 func (s *Store) GetAction(ctx context.Context, id string) (domain.Action, error) {
-	row := s.db.QueryRowContext(ctx, `SELECT id,name,description,enabled,effects_json,screen,duration,points_add,points_remove,volume,global_cooldown,user_cooldown,fade,repeat_gift_combo,skip_on_next,effect_settings_json,created_at,updated_at FROM actions WHERE id=?`, id)
+	presetID, err := s.activePresetID(ctx)
+	if err != nil {
+		return domain.Action{}, err
+	}
+	row := s.db.QueryRowContext(ctx, `SELECT id,name,description,enabled,effects_json,screen,duration,points_add,points_remove,volume,global_cooldown,user_cooldown,fade,repeat_gift_combo,skip_on_next,effect_settings_json,created_at,updated_at FROM actions WHERE id=? AND preset_id=?`, id, presetID)
 	return scanAction(row)
 }
 
@@ -317,7 +324,7 @@ func (s *Store) SaveAction(ctx context.Context, action domain.Action) (domain.Ac
 
 func (s *Store) DeleteAction(ctx context.Context, id string) error {
 	var refs int
-	if err := s.db.QueryRowContext(ctx, `SELECT COUNT(*) FROM timers WHERE action_id=?`, id).Scan(&refs); err != nil {
+	if err := s.db.QueryRowContext(ctx, `SELECT COUNT(*) FROM account_timers WHERE owner_id=? AND action_id=?`, s.presetOwnerID(), id).Scan(&refs); err != nil {
 		return err
 	}
 	if refs > 0 {
@@ -427,7 +434,7 @@ func (s *Store) DeleteEventRule(ctx context.Context, id string) error {
 }
 
 func (s *Store) ListTimers(ctx context.Context) ([]domain.TimerRule, error) {
-	rows, err := s.db.QueryContext(ctx, `SELECT id,active,interval_minutes,action_id,created_at,updated_at FROM timers ORDER BY created_at`)
+	rows, err := s.db.QueryContext(ctx, `SELECT id,active,interval_minutes,action_id,created_at,updated_at FROM account_timers WHERE owner_id=? ORDER BY created_at`, s.presetOwnerID())
 	if err != nil {
 		return nil, err
 	}
@@ -459,11 +466,12 @@ func (s *Store) SaveTimer(ctx context.Context, timer domain.TimerRule) (domain.T
 		timer.CreatedAt = now
 	}
 	timer.UpdatedAt = now
-	_, err := s.db.ExecContext(ctx, `INSERT INTO timers(id,active,interval_minutes,action_id,created_at,updated_at) VALUES(?,?,?,?,?,?) ON CONFLICT(id) DO UPDATE SET active=excluded.active,interval_minutes=excluded.interval_minutes,action_id=excluded.action_id,updated_at=excluded.updated_at`, timer.ID, boolInt(timer.Active), timer.Interval, timer.ActionID, stamp(timer.CreatedAt), stamp(timer.UpdatedAt))
+	ownerID := s.presetOwnerID()
+	_, err := s.db.ExecContext(ctx, `INSERT INTO account_timers(owner_id,id,active,interval_minutes,action_id,created_at,updated_at) VALUES(?,?,?,?,?,?,?) ON CONFLICT(owner_id,id) DO UPDATE SET active=excluded.active,interval_minutes=excluded.interval_minutes,action_id=excluded.action_id,updated_at=excluded.updated_at`, ownerID, timer.ID, boolInt(timer.Active), timer.Interval, timer.ActionID, stamp(timer.CreatedAt), stamp(timer.UpdatedAt))
 	return timer, err
 }
 func (s *Store) DeleteTimer(ctx context.Context, id string) error {
-	result, err := s.db.ExecContext(ctx, `DELETE FROM timers WHERE id=?`, id)
+	result, err := s.db.ExecContext(ctx, `DELETE FROM account_timers WHERE owner_id=? AND id=?`, s.presetOwnerID(), id)
 	if err != nil {
 		return err
 	}
@@ -475,7 +483,7 @@ func (s *Store) DeleteTimer(ctx context.Context, id string) error {
 }
 
 func (s *Store) ListOverlayScreens(ctx context.Context) ([]domain.OverlayScreen, error) {
-	rows, err := s.db.QueryContext(ctx, `SELECT id,queue_limit FROM overlay_screens ORDER BY id`)
+	rows, err := s.db.QueryContext(ctx, `SELECT id,queue_limit FROM account_overlay_screens WHERE owner_id=? ORDER BY id`, s.presetOwnerID())
 	if err != nil {
 		return nil, err
 	}
@@ -498,7 +506,7 @@ func (s *Store) SetOverlayQueueLimit(ctx context.Context, id, limit int) error {
 	if limit < 0 || limit > 1000 {
 		return errors.New("queue limit must be between 0 and 1000")
 	}
-	_, err := s.db.ExecContext(ctx, `UPDATE overlay_screens SET queue_limit=?,updated_at=? WHERE id=?`, limit, stamp(time.Now()), id)
+	_, err := s.db.ExecContext(ctx, `UPDATE account_overlay_screens SET queue_limit=?,updated_at=? WHERE owner_id=? AND id=?`, limit, stamp(time.Now()), s.presetOwnerID(), id)
 	return err
 }
 
@@ -518,10 +526,10 @@ func scanGoal(row scanner) (domain.GoalOverlay, error) {
 	return goal, nil
 }
 
-const selectGoalSQL = `SELECT metric,label,unit,title,current_value,target_value,when_reached,increase_by,action_id,style,appearance_json,hidden,updated_at FROM goal_overlays`
+const selectGoalSQL = `SELECT metric,label,unit,title,current_value,target_value,when_reached,increase_by,action_id,style,appearance_json,hidden,updated_at FROM account_goal_overlays`
 
 func (s *Store) ListGoals(ctx context.Context) ([]domain.GoalOverlay, error) {
-	rows, err := s.db.QueryContext(ctx, selectGoalSQL+` ORDER BY CASE metric WHEN 'likes' THEN 1 WHEN 'shares' THEN 2 WHEN 'follows' THEN 3 WHEN 'viewers' THEN 4 WHEN 'coins' THEN 5 WHEN 'points' THEN 6 WHEN 'subscribers' THEN 7 WHEN 'custom1' THEN 8 WHEN 'custom2' THEN 9 WHEN 'custom3' THEN 10 ELSE 99 END`)
+	rows, err := s.db.QueryContext(ctx, selectGoalSQL+` WHERE owner_id=? ORDER BY CASE metric WHEN 'likes' THEN 1 WHEN 'shares' THEN 2 WHEN 'follows' THEN 3 WHEN 'viewers' THEN 4 WHEN 'coins' THEN 5 WHEN 'points' THEN 6 WHEN 'subscribers' THEN 7 WHEN 'custom1' THEN 8 WHEN 'custom2' THEN 9 WHEN 'custom3' THEN 10 ELSE 99 END`, s.presetOwnerID())
 	if err != nil {
 		return nil, err
 	}
@@ -538,7 +546,7 @@ func (s *Store) ListGoals(ctx context.Context) ([]domain.GoalOverlay, error) {
 }
 
 func (s *Store) Goal(ctx context.Context, metric domain.GoalMetric) (domain.GoalOverlay, error) {
-	return scanGoal(s.db.QueryRowContext(ctx, selectGoalSQL+` WHERE metric=?`, metric))
+	return scanGoal(s.db.QueryRowContext(ctx, selectGoalSQL+` WHERE owner_id=? AND metric=?`, s.presetOwnerID(), metric))
 }
 
 func (s *Store) SaveGoal(ctx context.Context, goal domain.GoalOverlay) (domain.GoalOverlay, error) {
@@ -550,8 +558,8 @@ func (s *Store) SaveGoal(ctx context.Context, goal domain.GoalOverlay) (domain.G
 	if err != nil {
 		return goal, err
 	}
-	result, err := s.db.ExecContext(ctx, `UPDATE goal_overlays SET label=?,unit=?,title=?,current_value=?,target_value=?,when_reached=?,increase_by=?,action_id=?,style=?,appearance_json=?,hidden=?,updated_at=? WHERE metric=?`,
-		goal.Label, goal.Unit, goal.Title, goal.Current, goal.Target, goal.WhenReached, goal.IncreaseBy, goal.ActionID, goal.Style, appearanceJSON, boolInt(goal.Hidden), stamp(goal.UpdatedAt), goal.Metric)
+	result, err := s.db.ExecContext(ctx, `UPDATE account_goal_overlays SET label=?,unit=?,title=?,current_value=?,target_value=?,when_reached=?,increase_by=?,action_id=?,style=?,appearance_json=?,hidden=?,updated_at=? WHERE owner_id=? AND metric=?`,
+		goal.Label, goal.Unit, goal.Title, goal.Current, goal.Target, goal.WhenReached, goal.IncreaseBy, goal.ActionID, goal.Style, appearanceJSON, boolInt(goal.Hidden), stamp(goal.UpdatedAt), s.presetOwnerID(), goal.Metric)
 	if err != nil {
 		return goal, err
 	}
@@ -564,7 +572,7 @@ func (s *Store) SaveGoal(ctx context.Context, goal domain.GoalOverlay) (domain.G
 func (s *Store) GoalSettings(ctx context.Context) (domain.GoalSettings, error) {
 	settings := domain.DefaultGoalSettings()
 	var value string
-	err := s.db.QueryRowContext(ctx, `SELECT value FROM settings WHERE key='goal_settings'`).Scan(&value)
+	err := s.db.QueryRowContext(ctx, `SELECT value FROM account_settings WHERE owner_id=? AND key='goal_settings'`, s.presetOwnerID()).Scan(&value)
 	if errors.Is(err, sql.ErrNoRows) {
 		return settings, nil
 	}
@@ -582,7 +590,7 @@ func (s *Store) SaveGoalSettings(ctx context.Context, settings domain.GoalSettin
 	if err != nil {
 		return settings, err
 	}
-	_, err = s.db.ExecContext(ctx, `INSERT INTO settings(key,value,updated_at) VALUES('goal_settings',?,?) ON CONFLICT(key) DO UPDATE SET value=excluded.value,updated_at=excluded.updated_at`, value, stamp(time.Now()))
+	_, err = s.db.ExecContext(ctx, `INSERT INTO account_settings(owner_id,key,value,updated_at) VALUES(?,'goal_settings',?,?) ON CONFLICT(owner_id,key) DO UPDATE SET value=excluded.value,updated_at=excluded.updated_at`, s.presetOwnerID(), value, stamp(time.Now()))
 	return settings, err
 }
 
@@ -592,7 +600,8 @@ func (s *Store) AdjustGoal(ctx context.Context, adjustment domain.GoalAdjustment
 		return domain.GoalOverlay{}, false, err
 	}
 	defer tx.Rollback()
-	goal, err := scanGoal(tx.QueryRowContext(ctx, selectGoalSQL+` WHERE metric=?`, adjustment.Metric))
+	ownerID := s.presetOwnerID()
+	goal, err := scanGoal(tx.QueryRowContext(ctx, selectGoalSQL+` WHERE owner_id=? AND metric=?`, ownerID, adjustment.Metric))
 	if err != nil {
 		return goal, false, err
 	}
@@ -638,7 +647,7 @@ func (s *Store) AdjustGoal(ctx context.Context, adjustment domain.GoalAdjustment
 		}
 	}
 	goal.UpdatedAt = time.Now().UTC()
-	if _, err := tx.ExecContext(ctx, `UPDATE goal_overlays SET current_value=?,target_value=?,hidden=?,updated_at=? WHERE metric=?`, goal.Current, goal.Target, boolInt(goal.Hidden), stamp(goal.UpdatedAt), goal.Metric); err != nil {
+	if _, err := tx.ExecContext(ctx, `UPDATE account_goal_overlays SET current_value=?,target_value=?,hidden=?,updated_at=? WHERE owner_id=? AND metric=?`, goal.Current, goal.Target, boolInt(goal.Hidden), stamp(goal.UpdatedAt), ownerID, goal.Metric); err != nil {
 		return goal, false, err
 	}
 	if err := tx.Commit(); err != nil {
@@ -653,7 +662,7 @@ func (s *Store) ResetSessionGoals(ctx context.Context, resetCustom bool) error {
 		metrics = append(metrics, domain.GoalCustom1, domain.GoalCustom2, domain.GoalCustom3)
 	}
 	for _, metric := range metrics {
-		if _, err := s.db.ExecContext(ctx, `UPDATE goal_overlays SET current_value=0,hidden=0,updated_at=? WHERE metric=?`, stamp(time.Now()), metric); err != nil {
+		if _, err := s.db.ExecContext(ctx, `UPDATE account_goal_overlays SET current_value=0,hidden=0,updated_at=? WHERE owner_id=? AND metric=?`, stamp(time.Now()), s.presetOwnerID(), metric); err != nil {
 			return err
 		}
 	}
@@ -661,13 +670,13 @@ func (s *Store) ResetSessionGoals(ctx context.Context, resetCustom bool) error {
 }
 
 func (s *Store) ResetAllGoals(ctx context.Context) error {
-	_, err := s.db.ExecContext(ctx, `UPDATE goal_overlays SET current_value=0,hidden=0,updated_at=?`, stamp(time.Now()))
+	_, err := s.db.ExecContext(ctx, `UPDATE account_goal_overlays SET current_value=0,hidden=0,updated_at=? WHERE owner_id=?`, stamp(time.Now()), s.presetOwnerID())
 	return err
 }
 
 func (s *Store) ResetCustomGoals(ctx context.Context) error {
 	for _, metric := range []domain.GoalMetric{domain.GoalCustom1, domain.GoalCustom2, domain.GoalCustom3} {
-		if _, err := s.db.ExecContext(ctx, `UPDATE goal_overlays SET current_value=0,hidden=0,updated_at=? WHERE metric=?`, stamp(time.Now()), metric); err != nil {
+		if _, err := s.db.ExecContext(ctx, `UPDATE account_goal_overlays SET current_value=0,hidden=0,updated_at=? WHERE owner_id=? AND metric=?`, stamp(time.Now()), s.presetOwnerID(), metric); err != nil {
 			return err
 		}
 	}
@@ -699,7 +708,7 @@ func (s *Store) AdjustPoints(ctx context.Context, userID string, add, remove int
 	}
 	settings := domain.DefaultSetupSettings()
 	var settingsJSON string
-	err = tx.QueryRowContext(ctx, `SELECT value FROM settings WHERE key='setup_settings'`).Scan(&settingsJSON)
+	err = tx.QueryRowContext(ctx, `SELECT value FROM account_settings WHERE owner_id=? AND key='setup_settings'`, s.presetOwnerID()).Scan(&settingsJSON)
 	if err == nil {
 		if err := json.Unmarshal([]byte(settingsJSON), &settings); err != nil {
 			return balance, fmt.Errorf("decode setup settings: %w", err)
@@ -849,12 +858,13 @@ func (s *Store) ImportConfig(ctx context.Context, archive domain.ConfigArchive, 
 	if err != nil {
 		return err
 	}
+	ownerID := s.presetOwnerID()
 	tx, err := s.db.BeginTx(ctx, nil)
 	if err != nil {
 		return err
 	}
 	defer tx.Rollback()
-	if _, err := tx.ExecContext(ctx, `DELETE FROM timers`); err != nil {
+	if _, err := tx.ExecContext(ctx, `DELETE FROM account_timers WHERE owner_id=?`, ownerID); err != nil {
 		return err
 	}
 	for _, statement := range []string{`DELETE FROM event_rules WHERE preset_id=?`, `DELETE FROM actions WHERE preset_id=?`} {
@@ -890,16 +900,16 @@ func (s *Store) ImportConfig(ctx context.Context, archive domain.ConfigArchive, 
 			timer.CreatedAt = now
 		}
 		timer.UpdatedAt = now
-		if _, err := tx.ExecContext(ctx, `INSERT INTO timers(id,active,interval_minutes,action_id,created_at,updated_at) VALUES(?,?,?,?,?,?)`, timer.ID, boolInt(timer.Active), timer.Interval, timer.ActionID, stamp(timer.CreatedAt), stamp(timer.UpdatedAt)); err != nil {
+		if _, err := tx.ExecContext(ctx, `INSERT INTO account_timers(owner_id,id,active,interval_minutes,action_id,created_at,updated_at) VALUES(?,?,?,?,?,?,?)`, ownerID, timer.ID, boolInt(timer.Active), timer.Interval, timer.ActionID, stamp(timer.CreatedAt), stamp(timer.UpdatedAt)); err != nil {
 			return err
 		}
 	}
 	for _, screen := range archive.Screens {
-		if _, err := tx.ExecContext(ctx, `UPDATE overlay_screens SET queue_limit=?,updated_at=? WHERE id=?`, screen.QueueLimit, stamp(now), screen.ID); err != nil {
+		if _, err := tx.ExecContext(ctx, `UPDATE account_overlay_screens SET queue_limit=?,updated_at=? WHERE owner_id=? AND id=?`, screen.QueueLimit, stamp(now), ownerID, screen.ID); err != nil {
 			return err
 		}
 	}
-	if _, err := tx.ExecContext(ctx, `INSERT INTO settings(key,value,updated_at) VALUES('setup_settings',?,?) ON CONFLICT(key) DO UPDATE SET value=excluded.value,updated_at=excluded.updated_at`, setupJSON, stamp(now)); err != nil {
+	if _, err := tx.ExecContext(ctx, `INSERT INTO account_settings(owner_id,key,value,updated_at) VALUES(?,'setup_settings',?,?) ON CONFLICT(owner_id,key) DO UPDATE SET value=excluded.value,updated_at=excluded.updated_at`, ownerID, setupJSON, stamp(now)); err != nil {
 		return err
 	}
 	if _, err := tx.ExecContext(ctx, `UPDATE action_presets SET actions_enabled=?,updated_at=? WHERE id=?`, boolInt(archive.ActionsEnabled), stamp(now), presetID); err != nil {
