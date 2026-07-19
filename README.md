@@ -369,16 +369,17 @@ Script release akan:
 - memindai source production untuk pola secret umum;
 - membangun portable binary dan NSIS per-user installer;
 - memverifikasi binary Windows x64;
-- menandatangani EXE aplikasi, uninstaller, dan installer dengan Authenticode;
+- menandatangani EXE aplikasi dan installer dengan Authenticode jika sertifikat dikonfigurasi;
 - membuat SHA-256 checksum dan release manifest;
 - membuat paket ZIP siap dikirim.
 
-Rilis production membutuhkan sertifikat code-signing `.pfx`. Atur
-`LIVEFLOW_SIGNING_PFX` dan `LIVEFLOW_SIGNING_PFX_PASSWORD` hanya di environment
-lokal/CI yang aman sebelum menjalankan script. `LIVEFLOW_SIGNING_TIMESTAMP_URL`
+Secara default script menghasilkan installer unsigned dan manifest mencatat
+`signed: false`. Windows dapat menampilkan `Unknown Publisher` atau peringatan
+SmartScreen ketika installer dijalankan. Jika suatu hari sertifikat code-signing
+`.pfx` tersedia, isi `LIVEFLOW_SIGNING_PFX` dan
+`LIVEFLOW_SIGNING_PFX_PASSWORD` hanya di environment lokal/CI yang aman;
+script akan menandatangani release secara otomatis. `LIVEFLOW_SIGNING_TIMESTAMP_URL`
 bersifat opsional. Sertifikat dan password tidak boleh dimasukkan ke repository.
-Gunakan `-AllowUnsigned` hanya untuk build internal; manifest akan mencatat
-`signed: false`.
 
 Output versi `1.0.0`:
 
@@ -387,7 +388,7 @@ release\LiveFlowStudio-1.0.0\LiveFlowStudio-Setup-1.0.0-x64.exe
 release\LiveFlowStudio-1.0.0-windows-x64.zip
 ```
 
-Baca [RELEASE_CHECKLIST.md](RELEASE_CHECKLIST.md) sebelum mengirim aplikasi kepada pembeli. Rilis komersial wajib menggunakan sertifikat code-signing yang valid.
+Baca [RELEASE_CHECKLIST.md](RELEASE_CHECKLIST.md) sebelum mengirim aplikasi kepada pembeli. Periksa checksum dan status `signed` pada manifest sebelum distribusi.
 
 ## Supabase untuk owner
 

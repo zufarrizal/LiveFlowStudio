@@ -21,7 +21,7 @@ The following controls are implemented for the desktop production boundary:
 - TikTok connection, event simulation, Actions execution, overlay publishing, and Goal mutation fail closed until an authenticated assignment is configured.
 - `get_my_tiktok_username()` requires an active mapping, an enabled allowlist row, and a non-expired `expires_at` value.
 - Local Setup, Goals, Screens, Timers, Action presets, Events, and integration credentials are isolated by immutable Supabase `user_id`; changing a TikTok username does not change ownership.
-- Production release builds require Authenticode signing unless the explicit internal-only `-AllowUnsigned` option is used. Signing material remains outside the repository.
+- Release builds support optional Authenticode signing when a certificate is configured. Unsigned releases are clearly marked in the release manifest, and signing material must remain outside the repository.
 
 ### 1. Protect local integration credentials and configuration exports
 

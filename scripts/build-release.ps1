@@ -1,8 +1,7 @@
 [CmdletBinding()]
 param(
     [string]$Version = "1.0.0",
-    [switch]$SkipTests,
-    [switch]$AllowUnsigned
+    [switch]$SkipTests
 )
 
 $ErrorActionPreference = "Stop"
@@ -30,8 +29,15 @@ $signingCertificate = [Environment]::GetEnvironmentVariable("LIVEFLOW_SIGNING_PF
 $signingPassword = [Environment]::GetEnvironmentVariable("LIVEFLOW_SIGNING_PFX_PASSWORD", "Process")
 $signingConfigured = -not [string]::IsNullOrWhiteSpace($signingCertificate) -and
     -not [string]::IsNullOrWhiteSpace($signingPassword)
-if (-not $signingConfigured -and -not $AllowUnsigned) {
-    throw "Rilis production wajib ditandatangani. Atur LIVEFLOW_SIGNING_PFX dan LIVEFLOW_SIGNING_PFX_PASSWORD, atau gunakan -AllowUnsigned hanya untuk build internal."
+$signingPartiallyConfigured = -not $signingConfigured -and (
+    -not [string]::IsNullOrWhiteSpace($signingCertificate) -or
+    -not [string]::IsNullOrWhiteSpace($signingPassword)
+)
+if ($signingPartiallyConfigured) {
+    throw "Konfigurasi signing tidak lengkap. Isi LIVEFLOW_SIGNING_PFX dan LIVEFLOW_SIGNING_PFX_PASSWORD sekaligus, atau kosongkan keduanya untuk build unsigned."
+}
+if (-not $signingConfigured) {
+    Write-Warning "Sertifikat code-signing tidak dikonfigurasi. Release akan dibuat unsigned dan Windows dapat menampilkan Unknown Publisher/SmartScreen."
 }
 
 function Assert-Amd64PE([string]$Path) {

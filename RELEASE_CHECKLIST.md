@@ -16,11 +16,11 @@
 powershell -ExecutionPolicy Bypass -File .\scripts\build-release.ps1
 ```
 
-Sebelum menjalankan build production, isi `LIVEFLOW_SIGNING_PFX` dan
-`LIVEFLOW_SIGNING_PFX_PASSWORD` di environment proses yang aman. Script
-menghasilkan installer dan ZIP di folder `release`, menandatangani aplikasi,
-uninstaller, dan installer, lalu memverifikasi Authenticode serta checksum
-SHA-256. Opsi `-AllowUnsigned` hanya boleh digunakan untuk build internal.
+Script menghasilkan installer dan ZIP di folder `release`, memverifikasi binary,
+dan membuat checksum SHA-256. Tanpa konfigurasi sertifikat, release dibuat
+unsigned dan `release-manifest.json` mencatat `signed: false`. Jika
+`LIVEFLOW_SIGNING_PFX` dan `LIVEFLOW_SIGNING_PFX_PASSWORD` tersedia, script akan
+menandatangani release secara otomatis dan memverifikasi Authenticode.
 
 ## Aktivasi pembeli
 
@@ -31,9 +31,13 @@ SHA-256. Opsi `-AllowUnsigned` hanya boleh digunakan untuk build internal.
 - Login menggunakan akun uji dan pastikan RPC `get_my_tiktok_username` hanya mengembalikan mapping aktif yang belum kedaluwarsa.
 - Kirim installer/ZIP dan checksum SHA-256 melalui kanal resmi.
 
-## Code signing
+## Code signing (opsional)
 
-Rilis komersial final wajib ditandatangani menggunakan sertifikat code-signing milik Walet Agensi. Sertifikat, password, dan private key tidak boleh disimpan di repository. Script release menandatangani executable sebelum dikemas, uninstaller saat dibuat oleh NSIS, lalu installer final menggunakan SHA-256 dan timestamp server tepercaya. Pastikan `release-manifest.json` mencatat `signed: true` sebelum distribusi.
+Code signing dapat ditambahkan ketika sertifikat tersedia. Sertifikat, password,
+dan private key tidak boleh disimpan di repository. Untuk release unsigned,
+informasikan bahwa Windows mungkin menampilkan `Unknown Publisher` atau
+SmartScreen. Selalu cocokkan installer dengan `SHA256SUMS.txt` dan periksa nilai
+`signed` di `release-manifest.json` sebelum distribusi.
 
 ## Setelah rilis
 
