@@ -118,9 +118,9 @@ const auditEventDetail = (event: TikTokAuditEvent): string => {
     case 'gift-specific':
     case 'gift-minimum': {
       const gift = event.giftName || (event.giftId ? `Gift ${event.giftId}` : 'Gift');
-      const count = Math.max(1, event.giftCount || 0);
+      const count = Math.max(0, event.giftCount || 0);
       const diamonds = Math.max(0, event.giftCoins || 0);
-      return `${gift} ×${count} · ${diamonds.toLocaleString()} diamonds${event.giftFinal ? ' · combo final' : ''}`;
+      return `${gift} · +${count} gift · ${diamonds.toLocaleString()} total combo diamonds${event.giftFinal ? ' · combo final' : ''}`;
     }
     case 'chat':
     case 'command': return event.comment || 'Empty comment';

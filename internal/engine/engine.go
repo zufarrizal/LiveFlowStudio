@@ -33,30 +33,31 @@ type Monitor interface {
 type EffectExecutor func(context.Context, domain.ExecutionJob) error
 
 type Engine struct {
-	repo           Repository
-	overlay        Overlay
-	monitor        Monitor
-	capabilities   domain.CapabilitySet
-	mu             sync.RWMutex
-	enabled        bool
-	actions        map[string]domain.Action
-	rules          []domain.EventRule
-	dedupe         map[string]struct{}
-	dedupeOrder    []string
-	firstActivity  map[string]struct{}
-	roles          map[string]domain.UserContext
-	gifts          map[string]int64
-	globalCooldown map[string]time.Time
-	userCooldown   map[string]time.Time
-	setup          domain.SetupSettings
-	pointFractions map[string]float64
-	chatPointAt    map[string]time.Time
-	effectExecutor EffectExecutor
-	pointsAwarded  func(context.Context, int64)
+	repo             Repository
+	overlay          Overlay
+	monitor          Monitor
+	capabilities     domain.CapabilitySet
+	mu               sync.RWMutex
+	enabled          bool
+	actions          map[string]domain.Action
+	rules            []domain.EventRule
+	dedupe           map[string]struct{}
+	dedupeOrder      []string
+	firstActivity    map[string]struct{}
+	roles            map[string]domain.UserContext
+	gifts            map[string]int64
+	globalCooldown   map[string]time.Time
+	userCooldown     map[string]time.Time
+	activeGiftCombos map[string]struct{}
+	setup            domain.SetupSettings
+	pointFractions   map[string]float64
+	chatPointAt      map[string]time.Time
+	effectExecutor   EffectExecutor
+	pointsAwarded    func(context.Context, int64)
 }
 
 func New(repo Repository, overlay Overlay, monitor Monitor, capabilities domain.CapabilitySet) *Engine {
-	return &Engine{repo: repo, overlay: overlay, monitor: monitor, capabilities: capabilities, actions: map[string]domain.Action{}, dedupe: map[string]struct{}{}, firstActivity: map[string]struct{}{}, roles: map[string]domain.UserContext{}, gifts: map[string]int64{}, globalCooldown: map[string]time.Time{}, userCooldown: map[string]time.Time{}, setup: domain.DefaultSetupSettings(), pointFractions: map[string]float64{}, chatPointAt: map[string]time.Time{}}
+	return &Engine{repo: repo, overlay: overlay, monitor: monitor, capabilities: capabilities, actions: map[string]domain.Action{}, dedupe: map[string]struct{}{}, firstActivity: map[string]struct{}{}, roles: map[string]domain.UserContext{}, gifts: map[string]int64{}, globalCooldown: map[string]time.Time{}, userCooldown: map[string]time.Time{}, activeGiftCombos: map[string]struct{}{}, setup: domain.DefaultSetupSettings(), pointFractions: map[string]float64{}, chatPointAt: map[string]time.Time{}}
 }
 
 func (e *Engine) Refresh(ctx context.Context) error {
@@ -121,6 +122,7 @@ func (e *Engine) ResetSession() {
 	e.gifts = map[string]int64{}
 	e.globalCooldown = map[string]time.Time{}
 	e.userCooldown = map[string]time.Time{}
+	e.activeGiftCombos = map[string]struct{}{}
 	e.pointFractions = map[string]float64{}
 	e.chatPointAt = map[string]time.Time{}
 	e.mu.Unlock()
@@ -155,6 +157,7 @@ func (e *Engine) Process(ctx context.Context, event domain.NormalizedEvent) {
 	e.mu.Unlock()
 	e.awardActivityPoints(ctx, event, userKey)
 	matched := 0
+	executedActions := map[string]struct{}{}
 	for _, rule := range rules {
 		if !rule.Active || !e.capabilities.Supports(rule.Trigger) {
 			continue
@@ -182,7 +185,7 @@ func (e *Engine) Process(ctx context.Context, event domain.NormalizedEvent) {
 			continue
 		}
 		matched++
-		e.executeRule(ctx, rule, event)
+		e.executeRule(ctx, rule, event, executedActions)
 	}
 	e.monitor.Add("event", "Event processed", fmt.Sprintf("%s · %d rule(s)", event.Trigger, matched), "success")
 }
@@ -363,17 +366,16 @@ func (e *Engine) audienceMatches(ctx context.Context, rule domain.EventRule, use
 	}
 }
 
-func (e *Engine) executeRule(ctx context.Context, rule domain.EventRule, event domain.NormalizedEvent) {
+func (e *Engine) executeRule(ctx context.Context, rule domain.EventRule, event domain.NormalizedEvent, executedActions map[string]struct{}) {
 	ids := append([]string{}, rule.AllActionIDs...)
 	if len(rule.RandomActionIDs) > 0 {
 		ids = append(ids, rule.RandomActionIDs[rand.Intn(len(rule.RandomActionIDs))])
 	}
-	seen := map[string]struct{}{}
 	for _, id := range ids {
-		if _, ok := seen[id]; ok {
+		if _, ok := executedActions[id]; ok {
 			continue
 		}
-		seen[id] = struct{}{}
+		executedActions[id] = struct{}{}
 		if err := e.ExecuteAction(ctx, id, event); err != nil {
 			e.monitor.Add("action", "Action rejected", err.Error(), "warning")
 		}
@@ -384,7 +386,6 @@ func (e *Engine) ExecuteAction(ctx context.Context, id string, event domain.Norm
 	e.mu.RLock()
 	enabled := e.enabled
 	action, ok := e.actions[id]
-	executor := e.effectExecutor
 	e.mu.RUnlock()
 	if !enabled {
 		return fmt.Errorf("actions are disabled")
@@ -395,15 +396,60 @@ func (e *Engine) ExecuteAction(ctx context.Context, id string, event domain.Norm
 	if !action.Enabled {
 		return fmt.Errorf("action %s is disabled", action.Name)
 	}
-	// TikTok sends a final summary event after a streak has already emitted all
-	// combo increments. The streak tracker represents that summary with a zero
-	// gift delta. Repeat actions must ignore it or the combo runs once too many.
-	if event.Trigger == domain.TriggerGiftSpecific && action.RepeatGiftCombo && event.GiftCount <= 0 {
-		return nil
+	runs := e.actionRunCount(action, event)
+	for run := 0; run < runs; run++ {
+		if err := e.executeActionOnce(ctx, action, event); err != nil {
+			return err
+		}
 	}
-	if event.Trigger == domain.TriggerGiftSpecific && !event.GiftFinal && !action.RepeatGiftCombo {
-		return fmt.Errorf("%s is waiting for the gift combo to finish", action.Name)
+	return nil
+}
+
+func (e *Engine) actionRunCount(action domain.Action, event domain.NormalizedEvent) int {
+	if event.Trigger != domain.TriggerGiftSpecific {
+		return 1
 	}
+	if action.RepeatGiftCombo {
+		if event.GiftCount <= 0 {
+			return 0
+		}
+		return event.GiftCount
+	}
+
+	key := giftComboActionKey(action.ID, event)
+	e.mu.Lock()
+	defer e.mu.Unlock()
+	_, active := e.activeGiftCombos[key]
+	if event.GiftFinal {
+		if active {
+			delete(e.activeGiftCombos, key)
+			return 0
+		}
+		return 1
+	}
+	if active {
+		return 0
+	}
+	e.activeGiftCombos[key] = struct{}{}
+	return 1
+}
+
+func giftComboActionKey(actionID string, event domain.NormalizedEvent) string {
+	userKey := event.User.ID
+	if userKey == "" {
+		userKey = event.User.UniqueID
+	}
+	giftKey := strconv.FormatInt(event.GiftID, 10)
+	if event.GiftID == 0 {
+		giftKey = strings.ToLower(strings.TrimSpace(event.GiftName))
+	}
+	return fmt.Sprintf("%s:%s:%d:%s:%s", actionID, event.SessionID, event.GiftGroupID, userKey, giftKey)
+}
+
+func (e *Engine) executeActionOnce(ctx context.Context, action domain.Action, event domain.NormalizedEvent) error {
+	e.mu.RLock()
+	executor := e.effectExecutor
+	e.mu.RUnlock()
 	now := time.Now()
 	userKey := event.User.ID
 	if userKey == "" {

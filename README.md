@@ -166,7 +166,7 @@ Gift catalog dimuat saat aplikasi dibuka atau ketika pengguna meminta refresh. U
 
 ### Logika Repeat with gift combos
 
-Perilaku gift combo yang menjadi acuan implementasi:
+Rule engine menerapkan perilaku gift combo berikut:
 
 - Jika **Repeat with gift combos tidak aktif**, Action dijalankan tepat satu kali saat gift pertama dalam suatu combo diterima. Pembaruan berikutnya untuk combo yang sama tidak menjalankan Action lagi. Pembatasan ini berakhir ketika TikTok mengirim laporan final/total combo; combo baru dari gifter yang sama dapat menjalankan Action lagi.
 - Jika **Repeat with gift combos aktif**, Action dijalankan berdasarkan jumlah gift baru atau delta pada setiap pembaruan combo. Total combo kumulatif dari TikTok harus dikurangi total sebelumnya agar urutan `1 -> 2 -> 3` menghasilkan tiga eksekusi keseluruhan, bukan `1 + 2 + 3` eksekusi.
@@ -182,7 +182,7 @@ Contoh saat combo berkembang dari `x1` menjadi `x3`:
 | Repeat tidak aktif | 1x |
 | Repeat aktif | 3x |
 
-> Catatan: bagian ini mendefinisikan perilaku yang ditargetkan. Rule engine perlu tetap diuji terhadap kontrak ini setiap kali logika gift atau connector TikTok diperbarui.
+Perilaku tersebut dilindungi oleh pengujian otomatis dan harus tetap diuji setiap kali logika gift atau connector TikTok diperbarui.
 
 Efek yang dikirim ke Overlay Screen:
 

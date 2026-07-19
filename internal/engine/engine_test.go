@@ -133,39 +133,87 @@ func TestAudioAndMinecraftEffectsRunOnlyOnLocalExecutor(t *testing.T) {
 	}
 }
 
-func TestGiftWaitsForComboUnlessRepeatEnabled(t *testing.T) {
-	base := domain.Action{ID: "final", Name: "Final", Enabled: true, Effects: []domain.EffectType{domain.EffectAlert}, Screen: 1, Duration: 1, Volume: 100}
+func TestGiftComboRepeatModesUseDeltaAndResetAtFinal(t *testing.T) {
+	base := domain.Action{ID: "once", Name: "Once", Enabled: true, Effects: []domain.EffectType{domain.EffectAlert}, Screen: 1, Duration: 1, Volume: 100}
 	repeat := base
 	repeat.ID = "repeat"
 	repeat.Name = "Repeat"
 	repeat.RepeatGiftCombo = true
-	rule := domain.EventRule{ID: "gift", Active: true, Audience: domain.AudienceEveryone, Trigger: domain.TriggerGiftSpecific, Condition: "Rose", AllActionIDs: []string{"final", "repeat"}}
+	rule := domain.EventRule{ID: "gift", Active: true, Audience: domain.AudienceEveryone, Trigger: domain.TriggerGiftSpecific, Condition: "Rose", AllActionIDs: []string{"once", "repeat"}}
 	repo := &fakeRepo{enabled: true, actions: []domain.Action{base, repeat}, rules: []domain.EventRule{rule}, levels: map[string]int{}}
 	output := &fakeOverlay{}
 	engine := New(repo, output, fakeMonitor{}, domain.CapabilitySet{domain.TriggerGiftSpecific: true})
 	if err := engine.Refresh(context.Background()); err != nil {
 		t.Fatal(err)
 	}
-	nonFinal := domain.NormalizedEvent{ProviderMessageID: 1, SessionID: "room", Trigger: domain.TriggerGiftSpecific, GiftName: "Rose", GiftGroupID: 10, GiftCount: 1, GiftCoins: 1, GiftFinal: false, User: domain.UserContext{ID: "u1"}}
+	nonFinal := domain.NormalizedEvent{ProviderMessageID: 1, SessionID: "room", Trigger: domain.TriggerGiftSpecific, GiftID: 5655, GiftName: "Rose", GiftGroupID: 10, GiftCount: 1, GiftCoins: 982, GiftFinal: false, User: domain.UserContext{ID: "u1"}}
 	engine.Process(context.Background(), nonFinal)
-	if output.count() != 1 {
-		t.Fatalf("expected only repeat action before final, got %d", output.count())
+	if output.count() != 2 {
+		t.Fatalf("expected once and repeat actions on first gift, got %d", output.count())
 	}
 	second := nonFinal
 	second.ProviderMessageID = 2
-	second.GiftCoins = 2
+	second.GiftCoins = 983
 	engine.Process(context.Background(), second)
-	if output.count() != 2 {
-		t.Fatalf("expected repeat action for the second combo increment, got %d", output.count())
+	if output.count() != 3 {
+		t.Fatalf("expected only repeat action for the second combo increment, got %d", output.count())
+	}
+	third := nonFinal
+	third.ProviderMessageID = 3
+	third.GiftCoins = 984
+	engine.Process(context.Background(), third)
+	if output.count() != 4 {
+		t.Fatalf("expected cumulative diamonds to add only one repeat execution, got %d", output.count())
 	}
 	final := nonFinal
-	final.ProviderMessageID = 3
+	final.ProviderMessageID = 4
 	final.GiftFinal = true
 	final.GiftCount = 0
-	final.GiftCoins = 2
+	final.GiftCoins = 984
 	engine.Process(context.Background(), final)
+	if output.count() != 4 {
+		t.Fatalf("expected final marker to close combo without another execution, total jobs=%d", output.count())
+	}
+	nextCombo := nonFinal
+	nextCombo.ProviderMessageID = 5
+	nextCombo.GiftGroupID = 11
+	nextCombo.GiftCoins = 1
+	engine.Process(context.Background(), nextCombo)
+	if output.count() != 6 {
+		t.Fatalf("expected same gifter to execute once and repeat again for a new combo, total jobs=%d", output.count())
+	}
+}
+
+func TestRepeatGiftComboRunsOncePerNewGiftDelta(t *testing.T) {
+	action := domain.Action{ID: "repeat", Name: "Repeat", Enabled: true, Effects: []domain.EffectType{domain.EffectAlert}, Screen: 1, Duration: 1, Volume: 100, RepeatGiftCombo: true}
+	rule := domain.EventRule{ID: "gift", Active: true, Audience: domain.AudienceEveryone, Trigger: domain.TriggerGiftSpecific, Condition: "Rose", AllActionIDs: []string{action.ID}}
+	repo := &fakeRepo{enabled: true, actions: []domain.Action{action}, rules: []domain.EventRule{rule}, levels: map[string]int{}}
+	output := &fakeOverlay{}
+	engine := New(repo, output, fakeMonitor{}, domain.CapabilitySet{domain.TriggerGiftSpecific: true})
+	if err := engine.Refresh(context.Background()); err != nil {
+		t.Fatal(err)
+	}
+	engine.Process(context.Background(), domain.NormalizedEvent{ProviderMessageID: 1, SessionID: "room", Trigger: domain.TriggerGiftSpecific, GiftID: 5655, GiftName: "Rose", GiftGroupID: 10, GiftCount: 3, GiftCoins: 3, User: domain.UserContext{ID: "u1"}})
 	if output.count() != 3 {
-		t.Fatalf("expected only non-repeat action on zero-delta final marker, total jobs=%d", output.count())
+		t.Fatalf("expected three executions for a gift delta of three, got %d", output.count())
+	}
+}
+
+func TestSameActionExecutesOnceAcrossMatchingGiftRules(t *testing.T) {
+	action := domain.Action{ID: "repeat", Name: "Repeat", Enabled: true, Effects: []domain.EffectType{domain.EffectAlert}, Screen: 1, Duration: 1, Volume: 100, RepeatGiftCombo: true}
+	rules := []domain.EventRule{
+		{ID: "specific", Active: true, Audience: domain.AudienceEveryone, Trigger: domain.TriggerGiftSpecific, Condition: "Rose", AllActionIDs: []string{action.ID}},
+		{ID: "minimum", Active: true, Audience: domain.AudienceEveryone, Trigger: domain.TriggerGiftMinimum, Condition: "1", AllActionIDs: []string{action.ID}},
+	}
+	repo := &fakeRepo{enabled: true, actions: []domain.Action{action}, rules: rules, levels: map[string]int{}}
+	output := &fakeOverlay{}
+	engine := New(repo, output, fakeMonitor{}, domain.CapabilitySet{domain.TriggerGiftSpecific: true, domain.TriggerGiftMinimum: true})
+	if err := engine.Refresh(context.Background()); err != nil {
+		t.Fatal(err)
+	}
+	engine.Process(context.Background(), domain.NormalizedEvent{ProviderMessageID: 1, SessionID: "room", Trigger: domain.TriggerGiftSpecific, GiftID: 5655, GiftName: "Rose", GiftGroupID: 10, GiftCount: 1, GiftCoins: 1, User: domain.UserContext{ID: "u1"}})
+	if output.count() != 1 {
+		t.Fatalf("expected the same action to execute once across matching rules, got %d", output.count())
 	}
 }
 
