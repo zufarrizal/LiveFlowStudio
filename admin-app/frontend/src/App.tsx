@@ -1,9 +1,13 @@
 import {useCallback, useEffect, useMemo, useState} from 'react';
-import {Check, Clock3, Eye, EyeOff, KeyRound, LoaderCircle, Pencil, Plus, RefreshCw, Save, ShieldCheck, Trash2, UserRound, Users, X} from 'lucide-react';
+import {AlertTriangle, Check, Clock3, Eye, EyeOff, KeyRound, LoaderCircle, Pencil, Plus, RefreshCw, Save, ShieldCheck, Trash2, UserRound, Users, X} from 'lucide-react';
 import {ClearConfig, CreateUser, DeleteUser, GetConfig, ListUsers, ResetUserPassword, SaveConfig, UpdateUser} from '../wailsjs/go/main/App';
 import {main} from '../wailsjs/go/models';
 
 type Notice = {id: string; title: string; detail: string; error?: boolean};
+type Confirmation =
+  | {kind: 'reset-password'; user: main.AdminUser}
+  | {kind: 'delete-user'; user: main.AdminUser}
+  | {kind: 'clear-credentials'};
 
 const defaultUserPassword = 'Live@3Flow';
 const cleanError = (value: unknown) => String(value).replace(/^Error:\s*/, '');
@@ -26,6 +30,8 @@ function App() {
   const [search, setSearch] = useState('');
   const [creating, setCreating] = useState(false);
   const [editing, setEditing] = useState<main.AdminUser | null>(null);
+  const [confirmation, setConfirmation] = useState<Confirmation | null>(null);
+  const [confirming, setConfirming] = useState(false);
 
   const notify = useCallback((title: string, detail: string, error = false) => {
     const notice = {id: crypto.randomUUID(), title, detail, error};
@@ -57,16 +63,35 @@ function App() {
     return users.filter((user) => `${user.email} ${user.tiktokUsername} ${user.id}`.toLowerCase().includes(query));
   }, [search, users]);
 
-  const resetPassword = async (user: main.AdminUser) => {
-    if (!window.confirm(`Reset password for ${user.email} to the default password ${defaultUserPassword}?`)) return;
-    setBusy(`password:${user.id}`);
+  const runConfirmation = async () => {
+    if (!confirmation || confirming) return;
+    setConfirming(true);
     try {
-      await ResetUserPassword(user.id, defaultUserPassword);
-      notify('Password reset', `Password for ${user.email} is now ${defaultUserPassword}.`);
+      if (confirmation.kind === 'reset-password') {
+        setBusy(`password:${confirmation.user.id}`);
+        await ResetUserPassword(confirmation.user.id, defaultUserPassword);
+        notify('Password reset', `Password for ${confirmation.user.email} is now ${defaultUserPassword}.`);
+      } else if (confirmation.kind === 'delete-user') {
+        setBusy('delete');
+        await DeleteUser(confirmation.user.id);
+        setUsers((current) => current.filter((item) => item.id !== confirmation.user.id));
+        setEditing(null);
+        notify('User deleted', `${confirmation.user.email} was removed.`);
+      } else {
+        setBusy('credentials');
+        await ClearConfig();
+        setUsers([]);
+        setConfig(await GetConfig());
+      }
     } catch (error) {
-      notify('Password reset failed', cleanError(error), true);
+      const title = confirmation.kind === 'reset-password'
+        ? 'Password reset failed'
+        : confirmation.kind === 'delete-user' ? 'Delete failed' : 'Credential removal failed';
+      notify(title, cleanError(error), true);
     } finally {
       setBusy('');
+      setConfirming(false);
+      setConfirmation(null);
     }
   };
 
@@ -74,15 +99,16 @@ function App() {
   if (!config.configured) return <ConfigPage initialURL={config.projectUrl} onConfigured={async () => {const state = await GetConfig(); setConfig(state); await refresh();}} notify={notify}/>;
 
   return <div className="admin-shell">
-    <header className="topbar"><div className="brand"><span><ShieldCheck size={23}/></span><div><strong>LiveFlow Admin</strong><small>Local Supabase account management</small></div></div><div className="top-actions"><button disabled={Boolean(busy)} onClick={() => void refresh()} type="button"><RefreshCw className={busy === 'refresh' ? 'spin' : ''} size={16}/>Refresh</button><button onClick={async () => {if (!window.confirm('Remove the saved Supabase secret from this PC?')) return; await ClearConfig(); setUsers([]); setConfig(await GetConfig());}} type="button"><KeyRound size={16}/>Credentials</button></div></header>
+    <header className="topbar"><div className="brand"><span><ShieldCheck size={23}/></span><div><strong>LiveFlow Admin</strong><small>Local Supabase account management</small></div></div><div className="top-actions"><button disabled={Boolean(busy)} onClick={() => void refresh()} type="button"><RefreshCw className={busy === 'refresh' ? 'spin' : ''} size={16}/>Refresh</button><button disabled={Boolean(busy)} onClick={() => setConfirmation({kind: 'clear-credentials'})} type="button"><KeyRound size={16}/>Credentials</button></div></header>
     <main>
       <section className="summary-row"><div><Users size={22}/><span><strong>{users.length}</strong><small>Total users</small></span></div><div><Check size={22}/><span><strong>{users.filter((user) => user.active && !user.expired).length}</strong><small>Active accounts</small></span></div><div><Clock3 size={22}/><span><strong>{users.filter((user) => user.expiresAt && !user.expired).length}</strong><small>Active trials</small></span></div><button className="primary" onClick={() => setCreating(true)} type="button"><Plus size={17}/>Register user</button></section>
       <section className="users-panel"><header><div><h1>User Management</h1><p>Create Supabase login accounts and assign their TikTok usernames.</p></div><input onChange={(event) => setSearch(event.target.value)} placeholder="Search email or username..." value={search}/></header>
-        <div className="table-wrap"><table><thead><tr><th>User</th><th>TikTok username</th><th>Status</th><th>Access period</th><th>Last sign in</th><th>Actions</th></tr></thead><tbody>{filtered.map((user) => {const period = accessPeriod(user); return <tr key={user.id}><td><div className="user-cell"><span><UserRound size={17}/></span><div><strong>{user.email}</strong><small>{user.id}</small></div></div></td><td>{user.tiktokUsername ? `@${user.tiktokUsername}` : <em>Not assigned</em>}</td><td><span className={`status ${user.expired ? 'expired' : user.active ? 'active' : 'inactive'}`}>{user.expired ? 'Expired' : user.active ? 'Active' : 'Disabled'}</span></td><td><span className={`access-period ${user.expired ? 'expired' : ''}`}><strong>{period.title}</strong><small>{period.detail}</small></span></td><td>{user.lastSignInAt ? new Date(user.lastSignInAt as unknown as string).toLocaleString() : 'Never'}</td><td><div className="action-buttons"><button className="row-action reset" disabled={Boolean(busy)} onClick={() => void resetPassword(user)} type="button">{busy === `password:${user.id}` ? <LoaderCircle className="spin" size={14}/> : <KeyRound size={14}/>}Reset</button><button className="row-action edit" disabled={Boolean(busy)} onClick={() => setEditing(user)} type="button"><Pencil size={14}/>Edit</button></div></td></tr>;})}</tbody></table>{filtered.length === 0 && <div className="empty">No users match the current search.</div>}</div>
+        <div className="table-wrap"><table><thead><tr><th>User</th><th>TikTok username</th><th>Status</th><th>Access period</th><th>Last sign in</th><th>Actions</th></tr></thead><tbody>{filtered.map((user) => {const period = accessPeriod(user); return <tr key={user.id}><td><div className="user-cell"><span><UserRound size={17}/></span><div><strong>{user.email}</strong><small>{user.id}</small></div></div></td><td>{user.tiktokUsername ? `@${user.tiktokUsername}` : <em>Not assigned</em>}</td><td><span className={`status ${user.expired ? 'expired' : user.active ? 'active' : 'inactive'}`}>{user.expired ? 'Expired' : user.active ? 'Active' : 'Disabled'}</span></td><td><span className={`access-period ${user.expired ? 'expired' : ''}`}><strong>{period.title}</strong><small>{period.detail}</small></span></td><td>{user.lastSignInAt ? new Date(user.lastSignInAt as unknown as string).toLocaleString() : 'Never'}</td><td><div className="action-buttons"><button className="row-action reset" disabled={Boolean(busy)} onClick={() => setConfirmation({kind: 'reset-password', user})} type="button">{busy === `password:${user.id}` ? <LoaderCircle className="spin" size={14}/> : <KeyRound size={14}/>}Reset</button><button className="row-action edit" disabled={Boolean(busy)} onClick={() => setEditing(user)} type="button"><Pencil size={14}/>Edit</button></div></td></tr>;})}</tbody></table>{filtered.length === 0 && <div className="empty">No users match the current search.</div>}</div>
       </section>
     </main>
     {creating && <CreateModal busy={busy === 'create'} onClose={() => setCreating(false)} onCreate={async (input) => {setBusy('create'); try {const created = await CreateUser(new main.CreateAdminUserInput(input)); setUsers((current) => [created, ...current]); setCreating(false); notify('User registered', `${created.email} can now login as @${created.tiktokUsername}.`);} catch (error) {notify('Registration failed', cleanError(error), true);} finally {setBusy('');}}}/>}
-    {editing && <EditModal busy={Boolean(busy)} user={editing} onClose={() => setEditing(null)} onDelete={async () => {if (!window.confirm(`Permanently delete ${editing.email}?`)) return; setBusy('delete'); try {await DeleteUser(editing.id); setUsers((current) => current.filter((item) => item.id !== editing.id)); setEditing(null); notify('User deleted', `${editing.email} was removed.`);} catch (error) {notify('Delete failed', cleanError(error), true);} finally {setBusy('');}}} onSave={async (input) => {setBusy('save'); try {await UpdateUser(new main.UpdateAdminUserInput(input)); setUsers(await ListUsers()); setEditing(null); notify('User updated', `${input.email.trim().toLowerCase()} was saved.`);} catch (error) {notify('Update failed', cleanError(error), true);} finally {setBusy('');}}}/>}
+    {editing && <EditModal busy={Boolean(busy)} user={editing} onClose={() => setEditing(null)} onDelete={() => setConfirmation({kind: 'delete-user', user: editing})} onSave={async (input) => {setBusy('save'); try {await UpdateUser(new main.UpdateAdminUserInput(input)); setUsers(await ListUsers()); setEditing(null); notify('User updated', `${input.email.trim().toLowerCase()} was saved.`);} catch (error) {notify('Update failed', cleanError(error), true);} finally {setBusy('');}}}/>}
+    {confirmation && <ConfirmationModal busy={confirming} confirmation={confirmation} onCancel={() => setConfirmation(null)} onConfirm={() => void runConfirmation()}/>}
     <div className="notice-stack">{notices.map((notice) => <div className={`notice ${notice.error ? 'error' : ''}`} key={notice.id}>{notice.error ? <X size={17}/> : <Check size={17}/>}<span><strong>{notice.title}</strong><small>{notice.detail}</small></span></div>)}</div>
   </div>;
 }
@@ -103,7 +129,7 @@ function CreateModal({busy, onClose, onCreate}: {busy: boolean; onClose: () => v
   return <div className="backdrop"><section className="modal"><header><div><h2>Register user</h2><p>Create the login, username mapping, and access period together.</p></div><button onClick={onClose} type="button"><X/></button></header><div className="form"><label><span>Email</span><input onChange={(event) => setEmail(event.target.value)} type="email" value={email}/></label><label><span>Initial password</span><span className="password-field"><input minLength={8} onChange={(event) => setPassword(event.target.value)} type={passwordVisible ? 'text' : 'password'} value={password}/><button aria-label={passwordVisible ? 'Hide password' : 'Show password'} onClick={() => setPasswordVisible((visible) => !visible)} type="button">{passwordVisible ? <EyeOff size={17}/> : <Eye size={17}/>}</button></span><small>Default password: Live@3Flow. You may replace it before registering.</small></label><label><span>TikTok username</span><input onChange={(event) => setUsername(event.target.value)} placeholder="without @" value={username}/></label><label><span>Access period (days)</span><input max={3650} min={0} onChange={(event) => setTrialDays(Number(event.target.value))} step={1} type="number" value={trialDays}/><small>Enter trial duration in days. Use 0 for a permanent account.</small></label></div><footer><button onClick={onClose} type="button">Cancel</button><button className="primary" disabled={busy || !email || password.length < 8 || !username || trialInvalid} onClick={() => void onCreate({email, password, tiktokUsername: username, trialDays})} type="button">{busy ? <LoaderCircle className="spin" size={16}/> : <Plus size={16}/>}Register user</button></footer></section></div>;
 }
 
-function EditModal({user, busy, onClose, onSave, onDelete}: {user: main.AdminUser; busy: boolean; onClose: () => void; onSave: (input: {id: string; email: string; password: string; tiktokUsername: string; active: boolean; trialDays: number}) => Promise<void>; onDelete: () => Promise<void>}) {
+function EditModal({user, busy, onClose, onSave, onDelete}: {user: main.AdminUser; busy: boolean; onClose: () => void; onSave: (input: {id: string; email: string; password: string; tiktokUsername: string; active: boolean; trialDays: number}) => Promise<void>; onDelete: () => void}) {
   const [email, setEmail] = useState(user.email);
   const [username, setUsername] = useState(user.tiktokUsername);
   const [password, setPassword] = useState('');
@@ -112,7 +138,17 @@ function EditModal({user, busy, onClose, onSave, onDelete}: {user: main.AdminUse
   const [passwordVisible, setPasswordVisible] = useState(false);
   const passwordInvalid = password.length > 0 && password.length < 8;
   const trialInvalid = !Number.isInteger(trialDays) || trialDays < 0 || trialDays > 3650;
-  return <div className="backdrop"><section className="modal"><header><div><h2>Edit user</h2><p>Change the login, TikTok mapping, and access period.</p></div><button onClick={onClose} type="button"><X/></button></header><div className="form"><label><span>Email</span><input onChange={(event) => setEmail(event.target.value)} type="email" value={email}/></label><label><span>TikTok username</span><input onChange={(event) => setUsername(event.target.value)} placeholder="without @" value={username}/></label><label><span>New password</span><span className="password-field"><input minLength={8} onChange={(event) => setPassword(event.target.value)} placeholder="Leave blank to keep current password" type={passwordVisible ? 'text' : 'password'} value={password}/><button aria-label={passwordVisible ? 'Hide password' : 'Show password'} onClick={() => setPasswordVisible((visible) => !visible)} type="button">{passwordVisible ? <EyeOff size={17}/> : <Eye size={17}/>}</button></span><small>Leave blank if the password should not change.</small></label><label><span>Access period (days from now)</span><input max={3650} min={0} onChange={(event) => setTrialDays(Number(event.target.value))} step={1} type="number" value={trialDays}/><small>Use 0 for permanent. Saving a positive value starts that duration again from now.</small></label><label className="check-row"><input checked={active} onChange={(event) => setActive(event.target.checked)} type="checkbox"/><span>Account may use LiveFlow Studio</span></label><button className="danger" disabled={busy} onClick={() => void onDelete()} type="button"><Trash2 size={16}/>Permanently delete user</button></div><footer><button onClick={onClose} type="button">Cancel</button><button className="primary" disabled={busy || !email.trim() || !username.trim() || passwordInvalid || trialInvalid} onClick={() => void onSave({id: user.id, email, password, tiktokUsername: username, active, trialDays})} type="button">{busy ? <LoaderCircle className="spin" size={16}/> : <Save size={16}/>}Save changes</button></footer></section></div>;
+  return <div className="backdrop"><section className="modal"><header><div><h2>Edit user</h2><p>Change the login, TikTok mapping, and access period.</p></div><button onClick={onClose} type="button"><X/></button></header><div className="form"><label><span>Email</span><input onChange={(event) => setEmail(event.target.value)} type="email" value={email}/></label><label><span>TikTok username</span><input onChange={(event) => setUsername(event.target.value)} placeholder="without @" value={username}/></label><label><span>New password</span><span className="password-field"><input minLength={8} onChange={(event) => setPassword(event.target.value)} placeholder="Leave blank to keep current password" type={passwordVisible ? 'text' : 'password'} value={password}/><button aria-label={passwordVisible ? 'Hide password' : 'Show password'} onClick={() => setPasswordVisible((visible) => !visible)} type="button">{passwordVisible ? <EyeOff size={17}/> : <Eye size={17}/>}</button></span><small>Leave blank if the password should not change.</small></label><label><span>Access period (days from now)</span><input max={3650} min={0} onChange={(event) => setTrialDays(Number(event.target.value))} step={1} type="number" value={trialDays}/><small>Use 0 for permanent. Saving a positive value starts that duration again from now.</small></label><label className="check-row"><input checked={active} onChange={(event) => setActive(event.target.checked)} type="checkbox"/><span>Account may use LiveFlow Studio</span></label><button className="danger" disabled={busy} onClick={onDelete} type="button"><Trash2 size={16}/>Permanently delete user</button></div><footer><button onClick={onClose} type="button">Cancel</button><button className="primary" disabled={busy || !email.trim() || !username.trim() || passwordInvalid || trialInvalid} onClick={() => void onSave({id: user.id, email, password, tiktokUsername: username, active, trialDays})} type="button">{busy ? <LoaderCircle className="spin" size={16}/> : <Save size={16}/>}Save changes</button></footer></section></div>;
+}
+
+function ConfirmationModal({confirmation, busy, onCancel, onConfirm}: {confirmation: Confirmation; busy: boolean; onCancel: () => void; onConfirm: () => void}) {
+  const content = confirmation.kind === 'reset-password'
+    ? {title: 'Reset user password?', detail: `Password for ${confirmation.user.email} will be replaced with the default password ${defaultUserPassword}.`, action: 'Reset password', danger: false}
+    : confirmation.kind === 'delete-user'
+      ? {title: 'Permanently delete user?', detail: `${confirmation.user.email} and its LiveFlow account mapping will be permanently removed. This action cannot be undone.`, action: 'Delete permanently', danger: true}
+      : {title: 'Remove saved credentials?', detail: 'The Supabase secret will be removed from Windows Credential Manager. You must enter it again to use LiveFlow Admin.', action: 'Remove credentials', danger: false};
+
+  return <div className="backdrop confirmation-backdrop"><section className="modal confirmation-modal" role="alertdialog" aria-modal="true" aria-labelledby="confirmation-title"><header><div><h2 id="confirmation-title">{content.title}</h2><p>Confirm this Admin action before continuing.</p></div><button aria-label="Close confirmation" disabled={busy} onClick={onCancel} type="button"><X/></button></header><div className="confirmation-content"><span className={content.danger ? 'danger' : ''}><AlertTriangle size={24}/></span><p>{content.detail}</p></div><footer><button disabled={busy} onClick={onCancel} type="button">Cancel</button><button className={content.danger ? 'confirm-danger' : 'confirm-warning'} disabled={busy} onClick={onConfirm} type="button">{busy ? <LoaderCircle className="spin" size={16}/> : content.danger ? <Trash2 size={16}/> : <Check size={16}/>} {content.action}</button></footer></section></div>;
 }
 
 export default App;
