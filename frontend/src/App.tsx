@@ -794,7 +794,7 @@ function App() {
   if (authLoading || !authState.authorized) return <LoginPage loading={authLoading} onLogin={login} onLogout={logout} state={authState}/>;
 
   return <>
-    <AppShell activeModule={module} avatarUrl={profile.avatarUrl} connecting={connecting} live={live} location={location} nickname={profile.nickname} onLiveToggle={() => void toggleLive().catch((error) => console.error('TikTok connection failed', error))} onLogout={() => void logout()} onNavigate={setModule} username={profile.username}>{page}</AppShell>
+    <AppShell activeModule={module} avatarUrl={profile.avatarUrl} connecting={connecting} expiresAt={authState.expiresAt} live={live} location={location} nickname={profile.nickname} onLiveToggle={() => void toggleLive().catch((error) => console.error('TikTok connection failed', error))} onLogout={() => void logout()} onNavigate={setModule} username={profile.username}>{page}</AppShell>
     {liveError && <div className="live-authorization-error" role="alert"><ShieldAlert size={18}/><span><strong>TikTok connection failed</strong><small>{liveError}</small></span></div>}
   </>;
 }
