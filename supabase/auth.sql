@@ -43,6 +43,17 @@ alter table public.liveflow_accounts enable row level security;
 revoke all on public.liveflow_accounts from anon, authenticated;
 
 drop policy if exists "Users can read their own LiveFlow account" on public.liveflow_accounts;
+drop policy if exists "Deny direct client access" on public.liveflow_accounts;
+
+-- Keep direct PostgREST access closed for anon and authenticated clients while
+-- making the deny-by-default intent explicit to the Supabase database linter.
+-- The narrowly scoped SECURITY DEFINER RPCs below remain the only client path.
+create policy "Deny direct client access"
+on public.liveflow_accounts
+for all
+to anon, authenticated
+using (false)
+with check (false);
 
 create or replace function public.get_my_tiktok_username()
 returns text
