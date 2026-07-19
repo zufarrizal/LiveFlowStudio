@@ -38,17 +38,32 @@ var sendInputProcedure = syscall.NewLazyDLL("user32.dll").NewProc("SendInput")
 // SimulateKeystroke sends one keyboard chord to the currently focused Windows
 // application, holds it for the requested duration, then releases the keys in
 // reverse order so modifiers cannot stick.
-func SimulateKeystroke(ctx context.Context, value string, hold time.Duration) error {
+func SimulateKeystroke(ctx context.Context, value string, hold time.Duration, repeats int) error {
 	if err := ctx.Err(); err != nil {
 		return err
 	}
 	if hold < 0 || hold > time.Duration(MaxKeystrokeHoldMS)*time.Millisecond {
 		return fmt.Errorf("invalid keystroke hold duration %s", hold)
 	}
+	if repeats < 1 || repeats > int(MaxKeystrokeRepeats) {
+		return fmt.Errorf("invalid keystroke press count %d", repeats)
+	}
 	chord, err := parseKeystroke(value)
 	if err != nil {
 		return err
 	}
+	for press := 0; press < repeats; press++ {
+		if err := ctx.Err(); err != nil {
+			return err
+		}
+		if err := simulateKeystrokeOnce(ctx, chord, hold); err != nil {
+			return fmt.Errorf("keystroke press %d of %d: %w", press+1, repeats, err)
+		}
+	}
+	return nil
+}
+
+func simulateKeystrokeOnce(ctx context.Context, chord keystrokeChord, hold time.Duration) error {
 	downInputs := buildKeyboardDownInputs(chord)
 	upInputs := buildKeyboardUpInputs(chord)
 	if err := sendKeyboardInputs(downInputs); err != nil {

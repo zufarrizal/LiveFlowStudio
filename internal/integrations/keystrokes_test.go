@@ -51,3 +51,18 @@ func TestKeystrokeHoldDuration(t *testing.T) {
 		}
 	}
 }
+
+func TestKeystrokeRepeatCount(t *testing.T) {
+	repeats, err := KeystrokeRepeatCount(25)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if repeats != 25 {
+		t.Fatalf("repeats=%d, want 25", repeats)
+	}
+	for _, value := range []int64{0, -1, MaxKeystrokeRepeats + 1} {
+		if _, err := KeystrokeRepeatCount(value); err == nil {
+			t.Fatalf("press count %d unexpectedly accepted", value)
+		}
+	}
+}

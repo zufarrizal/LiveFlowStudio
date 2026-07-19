@@ -9,8 +9,10 @@ import (
 )
 
 const (
-	DefaultKeystrokeHoldMS int64 = 50
-	MaxKeystrokeHoldMS     int64 = 60_000
+	DefaultKeystrokeHoldMS  int64 = 50
+	MaxKeystrokeHoldMS      int64 = 60_000
+	DefaultKeystrokeRepeats int64 = 1
+	MaxKeystrokeRepeats     int64 = 1_000
 )
 
 type keystrokeKey struct {
@@ -114,6 +116,13 @@ func KeystrokeHoldDuration(milliseconds int64) (time.Duration, error) {
 		return 0, fmt.Errorf("keystroke hold duration must be between 0 and %d ms", MaxKeystrokeHoldMS)
 	}
 	return time.Duration(milliseconds) * time.Millisecond, nil
+}
+
+func KeystrokeRepeatCount(repeats int64) (int, error) {
+	if repeats < 1 || repeats > MaxKeystrokeRepeats {
+		return 0, fmt.Errorf("keystroke press count must be between 1 and %d", MaxKeystrokeRepeats)
+	}
+	return int(repeats), nil
 }
 
 func parseKeystroke(value string) (keystrokeChord, error) {

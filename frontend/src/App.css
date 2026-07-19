@@ -298,8 +298,9 @@
 .field-button { min-height: 34px; align-self: end; padding: 6px 10px; border: 1px solid #555; border-radius: 3px; color: #ddd; background: #333; cursor: pointer; font-size: 11px; }
 .conditional-config.media-config { grid-template-columns: minmax(0,1fr) 122px; }
 .conditional-config.media-config .field-button { width: 100%; align-self: start; margin-top: 18px; }
-.conditional-config.keystroke-config { grid-template-columns: minmax(0,1fr) 140px auto; }
-.conditional-config.keystroke-config .field-button { align-self: start; margin-top: 18px; }
+.conditional-config.keystroke-config { grid-template-columns: minmax(0,1fr) 122px; }
+.keystroke-fields { min-width: 0; display: grid; grid-template-columns: minmax(0,1fr) 130px 110px; gap: 9px; }
+.conditional-config.keystroke-config .field-button { width: 100%; align-self: start; margin-top: 18px; }
 .audio-save-hint { color: #8f8f8f; font-size: 10px; line-height: 1.35; }
 .audio-save-hint.error { color: #e07083; }
 .field-button:disabled { opacity: .55; cursor: wait; }
@@ -405,8 +406,9 @@
 .goal-customize-form .goal-preview { grid-column: 1 / -1; }
 
 @media (max-width: 900px) {
-  .conditional-config.keystroke-config { grid-template-columns: 1fr 130px; }
-  .conditional-config.keystroke-config .field-button { grid-column: 1 / -1; width: max-content; margin-top: 0; }
+  .conditional-config.keystroke-config { grid-template-columns: 1fr; }
+  .keystroke-fields { grid-template-columns: minmax(0,1fr) 130px 110px; }
+  .conditional-config.keystroke-config .field-button { width: max-content; margin-top: 0; }
   .goal-config-grid { grid-template-columns: 1fr 1fr; }
   .goal-config-header { display: none; }
   .goal-url-row { grid-template-columns: 1fr 1fr 1fr; }

@@ -22,7 +22,7 @@ func TestSaveActionNormalizesKeystroke(t *testing.T) {
 	action, err := service.SaveAction(context.Background(), domain.Action{
 		Name: "Shortcut", Enabled: true, Effects: []domain.EffectType{domain.EffectKeystroke},
 		Screen: 1, Duration: 1, Volume: 100,
-		EffectSettings: map[string]interface{}{"keystroke": "shift+control+a", "keystrokeHoldMs": 275},
+		EffectSettings: map[string]interface{}{"keystroke": "shift+control+a", "keystrokeHoldMs": 275, "keystrokePressCount": 4},
 	})
 	if err != nil {
 		t.Fatal(err)
@@ -32,6 +32,9 @@ func TestSaveActionNormalizesKeystroke(t *testing.T) {
 	}
 	if actual := settingInt64(action.EffectSettings, "keystrokeHoldMs", -1); actual != 275 {
 		t.Fatalf("saved hold duration=%d ms, want 275 ms", actual)
+	}
+	if actual := settingInt64(action.EffectSettings, "keystrokePressCount", -1); actual != 4 {
+		t.Fatalf("saved press count=%d, want 4", actual)
 	}
 }
 
@@ -52,6 +55,26 @@ func TestSaveActionRejectsInvalidKeystrokeHoldDuration(t *testing.T) {
 	})
 	if err == nil {
 		t.Fatal("out-of-range keystroke hold duration unexpectedly saved")
+	}
+}
+
+func TestSaveActionRejectsInvalidKeystrokePressCount(t *testing.T) {
+	service, err := NewWithOptions(context.Background(), nil, Options{
+		DatabasePath:   filepath.Join(t.TempDir(), "keystrokes.db"),
+		OverlayAddress: "127.0.0.1:0",
+	})
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer service.Close()
+
+	_, err = service.SaveAction(context.Background(), domain.Action{
+		Name: "Invalid Press Count", Enabled: true, Effects: []domain.EffectType{domain.EffectKeystroke},
+		Screen: 1, Duration: 1, Volume: 100,
+		EffectSettings: map[string]interface{}{"keystroke": "F8", "keystrokePressCount": 0},
+	})
+	if err == nil {
+		t.Fatal("out-of-range keystroke press count unexpectedly saved")
 	}
 }
 
@@ -87,14 +110,16 @@ func TestExecuteEffectsSimulatesKeystroke(t *testing.T) {
 
 	var received string
 	var receivedHold time.Duration
-	service.keystrokeExecutor = func(_ context.Context, keystroke string, hold time.Duration) error {
+	var receivedPressCount int
+	service.keystrokeExecutor = func(_ context.Context, keystroke string, hold time.Duration, pressCount int) error {
 		received = keystroke
 		receivedHold = hold
+		receivedPressCount = pressCount
 		return nil
 	}
 	if err := service.executeEffects(context.Background(), domain.ExecutionJob{
 		Name: "Test Shortcut", Screen: 2, Effects: []domain.EffectType{domain.EffectKeystroke},
-		Settings: map[string]interface{}{"keystroke": "ctrl+f8", "keystrokeHoldMs": 180},
+		Settings: map[string]interface{}{"keystroke": "ctrl+f8", "keystrokeHoldMs": 180, "keystrokePressCount": 7},
 	}); err != nil {
 		t.Fatal(err)
 	}
@@ -103,6 +128,9 @@ func TestExecuteEffectsSimulatesKeystroke(t *testing.T) {
 	}
 	if receivedHold != 180*time.Millisecond {
 		t.Fatalf("executor hold duration=%s, want 180ms", receivedHold)
+	}
+	if receivedPressCount != 7 {
+		t.Fatalf("executor press count=%d, want 7", receivedPressCount)
 	}
 }
 
@@ -119,16 +147,17 @@ func TestSimulatedEventExecutesKeystrokeActionEndToEnd(t *testing.T) {
 	type execution struct {
 		keystroke string
 		hold      time.Duration
+		presses   int
 	}
 	executed := make(chan execution, 1)
-	service.keystrokeExecutor = func(_ context.Context, keystroke string, hold time.Duration) error {
-		executed <- execution{keystroke: keystroke, hold: hold}
+	service.keystrokeExecutor = func(_ context.Context, keystroke string, hold time.Duration, pressCount int) error {
+		executed <- execution{keystroke: keystroke, hold: hold, presses: pressCount}
 		return nil
 	}
 	action, err := service.SaveAction(context.Background(), domain.Action{
 		Name: "Follow Shortcut", Enabled: true, Effects: []domain.EffectType{domain.EffectKeystroke},
 		Screen: 1, Duration: 1, Volume: 100,
-		EffectSettings: map[string]interface{}{"keystroke": "ctrl+shift+f8", "keystrokeHoldMs": 325},
+		EffectSettings: map[string]interface{}{"keystroke": "ctrl+shift+f8", "keystrokeHoldMs": 325, "keystrokePressCount": 3},
 	})
 	if err != nil {
 		t.Fatal(err)
@@ -150,6 +179,9 @@ func TestSimulatedEventExecutesKeystrokeActionEndToEnd(t *testing.T) {
 		}
 		if actual.hold != 325*time.Millisecond {
 			t.Fatalf("executor hold duration=%s, want 325ms", actual.hold)
+		}
+		if actual.presses != 3 {
+			t.Fatalf("executor press count=%d, want 3", actual.presses)
 		}
 	case <-time.After(2 * time.Second):
 		t.Fatal("Event Simulator did not execute the keystroke Action")
