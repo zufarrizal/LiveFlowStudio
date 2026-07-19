@@ -121,7 +121,7 @@ export namespace domain {
 	    message: string;
 	    expired: boolean;
 	    // Go type: time
-	    expiresAt: any;
+	    expiresAt?: any;
 	
 	    static createFrom(source: any = {}) {
 	        return new AuthState(source);
