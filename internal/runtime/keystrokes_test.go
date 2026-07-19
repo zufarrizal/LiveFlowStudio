@@ -191,6 +191,7 @@ func TestSimulatedEventExecutesKeystrokeActionEndToEnd(t *testing.T) {
 		t.Fatal(err)
 	}
 	defer service.Close()
+	authorizeServiceForTest(t, service)
 
 	type execution struct {
 		keystroke string

@@ -12,6 +12,16 @@ The following work is required before the first commercial production release. I
 
 Implementation status: completed and verified in source on 2026-07-19. Cloudflare production receives the Worker authorization change after the updated main branch is deployed.
 
+## Commercial authorization boundary
+
+The following controls are implemented for the desktop production boundary:
+
+- Production builds pin the owner-controlled Supabase URL and publishable key; environment variables cannot replace the licensing authority.
+- The backend independently verifies that the access token belongs to the supplied Auth user and that `get_my_tiktok_username()` returns the exact assigned username.
+- TikTok connection, event simulation, Actions execution, overlay publishing, and Goal mutation fail closed until an authenticated assignment is configured.
+- `get_my_tiktok_username()` requires an active mapping, an enabled allowlist row, and a non-expired `expires_at` value.
+- Production release builds require Authenticode signing unless the explicit internal-only `-AllowUnsigned` option is used. Signing material remains outside the repository.
+
 ### 1. Protect local integration credentials and configuration exports
 
 - Move the OBS password, Streamer.bot password, and Minecraft ServerTap key out of SQLite and into Windows Credential Manager.

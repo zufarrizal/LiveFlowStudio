@@ -41,6 +41,32 @@ func TestListUsersCombinesAuthAndAccountMappings(t *testing.T) {
 	}
 }
 
+func TestListUsersMarksExpiredAccountInactive(t *testing.T) {
+	expiredAt := time.Now().UTC().Add(-time.Minute)
+	server := httptest.NewServer(http.HandlerFunc(func(response http.ResponseWriter, request *http.Request) {
+		switch {
+		case strings.HasPrefix(request.URL.Path, "/auth/v1/admin/users"):
+			_ = json.NewEncoder(response).Encode(authUsersResponse{Users: []authUser{{ID: "user-1", Email: "expired@example.com", CreatedAt: time.Now().UTC()}}})
+		case request.URL.Path == "/rest/v1/liveflow_accounts":
+			_ = json.NewEncoder(response).Encode([]accountMapping{{UserID: "user-1", TikTokUsername: "expireduser", Active: true}})
+		case request.URL.Path == "/rest/v1/allowed_tiktok_users":
+			_ = json.NewEncoder(response).Encode([]allowedTikTokUser{{ID: "allowed-1", Username: "expireduser", NormalizedUsername: "expireduser", Enabled: true, ExpiresAt: &expiredAt}})
+		default:
+			http.NotFound(response, request)
+		}
+	}))
+	defer server.Close()
+
+	client := &adminClient{projectURL: server.URL, secretKey: "sb_secret_test", httpClient: server.Client()}
+	users, err := client.listUsers(context.Background())
+	if err != nil {
+		t.Fatal(err)
+	}
+	if len(users) != 1 || users[0].Active {
+		t.Fatalf("expired account must be inactive: %+v", users)
+	}
+}
+
 func TestCreateUserRollsBackAuthUserWhenMappingFails(t *testing.T) {
 	authDeleted := false
 	allowedDeleted := false

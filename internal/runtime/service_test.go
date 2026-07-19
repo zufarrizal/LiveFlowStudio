@@ -21,6 +21,65 @@ import (
 	"github.com/gorilla/websocket"
 )
 
+func authorizeServiceForTest(t *testing.T, service *Service) {
+	t.Helper()
+	service.mu.Lock()
+	service.authRequired = true
+	service.authorizedUsername = "test_creator"
+	service.setupUsername = "test_creator"
+	service.mu.Unlock()
+	if err := service.refreshEngine(context.Background()); err != nil {
+		t.Fatal(err)
+	}
+}
+
+func serveTestSupabaseAssignment(writer http.ResponseWriter, request *http.Request, token, userID, username string) bool {
+	if request.URL.Path != "/auth/v1/user" && request.URL.Path != "/rest/v1/rpc/get_my_tiktok_username" {
+		return false
+	}
+	if request.Header.Get("Authorization") != "Bearer "+token {
+		http.Error(writer, "unauthorized", http.StatusUnauthorized)
+		return true
+	}
+	switch request.URL.Path {
+	case "/auth/v1/user":
+		_ = json.NewEncoder(writer).Encode(map[string]string{"id": userID})
+	case "/rest/v1/rpc/get_my_tiktok_username":
+		_ = json.NewEncoder(writer).Encode(username)
+	}
+	return true
+}
+
+func TestServiceFailsClosedBeforeAuthenticatedAssignment(t *testing.T) {
+	service, err := NewWithOptions(context.Background(), nil, Options{
+		DatabasePath: filepath.Join(t.TempDir(), "fail-closed.db"), OverlayAddress: "127.0.0.1:0",
+	})
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer service.Close()
+
+	access, err := service.CheckTikTokUsernameAccess(context.Background(), "waletagensi")
+	if err != nil {
+		t.Fatal(err)
+	}
+	if access.Allowed {
+		t.Fatal("unauthenticated username was allowed")
+	}
+	if err := service.SetActionsEnabled(context.Background(), true); err == nil {
+		t.Fatal("unauthenticated runtime enabled the action engine")
+	}
+	if err := service.Simulate(domain.TriggerFollow, ""); err == nil {
+		t.Fatal("unauthenticated runtime accepted an event simulation")
+	}
+	if err := service.Enqueue(domain.ExecutionJob{ID: "unauthorized", Screen: 1}); err == nil {
+		t.Fatal("unauthenticated runtime accepted an overlay job")
+	}
+	if _, err := service.AdjustGoal(context.Background(), domain.GoalAdjustment{Metric: domain.GoalLikes, Operation: "increment", Value: 1}); err == nil {
+		t.Fatal("unauthenticated runtime accepted a goal update")
+	}
+}
+
 func TestServiceProcessesSimulatedEventWithoutPersistingEvents(t *testing.T) {
 	databasePath := filepath.Join(t.TempDir(), "app.db")
 	service, err := NewWithOptions(context.Background(), nil, Options{
@@ -31,6 +90,7 @@ func TestServiceProcessesSimulatedEventWithoutPersistingEvents(t *testing.T) {
 		t.Fatal(err)
 	}
 	defer service.Close()
+	authorizeServiceForTest(t, service)
 
 	status, err := service.Status(context.Background())
 	if err != nil {
@@ -131,11 +191,16 @@ func TestTikTokAuditEmitsOnlyLiveEventsWithoutPersistence(t *testing.T) {
 }
 
 func TestSupabaseAuthAssignmentLocksSetupUsername(t *testing.T) {
-	cloud := httptest.NewServer(http.NotFoundHandler())
+	cloud := httptest.NewServer(http.HandlerFunc(func(writer http.ResponseWriter, request *http.Request) {
+		if serveTestSupabaseAssignment(writer, request, "supabase-jwt", "user-1", "waletagensi") {
+			return
+		}
+		http.NotFound(writer, request)
+	}))
 	defer cloud.Close()
 	service, err := NewWithOptions(context.Background(), nil, Options{
 		DatabasePath: filepath.Join(t.TempDir(), "auth.db"), OverlayAddress: "127.0.0.1:0",
-		CloudOverlayURL: cloud.URL,
+		SupabaseURL: cloud.URL, SupabasePublishableKey: "publishable-test-key", CloudOverlayURL: cloud.URL,
 	})
 	if err != nil {
 		t.Fatal(err)
@@ -174,6 +239,7 @@ func TestGoalProgressFromSimulatorAndActionPersistsInSQLite(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
+	authorizeServiceForTest(t, service)
 
 	if err := service.Simulate(domain.TriggerLikes, "23"); err != nil {
 		service.Close()
@@ -252,6 +318,7 @@ func TestGoalRealtimeUpdatesEmitWithoutCloudOverlayAndCanReset(t *testing.T) {
 		t.Fatal(err)
 	}
 	defer service.Close()
+	authorizeServiceForTest(t, service)
 
 	if err := service.Simulate(domain.TriggerLikes, "17"); err != nil {
 		t.Fatal(err)
@@ -452,8 +519,8 @@ func TestServicePublishesOnlyThroughCloudflareRealtime(t *testing.T) {
 	realtimeMessages := make(chan map[string]interface{}, 16)
 	server := httptest.NewServer(http.HandlerFunc(func(writer http.ResponseWriter, request *http.Request) {
 		switch {
-		case request.URL.Path == "/rest/v1/rpc/is_tiktok_username_allowed":
-			_, _ = writer.Write([]byte("true"))
+		case serveTestSupabaseAssignment(writer, request, "publisher-secret", "user-1", "waletagensi"):
+			return
 		case request.URL.Path == "/ws/users/waletagensi/publisher":
 			if request.Header.Get("Authorization") != "Bearer publisher-secret" {
 				http.Error(writer, "unauthorized", http.StatusUnauthorized)
@@ -551,20 +618,10 @@ func TestServicePublishesOnlyThroughCloudflareRealtime(t *testing.T) {
 
 func TestSupabaseControlsSavedTikTokUsername(t *testing.T) {
 	server := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
-		if r.URL.Path != "/rest/v1/rpc/is_tiktok_username_allowed" || r.Header.Get("apikey") != "publishable-test-key" {
-			http.Error(w, "unexpected access request", http.StatusBadRequest)
+		if serveTestSupabaseAssignment(w, r, "access-token", "user-1", "waletagensi") {
 			return
 		}
-		var payload map[string]string
-		if err := json.NewDecoder(r.Body).Decode(&payload); err != nil {
-			http.Error(w, err.Error(), http.StatusBadRequest)
-			return
-		}
-		if payload["input_username"] == "waletagensi" {
-			_, _ = w.Write([]byte("true"))
-			return
-		}
-		_, _ = w.Write([]byte("false"))
+		http.NotFound(w, r)
 	}))
 	defer server.Close()
 
@@ -579,14 +636,24 @@ func TestSupabaseControlsSavedTikTokUsername(t *testing.T) {
 
 	settings := domain.DefaultSetupSettings()
 	settings.TikTokUsername = "@WaletAgensi"
+	unauthorized, err := service.SaveSetupSettings(context.Background(), settings)
+	if err != nil || unauthorized.TikTokUsername != "" {
+		t.Fatalf("unauthenticated runtime accepted a username: saved=%+v err=%v", unauthorized, err)
+	}
+	if err := service.ConfigureCloudAuth(context.Background(), "access-token", "user-1", "waletagensi"); err != nil {
+		t.Fatal(err)
+	}
+
+	settings.TikTokUsername = "@WaletAgensi"
 	saved, err := service.SaveSetupSettings(context.Background(), settings)
 	if err != nil || saved.TikTokUsername != "waletagensi" {
 		t.Fatalf("allowed username was not saved: saved=%+v err=%v", saved, err)
 	}
 
 	settings.TikTokUsername = "not-allowed"
-	if _, err := service.SaveSetupSettings(context.Background(), settings); err == nil || !strings.Contains(err.Error(), "not allowed") {
-		t.Fatalf("expected denied username error, got %v", err)
+	locked, err := service.SaveSetupSettings(context.Background(), settings)
+	if err != nil || locked.TikTokUsername != "waletagensi" {
+		t.Fatalf("authenticated assignment was not enforced: saved=%+v err=%v", locked, err)
 	}
 	stored, err := service.SetupSettings(context.Background())
 	if err != nil || stored.TikTokUsername != "waletagensi" {
@@ -629,6 +696,7 @@ func TestServiceSimulatesSelectedGiftUsingTransientCatalogMetadata(t *testing.T)
 		t.Fatal(err)
 	}
 	defer service.Close()
+	authorizeServiceForTest(t, service)
 
 	service.observeCatalog(domain.NormalizedEvent{
 		SessionID: "room-1", Trigger: domain.TriggerGiftSpecific, GiftID: 777,
@@ -707,6 +775,7 @@ func TestSimulatedGiftExecutesMinecraftCommandEndToEnd(t *testing.T) {
 		t.Fatal(err)
 	}
 	defer service.Close()
+	authorizeServiceForTest(t, service)
 	settings := domain.DefaultSetupSettings()
 	settings.MinecraftAddress = host
 	settings.MinecraftPort = port

@@ -1,7 +1,8 @@
 [CmdletBinding()]
 param(
     [string]$Version = "1.0.0",
-    [switch]$SkipTests
+    [switch]$SkipTests,
+    [switch]$AllowUnsigned
 )
 
 $ErrorActionPreference = "Stop"
@@ -23,6 +24,14 @@ if (-not (Get-Command makensis.exe -ErrorAction SilentlyContinue) -and $nsisCand
 }
 if (-not (Get-Command makensis.exe -ErrorAction SilentlyContinue)) {
     throw "NSIS tidak ditemukan. Install dengan: winget install NSIS.NSIS --silent"
+}
+
+$signingCertificate = [Environment]::GetEnvironmentVariable("LIVEFLOW_SIGNING_PFX", "Process")
+$signingPassword = [Environment]::GetEnvironmentVariable("LIVEFLOW_SIGNING_PFX_PASSWORD", "Process")
+$signingConfigured = -not [string]::IsNullOrWhiteSpace($signingCertificate) -and
+    -not [string]::IsNullOrWhiteSpace($signingPassword)
+if (-not $signingConfigured -and -not $AllowUnsigned) {
+    throw "Rilis production wajib ditandatangani. Atur LIVEFLOW_SIGNING_PFX dan LIVEFLOW_SIGNING_PFX_PASSWORD, atau gunakan -AllowUnsigned hanya untuk build internal."
 }
 
 function Assert-Amd64PE([string]$Path) {
@@ -73,6 +82,23 @@ try {
     if (-not (Test-Path -LiteralPath $generatedInstaller)) { throw "Installer NSIS tidak ditemukan" }
     Assert-Amd64PE $binary
 
+    if ($signingConfigured) {
+        & (Join-Path $workspace "scripts\sign-windows.ps1") -FilePath $binary
+        if ($LASTEXITCODE -ne 0) { throw "Penandatanganan binary gagal" }
+
+        # Repackage after signing so the installer contains the signed application.
+        $installerDirectory = Join-Path $workspace "build\windows\installer"
+        Push-Location $installerDirectory
+        try {
+            makensis.exe "-DARG_WAILS_AMD64_BINARY=$binary" "-DWAILS_INSTALL_SCOPE=user" "-DREQUEST_EXECUTION_LEVEL=user" "-DLIVEFLOW_SIGN_RELEASE" "project.nsi"
+            if ($LASTEXITCODE -ne 0) { throw "Repack installer bertandatangan gagal" }
+        } finally {
+            Pop-Location
+        }
+        & (Join-Path $workspace "scripts\sign-windows.ps1") -FilePath $generatedInstaller -VerifyOnly
+        if ($LASTEXITCODE -ne 0) { throw "Verifikasi installer gagal" }
+    }
+
     $releaseRoot = Join-Path $workspace "release"
     $releaseDirectory = Join-Path $releaseRoot "LiveFlowStudio-$Version"
     $resolvedReleaseRoot = [System.IO.Path]::GetFullPath($releaseRoot)
@@ -103,7 +129,7 @@ try {
         architecture = "amd64"
         installer = [System.IO.Path]::GetFileName($releaseInstaller)
         sha256 = $hash.Hash.ToLowerInvariant()
-        signed = $false
+        signed = $signingConfigured
         builtAtUtc = [DateTime]::UtcNow.ToString("o")
     }
     $manifest | ConvertTo-Json | Set-Content -LiteralPath (Join-Path $releaseDirectory "release-manifest.json") -Encoding utf8

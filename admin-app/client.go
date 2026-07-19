@@ -88,10 +88,12 @@ func (c *adminClient) listUsers(ctx context.Context) ([]AdminUser, error) {
 		allowedByUsername[allowed.NormalizedUsername] = allowed
 	}
 	users := make([]AdminUser, 0, len(authResponse.Users))
+	now := time.Now().UTC()
 	for _, user := range authResponse.Users {
 		mapping := byUser[user.ID]
 		allowed, allowedExists := allowedByUsername[mapping.TikTokUsername]
-		item := AdminUser{ID: user.ID, Email: user.Email, TikTokUsername: mapping.TikTokUsername, Active: mapping.Active && allowedExists && allowed.Enabled, CreatedAt: user.CreatedAt, EmailConfirmed: user.EmailConfirmedAt != nil}
+		notExpired := allowed.ExpiresAt == nil || allowed.ExpiresAt.After(now)
+		item := AdminUser{ID: user.ID, Email: user.Email, TikTokUsername: mapping.TikTokUsername, Active: mapping.Active && allowedExists && allowed.Enabled && notExpired, CreatedAt: user.CreatedAt, EmailConfirmed: user.EmailConfirmedAt != nil}
 		if user.LastSignInAt != nil {
 			item.LastSignInAt = *user.LastSignInAt
 		}

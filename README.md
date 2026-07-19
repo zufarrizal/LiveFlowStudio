@@ -364,8 +364,16 @@ Script release akan:
 - memindai source production untuk pola secret umum;
 - membangun portable binary dan NSIS per-user installer;
 - memverifikasi binary Windows x64;
+- menandatangani EXE aplikasi, uninstaller, dan installer dengan Authenticode;
 - membuat SHA-256 checksum dan release manifest;
 - membuat paket ZIP siap dikirim.
+
+Rilis production membutuhkan sertifikat code-signing `.pfx`. Atur
+`LIVEFLOW_SIGNING_PFX` dan `LIVEFLOW_SIGNING_PFX_PASSWORD` hanya di environment
+lokal/CI yang aman sebelum menjalankan script. `LIVEFLOW_SIGNING_TIMESTAMP_URL`
+bersifat opsional. Sertifikat dan password tidak boleh dimasukkan ke repository.
+Gunakan `-AllowUnsigned` hanya untuk build internal; manifest akan mencatat
+`signed: false`.
 
 Output versi `1.0.0`:
 
@@ -374,11 +382,11 @@ release\LiveFlowStudio-1.0.0\LiveFlowStudio-Setup-1.0.0-x64.exe
 release\LiveFlowStudio-1.0.0-windows-x64.zip
 ```
 
-Baca [RELEASE_CHECKLIST.md](RELEASE_CHECKLIST.md) sebelum mengirim aplikasi kepada pembeli. Release komersial sebaiknya ditandatangani dengan sertifikat code-signing; tanpa signature, Windows SmartScreen dapat menampilkan peringatan.
+Baca [RELEASE_CHECKLIST.md](RELEASE_CHECKLIST.md) sebelum mengirim aplikasi kepada pembeli. Rilis komersial wajib menggunakan sertifikat code-signing yang valid.
 
 ## Supabase untuk owner
 
-Jalankan [supabase/auth.sql](supabase/auth.sql) satu kali melalui Supabase SQL Editor. Schema tersebut menyediakan account mapping, allowlist, RPC, dan RLS yang dibutuhkan aplikasi serta Cloudflare Worker.
+Jalankan atau jalankan ulang [supabase/auth.sql](supabase/auth.sql) melalui Supabase SQL Editor. Schema tersebut menyediakan account mapping, allowlist, RPC, dan RLS yang dibutuhkan aplikasi serta Cloudflare Worker. RPC hanya mengembalikan username jika mapping aktif, allowlist aktif, dan `expires_at` belum lewat (atau bernilai `NULL`).
 
 `admin-app` adalah aplikasi Wails terpisah untuk:
 
@@ -426,7 +434,7 @@ Jangan menaruh Supabase `service_role`, database password, TikTok cookies, atau 
 
 - Pastikan email telah dibuat di Supabase Auth.
 - Pastikan `liveflow_accounts` memiliki `user_id` Auth yang benar.
-- Pastikan username aktif dan ejaannya sama tanpa tambahan `@`.
+- Pastikan username aktif, belum kedaluwarsa, dan ejaannya sama tanpa tambahan `@`.
 - Jalankan ulang [supabase/auth.sql](supabase/auth.sql) jika RPC belum tersedia atau muncul `PGRST202`.
 
 ### Connect to TikTok LIVE gagal

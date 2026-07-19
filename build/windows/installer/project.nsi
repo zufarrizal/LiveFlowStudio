@@ -67,9 +67,12 @@ ManifestDPIAware true
 !insertmacro MUI_LANGUAGE "Indonesian"
 !insertmacro MUI_LANGUAGE "English"
 
-## The following two statements can be used to sign the installer and the uninstaller. The path to the binaries are provided in %1
-#!uninstfinalize 'signtool --file "%1"'
-#!finalize 'signtool --file "%1"'
+## Production release signing. The helper reads the PFX path and password from
+## process environment variables, so private signing material never enters source.
+!ifdef LIVEFLOW_SIGN_RELEASE
+!uninstfinalize 'powershell.exe -NoProfile -ExecutionPolicy Bypass -File "..\..\..\scripts\sign-windows.ps1" -FilePath "%1"'
+!finalize 'powershell.exe -NoProfile -ExecutionPolicy Bypass -File "..\..\..\scripts\sign-windows.ps1" -FilePath "%1"'
+!endif
 
 Name "${INFO_PRODUCTNAME}"
 OutFile "..\..\bin\${INFO_PROJECTNAME}-${ARCH}-installer.exe" # Name of the installer's file.

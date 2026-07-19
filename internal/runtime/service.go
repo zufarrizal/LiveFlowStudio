@@ -92,16 +92,8 @@ type Service struct {
 }
 
 func New(parent context.Context, emit EmitFunc) (*Service, error) {
-	projectURL := strings.TrimSpace(os.Getenv("LIVEFLOW_SUPABASE_URL"))
-	if projectURL == "" {
-		projectURL = accesscontrol.DefaultProjectURL
-	}
-	publishableKey := strings.TrimSpace(os.Getenv("LIVEFLOW_SUPABASE_PUBLISHABLE_KEY"))
-	if publishableKey == "" {
-		publishableKey = accesscontrol.DefaultPublishableKey
-	}
 	return NewWithOptions(parent, emit, Options{
-		SupabaseURL: projectURL, SupabasePublishableKey: publishableKey, CloudOverlayURL: cloudoverlay.DefaultBaseURL,
+		SupabaseURL: accesscontrol.DefaultProjectURL, SupabasePublishableKey: accesscontrol.DefaultPublishableKey, CloudOverlayURL: cloudoverlay.DefaultBaseURL,
 	})
 }
 
@@ -137,6 +129,7 @@ func NewWithOptions(parent context.Context, emit EmitFunc, options Options) (*Se
 	}
 	s := &Service{ctx: ctx, cancel: cancel, store: repo, ingest: make(chan domain.NormalizedEvent, 10000), emit: emit,
 		eventCatalog: emptyEventCatalog(), soundLibrary: soundlibrary.New(), usernameAccess: usernameAccess,
+		authRequired:       true,
 		keystrokeExecutor:  integrations.SimulateKeystroke,
 		integrationVault:   credentialVault,
 		integrationSecrets: integrationSecrets,
@@ -203,6 +196,9 @@ func NewWithOptions(parent context.Context, emit EmitFunc, options Options) (*Se
 		cancel()
 		return nil, err
 	}
+	// Loading local configuration must never activate automation before an
+	// authenticated Supabase assignment has been verified.
+	s.engine.SetEnabled(false)
 	s.tiktok = tiktok.New(s.handleLifecycle)
 	s.timers = timers.New(repo, s.engine, s.monitor)
 	if err := s.timers.Reload(ctx); err != nil {
@@ -435,6 +431,29 @@ func (s *Service) Status(ctx context.Context) (domain.BackendStatus, error) {
 	return status, nil
 }
 
+func (s *Service) hasAuthorizedSession() bool {
+	s.mu.RLock()
+	defer s.mu.RUnlock()
+	return s.authRequired && s.authorizedUsername != ""
+}
+
+func (s *Service) requireAuthorizedSession() error {
+	if !s.hasAuthorizedSession() {
+		return errors.New("sign in with an account enabled by Admin first")
+	}
+	return nil
+}
+
+func (s *Service) refreshEngine(ctx context.Context) error {
+	if err := s.engine.Refresh(ctx); err != nil {
+		return err
+	}
+	if !s.hasAuthorizedSession() {
+		s.engine.SetEnabled(false)
+	}
+	return nil
+}
+
 func (s *Service) ListActions(ctx context.Context) ([]domain.Action, error) {
 	return s.store.ListActions(ctx)
 }
@@ -455,14 +474,14 @@ func (s *Service) SelectActionPreset(ctx context.Context, id string) error {
 	if err := s.store.SelectActionPreset(ctx, id); err != nil {
 		return err
 	}
-	return s.engine.Refresh(ctx)
+	return s.refreshEngine(ctx)
 }
 
 func (s *Service) DeleteActionPreset(ctx context.Context, id string) error {
 	if err := s.store.DeleteActionPreset(ctx, id); err != nil {
 		return err
 	}
-	return s.engine.Refresh(ctx)
+	return s.refreshEngine(ctx)
 }
 
 func (s *Service) EventCatalog() domain.TikTokEventCatalog {
@@ -771,7 +790,7 @@ func (s *Service) SaveAction(ctx context.Context, action domain.Action) (domain.
 	}
 	saved, err := s.store.SaveAction(ctx, action)
 	if err == nil {
-		err = s.engine.Refresh(ctx)
+		err = s.refreshEngine(ctx)
 	}
 	return saved, err
 }
@@ -809,9 +828,12 @@ func (s *Service) DeleteAction(ctx context.Context, id string) error {
 	if err := s.store.DeleteAction(ctx, id); err != nil {
 		return err
 	}
-	return s.engine.Refresh(ctx)
+	return s.refreshEngine(ctx)
 }
 func (s *Service) SetActionsEnabled(ctx context.Context, enabled bool) error {
+	if err := s.requireAuthorizedSession(); err != nil {
+		return err
+	}
 	if err := s.store.SetActionsEnabled(ctx, enabled); err != nil {
 		return err
 	}
@@ -828,7 +850,7 @@ func (s *Service) SaveEventRule(ctx context.Context, rule domain.EventRule) (dom
 	}
 	saved, err := s.store.SaveEventRule(ctx, rule, tiktok.Capabilities())
 	if err == nil {
-		err = s.engine.Refresh(ctx)
+		err = s.refreshEngine(ctx)
 	}
 	return saved, err
 }
@@ -836,7 +858,7 @@ func (s *Service) DeleteEventRule(ctx context.Context, id string) error {
 	if err := s.store.DeleteEventRule(ctx, id); err != nil {
 		return err
 	}
-	return s.engine.Refresh(ctx)
+	return s.refreshEngine(ctx)
 }
 
 func (s *Service) ListTimers(ctx context.Context) ([]domain.TimerRule, error) {
@@ -860,6 +882,9 @@ func (s *Service) DeleteTimer(ctx context.Context, id string) error {
 }
 
 func (s *Service) Enqueue(job domain.ExecutionJob) error {
+	if err := s.requireAuthorizedSession(); err != nil {
+		return err
+	}
 	s.mu.RLock()
 	realtime := s.cloudRealtime
 	username := s.liveUsername
@@ -948,12 +973,18 @@ func (s *Service) SaveGoalSettings(ctx context.Context, settings domain.GoalSett
 }
 
 func (s *Service) AdjustGoal(ctx context.Context, adjustment domain.GoalAdjustment) (domain.GoalOverlay, error) {
+	if err := s.requireAuthorizedSession(); err != nil {
+		return domain.GoalOverlay{}, err
+	}
 	event := domain.NormalizedEvent{ReceivedAt: time.Now().UTC(), Simulated: true, User: domain.UserContext{ID: "goal-control", UniqueID: "goal_control", Nickname: "Goal Control"}}
 	goal, _, err := s.adjustGoal(ctx, adjustment, event)
 	return goal, err
 }
 
 func (s *Service) TestGoal(ctx context.Context, metric domain.GoalMetric) error {
+	if err := s.requireAuthorizedSession(); err != nil {
+		return err
+	}
 	goals, err := s.store.ListGoals(ctx)
 	if err != nil {
 		return err
@@ -1342,10 +1373,33 @@ func (s *Service) ConfigureCloudAuth(ctx context.Context, accessToken, userID, u
 	if accessToken == "" || userID == "" || username == "" {
 		return errors.New("authenticated Supabase session and assigned TikTok username are required")
 	}
+	if s.usernameAccess == nil {
+		return errors.New("Supabase authorization verifier is not configured")
+	}
+	if err := s.usernameAccess.VerifyAuthenticatedAssignment(ctx, accessToken, userID, username); err != nil {
+		return fmt.Errorf("verify authenticated Supabase assignment: %w", err)
+	}
+
+	s.mu.Lock()
+	s.authRequired = true
+	s.authorizedUsername = username
+	s.mu.Unlock()
+	configured := false
+	defer func() {
+		if configured {
+			return
+		}
+		s.mu.Lock()
+		s.authorizedUsername = ""
+		s.mu.Unlock()
+		if s.engine != nil {
+			s.engine.SetEnabled(false)
+		}
+	}()
 	if err := s.store.SetActionPresetOwner(ctx, userID); err != nil {
 		return fmt.Errorf("configure action presets: %w", err)
 	}
-	if err := s.engine.Refresh(ctx); err != nil {
+	if err := s.refreshEngine(ctx); err != nil {
 		return err
 	}
 	settings, err := s.SetupSettings(ctx)
@@ -1364,8 +1418,6 @@ func (s *Service) ConfigureCloudAuth(ctx context.Context, accessToken, userID, u
 	s.cloudConfigMu.Lock()
 	defer s.cloudConfigMu.Unlock()
 	s.mu.Lock()
-	s.authRequired = true
-	s.authorizedUsername = username
 	s.setupUsername = username
 	realtime := s.cloudRealtime
 	s.mu.Unlock()
@@ -1385,20 +1437,22 @@ func (s *Service) ConfigureCloudAuth(ctx context.Context, accessToken, userID, u
 	for _, screen := range s.ListOverlayScreens() {
 		s.publish("overlay.status", screen)
 	}
+	configured = true
 	return nil
 }
 
 func (s *Service) ClearCloudAuth(ctx context.Context) {
 	s.DisconnectLive()
-	_ = s.store.SetActionPresetOwner(ctx, "")
-	_ = s.engine.Refresh(ctx)
-	s.cloudConfigMu.Lock()
-	defer s.cloudConfigMu.Unlock()
 	s.mu.Lock()
 	s.authRequired = true
 	s.authorizedUsername = ""
 	realtime := s.cloudRealtime
 	s.mu.Unlock()
+	s.engine.SetEnabled(false)
+	_ = s.store.SetActionPresetOwner(ctx, "")
+	_ = s.refreshEngine(ctx)
+	s.cloudConfigMu.Lock()
+	defer s.cloudConfigMu.Unlock()
 	if realtime != nil {
 		realtime.SetUsername("")
 		realtime.SetToken("")
@@ -1426,7 +1480,7 @@ func (s *Service) SaveSetupSettings(ctx context.Context, settings domain.SetupSe
 	}
 	saved, err := s.saveSetupSettings(ctx, settings)
 	if err == nil {
-		err = s.engine.Refresh(ctx)
+		err = s.refreshEngine(ctx)
 	}
 	if err == nil {
 		s.mu.Lock()
@@ -1471,39 +1525,17 @@ func (s *Service) CheckTikTokUsernameAccess(ctx context.Context, username string
 	authRequired := s.authRequired
 	authorizedUsername := s.authorizedUsername
 	s.mu.RUnlock()
-	if authRequired {
-		if authorizedUsername == "" {
-			result.Message = "Sign in with an account assigned by Admin first."
-			return result, nil
-		}
-		result.Allowed = username != "" && username == authorizedUsername
-		if result.Allowed {
-			result.Message = "This TikTok username is assigned to your account by Admin."
-		} else if username == "" {
-			result.Message = "Your account is assigned to @" + authorizedUsername + "."
-		} else {
-			result.Message = "This account can only use @" + authorizedUsername + "."
-		}
+	if !authRequired || authorizedUsername == "" {
+		result.Message = "Sign in with an account assigned by Admin first."
 		return result, nil
 	}
-	if username == "" {
-		result.Message = "Enter a TikTok username first."
-		return result, nil
-	}
-	if s.usernameAccess == nil {
-		result.Allowed = true
-		result.Message = "Supabase access control is disabled in this runtime."
-		return result, nil
-	}
-	allowed, err := s.usernameAccess.IsTikTokUsernameAllowed(ctx, username)
-	if err != nil {
-		return result, fmt.Errorf("Supabase could not verify @%s: %w", username, err)
-	}
-	result.Allowed = allowed
-	if allowed {
-		result.Message = "This TikTok username is allowed by Admin."
+	result.Allowed = username != "" && username == authorizedUsername
+	if result.Allowed {
+		result.Message = "This TikTok username is assigned to your account by Admin."
+	} else if username == "" {
+		result.Message = "Your account is assigned to @" + authorizedUsername + "."
 	} else {
-		result.Message = "This TikTok username is not enabled in Supabase."
+		result.Message = "This account can only use @" + authorizedUsername + "."
 	}
 	return result, nil
 }
@@ -1794,7 +1826,7 @@ func (s *Service) ImportSettings(ctx context.Context, path string) (domain.Impor
 	if err := s.store.ImportConfig(ctx, archive, tiktok.Capabilities()); err != nil {
 		return result, err
 	}
-	if err := s.engine.Refresh(ctx); err != nil {
+	if err := s.refreshEngine(ctx); err != nil {
 		return result, err
 	}
 	s.mu.Lock()
@@ -1834,6 +1866,9 @@ func (s *Service) ResetAllPoints(ctx context.Context) error {
 }
 
 func (s *Service) Simulate(trigger domain.TriggerType, condition string) error {
+	if err := s.requireAuthorizedSession(); err != nil {
+		return err
+	}
 	if !tiktok.Capabilities().Supports(trigger) && trigger != domain.TriggerFanSticker && trigger != domain.TriggerShopPurchase {
 		return fmt.Errorf("unsupported simulator trigger %q", trigger)
 	}

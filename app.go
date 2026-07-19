@@ -4,7 +4,6 @@ import (
 	"context"
 	"errors"
 	"fmt"
-	"os"
 	"strings"
 	"sync"
 
@@ -30,15 +29,10 @@ func (a *App) startup(ctx context.Context) {
 	service, err := backend.New(ctx, func(topic string, data interface{}) { wailsruntime.EventsEmit(ctx, topic, data) })
 	var authClient *auth.Client
 	if err == nil {
-		projectURL := strings.TrimSpace(os.Getenv("LIVEFLOW_SUPABASE_URL"))
-		if projectURL == "" {
-			projectURL = accesscontrol.DefaultProjectURL
-		}
-		publishableKey := strings.TrimSpace(os.Getenv("LIVEFLOW_SUPABASE_PUBLISHABLE_KEY"))
-		if publishableKey == "" {
-			publishableKey = accesscontrol.DefaultPublishableKey
-		}
-		authClient, err = auth.New(projectURL, publishableKey, nil)
+		// Production authentication is pinned to the owner-controlled Supabase
+		// project. Runtime environment variables must not be able to replace the
+		// licensing authority with an attacker-controlled project.
+		authClient, err = auth.New(accesscontrol.DefaultProjectURL, accesscontrol.DefaultPublishableKey, nil)
 		if err == nil {
 			authClient.SetOnChange(func(update auth.SessionUpdate) {
 				state := update.State
