@@ -26,7 +26,7 @@ menandatangani release secara otomatis dan memverifikasi Authenticode.
 
 - Catat nama pembeli, email, tanggal pembelian, TikTok username, versi, dan status pembayaran.
 - Normalisasi username menjadi huruf kecil tanpa `@`.
-- Aktifkan username pada allowlist Supabase melalui dashboard Admin.
+- Buat atau aktifkan mapping username pada `liveflow_accounts` melalui aplikasi Admin.
 - Jangan pernah membagikan Supabase `service_role` key kepada pembeli.
 - Login menggunakan akun uji dan pastikan RPC `get_my_tiktok_username` hanya mengembalikan mapping aktif yang belum kedaluwarsa.
 - Kirim installer/ZIP dan checksum SHA-256 melalui kanal resmi.

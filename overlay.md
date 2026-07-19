@@ -67,7 +67,7 @@ Audio, Minecraft, keystroke, OBS command, Streamer.bot, dan integrasi PC lainnya
 
 ## Mode akses saat ini
 
-Aplikasi desktop memakai Supabase Auth email/password. Worker memverifikasi access token pengguna dan mengambil username TikTok yang ditetapkan melalui RPC `get_my_tiktok_username()`. RPC hanya memberikan akses jika mapping aktif, allowlist aktif, dan `expires_at` belum lewat. Browser Screen dan Goal hanya menjadi subscriber WebSocket publik dan tidak menerima token publisher.
+Aplikasi desktop memakai Supabase Auth email/password. Worker memverifikasi access token pengguna dan mengambil username TikTok yang ditetapkan melalui RPC `get_my_tiktok_username()`. RPC hanya memberikan akses jika record `liveflow_accounts` aktif dan `expires_at` belum lewat. Browser Screen dan Goal hanya menjadi subscriber WebSocket publik dan tidak menerima token publisher.
 
 Secret key atau `service_role` tidak dimasukkan ke repository, frontend, Worker, ataupun executable desktop. `SUPABASE_URL` dan publishable key pada `wrangler.jsonc` hanya menjadi konfigurasi koneksi Worker untuk memverifikasi publisher; data akun tetap berada di Supabase.
 
@@ -180,7 +180,7 @@ Aplikasi desktop mengirim `goals.sync`, `goal.update`, `overlay.job`, `overlay.c
 5. Ubah halaman cloud overlay agar berlangganan WebSocket Cloudflare. Selesai di kode.
 6. Tambahkan reconnect, initial state, `sessionId`, `sequence`, dan deduplikasi `jobId`. Selesai di kode.
 7. Setelah deployment production terverifikasi, hapus publisher Supabase Realtime lama dari aplikasi. Selesai di kode; publisher dan subscriber overlay tidak lagi memakai Supabase Realtime.
-8. Pertahankan Supabase hanya untuk allowlist atau autentikasi username.
+8. Pertahankan Supabase hanya untuk Auth dan satu tabel `liveflow_accounts` sebagai otorisasi username.
 
 ### Status implementasi
 

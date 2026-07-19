@@ -392,12 +392,12 @@ Baca [RELEASE_CHECKLIST.md](RELEASE_CHECKLIST.md) sebelum mengirim aplikasi kepa
 
 ## Supabase untuk owner
 
-Jalankan atau jalankan ulang [supabase/auth.sql](supabase/auth.sql) melalui Supabase SQL Editor. Schema tersebut menyediakan account mapping, allowlist, RPC, dan RLS yang dibutuhkan aplikasi serta Cloudflare Worker. Masa aktif akun disimpan pada `liveflow_accounts.expires_at` berdasarkan `user_id`: nilai `NULL` berarti permanen, sedangkan akun trial berisi waktu kedaluwarsa. RPC username tetap kompatibel dengan Cloudflare, sementara RPC status akses digunakan aplikasi desktop untuk mengenali trial yang sudah habis.
+Jalankan atau jalankan ulang [supabase/auth.sql](supabase/auth.sql) melalui Supabase SQL Editor. Schema tersebut menggunakan satu tabel aplikasi, `liveflow_accounts`, untuk mapping username, status akses, dan masa aktif yang dibutuhkan aplikasi serta Cloudflare Worker. Supabase Auth tetap menyimpan kredensial secara internal di `auth.users`. Nilai `expires_at` `NULL` berarti permanen, sedangkan akun trial berisi waktu kedaluwarsa. Script juga memigrasikan instalasi dua tabel lama dan menghapus `allowed_tiktok_users` setelah datanya dipindahkan.
 
 `admin-app` adalah aplikasi Wails terpisah untuk:
 
 - membuat Supabase Auth user;
-- menyinkronkan `allowed_tiktok_users` dan `liveflow_accounts`;
+- menyinkronkan Supabase Auth user dengan satu record `liveflow_accounts`;
 - membuat akun permanen atau trial berdasarkan jumlah hari;
 - menampilkan, memperpanjang, atau menghapus masa aktif akun;
 - mengubah email atau TikTok username;
