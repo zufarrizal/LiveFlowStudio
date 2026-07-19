@@ -1,4 +1,4 @@
-import {useState} from 'react';
+import {useEffect, useState} from 'react';
 import {usesOverlayScreen} from '../types';
 import type {ActionItem, EffectType} from '../types';
 import {Modal} from './Modal';
@@ -17,6 +17,28 @@ const minecraftVariables = [
   {token: '{giftname}', description: 'Name of the received gift'},
   {token: '{giftcount}', description: 'Gift quantity or combo count'},
 ];
+
+const modifierKeys = new Set(['Control', 'Alt', 'Shift', 'Meta']);
+
+const recordedKeyName = (event: KeyboardEvent): string | null => {
+  if (/^Key[A-Z]$/.test(event.code)) return event.code.slice(3);
+  if (/^Digit[0-9]$/.test(event.code)) return event.code.slice(5);
+  if (/^Numpad[0-9]$/.test(event.code)) return `NUMPAD${event.code.slice(6)}`;
+  if (/^F(?:[1-9]|1[0-9]|2[0-4])$/.test(event.key.toUpperCase())) return event.key.toUpperCase();
+  const names: Record<string, string> = {
+    Backspace: 'BACKSPACE', Tab: 'TAB', Enter: 'ENTER', NumpadEnter: 'NUMPAD_ENTER',
+    Pause: 'PAUSE', CapsLock: 'CAPSLOCK', Space: 'SPACE', PageUp: 'PAGEUP', PageDown: 'PAGEDOWN',
+    End: 'END', Home: 'HOME', ArrowLeft: 'LEFT', ArrowUp: 'UP', ArrowRight: 'RIGHT', ArrowDown: 'DOWN',
+    PrintScreen: 'PRINTSCREEN', Insert: 'INSERT', Delete: 'DELETE', ContextMenu: 'CONTEXT_MENU',
+    NumpadMultiply: 'NUMPAD_MULTIPLY', NumpadAdd: 'NUMPAD_ADD', NumpadSubtract: 'NUMPAD_SUBTRACT',
+    NumpadDecimal: 'NUMPAD_DECIMAL', NumpadDivide: 'NUMPAD_DIVIDE', NumLock: 'NUMLOCK', ScrollLock: 'SCROLLLOCK',
+    AudioVolumeMute: 'VOLUME_MUTE', AudioVolumeDown: 'VOLUME_DOWN', AudioVolumeUp: 'VOLUME_UP',
+    MediaTrackNext: 'MEDIA_NEXT', MediaTrackPrevious: 'MEDIA_PREVIOUS', MediaStop: 'MEDIA_STOP', MediaPlayPause: 'MEDIA_PLAY_PAUSE',
+    Semicolon: 'SEMICOLON', Equal: 'EQUAL', Comma: 'COMMA', Minus: 'MINUS', Period: 'PERIOD', Slash: 'SLASH',
+    Backquote: 'BACKQUOTE', BracketLeft: 'BRACKETLEFT', Backslash: 'BACKSLASH', BracketRight: 'BRACKETRIGHT', Quote: 'APOSTROPHE',
+  };
+  return names[event.code] ?? null;
+};
 
 const effects: {id: EffectType; label: string}[] = [
   {id: 'animation', label: 'Show Animation'},
@@ -54,18 +76,26 @@ export function ActionEditorModal({action, onClose, onSave}: Props) {
   const [pictureError, setPictureError] = useTransientMessage();
   const [selectingVideo, setSelectingVideo] = useState(false);
   const [videoError, setVideoError] = useTransientMessage();
+  const [selectingKeystroke, setSelectingKeystroke] = useState(false);
+  const [keystrokeError, setKeystrokeError] = useTransientMessage();
   const settings = form.effectSettings ?? {};
   const update = <K extends keyof ActionItem>(key: K, value: ActionItem[K]) => setForm((old) => ({...old, [key]: value}));
   const setSetting = (key: string, value: string | number | boolean) => update('effectSettings', {...settings, [key]: value});
-  const toggle = (id: EffectType) => setForm((old) => {
-    const selected = old.effects.includes(id);
-    const effectSettings = {...(old.effectSettings ?? {})};
-    if (!selected && id === 'alert') {
-      if (effectSettings.alertText == null) effectSettings.alertText = defaultAlertText;
-      if (effectSettings.alertColor == null) effectSettings.alertColor = defaultAlertColor;
+  const toggle = (id: EffectType) => {
+    if (id === 'keystroke' && form.effects.includes(id)) {
+      setSelectingKeystroke(false);
+      setKeystrokeError('');
     }
-    return {...old, effects: selected ? old.effects.filter((effect) => effect !== id) : [...old.effects, id], effectSettings};
-  });
+    setForm((old) => {
+      const selected = old.effects.includes(id);
+      const effectSettings = {...(old.effectSettings ?? {})};
+      if (!selected && id === 'alert') {
+        if (effectSettings.alertText == null) effectSettings.alertText = defaultAlertText;
+        if (effectSettings.alertColor == null) effectSettings.alertColor = defaultAlertColor;
+      }
+      return {...old, effects: selected ? old.effects.filter((effect) => effect !== id) : [...old.effects, id], effectSettings};
+    });
+  };
   const choosePicture = async () => {
     setSelectingPicture(true);
     setPictureError('');
@@ -95,6 +125,36 @@ export function ActionEditorModal({action, onClose, onSave}: Props) {
     }
   };
 
+  useEffect(() => {
+    if (!selectingKeystroke) return;
+    const capture = (event: KeyboardEvent) => {
+      event.preventDefault();
+      event.stopPropagation();
+      event.stopImmediatePropagation();
+      if (event.repeat || modifierKeys.has(event.key)) return;
+      if (event.key === 'Escape') {
+        setSelectingKeystroke(false);
+        return;
+      }
+      const key = recordedKeyName(event);
+      if (!key) {
+        setKeystrokeError(`Key ${event.key || event.code} is not supported.`);
+        return;
+      }
+      const keys: string[] = [];
+      if (event.ctrlKey) keys.push('CTRL');
+      if (event.altKey) keys.push('ALT');
+      if (event.shiftKey) keys.push('SHIFT');
+      if (event.metaKey) keys.push('WIN');
+      keys.push(key);
+      setForm((old) => ({...old, effectSettings: {...(old.effectSettings ?? {}), keystroke: keys.join(' + ')}}));
+      setKeystrokeError('');
+      setSelectingKeystroke(false);
+    };
+    window.addEventListener('keydown', capture, true);
+    return () => window.removeEventListener('keydown', capture, true);
+  }, [selectingKeystroke, setKeystrokeError]);
+
   const config = (id: EffectType) => {
     if (!form.effects.includes(id)) return null;
     switch (id) {
@@ -110,7 +170,7 @@ export function ActionEditorModal({action, onClose, onSave}: Props) {
       case 'obs-source': return <div className="conditional-config"><label>OBS Source<select><option>Select...</option><option>Webcam</option><option>Gift Overlay</option></select></label></div>;
       case 'webhook': return <div className="conditional-config"><label>WebHook URL<input value={String(settings.webhook ?? '')} onChange={(e) => setSetting('webhook', e.target.value)} placeholder="https://..."/></label></div>;
       case 'minecraft': return <div className="conditional-config stacked"><label>Minecraft Command<textarea value={String(settings.minecraft ?? '')} onChange={(e) => setSetting('minecraft', e.target.value)} placeholder="say Welcome {username}"/></label><div className="minecraft-variable-help"><strong>Available event variables</strong><div className="minecraft-variable-list">{minecraftVariables.map((variable) => <div key={variable.token}><code>{variable.token}</code><span>{variable.description}</span></div>)}</div><small>Variables unavailable for the triggering event are replaced with an empty value or 0.</small></div></div>;
-      case 'keystroke': return <div className="conditional-config"><label>Keystrokes<input value={String(settings.keystroke ?? '')} onChange={(e) => setSetting('keystroke', e.target.value)} placeholder="CTRL + SHIFT + 1"/></label><button className="field-button" type="button">Select Keystroke</button></div>;
+      case 'keystroke': return <div className="conditional-config keystroke-config"><label>Keystrokes<input readOnly={selectingKeystroke} value={String(settings.keystroke ?? '')} onChange={(e) => {setSetting('keystroke', e.target.value); setKeystrokeError('');}} placeholder="CTRL + SHIFT + 1"/><small className={`audio-save-hint${keystrokeError ? ' error' : ''}`}>{keystrokeError || (selectingKeystroke ? 'Press a keyboard shortcut now. Press Esc to cancel.' : 'Enter a shortcut manually or record one with the button.')}</small></label><button aria-pressed={selectingKeystroke} className="field-button" onClick={() => {setKeystrokeError(''); setSelectingKeystroke((current) => !current);}} type="button">{selectingKeystroke ? 'Cancel Selection' : 'Select Keystroke'}</button></div>;
       case 'third-party': return <div className="conditional-config"><label>Category<select><option>Select...</option><option>Lighting</option><option>Streaming</option></select></label><label>Action<select><option>Select...</option></select></label><button className="field-button" type="button">Test</button></div>;
       case 'goal': return <div className="conditional-config"><label>Goal<select value={String(settings.goalMetric ?? 'custom1')} onChange={(e) => setSetting('goalMetric', e.target.value)}><option value="custom1">Custom Goal 1</option><option value="custom2">Custom Goal 2</option><option value="custom3">Custom Goal 3</option></select></label><label>Operation<select value={String(settings.goalOperation ?? 'add')} onChange={(e) => setSetting('goalOperation', e.target.value)}><option value="add">Increase Progress by</option><option value="subtract">Decrease Progress by</option><option value="set">Set Progress to</option><option value="reset">Reset Progress</option></select></label><label>Value<input type="number" min="0" value={Number(settings.goalValue ?? 1)} onChange={(e) => setSetting('goalValue', Number(e.target.value))}/></label></div>;
       case 'voicemod': return <div className="conditional-config"><label>Voice<select><option>Select...</option></select></label><label>Duration (sec.)<input type="number" defaultValue="10"/></label><button className="field-button" type="button">Test</button></div>;
@@ -123,6 +183,7 @@ export function ActionEditorModal({action, onClose, onSave}: Props) {
   const pictureMissing = form.effects.includes('picture') && !settings.pictureSourcePath && !settings.pictureAsset;
   const videoMissing = form.effects.includes('video') && !settings.videoSourcePath && !settings.videoAsset;
   const alertMissing = form.effects.includes('alert') && !String(settings.alertText ?? defaultAlertText).trim();
+  const keystrokeMissing = form.effects.includes('keystroke') && !String(settings.keystroke ?? '').trim();
   const usesOverlay = usesOverlayScreen(form.effects);
   const save = async () => {
     setSaving(true);
@@ -137,7 +198,7 @@ export function ActionEditorModal({action, onClose, onSave}: Props) {
       setSaving(false);
     }
   };
-  const footer = <><button className="modal-button muted" disabled={saving} onClick={onClose} type="button">Cancel</button><button className="modal-button save" disabled={saving || !form.name.trim() || !form.effects.length || audioMissing || pictureMissing || videoMissing || alertMissing} onClick={() => void save()} type="button">{saving ? 'Saving media...' : 'Save'}</button></>;
+  const footer = <><button className="modal-button muted" disabled={saving} onClick={onClose} type="button">Cancel</button><button className="modal-button save" disabled={saving || selectingKeystroke || !form.name.trim() || !form.effects.length || audioMissing || pictureMissing || videoMissing || alertMissing || keystrokeMissing} onClick={() => void save()} type="button">{saving ? 'Saving media...' : 'Save'}</button></>;
 
   return (
     <Modal title={action ? 'Edit Action' : 'New Action'} onClose={onClose} footer={footer} className="reference-modal">

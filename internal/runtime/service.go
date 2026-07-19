@@ -68,6 +68,8 @@ type Service struct {
 	connectorDone      chan struct{}
 	simulatedID        atomic.Int64
 	minecraftKey       string
+	keystrokeExecutor  func(context.Context, string) error
+	keystrokeQueues    [8]sync.Mutex
 	soundLibrary       *soundlibrary.Client
 	usernameAccess     *accesscontrol.Supabase
 	audioDirectory     string
@@ -113,10 +115,11 @@ func NewWithOptions(parent context.Context, emit EmitFunc, options Options) (*Se
 	}
 	s := &Service{ctx: ctx, cancel: cancel, store: repo, ingest: make(chan domain.NormalizedEvent, 10000), emit: emit,
 		eventCatalog: emptyEventCatalog(), soundLibrary: soundlibrary.New(), usernameAccess: usernameAccess,
-		audioDirectory:   filepath.Join(filepath.Dir(repo.Path()), "media", "audio"),
-		pictureDirectory: filepath.Join(filepath.Dir(repo.Path()), "media", "pictures"),
-		videoDirectory:   filepath.Join(filepath.Dir(repo.Path()), "media", "videos"),
-		giftDirectory:    filepath.Join(filepath.Dir(repo.Path()), "media", "gifts")}
+		keystrokeExecutor: integrations.SimulateKeystroke,
+		audioDirectory:    filepath.Join(filepath.Dir(repo.Path()), "media", "audio"),
+		pictureDirectory:  filepath.Join(filepath.Dir(repo.Path()), "media", "pictures"),
+		videoDirectory:    filepath.Join(filepath.Dir(repo.Path()), "media", "videos"),
+		giftDirectory:     filepath.Join(filepath.Dir(repo.Path()), "media", "gifts")}
 	s.monitor = monitor.New(500, func(item domain.MonitorItem) { s.publish("runtime.monitor", item) })
 	screens, err := repo.ListOverlayScreens(ctx)
 	if err != nil {
@@ -718,6 +721,13 @@ func (s *Service) SaveAction(ctx context.Context, action domain.Action) (domain.
 		if settingText(action.EffectSettings, "alertColor") == "" {
 			action.EffectSettings["alertColor"] = "#dfdfdf"
 		}
+	}
+	if actionHasEffect(action, domain.EffectKeystroke) {
+		normalized, err := integrations.NormalizeKeystroke(settingText(action.EffectSettings, "keystroke"))
+		if err != nil {
+			return action, fmt.Errorf("invalid keystroke: %w", err)
+		}
+		action.EffectSettings["keystroke"] = normalized
 	}
 	saved, err := s.store.SaveAction(ctx, action)
 	if err == nil {
@@ -1373,6 +1383,37 @@ func (s *Service) executeEffects(ctx context.Context, job domain.ExecutionJob) e
 				return fmt.Errorf("Minecraft command failed: %w", err)
 			}
 			s.monitor.Add("integration", "Minecraft command executed", job.Name, "success")
+		case domain.EffectKeystroke:
+			rawKeystroke := settingText(job.Settings, "keystroke")
+			normalized, normalizeErr := integrations.NormalizeKeystroke(rawKeystroke)
+			if normalizeErr != nil {
+				return fmt.Errorf("invalid keystroke: %w", normalizeErr)
+			}
+			setupSettings, settingsErr := s.store.SetupSettings(ctx)
+			if settingsErr != nil {
+				return fmt.Errorf("load keystroke settings: %w", settingsErr)
+			}
+			execute := func() error {
+				if s.keystrokeExecutor == nil {
+					return errors.New("keystroke executor is unavailable")
+				}
+				return s.keystrokeExecutor(ctx, normalized)
+			}
+			if setupSettings.QueueKeystrokesByScreen {
+				screenIndex := job.Screen - 1
+				if screenIndex < 0 || screenIndex >= len(s.keystrokeQueues) {
+					screenIndex = 0
+				}
+				s.keystrokeQueues[screenIndex].Lock()
+				executeErr := execute()
+				s.keystrokeQueues[screenIndex].Unlock()
+				if executeErr != nil {
+					return fmt.Errorf("simulate keystroke %s: %w", normalized, executeErr)
+				}
+			} else if executeErr := execute(); executeErr != nil {
+				return fmt.Errorf("simulate keystroke %s: %w", normalized, executeErr)
+			}
+			s.monitor.Add("integration", "Keystroke simulated", normalized+" · "+job.Name, "success")
 		case domain.EffectGoal:
 			metric := domain.GoalMetric(settingText(job.Settings, "goalMetric"))
 			operation := settingText(job.Settings, "goalOperation")
