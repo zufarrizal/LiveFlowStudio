@@ -6,7 +6,7 @@
 ![React](https://img.shields.io/badge/React-TypeScript-149ECA?logo=react&logoColor=white)
 ![Repository](https://img.shields.io/badge/Repository-Private-24292F?logo=github)
 
-LiveFlow Studio adalah aplikasi desktop Windows untuk mengubah interaksi TikTok LIVE menjadi Action otomatis. Gift, follow, share, subscribe, komentar, dan event lain dapat menjalankan media overlay, audio lokal, perintah Minecraft, kontrol OBS, webhook, keystroke, dan integrasi PC lainnya.
+LiveFlow Studio adalah aplikasi desktop Windows untuk mengubah interaksi TikTok LIVE menjadi Action otomatis. Gift, follow, share, subscribe, komentar, dan event lain dapat menjalankan media overlay, audio lokal, perintah Minecraft, keystroke, dan Goal update.
 
 Konfigurasi automasi disimpan secara lokal di SQLite. Event TikTok hanya diterima, diproses, lalu dibuang—tidak disimpan sebagai riwayat aktivitas.
 
@@ -25,12 +25,61 @@ Konfigurasi automasi disimpan secara lokal di SQLite. Event TikTok hanya diterim
 - Delapan Overlay Screen serta Goal Overlay melalui URL HTTPS Cloudflare Workers.
 - Picture/GIF dan video tetap lokal, kemudian direlay sementara ke cloud overlay saat dibutuhkan.
 - Audio tersimpan dan diputar langsung oleh aplikasi desktop.
-- Integrasi OBS, Streamer.bot, Minecraft, webhook, keystroke, TTS, dan kontrol lokal lainnya.
+- Integrasi lokal yang aktif pada rilis awal: Minecraft command dan keystroke.
 - Goal realtime untuk likes, followers, subscribers, shares, diamonds, gifts, dan nilai custom.
-- Points System, subscriber multiplier, level, reset, dan penyesuaian saldo.
 - MyInstants Sound Library dengan preview, pencarian, dan penyimpanan audio lokal.
-- Import/export konfigurasi serta Live Monitor yang hanya berada di memori.
+- Import/export konfigurasi lokal.
 - Aplikasi Admin terpisah untuk registrasi, edit akun, reset password, dan pengelolaan akses.
+
+## Upcoming Features
+
+Fitur berikut masih disembunyikan pada rilis produksi awal. Struktur frontend, model data, atau fondasi backend-nya dapat tetap berada di repository, tetapi fitur belum ditampilkan kepada pengguna sampai jalur prosesnya selesai dan sudah diuji menyeluruh.
+
+### Modul utama
+
+- Start dashboard
+- Sounds
+- Chat
+- Points
+- Song
+- Tools
+- Agencies
+
+### Setup dan sistem pengguna
+
+- Points System
+- Subscriber Bonus
+- Level Settings
+- OBS Connection
+- Streamer.bot Connection
+- Localized gift names
+- Pemakaian TikTok display name sebagai pengganti username
+- Pemrosesan emote pertama saja
+- Pilihan TikTok Language
+- Debug Options dan Live Monitor
+
+### Action dan automasi
+
+- Read Text / Text-to-Speech (TTS)
+- Send Chatbot Message
+- Switch OBS Scene
+- Activate OBS Source
+- Trigger WebHook
+- Third-Party Action
+- Set Voicemod Voice
+- Streamer.bot Action
+- Timer Rules dan Control Timer
+- Action Fade-In/Out
+- Skip on next action
+
+### Antarmuka pendukung
+
+- Search pada header
+- Notifications
+- Help
+- Animation Library
+- Global Overlay Settings
+- Banner promosi desktop
 
 ## Cara kerja
 
@@ -60,8 +109,7 @@ flowchart LR
 - Koneksi internet untuk login, TikTok LIVE, gift catalog, cloud overlay, dan Sound Library.
 - Akun LiveFlow yang sudah dibuat dan diaktifkan oleh Admin.
 - TikTok username yang sudah dipetakan ke akun tersebut.
-- OBS 28+ jika memakai OBS WebSocket.
-- Plugin/server yang kompatibel jika memakai Minecraft atau Streamer.bot.
+- Plugin/server yang kompatibel jika memakai Minecraft.
 
 ## Instalasi dan mulai menggunakan
 
@@ -86,8 +134,7 @@ Sesi login dipulihkan otomatis saat aplikasi dibuka kembali. Gunakan tombol **Lo
 Pada halaman **Setup**:
 
 - pastikan Your TikTok Name sesuai akun;
-- isi Points System jika digunakan;
-- konfigurasi OBS, Streamer.bot, atau Minecraft jika dibutuhkan;
+- konfigurasi Minecraft jika dibutuhkan;
 - klik **Test Connection** untuk memeriksa koneksi;
 - klik **Save settings** untuk menyimpan perubahan ke SQLite.
 
@@ -124,14 +171,9 @@ Efek yang dikirim ke Overlay Screen:
 Efek yang berjalan langsung di PC antara lain:
 
 - Play Audio
-- Text-to-Speech dan chatbot
-- OBS scene/source control
-- Streamer.bot command
 - Minecraft command
-- Webhook
 - Keystroke
 - Goal update
-- Timer control dan integrasi lokal lainnya
 
 Placeholder Minecraft yang tersedia ditampilkan langsung di bawah input command, misalnya `{username}`, `{nickname}`, `{giftname}`, dan nilai event lainnya.
 
@@ -168,7 +210,7 @@ Dokumentasi implementasi overlay selengkapnya tersedia di [overlay.md](overlay.m
 | Audio, Picture/GIF, video, dan gift icon | Folder media lokal | Ya |
 | Supabase user dan mapping TikTok username | Supabase Auth/database | Ya |
 | Event TikTok mentah | Memori proses | Tidak |
-| Execution history dan Live Monitor | Memori proses | Tidak |
+| Execution history | Memori proses | Tidak |
 | Job visual di Cloudflare | Relay/Durable Object sementara | Tidak sebagai histori |
 | Media overlay | Komputer pengguna, direlay saat diminta | Tidak di Supabase Storage |
 
@@ -366,7 +408,7 @@ Jangan menaruh Supabase `service_role`, database password, TikTok cookies, atau 
 
 - Pastikan akun benar-benar sedang LIVE dan dapat dibuka publik.
 - Pastikan username Setup adalah username yang ditetapkan Admin.
-- Periksa koneksi internet, firewall, dan Live Monitor.
+- Periksa koneksi internet dan firewall.
 - TikTok dapat mengubah endpoint internal; update connector mungkin diperlukan di masa depan.
 
 ### Gift atau ikon tidak muncul
@@ -388,7 +430,7 @@ Jangan menaruh Supabase `service_role`, database password, TikTok cookies, atau 
 - Pastikan publisher cloud tersambung dan aplikasi tetap berjalan.
 - Periksa bahwa file masih berada di folder media lokal.
 
-### OBS, Streamer.bot, atau Minecraft gagal connect
+### Minecraft gagal connect
 
 - Periksa address, port, password/key, dan plugin/server yang digunakan.
 - Pastikan layanan target sedang berjalan di komputer/jaringan yang sama.
