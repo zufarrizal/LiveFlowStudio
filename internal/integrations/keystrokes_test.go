@@ -1,6 +1,9 @@
 package integrations
 
-import "testing"
+import (
+	"testing"
+	"time"
+)
 
 func TestNormalizeKeystroke(t *testing.T) {
 	tests := map[string]string{
@@ -31,5 +34,20 @@ func TestNormalizeKeystrokeRejectsInvalidChords(t *testing.T) {
 				t.Fatalf("NormalizeKeystroke(%q) unexpectedly succeeded", input)
 			}
 		})
+	}
+}
+
+func TestKeystrokeHoldDuration(t *testing.T) {
+	duration, err := KeystrokeHoldDuration(275)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if duration != 275*time.Millisecond {
+		t.Fatalf("duration=%s, want 275ms", duration)
+	}
+	for _, milliseconds := range []int64{-1, MaxKeystrokeHoldMS + 1} {
+		if _, err := KeystrokeHoldDuration(milliseconds); err == nil {
+			t.Fatalf("duration %dms unexpectedly accepted", milliseconds)
+		}
 	}
 }

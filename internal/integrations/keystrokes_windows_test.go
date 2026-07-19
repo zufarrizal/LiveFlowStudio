@@ -6,6 +6,7 @@ import (
 	"context"
 	"os"
 	"testing"
+	"time"
 	"unsafe"
 )
 
@@ -15,8 +16,12 @@ func TestSimulateKeystrokeWindowsSmoke(t *testing.T) {
 	}
 	// F24 is intentionally used because it is accepted by Windows but is rarely
 	// assigned to an application command.
-	if err := SimulateKeystroke(context.Background(), "F24"); err != nil {
+	started := time.Now()
+	if err := SimulateKeystroke(context.Background(), "F24", 25*time.Millisecond); err != nil {
 		t.Fatal(err)
+	}
+	if elapsed := time.Since(started); elapsed < 20*time.Millisecond || elapsed > time.Second {
+		t.Fatalf("SendInput hold elapsed=%s, want approximately 25ms", elapsed)
 	}
 }
 

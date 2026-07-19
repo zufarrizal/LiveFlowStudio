@@ -4,8 +4,10 @@ package integrations
 
 import (
 	"context"
+	"errors"
 	"fmt"
 	"syscall"
+	"time"
 	"unsafe"
 )
 
@@ -34,16 +36,38 @@ type inputRecord struct {
 var sendInputProcedure = syscall.NewLazyDLL("user32.dll").NewProc("SendInput")
 
 // SimulateKeystroke sends one keyboard chord to the currently focused Windows
-// application. Keys are released in reverse order so modifiers cannot stick.
-func SimulateKeystroke(ctx context.Context, value string) error {
+// application, holds it for the requested duration, then releases the keys in
+// reverse order so modifiers cannot stick.
+func SimulateKeystroke(ctx context.Context, value string, hold time.Duration) error {
 	if err := ctx.Err(); err != nil {
 		return err
+	}
+	if hold < 0 || hold > time.Duration(MaxKeystrokeHoldMS)*time.Millisecond {
+		return fmt.Errorf("invalid keystroke hold duration %s", hold)
 	}
 	chord, err := parseKeystroke(value)
 	if err != nil {
 		return err
 	}
-	inputs := buildKeyboardInputs(chord)
+	downInputs := buildKeyboardDownInputs(chord)
+	upInputs := buildKeyboardUpInputs(chord)
+	if err := sendKeyboardInputs(downInputs); err != nil {
+		return errors.Join(err, sendKeyboardInputs(upInputs))
+	}
+	var holdErr error
+	if hold > 0 {
+		timer := time.NewTimer(hold)
+		defer timer.Stop()
+		select {
+		case <-timer.C:
+		case <-ctx.Done():
+			holdErr = ctx.Err()
+		}
+	}
+	return errors.Join(holdErr, sendKeyboardInputs(upInputs))
+}
+
+func sendKeyboardInputs(inputs []inputRecord) error {
 	sent, _, callErr := sendInputProcedure.Call(
 		uintptr(len(inputs)),
 		uintptr(unsafe.Pointer(&inputs[0])),
@@ -59,11 +83,21 @@ func SimulateKeystroke(ctx context.Context, value string) error {
 }
 
 func buildKeyboardInputs(chord keystrokeChord) []inputRecord {
-	inputs := make([]inputRecord, 0, (len(chord.modifiers)+1)*2)
+	inputs := buildKeyboardDownInputs(chord)
+	return append(inputs, buildKeyboardUpInputs(chord)...)
+}
+
+func buildKeyboardDownInputs(chord keystrokeChord) []inputRecord {
+	inputs := make([]inputRecord, 0, len(chord.modifiers)+1)
 	for _, modifier := range chord.modifiers {
 		inputs = append(inputs, keyboardEvent(modifier, false))
 	}
-	inputs = append(inputs, keyboardEvent(chord.key, false), keyboardEvent(chord.key, true))
+	return append(inputs, keyboardEvent(chord.key, false))
+}
+
+func buildKeyboardUpInputs(chord keystrokeChord) []inputRecord {
+	inputs := make([]inputRecord, 0, len(chord.modifiers)+1)
+	inputs = append(inputs, keyboardEvent(chord.key, true))
 	for index := len(chord.modifiers) - 1; index >= 0; index-- {
 		inputs = append(inputs, keyboardEvent(chord.modifiers[index], true))
 	}

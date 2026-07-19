@@ -68,7 +68,7 @@ type Service struct {
 	connectorDone      chan struct{}
 	simulatedID        atomic.Int64
 	minecraftKey       string
-	keystrokeExecutor  func(context.Context, string) error
+	keystrokeExecutor  func(context.Context, string, time.Duration) error
 	keystrokeQueues    [8]sync.Mutex
 	soundLibrary       *soundlibrary.Client
 	usernameAccess     *accesscontrol.Supabase
@@ -727,7 +727,12 @@ func (s *Service) SaveAction(ctx context.Context, action domain.Action) (domain.
 		if err != nil {
 			return action, fmt.Errorf("invalid keystroke: %w", err)
 		}
+		holdMilliseconds := settingInt64(action.EffectSettings, "keystrokeHoldMs", integrations.DefaultKeystrokeHoldMS)
+		if _, err := integrations.KeystrokeHoldDuration(holdMilliseconds); err != nil {
+			return action, err
+		}
 		action.EffectSettings["keystroke"] = normalized
+		action.EffectSettings["keystrokeHoldMs"] = holdMilliseconds
 	}
 	saved, err := s.store.SaveAction(ctx, action)
 	if err == nil {
@@ -1389,6 +1394,11 @@ func (s *Service) executeEffects(ctx context.Context, job domain.ExecutionJob) e
 			if normalizeErr != nil {
 				return fmt.Errorf("invalid keystroke: %w", normalizeErr)
 			}
+			holdMilliseconds := settingInt64(job.Settings, "keystrokeHoldMs", integrations.DefaultKeystrokeHoldMS)
+			holdDuration, holdErr := integrations.KeystrokeHoldDuration(holdMilliseconds)
+			if holdErr != nil {
+				return holdErr
+			}
 			setupSettings, settingsErr := s.store.SetupSettings(ctx)
 			if settingsErr != nil {
 				return fmt.Errorf("load keystroke settings: %w", settingsErr)
@@ -1397,7 +1407,7 @@ func (s *Service) executeEffects(ctx context.Context, job domain.ExecutionJob) e
 				if s.keystrokeExecutor == nil {
 					return errors.New("keystroke executor is unavailable")
 				}
-				return s.keystrokeExecutor(ctx, normalized)
+				return s.keystrokeExecutor(ctx, normalized, holdDuration)
 			}
 			if setupSettings.QueueKeystrokesByScreen {
 				screenIndex := job.Screen - 1
@@ -1413,7 +1423,7 @@ func (s *Service) executeEffects(ctx context.Context, job domain.ExecutionJob) e
 			} else if executeErr := execute(); executeErr != nil {
 				return fmt.Errorf("simulate keystroke %s: %w", normalized, executeErr)
 			}
-			s.monitor.Add("integration", "Keystroke simulated", normalized+" · "+job.Name, "success")
+			s.monitor.Add("integration", "Keystroke simulated", fmt.Sprintf("%s · %d ms · %s", normalized, holdMilliseconds, job.Name), "success")
 		case domain.EffectGoal:
 			metric := domain.GoalMetric(settingText(job.Settings, "goalMetric"))
 			operation := settingText(job.Settings, "goalOperation")

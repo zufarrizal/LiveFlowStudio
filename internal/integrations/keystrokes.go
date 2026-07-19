@@ -5,6 +5,12 @@ import (
 	"fmt"
 	"strconv"
 	"strings"
+	"time"
+)
+
+const (
+	DefaultKeystrokeHoldMS int64 = 50
+	MaxKeystrokeHoldMS     int64 = 60_000
 )
 
 type keystrokeKey struct {
@@ -101,6 +107,13 @@ func NormalizeKeystroke(value string) (string, error) {
 	}
 	parts = append(parts, chord.key.name)
 	return strings.Join(parts, " + "), nil
+}
+
+func KeystrokeHoldDuration(milliseconds int64) (time.Duration, error) {
+	if milliseconds < 0 || milliseconds > MaxKeystrokeHoldMS {
+		return 0, fmt.Errorf("keystroke hold duration must be between 0 and %d ms", MaxKeystrokeHoldMS)
+	}
+	return time.Duration(milliseconds) * time.Millisecond, nil
 }
 
 func parseKeystroke(value string) (keystrokeChord, error) {
