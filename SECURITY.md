@@ -20,7 +20,7 @@ The following controls are implemented for the desktop production boundary:
 - The backend independently verifies that the access token belongs to the supplied Auth user and that `get_my_tiktok_username()` returns the exact assigned username.
 - TikTok connection, event simulation, Actions execution, overlay publishing, and Goal mutation fail closed until an authenticated assignment is configured.
 - `get_my_tiktok_username()` requires an active `liveflow_accounts` record with a non-expired `expires_at` value.
-- Direct `anon` and `authenticated` access to `liveflow_accounts` is denied by revoked table privileges plus an explicit always-false RLS policy; clients resolve access only through the narrowly scoped RPCs.
+- `anon` has no access to `liveflow_accounts`; authenticated users have read-only access to their own non-secret assignment columns through an owner-scoped RLS policy, while all client writes remain denied. The application RPCs run as `SECURITY INVOKER` under those same restrictions.
 - Local Setup, Goals, Screens, Timers, Action presets, Events, and integration credentials are isolated by immutable Supabase `user_id`; changing a TikTok username does not change ownership.
 - Release builds support optional Authenticode signing when a certificate is configured. Unsigned releases are clearly marked in the release manifest, and signing material must remain outside the repository.
 

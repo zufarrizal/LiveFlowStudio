@@ -38,28 +38,29 @@ $migration$;
 
 alter table public.liveflow_accounts enable row level security;
 
--- Client applications may only resolve their own assignment through the RPCs.
--- Admin operations use a Supabase secret/service-role key server-side.
+-- Authenticated clients receive read-only access to their own non-secret account
+-- assignment. Admin operations use a Supabase secret/service-role key server-side.
 revoke all on public.liveflow_accounts from anon, authenticated;
+grant select (user_id, tiktok_username, active, expires_at)
+on public.liveflow_accounts
+to authenticated;
 
 drop policy if exists "Users can read their own LiveFlow account" on public.liveflow_accounts;
 drop policy if exists "Deny direct client access" on public.liveflow_accounts;
 
--- Keep direct PostgREST access closed for anon and authenticated clients while
--- making the deny-by-default intent explicit to the Supabase database linter.
--- The narrowly scoped SECURITY DEFINER RPCs below remain the only client path.
-create policy "Deny direct client access"
+-- RLS limits the read-only grant above to the signed-in user's stable owner ID.
+-- No INSERT, UPDATE, or DELETE grant/policy is provided to client roles.
+create policy "Users can read their own LiveFlow account"
 on public.liveflow_accounts
-for all
-to anon, authenticated
-using (false)
-with check (false);
+for select
+to authenticated
+using ((select auth.uid()) = user_id);
 
 create or replace function public.get_my_tiktok_username()
 returns text
 language sql
 stable
-security definer
+security invoker
 set search_path = ''
 as $$
   select account.tiktok_username
@@ -79,7 +80,7 @@ create or replace function public.get_my_liveflow_access()
 returns jsonb
 language sql
 stable
-security definer
+security invoker
 set search_path = ''
 as $$
   select jsonb_build_object(
@@ -95,6 +96,20 @@ $$;
 
 revoke all on function public.get_my_liveflow_access() from public, anon;
 grant execute on function public.get_my_liveflow_access() to authenticated;
+
+-- Remove the obsolete username allowlist RPC from the former two-table design.
+-- No current application or Worker calls this function.
+drop function if exists public.is_tiktok_username_allowed(text);
+
+-- rls_auto_enable may be attached to a database event trigger. Keep the helper
+-- intact, but prevent it from being invoked through the public Data API.
+do $cleanup$
+begin
+  if to_regprocedure('public.rls_auto_enable()') is not null then
+    execute 'revoke all on function public.rls_auto_enable() from public, anon, authenticated';
+  end if;
+end
+$cleanup$;
 
 -- Both RPCs no longer depend on the former table, so it can now be removed
 -- without CASCADE and without dropping either function.
