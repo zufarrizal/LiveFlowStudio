@@ -86,6 +86,50 @@ func TestServiceProcessesSimulatedEventWithoutPersistingEvents(t *testing.T) {
 	t.Fatal("simulated follow event was not processed")
 }
 
+func TestTikTokAuditEmitsOnlyLiveEventsWithoutPersistence(t *testing.T) {
+	auditEvents := make(chan domain.NormalizedEvent, 2)
+	service, err := NewWithOptions(context.Background(), func(topic string, data interface{}) {
+		if topic != "tiktok.audit" {
+			return
+		}
+		if event, ok := data.(domain.NormalizedEvent); ok {
+			auditEvents <- event
+		}
+	}, Options{DatabasePath: filepath.Join(t.TempDir(), "audit.db"), OverlayAddress: "127.0.0.1:0"})
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer service.Close()
+
+	liveEvent := domain.NormalizedEvent{
+		ProviderMessageID: 42,
+		SessionID:         "room-1",
+		ReceivedAt:        time.Now().UTC(),
+		Trigger:           domain.TriggerGiftSpecific,
+		User:              domain.UserContext{UniqueID: "viewer"},
+		GiftID:            5655,
+		GiftName:          "Rose",
+		GiftCount:         2,
+		GiftCoins:         2,
+	}
+	service.ingest <- liveEvent
+	select {
+	case received := <-auditEvents:
+		if received.ProviderMessageID != liveEvent.ProviderMessageID || received.GiftName != "Rose" {
+			t.Fatalf("unexpected audit event: %+v", received)
+		}
+	case <-time.After(time.Second):
+		t.Fatal("live TikTok event was not emitted to the transient audit stream")
+	}
+
+	service.ingest <- domain.NormalizedEvent{Trigger: domain.TriggerFollow, Simulated: true}
+	select {
+	case event := <-auditEvents:
+		t.Fatalf("simulated event entered the TikTok audit stream: %+v", event)
+	case <-time.After(100 * time.Millisecond):
+	}
+}
+
 func TestSupabaseAuthAssignmentLocksSetupUsername(t *testing.T) {
 	cloud := httptest.NewServer(http.NotFoundHandler())
 	defer cloud.Close()

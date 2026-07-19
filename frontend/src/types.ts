@@ -118,6 +118,37 @@ export type TikTokEventCatalog = {
   updatedAt?: string;
 };
 
+export type TikTokAuditEvent = {
+  providerMessageId: number;
+  sessionId: string;
+  receivedAt: string;
+  trigger: TriggerType | 'viewer-count';
+  user: {
+    id: string;
+    uniqueId: string;
+    nickname: string;
+    follower: boolean;
+    subscriber: boolean;
+    moderator: boolean;
+    gifter: boolean;
+    teamLevel: number;
+  };
+  comment: string;
+  likeCount: number;
+  viewerCount: number;
+  giftId: number;
+  giftName: string;
+  giftCount: number;
+  giftCoins: number;
+  giftGroupId: number;
+  giftFinal: boolean;
+  giftImageUrl: string;
+  emoteId: string;
+  emoteImageUrl: string;
+  productName: string;
+  simulated: boolean;
+};
+
 export type OverlayScreen = {
   id: number;
   queueLimit: number;

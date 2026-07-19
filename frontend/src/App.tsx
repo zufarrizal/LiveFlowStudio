@@ -1,7 +1,7 @@
 import {useCallback, useEffect, useMemo, useRef, useState} from 'react';
 import {FontAwesomeIcon} from '@fortawesome/react-fontawesome';
 import {
-  faBolt, faCommentDots, faHeart, faRightToBracket, faShareNodes, faStar, faTerminal, faUserPlus,
+  faBolt, faCommentDots, faFaceSmile, faGift, faHeart, faRightToBracket, faShareNodes, faStar, faTerminal, faUserPlus, faUsers,
 } from '@fortawesome/free-solid-svg-icons';
 import type {IconDefinition} from '@fortawesome/fontawesome-svg-core';
 import {Check, ChevronDown, Clipboard, LoaderCircle, Pencil, Plus, RefreshCw, Save, Search, ShieldAlert, Trash2, X} from 'lucide-react';
@@ -16,7 +16,7 @@ import {Modal} from './components/Modal';
 import {useTransientMessage} from './hooks/useTransientMessage';
 import {SetupPage} from './pages/SetupPage';
 import {initialScreens, initialTimers} from './mockData';
-import type {ActionItem, ActionPreset, AudienceType, AuthState, EffectType, EventRule, OverlayScreen, SetupSettings, TikTokEventCatalog, TimerRule, ToastItem, TriggerType} from './types';
+import type {ActionItem, ActionPreset, AudienceType, AuthState, EffectType, EventRule, OverlayScreen, SetupSettings, TikTokAuditEvent, TikTokEventCatalog, TimerRule, ToastItem, TriggerType} from './types';
 import {usesOverlayScreen} from './types';
 import {productionUI} from './productionFeatures';
 import {
@@ -91,6 +91,20 @@ const triggerIcons: Partial<Record<TriggerType, IconDefinition>> = {
   command: faTerminal,
 };
 
+const auditTriggerLabels: Record<TikTokAuditEvent['trigger'], string> = {
+  ...triggerLabels,
+  'viewer-count': 'Viewer count',
+};
+
+const auditTriggerIcons: Partial<Record<TikTokAuditEvent['trigger'], IconDefinition>> = {
+  ...triggerIcons,
+  'gift-minimum': faGift,
+  'gift-specific': faGift,
+  'subscriber-emote': faFaceSmile,
+  'fan-sticker': faFaceSmile,
+  'viewer-count': faUsers,
+};
+
 const audienceLabels: Record<string, string> = {
   everyone: 'Everyone', follower: 'Any Follower', subscriber: 'Any Subscriber', moderator: 'Any Moderator',
   'top-gifter': 'Top Gifter', 'specific-user': 'A specific User',
@@ -99,7 +113,35 @@ const audienceLabels: Record<string, string> = {
 const queueLimitsByScreen = (screens: OverlayScreen[]) => Object.fromEntries(screens.map((screen) => [screen.id, screen.queueLimit])) as Record<number, number>;
 type ShellProfile = {username: string; nickname: string; avatarUrl: string};
 
-function ActionsEventsPage() {
+const auditEventDetail = (event: TikTokAuditEvent): string => {
+  switch (event.trigger) {
+    case 'gift-specific':
+    case 'gift-minimum': {
+      const gift = event.giftName || (event.giftId ? `Gift ${event.giftId}` : 'Gift');
+      const count = Math.max(1, event.giftCount || 0);
+      const diamonds = Math.max(0, event.giftCoins || 0);
+      return `${gift} ×${count} · ${diamonds.toLocaleString()} diamonds${event.giftFinal ? ' · combo final' : ''}`;
+    }
+    case 'chat':
+    case 'command': return event.comment || 'Empty comment';
+    case 'likes': return `${Math.max(0, event.likeCount || 0).toLocaleString()} likes`;
+    case 'viewer-count': return `${Math.max(0, event.viewerCount || 0).toLocaleString()} viewers`;
+    case 'subscriber-emote': return event.emoteId ? `Subscriber emote ${event.emoteId}` : 'Subscriber emote received';
+    case 'fan-sticker': return event.emoteId ? `Fan club sticker ${event.emoteId}` : 'Fan club sticker received';
+    case 'join': return 'Entered the LIVE';
+    case 'follow': return 'Started following';
+    case 'share': return 'Shared the LIVE';
+    case 'subscribe': return 'Subscription received';
+    default: return 'TikTok activity received';
+  }
+};
+
+const auditEventTime = (value: string): string => {
+  const date = new Date(value);
+  return Number.isNaN(date.getTime()) ? '--:--:--' : date.toLocaleTimeString('id-ID', {hour12: false});
+};
+
+function ActionsEventsPage({auditEvents}: {auditEvents: TikTokAuditEvent[]}) {
   const [enabled, setEnabled] = useState(true);
   const [presets, setPresets] = useState<ActionPreset[]>([]);
   const [presetBusy, setPresetBusy] = useState(false);
@@ -527,6 +569,30 @@ function ActionsEventsPage() {
           <div className={`simulator-catalog-status${catalogError ? ' error' : ''}`}>{catalogError || (simulatorGifts.length > 0 ? `${simulatorGifts.length} gifts loaded for @${simulatorCatalog.username || 'unknown'} (${simulatorCatalog.online ? 'LIVE' : 'offline catalog'}), sorted from the lowest diamond value.` : 'No gifts loaded. Save a valid TikTok username on Setup, then refresh.')}</div>
           {!enabled && <div className="simulator-catalog-status error">Enable Actions before running the simulator.</div>}
         </section>
+
+        <section className="reference-section audit-log-section">
+          <div className="audit-log-heading">
+            <div><h2>Audit Log</h2><p>Latest TikTok data received by the app before Event Rules and Actions are processed.</p></div>
+            <span className="audit-memory-badge"><span/>Memory only · {auditEvents.length} / 15</span>
+          </div>
+          <div className="data-grid audit-grid">
+            <table>
+              <thead><tr><th>Time</th><th>Event</th><th>User</th><th>Data received</th></tr></thead>
+              <tbody>{auditEvents.map((event, index) => {
+                const icon = auditTriggerIcons[event.trigger];
+                const username = event.user?.uniqueId ? `@${event.user.uniqueId}` : event.user?.nickname || 'TikTok LIVE';
+                return <tr key={`${event.sessionId}:${event.providerMessageId}:${event.receivedAt}:${index}`} title={event.providerMessageId ? `TikTok message ID: ${event.providerMessageId}` : undefined}>
+                  <td><time dateTime={event.receivedAt}>{auditEventTime(event.receivedAt)}</time></td>
+                  <td><span className="audit-event-type">{icon && <FontAwesomeIcon fixedWidth icon={icon}/>}<span>{auditTriggerLabels[event.trigger] || event.trigger}</span></span></td>
+                  <td><span className="audit-user"><strong>{username}</strong>{event.user?.nickname && event.user.nickname !== event.user.uniqueId && <small>{event.user.nickname}</small>}</span></td>
+                  <td><span className="audit-event-detail">{auditEventDetail(event)}</span></td>
+                </tr>;
+              })}</tbody>
+            </table>
+            {!auditEvents.length && <div className="grid-empty audit-empty">Waiting for new TikTok LIVE data...</div>}
+          </div>
+          <p className="audit-retention-note">Only the latest 15 live events are held in memory. Audit data is never written to SQLite, Supabase, or local files.</p>
+        </section>
       </div>
 
       {actionEditor && <ActionEditorModal action={actionEditor === 'new' ? undefined : actionEditor} onClose={() => setActionEditor(null)} onSave={saveAction}/>} 
@@ -558,6 +624,7 @@ function App() {
   const [live, setLive] = useState(false);
   const [connecting, setConnecting] = useState(false);
   const [profile, setProfile] = useState<ShellProfile>({username: '', nickname: '', avatarUrl: ''});
+  const [auditEvents, setAuditEvents] = useState<TikTokAuditEvent[]>([]);
   const activeAudio = useRef<Set<HTMLAudioElement>>(new Set());
   const profileRequest = useRef(0);
 
@@ -597,6 +664,7 @@ function App() {
       setAuthState({authenticated: false, authorized: false, userId: '', email: '', tiktokUsername: '', message: 'You have been signed out.'});
       setLive(false);
       setProfile({username: '', nickname: '', avatarUrl: ''});
+      setAuditEvents([]);
     } finally {
       setAuthLoading(false);
     }
@@ -640,6 +708,15 @@ function App() {
       window.clearInterval(timer);
     };
   }, [authState.authorized, authState.tiktokUsername, refreshProfile]);
+
+  useEffect(() => {
+    if (!desktopRuntime) return;
+    const cancelAudit = EventsOn('tiktok.audit', (event: TikTokAuditEvent) => {
+      if (!event || event.simulated) return;
+      setAuditEvents((current) => [event, ...current].slice(0, 15));
+    });
+    return cancelAudit;
+  }, [desktopRuntime]);
 
   const toggleLive = useCallback(async () => {
     if (connecting) return;
@@ -701,7 +778,7 @@ function App() {
   const page = module === 'Setup'
     ? <SetupPage accountEmail={authState.email} assignedUsername={authState.tiktokUsername} connecting={connecting} live={live} onLiveToggle={toggleLive} onLogout={logout} onSettingsSaved={(settings) => void refreshProfile(settings.tiktokUsername)}/>
     : module === 'Actions'
-      ? <ActionsEventsPage/>
+      ? <ActionsEventsPage auditEvents={auditEvents}/>
       : module === 'Overlays'
         ? <GoalsPage/>
       : <div className="module-placeholder"><h1>{module}</h1><p>This module uses the shared LiveFlow header and navigation. Its feature page will be implemented in a later stage.</p></div>;

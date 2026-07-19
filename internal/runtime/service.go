@@ -265,6 +265,9 @@ func (s *Service) ingestLoop() {
 		case <-s.ctx.Done():
 			return
 		case event := <-s.ingest:
+			if !event.Simulated {
+				s.publish("tiktok.audit", event)
+			}
 			s.observeCatalog(event)
 			s.processGoalEvent(event)
 			s.engine.Process(s.ctx, event)

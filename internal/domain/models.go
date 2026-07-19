@@ -366,25 +366,25 @@ type UserContext struct {
 
 // NormalizedEvent is transient by design. It must never be passed to a repository.
 type NormalizedEvent struct {
-	ProviderMessageID int64
-	SessionID         string
-	ReceivedAt        time.Time
-	Trigger           TriggerType
-	User              UserContext
-	Comment           string
-	LikeCount         int
-	ViewerCount       int
-	GiftID            int64
-	GiftName          string
-	GiftCount         int
-	GiftCoins         int64
-	GiftGroupID       int64
-	GiftFinal         bool
-	GiftImageURL      string
-	EmoteID           string
-	EmoteImageURL     string
-	ProductName       string
-	Simulated         bool
+	ProviderMessageID int64       `json:"providerMessageId"`
+	SessionID         string      `json:"sessionId"`
+	ReceivedAt        time.Time   `json:"receivedAt"`
+	Trigger           TriggerType `json:"trigger"`
+	User              UserContext `json:"user"`
+	Comment           string      `json:"comment"`
+	LikeCount         int         `json:"likeCount"`
+	ViewerCount       int         `json:"viewerCount"`
+	GiftID            int64       `json:"giftId"`
+	GiftName          string      `json:"giftName"`
+	GiftCount         int         `json:"giftCount"`
+	GiftCoins         int64       `json:"giftCoins"`
+	GiftGroupID       int64       `json:"giftGroupId"`
+	GiftFinal         bool        `json:"giftFinal"`
+	GiftImageURL      string      `json:"giftImageUrl"`
+	EmoteID           string      `json:"emoteId"`
+	EmoteImageURL     string      `json:"emoteImageUrl"`
+	ProductName       string      `json:"productName"`
+	Simulated         bool        `json:"simulated"`
 }
 
 // TikTokCatalogItem is transient metadata discovered or fetched for the active

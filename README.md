@@ -8,7 +8,7 @@
 
 LiveFlow Studio adalah aplikasi desktop Windows untuk mengubah interaksi TikTok LIVE menjadi Action otomatis. Gift, follow, share, subscribe, komentar, dan event lain dapat menjalankan media overlay, audio lokal, perintah Minecraft, keystroke, dan Goal update.
 
-Konfigurasi automasi disimpan secara lokal di SQLite. Event TikTok hanya diterima, diproses, lalu dibuang—tidak disimpan sebagai riwayat aktivitas.
+Konfigurasi automasi disimpan secara lokal di SQLite. Event TikTok hanya diterima dan diproses; maksimal 15 event terbaru ditampilkan sementara di Audit Log lalu dibuang tanpa disimpan sebagai riwayat persisten.
 
 > Repository ini bersifat privat dan proprietary. Jangan membagikan source code, aplikasi Admin, credential, atau database pelanggan.
 
@@ -21,6 +21,7 @@ Konfigurasi automasi disimpan secara lokal di SQLite. Event TikTok hanya diterim
 - Actions & Events tersimpan di SQLite dan langsung digunakan oleh rule engine Go.
 - Maksimal 10 preset Actions & Events untuk setiap akun Supabase.
 - Event Simulator menggunakan jalur backend yang sama dengan event TikTok asli.
+- Audit Log realtime menampilkan 15 event TikTok terbaru hanya di memori, tanpa menyimpannya ke database atau file.
 - Repeat gift combo, cooldown global/per-user, random Action, dan multiple Actions.
 - Delapan Overlay Screen serta Goal Overlay melalui URL HTTPS Cloudflare Workers.
 - Picture/GIF dan video tetap lokal, kemudian direlay sementara ke cloud overlay saat dibutuhkan.
@@ -149,6 +150,7 @@ Pada halaman **Actions**:
 3. Buat Event, pilih trigger, lalu hubungkan Action.
 4. Aktifkan checkbox Action, Event, dan status Enabled.
 5. Uji melalui **Event Simulator**.
+6. Periksa **Audit Log** di bawah simulator untuk melihat maksimal 15 event TikTok asli terbaru yang diterima aplikasi.
 
 Setiap akun dapat memiliki maksimal 10 preset. Action, Event, dan status Enabled dipisahkan untuk setiap preset. Preset terakhir tidak dapat dihapus.
 
@@ -210,7 +212,7 @@ Dokumentasi implementasi overlay selengkapnya tersedia di [overlay.md](overlay.m
 | Setup, Actions, Events, preset, timer, goal, dan points | SQLite lokal | Ya |
 | Audio, Picture/GIF, video, dan gift icon | Folder media lokal | Ya |
 | Supabase user dan mapping TikTok username | Supabase Auth/database | Ya |
-| Event TikTok mentah | Memori proses | Tidak |
+| Audit Log event TikTok terbaru (maks. 15) | Memori aplikasi | Tidak |
 | Execution history | Memori proses | Tidak |
 | Job visual di Cloudflare | Relay/Durable Object sementara | Tidak sebagai histori |
 | Media overlay | Komputer pengguna, direlay saat diminta | Tidak di Supabase Storage |
