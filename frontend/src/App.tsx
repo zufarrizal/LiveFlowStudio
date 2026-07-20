@@ -4,7 +4,7 @@ import {
   faBolt, faCommentDots, faFaceSmile, faGift, faHeart, faRightToBracket, faShareNodes, faStar, faTerminal, faUserPlus, faUsers,
 } from '@fortawesome/free-solid-svg-icons';
 import type {IconDefinition} from '@fortawesome/fontawesome-svg-core';
-import {Check, ChevronDown, Clipboard, Copy, LoaderCircle, Pencil, Plus, RefreshCw, Save, Search, ShieldAlert, Trash2, X} from 'lucide-react';
+import {Check, ChevronDown, Clipboard, Copy, LoaderCircle, Pencil, Play, Plus, RefreshCw, Save, Search, ShieldAlert, Trash2, X} from 'lucide-react';
 import './App.css';
 import {ActionEditorModal} from './components/ActionEditorModal';
 import {AppShell} from './components/AppShell';
@@ -24,7 +24,7 @@ import {usesOverlayScreen} from './types';
 import {productionUI} from './productionFeatures';
 import {
   ConnectLive, CreateActionPreset, DeleteAction, DeleteActionPreset, DeleteEventRule, DisconnectLive, GetAuthState, GetBackendStatus, GetKeystrokeSafetyStatus, GetSetupSettings, GetTikTokEventCatalog,
-  GetTikTokProfile, ListActionPresets, ListActions, ListEventRules, ListOverlayScreens, Login, Logout, RefreshTikTokEventCatalog, RenameActionPreset, SaveAction, SaveEventRule,
+  ExecuteAction, GetTikTokProfile, ListActionPresets, ListActions, ListEventRules, ListOverlayScreens, Login, Logout, RefreshTikTokEventCatalog, RenameActionPreset, SaveAction, SaveEventRule,
   SelectActionPreset, SetActionsEnabled, SetKeystrokesStopped, SetOverlayQueueLimit, SimulateEvent,
 } from '../wailsjs/go/main/App';
 import {domain} from '../wailsjs/go/models';
@@ -172,6 +172,7 @@ function ActionsEventsPage({auditEvents, notify}: {auditEvents: TikTokAuditEvent
   const [eventSearch, setEventSearch] = useState('');
   const [actionEditor, setActionEditor] = useState<ActionItem | 'new' | null>(null);
   const [duplicatingAction, setDuplicatingAction] = useState('');
+  const [playingAction, setPlayingAction] = useState('');
   const [eventEditor, setEventEditor] = useState<EventRule | 'new' | null>(null);
   const [gift, setGift] = useState('');
   const [simulatorCatalog, setSimulatorCatalog] = useState<TikTokEventCatalog>(emptyCatalog);
@@ -480,6 +481,18 @@ function ActionsEventsPage({auditEvents, notify}: {auditEvents: TikTokAuditEvent
       setDuplicatingAction('');
     }
   };
+  const playAction = async (action: ActionItem) => {
+    if (playingAction || !hasWailsRuntime()) return;
+    setPlayingAction(action.id);
+    try {
+      await ExecuteAction(action.id);
+      notify('Action executed', action.name);
+    } catch (error) {
+      notify('Action execution failed', error instanceof Error ? error.message : String(error));
+    } finally {
+      setPlayingAction('');
+    }
+  };
   const deleteEvent = async (event: EventRule) => {
     try {
       if (hasWailsRuntime()) await DeleteEventRule(event.id);
@@ -574,8 +587,8 @@ function ActionsEventsPage({auditEvents, notify}: {auditEvents: TikTokAuditEvent
             <label className="grid-search"><Search size={18}/><input aria-label="Search existing actions" value={actionSearch} onChange={(e) => setActionSearch(e.target.value)} placeholder="Search existing actions..."/>{actionSearch && <button aria-label="Clear action search" onClick={() => setActionSearch('')} type="button"><X size={14}/></button>}</label>
           </div>
           <div className="data-grid action-grid">
-            <table><thead><tr><th/><th>Name</th><th>Screen</th><th>Duration (sec.)</th><th>Points +/-</th><th>Animation</th><th>Picture</th><th>Sound</th><th>Video</th><th>Description</th><th/></tr></thead>
-              <tbody>{filteredActions.map((action) => <tr key={action.id}><td><input aria-label={`Enable ${action.name}`} type="checkbox" checked={action.enabled} onChange={(e) => void toggleAction(action, e.target.checked)}/></td><td>{action.name}</td><td>{usesOverlayScreen(action.effects) ? action.screen : 'Local PC'}</td><td>{action.duration}</td><td>{action.pointsAdd ? `+${action.pointsAdd}` : action.pointsRemove ? `-${action.pointsRemove}` : ''}</td><td>{action.effects.includes('animation') ? '✓' : ''}</td><td>{action.effects.includes('picture') ? '✓' : ''}</td><td>{action.effects.includes('audio') ? '✓' : ''}</td><td>{action.effects.some((e) => e === 'video' || e === 'youtube') ? '✓' : ''}</td><td>{action.description}</td><td><span className="row-buttons"><button aria-label={`Edit ${action.name}`} onClick={() => setActionEditor(action)} type="button"><Pencil size={15}/></button><button aria-label={`Duplicate ${action.name}`} disabled={Boolean(duplicatingAction)} onClick={() => void duplicateAction(action)} title="Duplicate Action" type="button">{duplicatingAction === action.id ? <LoaderCircle className="spin" size={15}/> : <Copy size={15}/>}</button><button aria-label={`Delete ${action.name}`} onClick={() => void deleteAction(action)} type="button"><Trash2 size={15}/></button></span></td></tr>)}</tbody>
+            <table><thead><tr><th>Active</th><th>Name</th><th>Screen</th><th>Duration (sec.)</th><th>Points +/-</th><th>Animation</th><th>Picture</th><th>Sound</th><th>Video</th><th>Description</th><th>Actions</th></tr></thead>
+              <tbody>{filteredActions.map((action) => <tr key={action.id}><td><input aria-label={`Enable ${action.name}`} type="checkbox" checked={action.enabled} onChange={(e) => void toggleAction(action, e.target.checked)}/></td><td>{action.name}</td><td>{usesOverlayScreen(action.effects) ? action.screen : 'Local PC'}</td><td>{action.duration}</td><td>{action.pointsAdd ? `+${action.pointsAdd}` : action.pointsRemove ? `-${action.pointsRemove}` : ''}</td><td>{action.effects.includes('animation') ? '✓' : ''}</td><td>{action.effects.includes('picture') ? '✓' : ''}</td><td>{action.effects.includes('audio') ? '✓' : ''}</td><td>{action.effects.some((e) => e === 'video' || e === 'youtube') ? '✓' : ''}</td><td>{action.description}</td><td><span className="row-buttons"><button className="row-play-button" aria-label={`Play ${action.name}`} disabled={!enabled || !action.enabled || Boolean(playingAction)} onClick={() => void playAction(action)} title="Play Action" type="button">{playingAction === action.id ? <LoaderCircle className="spin" size={15}/> : <Play size={15}/>}</button><button aria-label={`Edit ${action.name}`} onClick={() => setActionEditor(action)} type="button"><Pencil size={15}/></button><button aria-label={`Duplicate ${action.name}`} disabled={Boolean(duplicatingAction)} onClick={() => void duplicateAction(action)} title="Duplicate Action" type="button">{duplicatingAction === action.id ? <LoaderCircle className="spin" size={15}/> : <Copy size={15}/>}</button><button aria-label={`Delete ${action.name}`} onClick={() => void deleteAction(action)} type="button"><Trash2 size={15}/></button></span></td></tr>)}</tbody>
             </table>
             {!filteredActions.length && <div className="grid-empty">{loadingConfiguration ? 'Loading Actions from SQLite...' : actionSearch ? 'No matching Actions' : 'No Actions defined'}</div>}
           </div>
@@ -584,7 +597,7 @@ function ActionsEventsPage({auditEvents, notify}: {auditEvents: TikTokAuditEvent
         <section className="reference-section">
           <h2>Events</h2><p>Here you can define what will trigger your actions.</p>
           <div className="grid-toolbar"><button className="create-button" disabled={loadingConfiguration} onClick={() => setEventEditor('new')} type="button"><Plus size={20}/> Create new Event</button><label className="grid-search"><Search size={18}/><input aria-label="Search existing events" value={eventSearch} onChange={(e) => setEventSearch(e.target.value)} placeholder="Search existing events..."/>{eventSearch && <button aria-label="Clear event search" onClick={() => setEventSearch('')} type="button"><X size={14}/></button>}</label></div>
-          <div className="data-grid event-grid"><table><thead><tr><th>Active</th><th>User</th><th>Trigger</th><th>Action(s)</th><th/></tr></thead><tbody>{filteredEvents.map((event) => <tr key={event.id}><td><input aria-label="Event active" type="checkbox" checked={event.active} onChange={(e) => void toggleEvent(event, e.target.checked)}/></td><td>{audienceLabels[event.audience]}{event.audienceValue ? `: ${event.audienceValue}` : ''}</td><td>{eventTrigger(event)}</td><td>{[...event.allActionIds.map(actionName), ...event.randomActionIds.map((id) => `${actionName(id)} (random)`)].join(', ')}</td><td><span className="row-buttons"><button aria-label="Edit event" onClick={() => setEventEditor(event)} type="button"><Pencil size={15}/></button><button aria-label="Delete event" onClick={() => void deleteEvent(event)} type="button"><Trash2 size={15}/></button></span></td></tr>)}</tbody></table>{!filteredEvents.length && <div className="grid-empty">{loadingConfiguration ? 'Loading Events from SQLite...' : eventSearch ? 'No matching Events' : 'No Events defined'}</div>}</div>
+          <div className="data-grid event-grid"><table><thead><tr><th>Active</th><th>User</th><th>Trigger</th><th>Action(s)</th><th>Actions</th></tr></thead><tbody>{filteredEvents.map((event) => <tr key={event.id}><td><input aria-label="Event active" type="checkbox" checked={event.active} onChange={(e) => void toggleEvent(event, e.target.checked)}/></td><td>{audienceLabels[event.audience]}{event.audienceValue ? `: ${event.audienceValue}` : ''}</td><td>{eventTrigger(event)}</td><td>{[...event.allActionIds.map(actionName), ...event.randomActionIds.map((id) => `${actionName(id)} (random)`)].join(', ')}</td><td><span className="row-buttons"><button aria-label="Edit event" onClick={() => setEventEditor(event)} type="button"><Pencil size={15}/></button><button aria-label="Delete event" onClick={() => void deleteEvent(event)} type="button"><Trash2 size={15}/></button></span></td></tr>)}</tbody></table>{!filteredEvents.length && <div className="grid-empty">{loadingConfiguration ? 'Loading Events from SQLite...' : eventSearch ? 'No matching Events' : 'No Events defined'}</div>}</div>
         </section>
 
         <section className="reference-section" id="overlay-settings">

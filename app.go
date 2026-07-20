@@ -277,6 +277,13 @@ func (a *App) DeleteAction(id string) error {
 	}
 	return service.DeleteAction(a.ctx, id)
 }
+func (a *App) ExecuteAction(id string) error {
+	service, err := a.service()
+	if err != nil {
+		return err
+	}
+	return service.ExecuteAction(a.ctx, id)
+}
 func (a *App) SetActionsEnabled(enabled bool) error {
 	service, err := a.service()
 	if err != nil {

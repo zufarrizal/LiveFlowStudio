@@ -1013,6 +1013,34 @@ func TestServiceSimulatesSelectedGiftUsingTransientCatalogMetadata(t *testing.T)
 	t.Fatal("selected catalog gift did not match its persisted event rule")
 }
 
+func TestServiceExecutesActionDirectly(t *testing.T) {
+	service, err := NewWithOptions(context.Background(), nil, Options{
+		DatabasePath: filepath.Join(t.TempDir(), "app.db"), OverlayAddress: "127.0.0.1:0",
+	})
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer service.Close()
+	authorizeServiceForTest(t, service)
+
+	action, err := service.SaveAction(context.Background(), domain.Action{
+		Name: "Direct Preview", Enabled: true, Effects: []domain.EffectType{domain.EffectAlert},
+		Screen: 1, Duration: 1, Volume: 100,
+	})
+	if err != nil {
+		t.Fatal(err)
+	}
+	if err := service.ExecuteAction(context.Background(), action.ID); err != nil {
+		t.Fatal(err)
+	}
+	for _, item := range service.MonitorItems() {
+		if item.Title == "Action executed" && item.Detail == action.Name {
+			return
+		}
+	}
+	t.Fatal("direct Action execution was not recorded")
+}
+
 func TestSimulatedGiftExecutesMinecraftCommandEndToEnd(t *testing.T) {
 	commands := make(chan string, 1)
 	minecraftServer := httptest.NewServer(http.HandlerFunc(func(writer http.ResponseWriter, request *http.Request) {

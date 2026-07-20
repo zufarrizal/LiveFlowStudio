@@ -24,6 +24,8 @@ export function DisconnectLive():Promise<void>;
 
 export function ExportSettings():Promise<string>;
 
+export function ExecuteAction(arg1:string):Promise<void>;
+
 export function GetAuthState():Promise<domain.AuthState>;
 
 export function GetBackendStatus():Promise<domain.BackendStatus>;

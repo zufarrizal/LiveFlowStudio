@@ -895,6 +895,22 @@ func (s *Service) DeleteAction(ctx context.Context, id string) error {
 	}
 	return s.refreshEngine(ctx)
 }
+func (s *Service) ExecuteAction(ctx context.Context, id string) error {
+	if err := s.requireAuthorizedSession(); err != nil {
+		return err
+	}
+	event := domain.NormalizedEvent{
+		SessionID:  "action-preview",
+		ReceivedAt: time.Now().UTC(),
+		Trigger:    domain.TriggerChat,
+		Simulated:  true,
+		User: domain.UserContext{
+			ID: "action-preview", UniqueID: "simulated_user", Nickname: "Simulated User",
+			Follower: true, Subscriber: true, Moderator: true, Gifter: true, TeamLevel: 50,
+		},
+	}
+	return s.engine.ExecuteAction(ctx, id, event)
+}
 func (s *Service) SetActionsEnabled(ctx context.Context, enabled bool) error {
 	if err := s.requireAuthorizedSession(); err != nil {
 		return err

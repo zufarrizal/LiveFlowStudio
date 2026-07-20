@@ -46,6 +46,10 @@ export function ExportSettings() {
   return window['go']['main']['App']['ExportSettings']();
 }
 
+export function ExecuteAction(arg1) {
+  return window['go']['main']['App']['ExecuteAction'](arg1);
+}
+
 export function GetAuthState() {
   return window['go']['main']['App']['GetAuthState']();
 }
