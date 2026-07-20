@@ -1,4 +1,4 @@
-import {goalMetrics, type GoalMetric, type WidgetEntry, type WidgetKind, type WidgetState} from '../types';
+import {goalMetrics, type GoalMetric, type WidgetAppearance, type WidgetEntry, type WidgetKind, type WidgetState} from '../types';
 import {parseWorkerWebSocketRoute, type WorkerWebSocketRoute} from './route';
 import {decodeMediaData, parseWorkerMediaRoute, type MediaResponseMessage, type WorkerMediaRoute} from './media';
 
@@ -15,6 +15,7 @@ type GoalStoredState = {goal: Record<string, unknown>; sessionId?: string; seque
 type WidgetStoredState = {
   streamSessionId: string;
   active: Record<WidgetKind, boolean>;
+  appearance: Record<WidgetKind, WidgetAppearance>;
   chats: WidgetEntry[];
   gifts: WidgetEntry[];
   gifters: Record<string, WidgetEntry>;
@@ -39,7 +40,17 @@ function validScreen(value: unknown): value is number {
 }
 
 function emptyWidgetState(streamSessionId = ''): WidgetStoredState {
-  return {streamSessionId, active: {chat: true, 'gift-feed': true, 'top-gifter': true, 'top-liker': true}, chats: [], gifts: [], gifters: {}, likers: {}};
+  return {
+    streamSessionId,
+    active: {chat: true, 'gift-feed': true, 'top-gifter': true, 'top-liker': true},
+    appearance: {
+      chat: defaultWidgetAppearance(),
+      'gift-feed': defaultWidgetAppearance(),
+      'top-gifter': defaultWidgetAppearance(),
+      'top-liker': defaultWidgetAppearance(),
+    },
+    chats: [], gifts: [], gifters: {}, likers: {},
+  };
 }
 
 function selectedWidgetKinds(value: unknown): WidgetKind[] {
@@ -50,7 +61,36 @@ function selectedWidgetKinds(value: unknown): WidgetKind[] {
 function normalizeWidgetState(value: WidgetStoredState | undefined, streamSessionId = ''): WidgetStoredState {
   const empty = emptyWidgetState(streamSessionId);
   if (!value) return empty;
-  return {...empty, ...value, active: {...empty.active, ...(value.active ?? {})}};
+  const storedAppearance = value.appearance ?? {} as Record<WidgetKind, WidgetAppearance>;
+  return {
+    ...empty,
+    ...value,
+    active: {...empty.active, ...(value.active ?? {})},
+    appearance: Object.fromEntries(allWidgetKinds.map((kind) => [
+      kind,
+      normalizeWidgetAppearance(storedAppearance[kind], empty.appearance[kind]),
+    ])) as Record<WidgetKind, WidgetAppearance>,
+  };
+}
+
+function defaultWidgetAppearance(): WidgetAppearance {
+  return {textColor: '#ffffff', backgroundColor: 'rgba(15, 18, 24, 0.82)', accentColor: '#e33b6b', maxItems: 8};
+}
+
+function safeColor(value: unknown, fallback: string): string {
+  const candidate = cleanText(value, 80);
+  return /^(?:#[0-9a-f]{6}|rgba?\([\d\s.,%]+\))$/i.test(candidate) ? candidate : fallback;
+}
+
+function normalizeWidgetAppearance(value: unknown, fallback = defaultWidgetAppearance()): WidgetAppearance {
+  if (!isRecord(value)) return {...fallback};
+  const maximum = Number(value.maxItems);
+  return {
+    textColor: safeColor(value.textColor, fallback.textColor),
+    backgroundColor: safeColor(value.backgroundColor, fallback.backgroundColor),
+    accentColor: safeColor(value.accentColor, fallback.accentColor),
+    maxItems: Number.isFinite(maximum) ? Math.min(20, Math.max(1, Math.trunc(maximum))) : fallback.maxItems,
+  };
 }
 
 function cleanText(value: unknown, maximum = 200): string {
@@ -214,6 +254,7 @@ export class LiveFlowUserHub implements DurableObject {
     const current = normalizeWidgetState(await this.state.storage.get<WidgetStoredState>('widgets'));
     const state = emptyWidgetState(cleanText(streamSessionId, 120));
     state.active = current.active;
+    state.appearance = current.appearance;
     await this.state.storage.put('widgets', state);
     this.broadcastWidgetStates(state);
   }
@@ -230,6 +271,7 @@ export class LiveFlowUserHub implements DurableObject {
     const active = value.active !== false;
     if (state.active[kind] !== active) this.clearWidgetState(kind, state);
     state.active[kind] = active;
+    state.appearance[kind] = normalizeWidgetAppearance(value, state.appearance[kind]);
     await this.state.storage.put('widgets', state);
     this.broadcast(`widget:${kind}`, this.widgetMessage(kind, state));
   }
@@ -243,7 +285,7 @@ export class LiveFlowUserHub implements DurableObject {
     if (kind === 'chat') entry.text = 'This is a test chat message.';
     else if (kind === 'gift-feed') Object.assign(entry, {giftName: 'Rose', giftCount: 1, giftCoins: 1});
     else entry.value = kind === 'top-gifter' ? 1000 : 5000;
-    this.broadcast(`widget:${kind}`, {type: 'widget.state', kind, active: true, entries: [entry]});
+    this.broadcast(`widget:${kind}`, {...this.widgetMessage(kind, state), entries: [entry]});
   }
 
   private clearWidgetState(kind: WidgetKind, state: WidgetStoredState): void {
@@ -262,8 +304,10 @@ export class LiveFlowUserHub implements DurableObject {
     let state = normalizeWidgetState(await this.state.storage.get<WidgetStoredState>('widgets'), streamSessionId);
     if (streamSessionId && state.streamSessionId && streamSessionId !== state.streamSessionId) {
       const active = state.active;
+      const appearance = state.appearance;
       state = emptyWidgetState(streamSessionId);
       state.active = active;
+      state.appearance = appearance;
     }
     if (streamSessionId && !state.streamSessionId) state.streamSessionId = streamSessionId;
 
@@ -335,7 +379,7 @@ export class LiveFlowUserHub implements DurableObject {
       const ranking = widget === 'top-gifter' ? state.gifters : state.likers;
       entries = Object.values(ranking).sort((left, right) => (right.value ?? 0) - (left.value ?? 0)).slice(0, 20);
     }
-    return {type: 'widget.state', kind: widget, active: state.active[widget], entries, ...metadata};
+    return {type: 'widget.state', kind: widget, active: state.active[widget], appearance: state.appearance[widget], entries, ...metadata};
   }
 
   private broadcastWidgetStates(state: WidgetStoredState, metadata: {sessionId?: string; sequence?: number} = {}): void {

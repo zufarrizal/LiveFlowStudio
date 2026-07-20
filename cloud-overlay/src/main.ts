@@ -55,7 +55,7 @@ function connectWidgetCloudflare(username: string, widget: WidgetKind): void {
     if (!order.accept(message) || message == null || typeof message !== 'object') return;
     if (!('type' in message) || message.type !== 'widget.state' || !('entries' in message) || !Array.isArray(message.entries)) return;
     const active = !('active' in message) || message.active !== false;
-    renderWidget(stage, {kind: widget, active, entries: message.entries} as WidgetState);
+    renderWidget(stage, {...message, kind: widget, active, entries: message.entries} as WidgetState);
     setStatus(active ? `Widget updated: ${message.entries.length} entries` : 'Widget is non-active');
   }, (status) => setStatus(`${status}: @${username} / Widget ${widget}`));
   socket.start();

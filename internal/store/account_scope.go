@@ -158,7 +158,7 @@ func (s *Store) ensureAccountOwnerDefaults(ctx context.Context, ownerID string) 
 	}
 	for _, widget := range domain.DefaultOverlayWidgetSettings() {
 		if _, err := s.db.ExecContext(ctx, `INSERT OR IGNORE INTO account_widget_overlays(owner_id,kind,active,font,font_size,text_color,background_color,accent_color,max_items,updated_at) VALUES(?,?,?,?,?,?,?,?,?,?)`,
-			ownerID, widget.Kind, boolInt(widget.Active), widget.Font, widget.FontSize, widget.TextColor, widget.BackgroundColor, widget.AccentColor, widget.MaxItems, now); err != nil {
+			ownerID, widget.Kind, boolInt(widget.Active), "Arial", 22, widget.TextColor, widget.BackgroundColor, widget.AccentColor, widget.MaxItems, now); err != nil {
 			return err
 		}
 	}

@@ -208,8 +208,6 @@ export type OverlayWidgetKind = 'gift-feed' | 'chat' | 'top-gifter' | 'top-liker
 export type OverlayWidgetSettings = {
   kind: OverlayWidgetKind;
   active: boolean;
-  font: string;
-  fontSize: number;
   textColor: string;
   backgroundColor: string;
   accentColor: string;

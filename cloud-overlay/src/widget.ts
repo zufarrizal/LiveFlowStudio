@@ -1,27 +1,18 @@
-import type {WidgetEntry, WidgetKind, WidgetState} from './types';
+import type {WidgetAppearance, WidgetEntry, WidgetKind, WidgetState} from './types';
 
-type WidgetOptions = {
-  font: string;
-  fontSize: number;
-  textColor: string;
-  backgroundColor: string;
-  accentColor: string;
-  maxItems: number;
-};
+type WidgetOptions = WidgetAppearance;
 
 function safeColor(value: string | null, fallback: string): string {
   const candidate = String(value ?? '').trim();
   return /^(?:#[0-9a-f]{6}|rgba?\([\d\s.,%]+\))$/i.test(candidate) ? candidate : fallback;
 }
 
-export function widgetOptions(parameters = new URLSearchParams(location.search)): WidgetOptions {
+export function widgetOptions(appearance?: Partial<WidgetAppearance>): WidgetOptions {
   return {
-    font: String(parameters.get('font') ?? 'Arial').trim().slice(0, 80) || 'Arial',
-    fontSize: Math.min(64, Math.max(12, Number(parameters.get('fontSize')) || 22)),
-    textColor: safeColor(parameters.get('textColor'), '#ffffff'),
-    backgroundColor: safeColor(parameters.get('background'), 'rgba(15, 18, 24, 0.82)'),
-    accentColor: safeColor(parameters.get('accent'), '#e33b6b'),
-    maxItems: Math.min(20, Math.max(1, Math.trunc(Number(parameters.get('maxItems')) || 8))),
+    textColor: safeColor(appearance?.textColor ?? null, '#ffffff'),
+    backgroundColor: safeColor(appearance?.backgroundColor ?? null, 'rgba(15, 18, 24, 0.82)'),
+    accentColor: safeColor(appearance?.accentColor ?? null, '#e33b6b'),
+    maxItems: Math.min(20, Math.max(1, Math.trunc(Number(appearance?.maxItems) || 8))),
   };
 }
 
@@ -59,14 +50,12 @@ function emptyMessage(kind: WidgetKind): string {
   return 'Waiting for likes...';
 }
 
-export function renderWidget(stage: HTMLElement, state: WidgetState, options = widgetOptions()): void {
+export function renderWidget(stage: HTMLElement, state: WidgetState, options = widgetOptions(state.appearance)): void {
   stage.replaceChildren();
   stage.dataset.mode = 'widget';
   if (state.active === false) return;
   const widget = document.createElement('section');
   widget.className = `stream-widget stream-widget-${state.kind}`;
-  widget.style.setProperty('--widget-font', options.font);
-  widget.style.setProperty('--widget-font-size', `${options.fontSize}px`);
   widget.style.setProperty('--widget-text', options.textColor);
   widget.style.setProperty('--widget-background', options.backgroundColor);
   widget.style.setProperty('--widget-accent', options.accentColor);

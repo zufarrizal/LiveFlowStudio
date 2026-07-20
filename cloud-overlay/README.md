@@ -79,6 +79,8 @@ https://liveflow-overlay.<account>.workers.dev/waletagensi/goal/likes
 https://liveflow-overlay.<account>.workers.dev/waletagensi/widget/gift-feed
 ```
 
+URL Widget production tidak memerlukan query parameter. Konfigurasi warna, background, accent, jumlah item, dan status aktif diterima dari publisher lalu disertakan pada state realtime Widget. Font dan ukuran teks bersifat tetap.
+
 Transparent overlays show nothing until an Action is received. Test rendering without the desktop publisher by adding `demo=1`:
 
 ```text

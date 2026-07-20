@@ -35,15 +35,13 @@ body,
 }
 
 .stream-widget {
-  --widget-font: Arial;
-  --widget-font-size: 22px;
   --widget-text: #fff;
   --widget-background: rgb(15 18 24 / 82%);
   --widget-accent: #e33b6b;
   width: 100%;
   color: var(--widget-text);
-  font-family: var(--widget-font), Arial, sans-serif;
-  font-size: var(--widget-font-size);
+  font-family: Arial, sans-serif;
+  font-size: 22px;
   filter: drop-shadow(0 5px 14px rgb(0 0 0 / 36%));
 }
 

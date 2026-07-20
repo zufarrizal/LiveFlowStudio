@@ -519,8 +519,6 @@ export namespace domain {
 	export class OverlayWidgetSettings {
 	    kind: string;
 	    active: boolean;
-	    font: string;
-	    fontSize: number;
 	    textColor: string;
 	    backgroundColor: string;
 	    accentColor: string;
@@ -537,8 +535,6 @@ export namespace domain {
 	        if ('string' === typeof source) source = JSON.parse(source);
 	        this.kind = source["kind"];
 	        this.active = source["active"];
-	        this.font = source["font"];
-	        this.fontSize = source["fontSize"];
 	        this.textColor = source["textColor"];
 	        this.backgroundColor = source["backgroundColor"];
 	        this.accentColor = source["accentColor"];

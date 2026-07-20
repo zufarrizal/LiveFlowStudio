@@ -159,6 +159,34 @@ describe('LiveFlow gallery widgets', () => {
     expect(stored.get('widgets')).toMatchObject({active: {chat: false}, chats: []});
   });
 
+  it('stores non-font appearance settings in the widget state', async () => {
+    const stored = new Map<string, unknown>();
+    const messages: Array<Record<string, unknown>> = [];
+    const publisher = {deserializeAttachment: () => ({role: 'publisher'})};
+    const state = {
+      storage: {
+        get: (key: string) => Promise.resolve(stored.get(key)),
+        put: (key: string, value: unknown) => {stored.set(key, value); return Promise.resolve();},
+      },
+      getWebSockets: (tag: string) => tag === 'widget:chat' ? [{send: (message: string) => messages.push(JSON.parse(message) as Record<string, unknown>)}] : [],
+    };
+    const hub = new LiveFlowUserHub(state as unknown as DurableObjectState);
+
+    await hub.webSocketMessage(publisher as unknown as WebSocket, JSON.stringify({
+      type: 'widget.config',
+      widget: {
+        kind: 'chat', active: true, font: 'ignored', fontSize: 64,
+        textColor: '#abcdef', backgroundColor: 'rgba(1, 2, 3, 0.8)', accentColor: '#123456', maxItems: 12,
+      },
+    }));
+
+    expect(messages.at(-1)?.appearance).toEqual({
+      textColor: '#abcdef', backgroundColor: 'rgba(1, 2, 3, 0.8)', accentColor: '#123456', maxItems: 12,
+    });
+    expect(messages.at(-1)?.appearance).not.toHaveProperty('font');
+    expect(messages.at(-1)?.appearance).not.toHaveProperty('fontSize');
+  });
+
   it('replaces top-gifter with the current TikTok ranking snapshot', async () => {
     const stored = new Map<string, unknown>();
     const messages: Array<Record<string, unknown>> = [];

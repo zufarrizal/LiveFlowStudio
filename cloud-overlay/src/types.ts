@@ -76,10 +76,18 @@ export type WidgetEntry = {
   receivedAt?: string;
 };
 
+export type WidgetAppearance = {
+  textColor: string;
+  backgroundColor: string;
+  accentColor: string;
+  maxItems: number;
+};
+
 export type WidgetState = {
   kind: WidgetKind;
   active?: boolean;
   entries: WidgetEntry[];
+  appearance?: WidgetAppearance;
 };
 
 export type WidgetOverlayRoute = {

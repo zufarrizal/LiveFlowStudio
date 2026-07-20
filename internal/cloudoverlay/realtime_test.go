@@ -103,6 +103,19 @@ func TestRealtimePublisherSendsFullGoalSync(t *testing.T) {
 	}
 }
 
+func TestRealtimePublisherBuildsShortWidgetURL(t *testing.T) {
+	publisher, err := NewRealtimePublisher(context.Background(), "https://liveflow-overlay.liveflowstudio.workers.dev", "publisher-secret", nil, nil)
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer publisher.Close()
+	got := publisher.WidgetURL("@WaletAgensi", domain.WidgetGiftFeed)
+	want := "https://liveflow-overlay.liveflowstudio.workers.dev/waletagensi/widget/gift-feed"
+	if got != want {
+		t.Fatalf("WidgetURL()=%q want %q", got, want)
+	}
+}
+
 func TestRealtimePublisherAnswersMediaRequest(t *testing.T) {
 	responses := make(chan MediaResponse, 1)
 	server := httptest.NewServer(http.HandlerFunc(func(writer http.ResponseWriter, request *http.Request) {

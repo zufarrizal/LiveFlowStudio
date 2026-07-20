@@ -31,10 +31,12 @@ https://liveflow-overlay.liveflowstudio.workers.dev/waletagensi/goal/likes
 Overlay Gallery memakai URL per username dan jenis Widget:
 
 ```text
-https://liveflow-overlay.liveflowstudio.workers.dev/<username>/widget/<kind>
+https://liveflow-overlay.liveflowstudio.workers.dev/<username>/widget/<nama-overlay>
 ```
 
 Jenis Widget yang tersedia: `gift-feed`, `chat`, `top-gifter`, dan `top-liker`.
+
+URL Widget production tidak memakai query parameter. Warna, background, accent, jumlah item, dan status aktif dikirim oleh aplikasi melalui publisher realtime sehingga URL Browser Source tetap permanen. Font dan ukuran teks dibuat tetap agar konsisten.
 
 Tambahkan `?demo=1` hanya untuk pengujian visual mandiri. URL permanen di TikTok LIVE Studio tidak menggunakan parameter demo atau debug.
 
@@ -179,7 +181,7 @@ Widget menampilkan data sesi LIVE tanpa menyimpan raw event sebagai histori:
 - Top Gifter mengakumulasi coin per pengguna selama sesi aktif.
 - Top Liker mengakumulasi likes per pengguna selama sesi aktif.
 - `widgets.reset` menghapus state ketika sesi LIVE baru dimulai.
-- `widgets.config` dan `widget.config` mengirim konfigurasi aktif; setting utama tetap berada di SQLite lokal.
+- `widgets.config` dan `widget.config` mengirim status aktif serta konfigurasi warna, background, accent, dan jumlah item; setting utama tetap berada di SQLite lokal.
 - Browser baru menerima snapshot state Widget yang relevan dari Durable Object, bukan seluruh data aplikasi.
 
 ### Endpoint dan channel target

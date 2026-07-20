@@ -369,8 +369,6 @@ var validOverlayWidgetKinds = map[OverlayWidgetKind]struct{}{
 type OverlayWidgetSettings struct {
 	Kind            OverlayWidgetKind `json:"kind"`
 	Active          bool              `json:"active"`
-	Font            string            `json:"font"`
-	FontSize        int               `json:"fontSize"`
 	TextColor       string            `json:"textColor"`
 	BackgroundColor string            `json:"backgroundColor"`
 	AccentColor     string            `json:"accentColor"`
@@ -402,7 +400,7 @@ type OverlayWidgetState struct {
 func DefaultOverlayWidgetSettings() []OverlayWidgetSettings {
 	result := make([]OverlayWidgetSettings, 0, len(validOverlayWidgetKinds))
 	for _, kind := range []OverlayWidgetKind{WidgetGiftFeed, WidgetChat, WidgetTopGifter, WidgetTopLiker} {
-		result = append(result, OverlayWidgetSettings{Kind: kind, Active: true, Font: "Arial", FontSize: 22, TextColor: "#ffffff", BackgroundColor: "rgba(15, 18, 24, 0.82)", AccentColor: "#e33b6b", MaxItems: 8})
+		result = append(result, OverlayWidgetSettings{Kind: kind, Active: true, TextColor: "#ffffff", BackgroundColor: "rgba(15, 18, 24, 0.82)", AccentColor: "#e33b6b", MaxItems: 8})
 	}
 	return result
 }
@@ -411,17 +409,10 @@ func (settings *OverlayWidgetSettings) Validate() error {
 	if _, ok := validOverlayWidgetKinds[settings.Kind]; !ok {
 		return fmt.Errorf("unsupported overlay widget %q", settings.Kind)
 	}
-	settings.Font = strings.TrimSpace(settings.Font)
 	settings.TextColor = strings.TrimSpace(settings.TextColor)
 	settings.BackgroundColor = strings.TrimSpace(settings.BackgroundColor)
 	settings.AccentColor = strings.TrimSpace(settings.AccentColor)
 	settings.URL = ""
-	if settings.Font == "" || len(settings.Font) > 80 {
-		return errors.New("widget font must contain 1-80 characters")
-	}
-	if settings.FontSize < 12 || settings.FontSize > 64 {
-		return errors.New("widget font size must be between 12 and 64")
-	}
 	if settings.MaxItems < 1 || settings.MaxItems > 20 {
 		return errors.New("widget maximum items must be between 1 and 20")
 	}

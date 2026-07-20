@@ -225,7 +225,7 @@ URL production menggunakan domain gratis `workers.dev`:
 ```text
 https://liveflow-overlay.liveflowstudio.workers.dev/<username>/screen/<1-8>
 https://liveflow-overlay.liveflowstudio.workers.dev/<username>/goal/<metric>
-https://liveflow-overlay.liveflowstudio.workers.dev/<username>/widget/<kind>
+https://liveflow-overlay.liveflowstudio.workers.dev/<username>/widget/<nama-overlay>
 ```
 
 Contoh:
@@ -243,7 +243,9 @@ Overlay Gallery menyediakan empat widget session realtime:
 - `top-gifter`: ranking coin dari gifter selama sesi LIVE aktif;
 - `top-liker`: ranking likes per pengguna selama sesi LIVE aktif.
 
-Setiap widget memiliki tombol Save, Copy URL, Test, dan Customize untuk font, ukuran teks, warna, background, accent, serta jumlah item maksimum. Setting disimpan di SQLite per Supabase `user_id`; isi feed/ranking hanya disimpan sementara untuk sesi LIVE aktif dan direset ketika sesi baru dimulai.
+Setiap widget memiliki tombol Save, Copy URL, Test, dan Customize untuk warna, background, accent, serta jumlah item maksimum. Font dan ukuran teks menggunakan tampilan tetap agar konsisten. Setting disimpan di SQLite per Supabase `user_id`; isi feed/ranking hanya disimpan sementara untuk sesi LIVE aktif dan direset ketika sesi baru dimulai.
+
+URL yang disalin selalu pendek dan permanen dalam format `/<username>/widget/<nama-overlay>`, tanpa parameter font, warna, token, atau pengaturan lain. Aplikasi mengirim setting tampilan ke Cloudflare melalui koneksi publisher realtime.
 
 Tambahkan URL sebagai Browser Source di OBS atau TikTok LIVE Studio. Gunakan `?demo=1` hanya untuk preview dan `?debug=1` hanya saat troubleshooting.
 

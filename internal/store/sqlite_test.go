@@ -128,8 +128,7 @@ func TestOverlayWidgetSettingsPersist(t *testing.T) {
 		t.Fatal(err)
 	}
 	chat.Active = false
-	chat.Font = "Inter"
-	chat.FontSize = 28
+	chat.TextColor = "#abcdef"
 	chat.MaxItems = 12
 	chat.URL = "https://must-not-be-persisted.example"
 	if _, err := repo.SaveOverlayWidget(ctx, chat); err != nil {
@@ -148,7 +147,7 @@ func TestOverlayWidgetSettingsPersist(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	if loaded.Active || loaded.Font != "Inter" || loaded.FontSize != 28 || loaded.MaxItems != 12 || loaded.URL != "" {
+	if loaded.Active || loaded.TextColor != "#abcdef" || loaded.MaxItems != 12 || loaded.URL != "" {
 		t.Fatalf("widget settings did not persist correctly: %+v", loaded)
 	}
 }
