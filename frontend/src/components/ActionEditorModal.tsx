@@ -1,5 +1,5 @@
 import {useCallback, useState} from 'react';
-import {actionEffectDefinitions, defaultAlertColor, defaultAlertText} from '../domain/actionEffects';
+import {actionEffectDefinitions, initializeActionEffectSettings, normalizeActionEffectSettings, validateActionEffectSettings} from '../domain/actionEffects';
 import {usesOverlayScreen} from '../types';
 import type {ActionItem, EffectType} from '../types';
 import {ActionEffectConfig} from './action-effects/ActionEffectConfig';
@@ -25,9 +25,10 @@ export function ActionEditorModal({action, onClose, onSave}: Props) {
   const [selectingKeystroke, setSelectingKeystroke] = useState(false);
   const settings = form.effectSettings ?? {};
   const keystrokeHoldMs = Number(settings.keystrokeHoldMs ?? 50);
-  const keystrokeHoldInvalid = form.effects.includes('keystroke') && (!Number.isInteger(keystrokeHoldMs) || keystrokeHoldMs < 0 || keystrokeHoldMs > 60000);
   const keystrokePressCount = Number(settings.keystrokePressCount ?? 1);
-  const keystrokePressCountInvalid = form.effects.includes('keystroke') && (!Number.isInteger(keystrokePressCount) || keystrokePressCount < 1 || keystrokePressCount > 1000);
+  const validationErrors = validateActionEffectSettings(form.effects, settings);
+  const keystrokeHoldInvalid = validationErrors.includes('keystroke-hold-invalid');
+  const keystrokePressCountInvalid = validationErrors.includes('keystroke-press-count-invalid');
   const update = <K extends keyof ActionItem>(key: K, value: ActionItem[K]) => setForm((old) => ({...old, [key]: value}));
   const patchSettings = useCallback((patch: NonNullable<ActionItem['effectSettings']>) => setForm((old) => ({...old, effectSettings: {...(old.effectSettings ?? {}), ...patch}})), []);
   const setSetting = useCallback((key: string, value: string | number | boolean) => patchSettings({[key]: value}), [patchSettings]);
@@ -37,34 +38,21 @@ export function ActionEditorModal({action, onClose, onSave}: Props) {
     }
     setForm((old) => {
       const selected = old.effects.includes(id);
-      const effectSettings = {...(old.effectSettings ?? {})};
-      if (!selected && id === 'alert') {
-        if (effectSettings.alertText == null) effectSettings.alertText = defaultAlertText;
-        if (effectSettings.alertColor == null) effectSettings.alertColor = defaultAlertColor;
-      }
+      const effectSettings = selected ? {...(old.effectSettings ?? {})} : initializeActionEffectSettings(id, old.effectSettings ?? {});
       return {...old, effects: selected ? old.effects.filter((effect) => effect !== id) : [...old.effects, id], effectSettings};
     });
   };
-  const audioMissing = form.effects.includes('audio') && !settings.audioSourceURL && !settings.audioAsset;
-  const pictureMissing = form.effects.includes('picture') && !settings.pictureSourcePath && !settings.pictureAsset;
-  const videoMissing = form.effects.includes('video') && !settings.videoSourcePath && !settings.videoAsset;
-  const alertMissing = form.effects.includes('alert') && !String(settings.alertText ?? defaultAlertText).trim();
-  const keystrokeMissing = form.effects.includes('keystroke') && !String(settings.keystroke ?? '').trim();
   const usesOverlay = usesOverlayScreen(form.effects);
   const save = async () => {
     setSaving(true);
     try {
-      const effectSettings = {...settings};
-      if (form.effects.includes('alert')) {
-        effectSettings.alertText = String(effectSettings.alertText ?? defaultAlertText).trim();
-        effectSettings.alertColor = String(effectSettings.alertColor ?? defaultAlertColor);
-      }
+      const effectSettings = normalizeActionEffectSettings(form.effects, settings);
       await onSave({...form, name: form.name.trim(), effectSettings});
     } finally {
       setSaving(false);
     }
   };
-  const footer = <><button className="modal-button muted" disabled={saving} onClick={onClose} type="button">Cancel</button><button className="modal-button save" disabled={saving || selectingKeystroke || !form.name.trim() || !form.effects.length || audioMissing || pictureMissing || videoMissing || alertMissing || keystrokeMissing || keystrokeHoldInvalid || keystrokePressCountInvalid} onClick={() => void save()} type="button">{saving ? 'Saving media...' : 'Save'}</button></>;
+  const footer = <><button className="modal-button muted" disabled={saving} onClick={onClose} type="button">Cancel</button><button className="modal-button save" disabled={saving || selectingKeystroke || !form.name.trim() || !form.effects.length || validationErrors.length > 0} onClick={() => void save()} type="button">{saving ? 'Saving media...' : 'Save'}</button></>;
 
   return (
     <Modal title={action ? 'Edit Action' : 'New Action'} onClose={onClose} footer={footer} className="reference-modal">
