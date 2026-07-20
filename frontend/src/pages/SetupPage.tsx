@@ -11,6 +11,7 @@ import {
   TestStreamerbotConnection,
 } from '../../wailsjs/go/main/App';
 import {domain} from '../../wailsjs/go/models';
+import {hasWailsRuntime} from '../lib/wailsRuntime';
 import {productionSetupSections, productionUI} from '../productionFeatures';
 
 type SetupPageProps = {
@@ -46,8 +47,6 @@ const allSections = [
 ] as const;
 
 const sections = allSections.filter(([id]) => productionSetupSections.has(id));
-
-const hasWailsRuntime = () => Boolean((window as typeof window & {go?: unknown}).go);
 
 function ToggleRow({checked, label, onChange, children}: {checked: boolean; label: string; onChange: (checked: boolean) => void; children?: ReactNode}) {
   return <div className="setup-toggle-row"><label className="setup-check"><input type="checkbox" checked={checked} onChange={(event) => onChange(event.target.checked)}/><span><Check size={15}/></span><strong>{label}</strong></label>{children}</div>;

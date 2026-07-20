@@ -2,34 +2,20 @@ import {useEffect, useState} from 'react';
 import {createPortal} from 'react-dom';
 import {GetTikTokEventCatalog, RefreshTikTokEventCatalog} from '../../wailsjs/go/main/App';
 import {EventsOn} from '../../wailsjs/runtime/runtime';
-import type {ActionItem, AudienceType, EventRule, TikTokCatalogItem, TikTokEventCatalog, TriggerType} from '../types';
+import {audienceDefinitions, triggerDefinitions} from '../domain/eventDefinitions';
 import {useTransientMessage} from '../hooks/useTransientMessage';
+import {hasWailsRuntime} from '../lib/wailsRuntime';
+import type {ActionItem, EventRule, TikTokCatalogItem, TikTokEventCatalog} from '../types';
 import {CatalogItemSelect} from './CatalogItemSelect';
 import {Modal} from './Modal';
 
 type Props = {rule?: EventRule; actions: ActionItem[]; onClose: () => void; onSave: (rule: EventRule) => void};
-
-const audiences: {id: AudienceType; label: string}[] = [
-  {id: 'everyone', label: 'Everyone'}, {id: 'follower', label: 'Any Follower'},
-  {id: 'subscriber', label: 'Any Subscriber'}, {id: 'moderator', label: 'Any Moderator'},
-  {id: 'top-gifter', label: 'Top Gifter'}, {id: 'specific-user', label: 'A specific User'},
-];
-
-const triggers: {id: TriggerType; label: string}[] = [
-  {id: 'join', label: 'Join'}, {id: 'first-activity', label: 'First user activity'},
-  {id: 'share', label: 'Share'}, {id: 'follow', label: 'Follow'}, {id: 'subscribe', label: 'Subscribe'},
-  {id: 'likes', label: 'Sending likes (taps)'}, {id: 'chat', label: 'Chat (any comment)'},
-  {id: 'command', label: 'Commenting a command'}, {id: 'gift-minimum', label: 'Sending a gift with min. coins value'},
-  {id: 'gift-specific', label: 'Sending a specific gift'}, {id: 'subscriber-emote', label: 'Sending a subscriber emote'},
-  {id: 'fan-sticker', label: 'Sending a fan club sticker'},
-];
 
 const blank = (): EventRule => ({
   id: `event-${crypto.randomUUID()}`, active: true, audience: 'everyone', audienceValue: '',
   trigger: 'join', condition: '', allActionIds: [], randomActionIds: [], teamLevel: 0, pointsLevel: 0,
 });
 const emptyCatalog = (): TikTokEventCatalog => ({username: '', roomId: '', online: false, gifts: [], subscriberEmotes: [], fanStickers: []});
-const hasWailsRuntime = () => Boolean((window as typeof window & {go?: unknown}).go);
 const normaliseCatalog = (catalog?: Partial<TikTokEventCatalog>): TikTokEventCatalog => ({
   username: catalog?.username || '', roomId: catalog?.roomId || '', online: Boolean(catalog?.online),
   gifts: catalog?.gifts || [], subscriberEmotes: catalog?.subscriberEmotes || [],
@@ -108,13 +94,13 @@ export function EventEditorModal({rule, actions, onClose, onSave}: Props) {
         <div className="reference-form event-form">
           <div className="event-question">
             <div>Who is able to trigger the event?</div>
-            <div className="radio-list">{audiences.map((audience) => <label key={audience.id}><input type="radio" name="audience" checked={form.audience === audience.id} onChange={() => update('audience', audience.id)}/><span>{audience.label}</span></label>)}</div>
+            <div className="radio-list">{audienceDefinitions.map((audience) => <label key={audience.id}><input type="radio" name="audience" checked={form.audience === audience.id} onChange={() => update('audience', audience.id)}/><span>{audience.label}</span></label>)}</div>
           </div>
           {form.audience === 'specific-user' && <label className="event-condition indented"><span>Username</span><input value={form.audienceValue} onChange={(e) => update('audienceValue', e.target.value)} placeholder="Enter Username"/></label>}
 
           <div className="event-question">
             <div>By what will the event be triggered?</div>
-            <div className="radio-list">{triggers.map((trigger) => <label key={trigger.id}><input type="radio" name="trigger" checked={form.trigger === trigger.id} onChange={() => {update('trigger', trigger.id); update('condition', '');}}/><span>{trigger.label}</span></label>)}</div>
+            <div className="radio-list">{triggerDefinitions.map((trigger) => <label key={trigger.id}><input type="radio" name="trigger" checked={form.trigger === trigger.id} onChange={() => {update('trigger', trigger.id); update('condition', '');}}/><span>{trigger.editorLabel}</span></label>)}</div>
           </div>
           {condition()}
 

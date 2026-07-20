@@ -1,8 +1,6 @@
 import {useCallback, useEffect, useMemo, useRef, useState} from 'react';
 import {FontAwesomeIcon} from '@fortawesome/react-fontawesome';
-import {
-  faBolt, faCommentDots, faFaceSmile, faGift, faHeart, faRightToBracket, faShareNodes, faStar, faTerminal, faUserPlus, faUsers,
-} from '@fortawesome/free-solid-svg-icons';
+import {faFaceSmile, faGift, faUsers} from '@fortawesome/free-solid-svg-icons';
 import type {IconDefinition} from '@fortawesome/fontawesome-svg-core';
 import {Check, ChevronDown, Clipboard, Copy, LoaderCircle, Pencil, Play, Plus, RefreshCw, Save, Search, ShieldAlert, Trash2, X} from 'lucide-react';
 import './App.css';
@@ -14,8 +12,10 @@ import {GoalsPage} from './components/GoalsPage';
 import {LoginPage} from './components/LoginPage';
 import {Modal} from './components/Modal';
 import {ToastStack} from './components/ToastStack';
+import {audienceLabels, triggerIcons, triggerLabels} from './domain/eventDefinitions';
 import {useTransientMessage} from './hooks/useTransientMessage';
 import {useToasts} from './hooks/useToasts';
+import {hasWailsRuntime} from './lib/wailsRuntime';
 import {SetupPage} from './pages/SetupPage';
 import {SupportPage} from './pages/SupportPage';
 import {initialScreens, initialTimers} from './mockData';
@@ -30,7 +30,6 @@ import {
 import {domain} from '../wailsjs/go/models';
 import {EventsOn} from '../wailsjs/runtime/runtime';
 
-const hasWailsRuntime = () => Boolean((window as typeof window & {go?: unknown}).go);
 const emptyCatalog = (): TikTokEventCatalog => ({username: '', roomId: '', online: false, gifts: [], subscriberEmotes: [], fanStickers: []});
 const normaliseCatalog = (catalog?: Partial<TikTokEventCatalog>): TikTokEventCatalog => ({
   username: catalog?.username || '', roomId: catalog?.roomId || '', online: Boolean(catalog?.online),
@@ -76,24 +75,6 @@ const screenStatusLabel = (screen: OverlayScreen): string => {
   return 'Ready';
 };
 
-const triggerLabels: Record<TriggerType, string> = {
-  join: 'Join', 'first-activity': 'First user activity', share: 'Share', follow: 'Follow', subscribe: 'Subscribe',
-  likes: 'Sending likes (taps)', chat: 'Chat (any comment)', command: 'Commenting a command',
-  'gift-minimum': 'Gift with min. coins value', 'gift-specific': 'Specific gift',
-  'subscriber-emote': 'Subscriber emote', 'fan-sticker': 'Fan club sticker',
-};
-
-const triggerIcons: Partial<Record<TriggerType, IconDefinition>> = {
-  join: faRightToBracket,
-  'first-activity': faBolt,
-  share: faShareNodes,
-  follow: faUserPlus,
-  subscribe: faStar,
-  likes: faHeart,
-  chat: faCommentDots,
-  command: faTerminal,
-};
-
 const auditTriggerLabels: Record<TikTokAuditEvent['trigger'], string> = {
   ...triggerLabels,
   'viewer-count': 'Viewer count',
@@ -106,11 +87,6 @@ const auditTriggerIcons: Partial<Record<TikTokAuditEvent['trigger'], IconDefinit
   'subscriber-emote': faFaceSmile,
   'fan-sticker': faFaceSmile,
   'viewer-count': faUsers,
-};
-
-const audienceLabels: Record<string, string> = {
-  everyone: 'Everyone', follower: 'Any Follower', subscriber: 'Any Subscriber', moderator: 'Any Moderator',
-  'top-gifter': 'Top Gifter', 'specific-user': 'A specific User',
 };
 
 const queueLimitsByScreen = (screens: OverlayScreen[]) => Object.fromEntries(screens.map((screen) => [screen.id, screen.queueLimit])) as Record<number, number>;
