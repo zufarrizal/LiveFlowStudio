@@ -1,34 +1,22 @@
-import {useEffect, useState} from 'react';
+import {useState} from 'react';
 import {createPortal} from 'react-dom';
-import {GetTikTokEventCatalog, RefreshTikTokEventCatalog} from '../../wailsjs/go/main/App';
-import {EventsOn} from '../../wailsjs/runtime/runtime';
 import {audienceDefinitions, triggerDefinitions} from '../domain/eventDefinitions';
-import {useTransientMessage} from '../hooks/useTransientMessage';
-import {hasWailsRuntime} from '../lib/wailsRuntime';
-import type {ActionItem, EventRule, TikTokCatalogItem, TikTokEventCatalog} from '../types';
+import type {TikTokCatalogController} from '../hooks/useTikTokCatalog';
+import type {ActionItem, EventRule, TikTokCatalogItem} from '../types';
 import {CatalogItemSelect} from './CatalogItemSelect';
 import {Modal} from './Modal';
 
-type Props = {rule?: EventRule; actions: ActionItem[]; onClose: () => void; onSave: (rule: EventRule) => void};
+type Props = {rule?: EventRule; actions: ActionItem[]; catalogState: TikTokCatalogController; onClose: () => void; onSave: (rule: EventRule) => void};
 
 const blank = (): EventRule => ({
   id: `event-${crypto.randomUUID()}`, active: true, audience: 'everyone', audienceValue: '',
   trigger: 'join', condition: '', allActionIds: [], randomActionIds: [], teamLevel: 0, pointsLevel: 0,
 });
-const emptyCatalog = (): TikTokEventCatalog => ({username: '', roomId: '', online: false, gifts: [], subscriberEmotes: [], fanStickers: []});
-const normaliseCatalog = (catalog?: Partial<TikTokEventCatalog>): TikTokEventCatalog => ({
-  username: catalog?.username || '', roomId: catalog?.roomId || '', online: Boolean(catalog?.online),
-  gifts: catalog?.gifts || [], subscriberEmotes: catalog?.subscriberEmotes || [],
-  fanStickers: catalog?.fanStickers || [], updatedAt: catalog?.updatedAt,
-});
-
-export function EventEditorModal({rule, actions, onClose, onSave}: Props) {
+export function EventEditorModal({rule, actions, catalogState, onClose, onSave}: Props) {
   const [form, setForm] = useState<EventRule>(() => rule ? {...rule, allActionIds: [...rule.allActionIds], randomActionIds: [...rule.randomActionIds]} : blank());
   const [dirty, setDirty] = useState(false);
   const [confirmClose, setConfirmClose] = useState(false);
-  const [catalog, setCatalog] = useState<TikTokEventCatalog>(emptyCatalog);
-  const [catalogLoading, setCatalogLoading] = useState(hasWailsRuntime());
-  const [catalogError, setCatalogError] = useTransientMessage();
+  const {catalog, loading: catalogLoading, error: catalogError, refresh: refreshCatalog} = catalogState;
   const update = <K extends keyof EventRule>(key: K, value: EventRule[K]) => {setDirty(true); setForm((old) => ({...old, [key]: value}));};
   const requestClose = () => dirty ? setConfirmClose(true) : onClose();
   const toggleActionAssignment = (target: 'allActionIds' | 'randomActionIds', id: string) => {
@@ -44,35 +32,8 @@ export function EventEditorModal({rule, actions, onClose, onSave}: Props) {
     });
   };
 
-  const loadCatalog = async (refresh = false) => {
-    if (!hasWailsRuntime()) {
-      setCatalogError('Open the desktop app and connect a TikTok LIVE account to load this list.');
-      setCatalogLoading(false);
-      return;
-    }
-    setCatalogLoading(true);
-    setCatalogError('');
-    try {
-      setCatalog(normaliseCatalog(await (refresh ? RefreshTikTokEventCatalog() : GetTikTokEventCatalog())));
-    } catch (error) {
-      setCatalogError(error instanceof Error ? error.message : String(error));
-    } finally {
-      setCatalogLoading(false);
-    }
-  };
-
-  useEffect(() => {
-    void loadCatalog(false);
-    if (!hasWailsRuntime()) return;
-    return EventsOn('tiktok.catalog', (loaded: TikTokEventCatalog) => {
-      setCatalog(normaliseCatalog(loaded));
-      setCatalogLoading(false);
-      setCatalogError('');
-    });
-  }, []);
-
   const catalogSelect = (label: string, placeholder: string, items: TikTokCatalogItem[], emptyMessage: string) => {
-    return <label className="event-condition catalog-condition"><span>{label}</span><div className="catalog-select-row"><CatalogItemSelect ariaLabel={`Select ${label.toLowerCase()}`} value={form.condition} items={items} placeholder={catalogLoading ? 'Loading from TikTok...' : placeholder} disabled={catalogLoading} onChange={(value) => update('condition', value)}/><button type="button" onClick={() => void loadCatalog(true)} disabled={catalogLoading}>Refresh</button></div>{catalogError ? <small className="catalog-message error">{catalogError}</small> : !catalogLoading && items.length === 0 ? <small className="catalog-message">{emptyMessage}</small> : <small className="catalog-message">Loaded {items.length} item(s) for @{catalog.username} from room {catalog.roomId || 'generic'} ({catalog.online ? 'LIVE' : 'offline catalog'}).</small>}</label>;
+    return <label className="event-condition catalog-condition"><span>{label}</span><div className="catalog-select-row"><CatalogItemSelect ariaLabel={`Select ${label.toLowerCase()}`} value={form.condition} items={items} placeholder={catalogLoading ? 'Loading from TikTok...' : placeholder} disabled={catalogLoading} onChange={(value) => update('condition', value)}/><button type="button" onClick={() => void refreshCatalog()} disabled={catalogLoading}>Refresh</button></div>{catalogError ? <small className="catalog-message error">{catalogError}</small> : !catalogLoading && items.length === 0 ? <small className="catalog-message">{emptyMessage}</small> : <small className="catalog-message">Loaded {items.length} item(s) for @{catalog.username} from room {catalog.roomId || 'generic'} ({catalog.online ? 'LIVE' : 'offline catalog'}).</small>}</label>;
   };
 
   const condition = () => {

@@ -13,7 +13,7 @@ import {LoginPage} from './components/LoginPage';
 import {Modal} from './components/Modal';
 import {ToastStack} from './components/ToastStack';
 import {audienceLabels, triggerIcons, triggerLabels} from './domain/eventDefinitions';
-import {useTransientMessage} from './hooks/useTransientMessage';
+import {useTikTokCatalog, type TikTokCatalogController} from './hooks/useTikTokCatalog';
 import {useToasts} from './hooks/useToasts';
 import {hasWailsRuntime} from './lib/wailsRuntime';
 import {SetupPage} from './pages/SetupPage';
@@ -23,19 +23,12 @@ import type {ActionItem, ActionPreset, AudienceType, AuthState, EffectType, Even
 import {usesOverlayScreen} from './types';
 import {productionUI} from './productionFeatures';
 import {
-  ConnectLive, CreateActionPreset, DeleteAction, DeleteActionPreset, DeleteEventRule, DisconnectLive, GetAuthState, GetBackendStatus, GetKeystrokeSafetyStatus, GetSetupSettings, GetTikTokEventCatalog,
-  ExecuteAction, GetTikTokProfile, ListActionPresets, ListActions, ListEventRules, ListOverlayScreens, Login, Logout, RefreshTikTokEventCatalog, RenameActionPreset, SaveAction, SaveEventRule,
+  ConnectLive, CreateActionPreset, DeleteAction, DeleteActionPreset, DeleteEventRule, DisconnectLive, GetAuthState, GetBackendStatus, GetKeystrokeSafetyStatus, GetSetupSettings,
+  ExecuteAction, GetTikTokProfile, ListActionPresets, ListActions, ListEventRules, ListOverlayScreens, Login, Logout, RenameActionPreset, SaveAction, SaveEventRule,
   SelectActionPreset, SetActionsEnabled, SetKeystrokesStopped, SetOverlayQueueLimit, SimulateEvent,
 } from '../wailsjs/go/main/App';
 import {domain} from '../wailsjs/go/models';
 import {EventsOn} from '../wailsjs/runtime/runtime';
-
-const emptyCatalog = (): TikTokEventCatalog => ({username: '', roomId: '', online: false, gifts: [], subscriberEmotes: [], fanStickers: []});
-const normaliseCatalog = (catalog?: Partial<TikTokEventCatalog>): TikTokEventCatalog => ({
-  username: catalog?.username || '', roomId: catalog?.roomId || '', online: Boolean(catalog?.online),
-  gifts: catalog?.gifts || [], subscriberEmotes: catalog?.subscriberEmotes || [], fanStickers: catalog?.fanStickers || [],
-  updatedAt: catalog?.updatedAt,
-});
 
 const fromBackendAction = (action: domain.Action): ActionItem => ({
   id: action.id, name: action.name, description: action.description, enabled: action.enabled,
@@ -130,7 +123,7 @@ const duplicateActionName = (name: string, actions: ActionItem[]): string => {
   return `${name.trim().slice(0, 89).trimEnd()} (Duplicate)`;
 };
 
-function ActionsEventsPage({auditEvents, notify}: {auditEvents: TikTokAuditEvent[]; notify: (title: string, detail: string) => void}) {
+function ActionsEventsPage({auditEvents, notify, tiktokCatalog}: {auditEvents: TikTokAuditEvent[]; notify: (title: string, detail: string) => void; tiktokCatalog: TikTokCatalogController}) {
   const [enabled, setEnabled] = useState(true);
   const [presets, setPresets] = useState<ActionPreset[]>([]);
   const [presetBusy, setPresetBusy] = useState(false);
@@ -151,9 +144,7 @@ function ActionsEventsPage({auditEvents, notify}: {auditEvents: TikTokAuditEvent
   const [playingAction, setPlayingAction] = useState('');
   const [eventEditor, setEventEditor] = useState<EventRule | 'new' | null>(null);
   const [gift, setGift] = useState('');
-  const [simulatorCatalog, setSimulatorCatalog] = useState<TikTokEventCatalog>(emptyCatalog);
-  const [catalogLoading, setCatalogLoading] = useState(hasWailsRuntime());
-  const [catalogError, setCatalogError] = useTransientMessage();
+  const {catalog: simulatorCatalog, loading: catalogLoading, error: catalogError, refresh: refreshSimulatorCatalog} = tiktokCatalog;
   const [simulating, setSimulating] = useState('');
   const [keystrokeSafety, setKeystrokeSafety] = useState({stopped: false, active: 0, maxPressesPerMinute: 120});
   const overlaySettingsDirty = screens.some((screen) => savedQueueLimits[screen.id] !== screen.queueLimit);
@@ -249,53 +240,6 @@ function ActionsEventsPage({auditEvents, notify}: {auditEvents: TikTokAuditEvent
     });
     return () => {cancelled = true; cancelOverlayListener(); cancelKeystrokeListener();};
   }, [notify]);
-
-  const refreshSimulatorCatalog = useCallback(async () => {
-    if (!hasWailsRuntime()) {
-      setCatalogLoading(false);
-      setCatalogError('Gift data is only available inside the desktop app.');
-      return;
-    }
-    setCatalogLoading(true);
-    setCatalogError('');
-    try {
-      setSimulatorCatalog(normaliseCatalog(await RefreshTikTokEventCatalog()));
-    } catch (error) {
-      setCatalogError(error instanceof Error ? error.message : String(error));
-    } finally {
-      setCatalogLoading(false);
-    }
-  }, []);
-
-  useEffect(() => {
-    if (!hasWailsRuntime()) {
-      setCatalogLoading(false);
-      return;
-    }
-    let cancelled = false;
-    const loadCatalog = async () => {
-      try {
-        const current = normaliseCatalog(await GetTikTokEventCatalog());
-        if (!cancelled) {
-          setSimulatorCatalog(current);
-          setCatalogLoading(false);
-        }
-      } catch (error) {
-        if (!cancelled) {
-          setCatalogError(error instanceof Error ? error.message : String(error));
-          setCatalogLoading(false);
-        }
-      }
-    };
-    void loadCatalog();
-    const cancelCatalogListener = EventsOn('tiktok.catalog', (loaded: TikTokEventCatalog) => {
-      if (cancelled) return;
-      setSimulatorCatalog(normaliseCatalog(loaded));
-      setCatalogError('');
-      setCatalogLoading(false);
-    });
-    return () => {cancelled = true; cancelCatalogListener();};
-  }, []);
 
   const upsertAction = (action: ActionItem) => setActions((old) => old.some((item) => item.id === action.id) ? old.map((item) => item.id === action.id ? action : item) : [...old, action]);
   const upsertEvent = (event: EventRule) => setEvents((old) => old.some((item) => item.id === event.id) ? old.map((item) => item.id === event.id ? event : item) : [...old, event]);
@@ -626,7 +570,7 @@ function ActionsEventsPage({auditEvents, notify}: {auditEvents: TikTokAuditEvent
       </div>
 
       {actionEditor && <ActionEditorModal action={actionEditor === 'new' ? undefined : actionEditor} onClose={() => setActionEditor(null)} onSave={saveAction}/>} 
-      {eventEditor && <EventEditorModal rule={eventEditor === 'new' ? undefined : eventEditor} actions={actions} onClose={() => setEventEditor(null)} onSave={saveEvent}/>} 
+      {eventEditor && <EventEditorModal rule={eventEditor === 'new' ? undefined : eventEditor} actions={actions} catalogState={tiktokCatalog} onClose={() => setEventEditor(null)} onSave={saveEvent}/>}
       {presetEditor && <Modal
         className="preset-modal"
         title={presetEditor.mode === 'create' ? 'Create preset' : 'Rename preset'}
@@ -649,6 +593,7 @@ function App() {
     message: desktopRuntime ? 'Checking your saved session...' : '', expired: false,
   });
   const [authLoading, setAuthLoading] = useState(desktopRuntime);
+  const tiktokCatalog = useTikTokCatalog(authState.authorized);
   const [module, setModule] = useState('Setup');
   const [overlayLocation, setOverlayLocation] = useState('Overlay Gallery');
   const [live, setLive] = useState(false);
@@ -814,7 +759,7 @@ function App() {
   const page = module === 'Setup'
     ? <SetupPage accountEmail={authState.email} assignedUsername={authState.tiktokUsername} connecting={connecting} live={live} notify={notify} onLiveToggle={toggleLive} onLogout={logout} onSettingsSaved={(settings) => void refreshProfile(settings.tiktokUsername)}/>
     : module === 'Actions'
-      ? <ActionsEventsPage auditEvents={auditEvents} notify={notify}/>
+      ? <ActionsEventsPage auditEvents={auditEvents} notify={notify} tiktokCatalog={tiktokCatalog}/>
       : module === 'Overlays'
         ? <GoalsPage notify={notify} onLocationChange={setOverlayLocation}/>
         : module === 'Support'
