@@ -243,7 +243,11 @@ Overlay Gallery menyediakan empat widget session realtime:
 - `top-gifter`: ranking coin dari gifter selama sesi LIVE aktif;
 - `top-liker`: ranking likes per pengguna selama sesi LIVE aktif.
 
-Setiap widget memiliki tombol Save, Copy URL, Test, dan Customize untuk warna, background, accent, serta jumlah item maksimum. Font dan ukuran teks menggunakan tampilan tetap agar konsisten. Setting disimpan di SQLite per Supabase `user_id`; isi feed/ranking hanya disimpan sementara untuk sesi LIVE aktif dan direset ketika sesi baru dimulai.
+Sidebar Overlays pada versi produksi awal hanya menampilkan **Overlay Gallery** dan **Goal Overlays**. Kedua kategori memiliki daftar item di bawahnya agar pengguna dapat langsung menuju widget atau Goal yang dibutuhkan; kategori Overlay lain tetap disembunyikan sampai implementasi backend-nya selesai.
+
+Setiap widget memiliki tombol Save, Copy URL, Test, dan Customize untuk warna, background, accent, serta jumlah item maksimum. Tombol Save pada Overlay Gallery dan Goal Overlays menggunakan tampilan yang sama dan hanya aktif setelah ada perubahan yang belum disimpan. Font dan ukuran teks menggunakan tampilan tetap agar konsisten. Setting disimpan di SQLite per Supabase `user_id`; isi feed/ranking hanya disimpan sementara untuk sesi LIVE aktif dan direset ketika sesi baru dimulai.
+
+Notifikasi keberhasilan dan kegagalan menggunakan satu pola toast yang sama seperti Actions & Events dan otomatis hilang setelah 3 detik. Pesan validasi yang melekat pada form tetap ditampilkan di dekat input terkait agar penyebabnya mudah ditemukan.
 
 URL yang disalin selalu pendek dan permanen dalam format `/<username>/widget/<nama-overlay>`, tanpa parameter font, warna, token, atau pengaturan lain. Aplikasi mengirim setting tampilan ke Cloudflare melalui koneksi publisher realtime.
 

@@ -13,11 +13,13 @@ import {EventEditorModal} from './components/EventEditorModal';
 import {GoalsPage} from './components/GoalsPage';
 import {LoginPage} from './components/LoginPage';
 import {Modal} from './components/Modal';
+import {ToastStack} from './components/ToastStack';
 import {useTransientMessage} from './hooks/useTransientMessage';
+import {useToasts} from './hooks/useToasts';
 import {SetupPage} from './pages/SetupPage';
 import {SupportPage} from './pages/SupportPage';
 import {initialScreens, initialTimers} from './mockData';
-import type {ActionItem, ActionPreset, AudienceType, AuthState, EffectType, EventRule, OverlayScreen, SetupSettings, TikTokAuditEvent, TikTokEventCatalog, TimerRule, ToastItem, TriggerType} from './types';
+import type {ActionItem, ActionPreset, AudienceType, AuthState, EffectType, EventRule, OverlayScreen, SetupSettings, TikTokAuditEvent, TikTokEventCatalog, TimerRule, TriggerType} from './types';
 import {usesOverlayScreen} from './types';
 import {productionUI} from './productionFeatures';
 import {
@@ -142,7 +144,7 @@ const auditEventTime = (value: string): string => {
   return Number.isNaN(date.getTime()) ? '--:--:--' : date.toLocaleTimeString('id-ID', {hour12: false});
 };
 
-function ActionsEventsPage({auditEvents}: {auditEvents: TikTokAuditEvent[]}) {
+function ActionsEventsPage({auditEvents, notify}: {auditEvents: TikTokAuditEvent[]; notify: (title: string, detail: string) => void}) {
   const [enabled, setEnabled] = useState(true);
   const [presets, setPresets] = useState<ActionPreset[]>([]);
   const [presetBusy, setPresetBusy] = useState(false);
@@ -165,7 +167,6 @@ function ActionsEventsPage({auditEvents}: {auditEvents: TikTokAuditEvent[]}) {
   const [catalogLoading, setCatalogLoading] = useState(hasWailsRuntime());
   const [catalogError, setCatalogError] = useTransientMessage();
   const [simulating, setSimulating] = useState('');
-  const [toasts, setToasts] = useState<ToastItem[]>([]);
   const [keystrokeSafety, setKeystrokeSafety] = useState({stopped: false, active: 0, maxPressesPerMinute: 120});
   const overlaySettingsDirty = screens.some((screen) => savedQueueLimits[screen.id] !== screen.queueLimit);
   const activePreset = presets.find((preset) => preset.active);
@@ -211,12 +212,6 @@ function ActionsEventsPage({auditEvents}: {auditEvents: TikTokAuditEvent[]}) {
     if (!icon) return <>{triggerLabels[event.trigger]}{event.condition ? `: ${event.condition}` : ''}</>;
     return <span className="event-trigger-content"><span className={`event-trigger-fa event-trigger-fa-${event.trigger}`}><FontAwesomeIcon fixedWidth icon={icon}/></span><span>{triggerLabels[event.trigger]}{event.condition ? `: ${event.condition}` : ''}</span></span>;
   };
-
-  const notify = useCallback((title: string, detail: string) => {
-    const toast = {id: crypto.randomUUID(), title, detail};
-    setToasts((old) => [...old, toast]);
-    window.setTimeout(() => setToasts((old) => old.filter((item) => item.id !== toast.id)), 3000);
-  }, []);
 
   useEffect(() => {
     if (!hasWailsRuntime()) {
@@ -609,7 +604,6 @@ function ActionsEventsPage({auditEvents}: {auditEvents: TikTokAuditEvent[]}) {
           <p>Actions, Events, and their Enabled status are stored together in this preset.</p>
         </form>
       </Modal>}
-      <div className="toast-stack" aria-live="polite">{toasts.map((toast) => <div className="toast" key={toast.id}><Check size={16}/><span><strong>{toast.title}</strong><small>{toast.detail}</small></span><button aria-label="Dismiss notification" onClick={() => setToasts((old) => old.filter((item) => item.id !== toast.id))} type="button"><X size={14}/></button></div>)}</div>
     </>
   );
 }
@@ -625,7 +619,7 @@ function App() {
   const [overlayLocation, setOverlayLocation] = useState('Overlay Gallery');
   const [live, setLive] = useState(false);
   const [connecting, setConnecting] = useState(false);
-  const [liveError, setLiveError] = useTransientMessage();
+  const {toasts, notify, dismiss: dismissToast} = useToasts();
   const [profile, setProfile] = useState<ShellProfile>({username: '', nickname: '', avatarUrl: ''});
   const [auditEvents, setAuditEvents] = useState<TikTokAuditEvent[]>([]);
   const activeAudio = useRef<Set<HTMLAudioElement>>(new Set());
@@ -726,10 +720,10 @@ function App() {
     if (!profile.username) throw new Error('Save your TikTok username on Setup first.');
     setConnecting(true);
     try {
-      setLiveError('');
       if (live) {
         await DisconnectLive();
         setLive(false);
+        notify('TikTok LIVE disconnected', `Disconnected from @${profile.username}.`);
         return;
       }
       await ConnectLive(profile.username);
@@ -740,13 +734,14 @@ function App() {
       }
       if (!status.live) throw new Error(`TikTok did not confirm the LIVE connection for @${profile.username}.`);
       setLive(true);
+      notify('TikTok LIVE connected', `Connected to @${profile.username}.`);
     } catch (error) {
-      setLiveError(error instanceof Error ? error.message : String(error));
+      notify('TikTok connection failed', error instanceof Error ? error.message : String(error));
       throw error;
     } finally {
       setConnecting(false);
     }
-  }, [connecting, live, profile.username, setLiveError]);
+  }, [connecting, live, notify, profile.username]);
 
   useEffect(() => {
     if (!hasWailsRuntime()) return;
@@ -783,11 +778,11 @@ function App() {
 
   const location = module === 'Actions' ? 'Actions & Events' : module === 'Overlays' ? overlayLocation : module;
   const page = module === 'Setup'
-    ? <SetupPage accountEmail={authState.email} assignedUsername={authState.tiktokUsername} connecting={connecting} live={live} onLiveToggle={toggleLive} onLogout={logout} onSettingsSaved={(settings) => void refreshProfile(settings.tiktokUsername)}/>
+    ? <SetupPage accountEmail={authState.email} assignedUsername={authState.tiktokUsername} connecting={connecting} live={live} notify={notify} onLiveToggle={toggleLive} onLogout={logout} onSettingsSaved={(settings) => void refreshProfile(settings.tiktokUsername)}/>
     : module === 'Actions'
-      ? <ActionsEventsPage auditEvents={auditEvents}/>
+      ? <ActionsEventsPage auditEvents={auditEvents} notify={notify}/>
       : module === 'Overlays'
-        ? <GoalsPage onLocationChange={setOverlayLocation}/>
+        ? <GoalsPage notify={notify} onLocationChange={setOverlayLocation}/>
         : module === 'Support'
           ? <SupportPage/>
       : <div className="module-placeholder"><h1>{module}</h1><p>This module uses the shared LiveFlow header and navigation. Its feature page will be implemented in a later stage.</p></div>;
@@ -796,7 +791,7 @@ function App() {
 
   return <>
     <AppShell activeModule={module} avatarUrl={profile.avatarUrl} connecting={connecting} expiresAt={authState.expiresAt} live={live} location={location} nickname={profile.nickname} onLiveToggle={() => void toggleLive().catch((error) => console.error('TikTok connection failed', error))} onLogout={() => void logout()} onNavigate={setModule} username={profile.username}>{page}</AppShell>
-    {liveError && <div className="live-authorization-error" role="alert"><ShieldAlert size={18}/><span><strong>TikTok connection failed</strong><small>{liveError}</small></span></div>}
+    <ToastStack items={toasts} onDismiss={dismissToast}/>
   </>;
 }
 

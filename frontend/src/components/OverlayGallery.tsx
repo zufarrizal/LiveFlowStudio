@@ -41,7 +41,7 @@ function widgetURL(goalURL: string, kind: OverlayWidgetKind): string {
   }
 }
 
-export function OverlayGallery({goalURL, onNotice}: {goalURL: string; onNotice: (message: string) => void}) {
+export function OverlayGallery({goalURL, onNotify}: {goalURL: string; onNotify: (title: string, detail: string) => void}) {
   const [settings, setSettings] = useState(defaultSettingsMap);
   const [savedSettings, setSavedSettings] = useState(defaultSettingsMap);
   const [widgetStates, setWidgetStates] = useState(defaultStateMap);
@@ -60,7 +60,7 @@ export function OverlayGallery({goalURL, onNotice}: {goalURL: string; onNotice: 
       const nextStates = defaultStateMap();
       (liveStates as OverlayWidgetState[]).forEach((state) => {nextStates[state.kind] = {...state, entries: state.entries || []};});
       setWidgetStates(nextStates);
-    }).catch((error) => !cancelled && onNotice(error instanceof Error ? error.message : String(error))).finally(() => !cancelled && setLoading(false));
+    }).catch((error) => !cancelled && onNotify('Overlay Gallery could not be loaded', error instanceof Error ? error.message : String(error))).finally(() => !cancelled && setLoading(false));
     const cancel = EventsOn('widgets.settings', (incoming: WidgetSettings) => {
       setSettings((current) => ({...current, [incoming.kind]: incoming}));
       setSavedSettings((current) => ({...current, [incoming.kind]: incoming}));
@@ -69,7 +69,7 @@ export function OverlayGallery({goalURL, onNotice}: {goalURL: string; onNotice: 
       setWidgetStates((current) => ({...current, [incoming.kind]: {...incoming, entries: incoming.entries || []}}));
     });
     return () => {cancelled = true; cancel(); cancelUpdates();};
-  }, [onNotice]);
+  }, [onNotify]);
 
   const saveSettings = async (kind: OverlayWidgetKind, value: WidgetSettings) => {
     setSaving(kind);
@@ -78,9 +78,9 @@ export function OverlayGallery({goalURL, onNotice}: {goalURL: string; onNotice: 
       setSettings((current) => ({...current, [kind]: saved}));
       setSavedSettings((current) => ({...current, [kind]: saved}));
       setCustomizing(null);
-      onNotice(`${widgets.find((widget) => widget.kind === kind)?.title ?? 'Widget'} settings saved to SQLite and Cloudflare.`);
+      onNotify('Overlay widget saved', `${widgets.find((widget) => widget.kind === kind)?.title ?? 'Widget'} settings were saved to SQLite and Cloudflare.`);
     } catch (error) {
-      onNotice(error instanceof Error ? error.message : String(error));
+      onNotify('Overlay widget was not saved', error instanceof Error ? error.message : String(error));
     } finally {
       setSaving('');
     }
@@ -90,16 +90,16 @@ export function OverlayGallery({goalURL, onNotice}: {goalURL: string; onNotice: 
     const url = widgetURL(goalURL || settings[widget.kind].url, widget.kind);
     if (!url) return;
     try {await navigator.clipboard.writeText(url);} catch {/* Clipboard can be unavailable in web preview. */}
-    onNotice(`${widget.title} URL copied.`);
+    onNotify('Overlay URL copied', widget.title);
   };
 
   const test = async (widget: WidgetDefinition) => {
     setSaving(`test-${widget.kind}`);
     try {
       await TestOverlayWidget(widget.kind);
-      onNotice(`${widget.title} test sent through Cloudflare.`);
+      onNotify('Overlay test sent', `${widget.title} test was sent through Cloudflare.`);
     } catch (error) {
-      onNotice(error instanceof Error ? error.message : String(error));
+      onNotify('Overlay test failed', error instanceof Error ? error.message : String(error));
     } finally {
       setSaving('');
     }
@@ -171,7 +171,8 @@ function WidgetCustomizeModal({kind, settings, state, saving, onClose, onSave}: 
   const [value, setValue] = useState({...settings});
   const definition = widgets.find((widget) => widget.kind === kind)!;
   const patch = <K extends keyof WidgetSettings>(key: K, next: WidgetSettings[K]) => setValue((current) => ({...current, [key]: next}));
-  return <Modal className="widget-customize-modal" title={`${definition.title} Overlay Settings`} onClose={onClose} footer={<><button className="modal-button muted" disabled={saving} onClick={onClose} type="button">Cancel</button><button className="modal-button save" disabled={saving} onClick={() => void onSave(value)} type="button">{saving ? 'Saving...' : 'Save settings'}</button></>}>
+  const dirty = JSON.stringify(value) !== JSON.stringify(settings);
+  return <Modal className="widget-customize-modal" title={`${definition.title} Overlay Settings`} onClose={onClose} footer={<><button className="modal-button muted" disabled={saving} onClick={onClose} type="button">Cancel</button><button className="modal-button save" disabled={!dirty || saving} onClick={() => void onSave(value)} type="button">{saving ? 'Saving...' : 'Save settings'}</button></>}>
     <div className="widget-customize-form">
       <label>Text color<span><input type="color" value={value.textColor} onChange={(event) => patch('textColor', event.target.value)}/><input value={value.textColor} onChange={(event) => patch('textColor', event.target.value)}/></span></label>
       <label>Accent color<span><input type="color" value={value.accentColor} onChange={(event) => patch('accentColor', event.target.value)}/><input value={value.accentColor} onChange={(event) => patch('accentColor', event.target.value)}/></span></label>

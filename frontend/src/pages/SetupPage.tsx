@@ -2,9 +2,9 @@ import {useEffect, useMemo, useState, type ReactNode} from 'react';
 import {
   AlertTriangle, Check, ChevronRight, CircleHelp, Download, ExternalLink, Eye,
   EyeOff, Gamepad2, Link2, LoaderCircle, LogOut, RotateCcw, Save, Server,
-  Settings2, ShieldCheck, Upload, Wifi, X,
+  Settings2, ShieldCheck, Upload, Wifi,
 } from 'lucide-react';
-import type {SetupSettings, ToastItem} from '../types';
+import type {SetupSettings} from '../types';
 import {
   CheckTikTokUsernameAccess, ExportSettings, GetSetupSettings, ImportSettings,
   ResetAllPoints, SaveSetupSettings, TestMinecraftConnection, TestOBSConnection,
@@ -21,6 +21,7 @@ type SetupPageProps = {
   onLiveToggle: () => Promise<void>;
   onLogout: () => Promise<void>;
   onSettingsSaved: (settings: SetupSettings) => void;
+  notify: (title: string, detail: string) => void;
 };
 type UsernameAccess = {state: 'unknown' | 'checking' | 'allowed' | 'denied' | 'error'; message: string};
 
@@ -68,13 +69,12 @@ function ConnectionFields({kind, address, port, onAddress, onPort, password, onP
   </div>;
 }
 
-export function SetupPage({accountEmail, assignedUsername, live, connecting, onLiveToggle, onLogout, onSettingsSaved}: SetupPageProps) {
+export function SetupPage({accountEmail, assignedUsername, live, connecting, notify, onLiveToggle, onLogout, onSettingsSaved}: SetupPageProps) {
   const [settings, setSettings] = useState<SetupSettings>(defaults);
   const [savedSettings, setSavedSettings] = useState<SetupSettings>(defaults);
   const [loading, setLoading] = useState(true);
   const [saving, setSaving] = useState(false);
   const [activeSection, setActiveSection] = useState('connect');
-  const [toasts, setToasts] = useState<ToastItem[]>([]);
   const [testing, setTesting] = useState('');
   const [confirmReset, setConfirmReset] = useState(false);
   const [usernameAccess, setUsernameAccess] = useState<UsernameAccess>({state: 'unknown', message: 'Save the TikTok username to verify access with Supabase.'});
@@ -84,12 +84,6 @@ export function SetupPage({accountEmail, assignedUsername, live, connecting, onL
   const usernameChanged = draftUsername !== storedUsername;
 
   const patch = <K extends keyof SetupSettings>(key: K, value: SetupSettings[K]) => setSettings((current) => ({...current, [key]: value}));
-  const notify = (title: string, detail: string) => {
-    const toast = {id: crypto.randomUUID(), title, detail};
-    setToasts((items) => [...items, toast]);
-    window.setTimeout(() => setToasts((items) => items.filter((item) => item.id !== toast.id)), 3000);
-  };
-
   useEffect(() => {
     let cancelled = false;
     const load = async () => {
@@ -166,10 +160,7 @@ export function SetupPage({accountEmail, assignedUsername, live, connecting, onL
         return;
       }
       await onLiveToggle();
-      notify(live ? 'Disconnected' : 'TikTok LIVE connected', live ? 'The TikTok LIVE session was stopped.' : `Connected to @${savedSettings.tiktokUsername}.`);
-    } catch (error) {
-      notify('TikTok connection failed', String(error));
-    }
+    } catch {/* The shared application notifier reports connection failures. */}
   };
 
   const testConnection = async (name: string) => {
@@ -260,6 +251,5 @@ export function SetupPage({accountEmail, assignedUsername, live, connecting, onL
     </div>
 
     {confirmReset && <div className="confirm-backdrop"><div className="confirm-box"><h3>Erase all points and levels?</h3><p>This resets the current balance and level for every viewer.</p><div><button onClick={() => setConfirmReset(false)} type="button">Cancel</button><button className="danger-button compact-danger" onClick={resetPoints} type="button">Erase all</button></div></div></div>}
-    <div className="toast-stack" aria-live="polite">{toasts.map((toast) => <div className="toast" key={toast.id}><Check size={16}/><span><strong>{toast.title}</strong><small>{toast.detail}</small></span><button aria-label="Dismiss notification" onClick={() => setToasts((items) => items.filter((item) => item.id !== toast.id))} type="button"><X size={14}/></button></div>)}</div>
   </>;
 }

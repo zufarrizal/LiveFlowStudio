@@ -477,9 +477,11 @@
 .goals-warning { border-color: #8a6c39; color: #f0d29e; background: #3b3427; }
 .goals-loading { min-height: 100px; display: flex; align-items: center; justify-content: center; gap: 9px; color: #aaa; }
 .goal-card { margin: 0 0 24px; padding: 18px; scroll-margin-top: 18px; border: 1px solid #3d3d3d; border-radius: 5px; background: #232323; box-shadow: 0 2px 8px rgb(0 0 0 / 18%); }
-.goal-card-title { min-height: 34px; display: flex; align-items: center; justify-content: space-between; gap: 20px; }
+.goal-card-title { min-height: 34px; display: grid; gap: 10px; }
+.goal-card-heading { width: 100%; }
 .goal-card-title h2, .custom-goals-heading h2 { margin: 0; color: #ddd; font-size: 16px; font-weight: 500; }
-.goal-manual-control { display: flex; align-items: end; gap: 8px; }
+.goal-card-heading h2 { margin-right: auto; }
+.goal-manual-control { display: flex; align-items: end; justify-self: end; gap: 8px; }
 .goal-manual-control label { display: flex; align-items: center; gap: 8px; color: #aaa; font-size: 11px; }
 .goal-manual-control input { width: 100px; height: 32px; padding: 0 8px; border: 1px solid #505050; color: #ddd; background: #303030; }
 .goal-manual-control .goal-active-toggle { min-width: 88px; color: #bbb; cursor: pointer; }
