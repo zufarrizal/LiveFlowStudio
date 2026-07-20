@@ -244,14 +244,7 @@ func NewWithOptions(parent context.Context, emit EmitFunc, options Options) (*Se
 	go s.ingestLoop()
 	go s.goalBroadcastLoop()
 	startupUsername := strings.TrimSpace(strings.TrimPrefix(strings.TrimSpace(setup.TikTokUsername), "@"))
-	if startupUsername != "" {
-		s.mu.Lock()
-		s.catalogVersion++
-		version := s.catalogVersion
-		s.eventCatalog.Username = startupUsername
-		s.mu.Unlock()
-		go s.loadGiftCatalogForUsername(startupUsername, version)
-	}
+	s.scheduleGiftCatalogLoad(startupUsername)
 	s.monitor.Add("system", "Backend ready", "TikPirate memory-only pipeline started", "success")
 	return s, nil
 }
@@ -563,6 +556,23 @@ func emptyEventCatalog() domain.TikTokEventCatalog {
 	return domain.TikTokEventCatalog{
 		Gifts: []domain.TikTokCatalogItem{}, SubscriberEmotes: []domain.TikTokCatalogItem{}, FanStickers: []domain.TikTokCatalogItem{},
 	}
+}
+
+func (s *Service) scheduleGiftCatalogLoad(username string) {
+	username = accesscontrol.NormalizeTikTokUsername(username)
+	if username == "" {
+		return
+	}
+	s.mu.Lock()
+	if s.eventCatalog.Username == username && len(s.eventCatalog.Gifts) > 0 {
+		s.mu.Unlock()
+		return
+	}
+	s.catalogVersion++
+	version := s.catalogVersion
+	s.eventCatalog.Username = username
+	s.mu.Unlock()
+	go s.loadGiftCatalogForUsername(username, version)
 }
 
 func (s *Service) loadGiftCatalogForUsername(username string, version uint64) {
@@ -2145,6 +2155,7 @@ func (s *Service) ConfigureCloudAuth(ctx context.Context, accessToken, userID, u
 		realtime.SetToken(accessToken)
 	}
 	realtime.SetUsername(username)
+	s.scheduleGiftCatalogLoad(username)
 	s.publish("setup.updated", saved)
 	for _, screen := range s.ListOverlayScreens() {
 		s.publish("overlay.status", screen)

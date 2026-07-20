@@ -240,6 +240,13 @@ func TestSupabaseAuthAssignmentLocksSetupUsername(t *testing.T) {
 	if err := service.ConfigureCloudAuth(context.Background(), "supabase-jwt", "user-1", "@@WaletAgensi"); err != nil {
 		t.Fatal(err)
 	}
+	service.mu.RLock()
+	catalogUsername := service.eventCatalog.Username
+	catalogVersion := service.catalogVersion
+	service.mu.RUnlock()
+	if catalogUsername != "waletagensi" || catalogVersion == 0 {
+		t.Fatalf("successful auth did not schedule the assigned gift catalog: username=%q version=%d", catalogUsername, catalogVersion)
+	}
 	access, err := service.CheckTikTokUsernameAccess(context.Background(), "waletagensi")
 	if err != nil || !access.Allowed {
 		t.Fatalf("assigned username should be allowed: %+v, %v", access, err)
