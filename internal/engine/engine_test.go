@@ -199,21 +199,71 @@ func TestRepeatGiftComboRunsOncePerNewGiftDelta(t *testing.T) {
 	}
 }
 
-func TestSameActionExecutesOnceAcrossMatchingGiftRules(t *testing.T) {
-	action := domain.Action{ID: "repeat", Name: "Repeat", Enabled: true, Effects: []domain.EffectType{domain.EffectAlert}, Screen: 1, Duration: 1, Volume: 100, RepeatGiftCombo: true}
+func TestSpecificGiftRuleSuppressesMatchingMinimumCoinRule(t *testing.T) {
+	specificAction := domain.Action{ID: "specific-action", Name: "Specific", Enabled: true, Effects: []domain.EffectType{domain.EffectAlert}, Screen: 1, Duration: 1, Volume: 100}
+	minimumAction := domain.Action{ID: "minimum-action", Name: "Minimum", Enabled: true, Effects: []domain.EffectType{domain.EffectAlert}, Screen: 1, Duration: 1, Volume: 100}
 	rules := []domain.EventRule{
-		{ID: "specific", Active: true, Audience: domain.AudienceEveryone, Trigger: domain.TriggerGiftSpecific, Condition: "Rose", AllActionIDs: []string{action.ID}},
-		{ID: "minimum", Active: true, Audience: domain.AudienceEveryone, Trigger: domain.TriggerGiftMinimum, Condition: "1", AllActionIDs: []string{action.ID}},
+		{ID: "minimum", Active: true, Audience: domain.AudienceEveryone, Trigger: domain.TriggerGiftMinimum, Condition: "10", AllActionIDs: []string{minimumAction.ID}, Priority: 0},
+		{ID: "specific", Active: true, Audience: domain.AudienceEveryone, Trigger: domain.TriggerGiftSpecific, Condition: "Rosa", AllActionIDs: []string{specificAction.ID}, Priority: 10},
 	}
-	repo := &fakeRepo{enabled: true, actions: []domain.Action{action}, rules: rules, levels: map[string]int{}}
+	repo := &fakeRepo{enabled: true, actions: []domain.Action{specificAction, minimumAction}, rules: rules, levels: map[string]int{}}
 	output := &fakeOverlay{}
 	engine := New(repo, output, fakeMonitor{}, domain.CapabilitySet{domain.TriggerGiftSpecific: true, domain.TriggerGiftMinimum: true})
 	if err := engine.Refresh(context.Background()); err != nil {
 		t.Fatal(err)
 	}
-	engine.Process(context.Background(), domain.NormalizedEvent{ProviderMessageID: 1, SessionID: "room", Trigger: domain.TriggerGiftSpecific, GiftID: 5655, GiftName: "Rose", GiftGroupID: 10, GiftCount: 1, GiftCoins: 1, User: domain.UserContext{ID: "u1"}})
+	engine.Process(context.Background(), domain.NormalizedEvent{ProviderMessageID: 1, SessionID: "room", Trigger: domain.TriggerGiftSpecific, GiftID: 8913, GiftName: "Rosa", GiftGroupID: 10, GiftCount: 1, GiftCoins: 10, User: domain.UserContext{ID: "u1"}})
 	if output.count() != 1 {
-		t.Fatalf("expected the same action to execute once across matching rules, got %d", output.count())
+		t.Fatalf("expected one winning gift Event, got %d Actions", output.count())
+	}
+	if output.first().ActionID != specificAction.ID {
+		t.Fatalf("specific gift Event did not win: %+v", output.first())
+	}
+}
+
+func TestHighestPrioritySpecificGiftRuleWins(t *testing.T) {
+	low := domain.Action{ID: "low", Name: "Low", Enabled: true, Effects: []domain.EffectType{domain.EffectAlert}, Screen: 1, Duration: 1, Volume: 100}
+	high := domain.Action{ID: "high", Name: "High", Enabled: true, Effects: []domain.EffectType{domain.EffectAlert}, Screen: 1, Duration: 1, Volume: 100}
+	rules := []domain.EventRule{
+		{ID: "specific-low", Active: true, Audience: domain.AudienceEveryone, Trigger: domain.TriggerGiftSpecific, Condition: "8913", AllActionIDs: []string{low.ID}, Priority: 20},
+		{ID: "specific-high", Active: true, Audience: domain.AudienceEveryone, Trigger: domain.TriggerGiftSpecific, Condition: "Rosa", AllActionIDs: []string{high.ID}, Priority: 2},
+	}
+	repo := &fakeRepo{enabled: true, actions: []domain.Action{low, high}, rules: rules, levels: map[string]int{}}
+	output := &fakeOverlay{}
+	engine := New(repo, output, fakeMonitor{}, domain.CapabilitySet{domain.TriggerGiftSpecific: true})
+	if err := engine.Refresh(context.Background()); err != nil {
+		t.Fatal(err)
+	}
+	engine.Process(context.Background(), domain.NormalizedEvent{ProviderMessageID: 2, SessionID: "room", Trigger: domain.TriggerGiftSpecific, GiftID: 8913, GiftName: "Rosa", GiftCount: 1, GiftCoins: 10, User: domain.UserContext{ID: "u1"}})
+	if output.count() != 1 {
+		t.Fatalf("expected one Specific Gift winner, got %d Actions", output.count())
+	}
+	if output.first().ActionID != high.ID {
+		t.Fatalf("highest-priority Specific Gift Event did not win: %+v", output.first())
+	}
+}
+
+func TestMinimumCoinRuleIsFallbackWhenNoSpecificGiftMatches(t *testing.T) {
+	specific := domain.Action{ID: "specific", Name: "Specific", Enabled: true, Effects: []domain.EffectType{domain.EffectAlert}, Screen: 1, Duration: 1, Volume: 100}
+	minimumLow := domain.Action{ID: "minimum-low", Name: "Minimum Low", Enabled: true, Effects: []domain.EffectType{domain.EffectAlert}, Screen: 1, Duration: 1, Volume: 100}
+	minimumHigh := domain.Action{ID: "minimum-high", Name: "Minimum High", Enabled: true, Effects: []domain.EffectType{domain.EffectAlert}, Screen: 1, Duration: 1, Volume: 100}
+	rules := []domain.EventRule{
+		{ID: "specific-galaxy", Active: true, Audience: domain.AudienceEveryone, Trigger: domain.TriggerGiftSpecific, Condition: "Galaxy", AllActionIDs: []string{specific.ID}, Priority: 0},
+		{ID: "minimum-low", Active: true, Audience: domain.AudienceEveryone, Trigger: domain.TriggerGiftMinimum, Condition: "1", AllActionIDs: []string{minimumLow.ID}, Priority: 20},
+		{ID: "minimum-high", Active: true, Audience: domain.AudienceEveryone, Trigger: domain.TriggerGiftMinimum, Condition: "10", AllActionIDs: []string{minimumHigh.ID}, Priority: 2},
+	}
+	repo := &fakeRepo{enabled: true, actions: []domain.Action{specific, minimumLow, minimumHigh}, rules: rules, levels: map[string]int{}}
+	output := &fakeOverlay{}
+	engine := New(repo, output, fakeMonitor{}, domain.CapabilitySet{domain.TriggerGiftSpecific: true, domain.TriggerGiftMinimum: true})
+	if err := engine.Refresh(context.Background()); err != nil {
+		t.Fatal(err)
+	}
+	engine.Process(context.Background(), domain.NormalizedEvent{ProviderMessageID: 3, SessionID: "room", Trigger: domain.TriggerGiftSpecific, GiftID: 8913, GiftName: "Rosa", GiftCount: 1, GiftCoins: 10, User: domain.UserContext{ID: "u1"}})
+	if output.count() != 1 {
+		t.Fatalf("expected one Minimum coin fallback, got %d Actions", output.count())
+	}
+	if output.first().ActionID != minimumHigh.ID {
+		t.Fatalf("highest-priority Minimum coin fallback did not win: %+v", output.first())
 	}
 }
 

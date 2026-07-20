@@ -156,38 +156,88 @@ func (e *Engine) Process(ctx context.Context, event domain.NormalizedEvent) {
 	rules := append([]domain.EventRule(nil), e.rules...)
 	e.mu.Unlock()
 	e.awardActivityPoints(ctx, event, userKey)
-	matched := 0
-	executedActions := map[string]struct{}{}
+	matchedRules := make([]domain.EventRule, 0)
 	for _, rule := range rules {
-		if !rule.Active || !e.capabilities.Supports(rule.Trigger) {
+		if !e.ruleMatchesEvent(ctx, rule, event, isFirst) {
 			continue
 		}
-		if !triggerMatches(rule.Trigger, event, isFirst) {
-			continue
-		}
-		if !e.audienceMatches(ctx, rule, event.User) {
-			continue
-		}
-		if event.User.TeamLevel < rule.TeamLevel {
-			continue
-		}
-		if rule.PointsLevel > 0 {
-			userID := event.User.ID
-			if userID == "" {
-				userID = event.User.UniqueID
-			}
-			level, err := e.repo.PointLevel(ctx, userID)
-			if err != nil || level < rule.PointsLevel {
-				continue
-			}
-		}
-		if !conditionMatches(rule, event) {
-			continue
-		}
-		matched++
+		matchedRules = append(matchedRules, rule)
+	}
+	if event.Trigger == domain.TriggerGiftSpecific {
+		matchedRules = selectWinningGiftRule(matchedRules)
+	}
+	executedActions := map[string]struct{}{}
+	for _, rule := range matchedRules {
 		e.executeRule(ctx, rule, event, executedActions)
 	}
-	e.monitor.Add("event", "Event processed", fmt.Sprintf("%s · %d rule(s)", event.Trigger, matched), "success")
+	e.monitor.Add("event", "Event processed", fmt.Sprintf("%s · %d rule(s)", event.Trigger, len(matchedRules)), "success")
+}
+
+func (e *Engine) ruleMatchesEvent(ctx context.Context, rule domain.EventRule, event domain.NormalizedEvent, isFirst bool) bool {
+	if !rule.Active || !e.capabilities.Supports(rule.Trigger) {
+		return false
+	}
+	if !triggerMatches(rule.Trigger, event, isFirst) || !e.audienceMatches(ctx, rule, event.User) {
+		return false
+	}
+	if event.User.TeamLevel < rule.TeamLevel {
+		return false
+	}
+	if rule.PointsLevel > 0 {
+		userID := event.User.ID
+		if userID == "" {
+			userID = event.User.UniqueID
+		}
+		level, err := e.repo.PointLevel(ctx, userID)
+		if err != nil || level < rule.PointsLevel {
+			return false
+		}
+	}
+	return conditionMatches(rule, event)
+}
+
+func selectWinningGiftRule(rules []domain.EventRule) []domain.EventRule {
+	winner := -1
+	for index := range rules {
+		if rules[index].Trigger != domain.TriggerGiftSpecific {
+			continue
+		}
+		if winner == -1 || eventRuleHasHigherPriority(rules[index], rules[winner]) {
+			winner = index
+		}
+	}
+	if winner == -1 {
+		for index := range rules {
+			if rules[index].Trigger != domain.TriggerGiftMinimum {
+				continue
+			}
+			if winner == -1 || eventRuleHasHigherPriority(rules[index], rules[winner]) {
+				winner = index
+			}
+		}
+	}
+
+	selected := make([]domain.EventRule, 0, len(rules))
+	for index, rule := range rules {
+		if rule.Trigger == domain.TriggerGiftSpecific || rule.Trigger == domain.TriggerGiftMinimum {
+			if index == winner {
+				selected = append(selected, rule)
+			}
+			continue
+		}
+		selected = append(selected, rule)
+	}
+	return selected
+}
+
+func eventRuleHasHigherPriority(candidate, current domain.EventRule) bool {
+	if candidate.Priority != current.Priority {
+		return candidate.Priority < current.Priority
+	}
+	if candidate.CreatedAt.Equal(current.CreatedAt) || candidate.CreatedAt.IsZero() || current.CreatedAt.IsZero() {
+		return false
+	}
+	return candidate.CreatedAt.Before(current.CreatedAt)
 }
 
 func (e *Engine) awardActivityPoints(ctx context.Context, event domain.NormalizedEvent, userKey string) {
