@@ -22,6 +22,34 @@ import (
 	"github.com/gorilla/websocket"
 )
 
+func newTestService(t *testing.T, emit func(string, interface{}), configure func(*Options)) *Service {
+	t.Helper()
+	options := Options{
+		DatabasePath:   filepath.Join(t.TempDir(), "runtime.db"),
+		OverlayAddress: "127.0.0.1:0",
+	}
+	if configure != nil {
+		configure(&options)
+	}
+	service, err := NewWithOptions(context.Background(), emit, options)
+	if err != nil {
+		t.Fatal(err)
+	}
+	t.Cleanup(func() {
+		if err := service.Close(); err != nil {
+			t.Errorf("close test service: %v", err)
+		}
+	})
+	return service
+}
+
+func newAuthorizedTestService(t *testing.T, emit func(string, interface{}), configure func(*Options)) *Service {
+	t.Helper()
+	service := newTestService(t, emit, configure)
+	authorizeServiceForTest(t, service)
+	return service
+}
+
 func authorizeServiceForTest(t *testing.T, service *Service) {
 	t.Helper()
 	service.mu.Lock()
@@ -52,13 +80,7 @@ func serveTestSupabaseAssignment(writer http.ResponseWriter, request *http.Reque
 }
 
 func TestServiceFailsClosedBeforeAuthenticatedAssignment(t *testing.T) {
-	service, err := NewWithOptions(context.Background(), nil, Options{
-		DatabasePath: filepath.Join(t.TempDir(), "fail-closed.db"), OverlayAddress: "127.0.0.1:0",
-	})
-	if err != nil {
-		t.Fatal(err)
-	}
-	defer service.Close()
+	service := newTestService(t, nil, nil)
 
 	access, err := service.CheckTikTokUsernameAccess(context.Background(), "waletagensi")
 	if err != nil {
@@ -82,14 +104,7 @@ func TestServiceFailsClosedBeforeAuthenticatedAssignment(t *testing.T) {
 }
 
 func TestServiceResetAllGoalsReturnsUpdatedSnapshot(t *testing.T) {
-	service, err := NewWithOptions(context.Background(), nil, Options{
-		DatabasePath: filepath.Join(t.TempDir(), "reset-all-goals.db"), OverlayAddress: "127.0.0.1:0",
-	})
-	if err != nil {
-		t.Fatal(err)
-	}
-	defer service.Close()
-	authorizeServiceForTest(t, service)
+	service := newAuthorizedTestService(t, nil, nil)
 
 	for _, metric := range []domain.GoalMetric{domain.GoalLikes, domain.GoalCustom2} {
 		if _, err := service.AdjustGoal(context.Background(), domain.GoalAdjustment{Metric: metric, Operation: "set", Value: 19}); err != nil {
@@ -112,15 +127,9 @@ func TestServiceResetAllGoalsReturnsUpdatedSnapshot(t *testing.T) {
 
 func TestServiceProcessesSimulatedEventWithoutPersistingEvents(t *testing.T) {
 	databasePath := filepath.Join(t.TempDir(), "app.db")
-	service, err := NewWithOptions(context.Background(), nil, Options{
-		DatabasePath:   databasePath,
-		OverlayAddress: "127.0.0.1:0",
+	service := newAuthorizedTestService(t, nil, func(options *Options) {
+		options.DatabasePath = databasePath
 	})
-	if err != nil {
-		t.Fatal(err)
-	}
-	defer service.Close()
-	authorizeServiceForTest(t, service)
 
 	status, err := service.Status(context.Background())
 	if err != nil {
@@ -178,18 +187,14 @@ func TestServiceProcessesSimulatedEventWithoutPersistingEvents(t *testing.T) {
 
 func TestTikTokAuditEmitsOnlyLiveEventsWithoutPersistence(t *testing.T) {
 	auditEvents := make(chan domain.NormalizedEvent, 2)
-	service, err := NewWithOptions(context.Background(), func(topic string, data interface{}) {
+	service := newTestService(t, func(topic string, data interface{}) {
 		if topic != "tiktok.audit" {
 			return
 		}
 		if event, ok := data.(domain.NormalizedEvent); ok {
 			auditEvents <- event
 		}
-	}, Options{DatabasePath: filepath.Join(t.TempDir(), "audit.db"), OverlayAddress: "127.0.0.1:0"})
-	if err != nil {
-		t.Fatal(err)
-	}
-	defer service.Close()
+	}, nil)
 
 	liveEvent := domain.NormalizedEvent{
 		ProviderMessageID: 42,
@@ -228,14 +233,11 @@ func TestSupabaseAuthAssignmentLocksSetupUsername(t *testing.T) {
 		http.NotFound(writer, request)
 	}))
 	defer cloud.Close()
-	service, err := NewWithOptions(context.Background(), nil, Options{
-		DatabasePath: filepath.Join(t.TempDir(), "auth.db"), OverlayAddress: "127.0.0.1:0",
-		SupabaseURL: cloud.URL, SupabasePublishableKey: "publishable-test-key", CloudOverlayURL: cloud.URL,
+	service := newTestService(t, nil, func(options *Options) {
+		options.SupabaseURL = cloud.URL
+		options.SupabasePublishableKey = "publishable-test-key"
+		options.CloudOverlayURL = cloud.URL
 	})
-	if err != nil {
-		t.Fatal(err)
-	}
-	defer service.Close()
 
 	if err := service.ConfigureCloudAuth(context.Background(), "supabase-jwt", "user-1", "@@WaletAgensi"); err != nil {
 		t.Fatal(err)
@@ -338,7 +340,7 @@ likesUpdated:
 
 func TestGoalRealtimeUpdatesEmitWithoutCloudOverlayAndCanReset(t *testing.T) {
 	updates := make(chan []domain.GoalOverlay, 16)
-	service, err := NewWithOptions(context.Background(), func(topic string, data interface{}) {
+	service := newAuthorizedTestService(t, func(topic string, data interface{}) {
 		if topic != "goals.updated" {
 			return
 		}
@@ -350,12 +352,7 @@ func TestGoalRealtimeUpdatesEmitWithoutCloudOverlayAndCanReset(t *testing.T) {
 		case updates <- goals:
 		default:
 		}
-	}, Options{DatabasePath: filepath.Join(t.TempDir(), "goal-realtime.db"), OverlayAddress: "127.0.0.1:0"})
-	if err != nil {
-		t.Fatal(err)
-	}
-	defer service.Close()
-	authorizeServiceForTest(t, service)
+	}, nil)
 
 	if err := service.Simulate(domain.TriggerLikes, "17"); err != nil {
 		t.Fatal(err)
@@ -373,11 +370,7 @@ func TestGoalRealtimeUpdatesEmitWithoutCloudOverlayAndCanReset(t *testing.T) {
 }
 
 func TestGoalProgressTracksNormalizedLiveEvents(t *testing.T) {
-	service, err := NewWithOptions(context.Background(), nil, Options{DatabasePath: filepath.Join(t.TempDir(), "goal-live-events.db"), OverlayAddress: "127.0.0.1:0"})
-	if err != nil {
-		t.Fatal(err)
-	}
-	defer service.Close()
+	service := newTestService(t, nil, nil)
 
 	for _, event := range []domain.NormalizedEvent{
 		{Trigger: domain.TriggerLikes, LikeCount: 23, LikeTotal: 1234},
@@ -412,11 +405,7 @@ func TestGoalProgressTracksNormalizedLiveEvents(t *testing.T) {
 }
 
 func TestLikeGoalInitialTotalCatchesUpWithoutReplayingHistoricalMilestones(t *testing.T) {
-	service, err := NewWithOptions(context.Background(), nil, Options{DatabasePath: filepath.Join(t.TempDir(), "goal-like-sync.db"), OverlayAddress: "127.0.0.1:0"})
-	if err != nil {
-		t.Fatal(err)
-	}
-	defer service.Close()
+	service := newTestService(t, nil, nil)
 	goal, err := service.store.Goal(context.Background(), domain.GoalLikes)
 	if err != nil {
 		t.Fatal(err)
@@ -443,11 +432,7 @@ func TestLikeGoalInitialTotalCatchesUpWithoutReplayingHistoricalMilestones(t *te
 }
 
 func TestSavingGoalImmediatelyCatchesTargetUpToCurrentLiveTotal(t *testing.T) {
-	service, err := NewWithOptions(context.Background(), nil, Options{DatabasePath: filepath.Join(t.TempDir(), "goal-save-catch-up.db"), OverlayAddress: "127.0.0.1:0"})
-	if err != nil {
-		t.Fatal(err)
-	}
-	defer service.Close()
+	service := newTestService(t, nil, nil)
 	ctx := context.Background()
 	goal, err := service.store.Goal(ctx, domain.GoalLikes)
 	if err != nil {
@@ -477,11 +462,7 @@ func TestSavingGoalImmediatelyCatchesTargetUpToCurrentLiveTotal(t *testing.T) {
 }
 
 func TestTikTokDisconnectResetsAllGoalsAndRestoresInitialTargets(t *testing.T) {
-	service, err := NewWithOptions(context.Background(), nil, Options{DatabasePath: filepath.Join(t.TempDir(), "goal-disconnect-reset.db"), OverlayAddress: "127.0.0.1:0"})
-	if err != nil {
-		t.Fatal(err)
-	}
-	defer service.Close()
+	service := newTestService(t, nil, nil)
 	ctx := context.Background()
 	goals, err := service.store.ListGoals(ctx)
 	if err != nil {
@@ -512,11 +493,7 @@ func TestTikTokDisconnectResetsAllGoalsAndRestoresInitialTargets(t *testing.T) {
 }
 
 func TestInactiveGoalsIgnoreLiveUpdatesAndResyncWhenReactivated(t *testing.T) {
-	service, err := NewWithOptions(context.Background(), nil, Options{DatabasePath: filepath.Join(t.TempDir(), "inactive-goals.db"), OverlayAddress: "127.0.0.1:0"})
-	if err != nil {
-		t.Fatal(err)
-	}
-	defer service.Close()
+	service := newTestService(t, nil, nil)
 	ctx := context.Background()
 	goals, err := service.store.ListGoals(ctx)
 	if err != nil {
@@ -559,11 +536,7 @@ func TestInactiveGoalsIgnoreLiveUpdatesAndResyncWhenReactivated(t *testing.T) {
 }
 
 func TestInactiveOverlayWidgetIsRemovedFromRealtimeTargets(t *testing.T) {
-	service, err := NewWithOptions(context.Background(), nil, Options{DatabasePath: filepath.Join(t.TempDir(), "inactive-widget.db"), OverlayAddress: "127.0.0.1:0"})
-	if err != nil {
-		t.Fatal(err)
-	}
-	defer service.Close()
+	service := newTestService(t, nil, nil)
 	ctx := context.Background()
 	chat, err := service.store.OverlayWidget(ctx, domain.WidgetChat)
 	if err != nil {
@@ -583,11 +556,7 @@ func TestInactiveOverlayWidgetIsRemovedFromRealtimeTargets(t *testing.T) {
 }
 
 func TestOverlayGalleryMirrorsRealtimeEventsWithProfilePhotos(t *testing.T) {
-	service, err := NewWithOptions(context.Background(), nil, Options{DatabasePath: filepath.Join(t.TempDir(), "local-widget-state.db"), OverlayAddress: "127.0.0.1:0"})
-	if err != nil {
-		t.Fatal(err)
-	}
-	defer service.Close()
+	service := newTestService(t, nil, nil)
 	user := domain.UserContext{ID: "100", UniqueID: "naya_live", Nickname: "Naya", AvatarURL: "https://example.com/naya.jpg"}
 	if _, applied := service.applyOverlayWidgetSnapshot(domain.OverlayWidgetState{Kind: domain.WidgetTopGifter, Entries: []domain.OverlayWidgetEntry{{ID: "rank-1", Username: user.UniqueID, Nickname: user.Nickname, AvatarURL: user.AvatarURL, Value: 1_000}}}); !applied {
 		t.Fatal("expected current TikTok gifter snapshot to be applied")
