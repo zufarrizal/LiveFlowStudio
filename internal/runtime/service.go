@@ -1312,6 +1312,73 @@ func clearIntegrationCredentials(settings *domain.SetupSettings) {
 	settings.MinecraftKey = ""
 }
 
+func remapImportedArchiveIDs(archive *domain.ConfigArchive) error {
+	actionIDs := make(map[string]string, len(archive.Actions))
+	for index := range archive.Actions {
+		oldID := archive.Actions[index].ID
+		if strings.TrimSpace(oldID) == "" {
+			return fmt.Errorf("action %d: action id is required", index+1)
+		}
+		if _, exists := actionIDs[oldID]; exists {
+			return fmt.Errorf("duplicate action id %q", oldID)
+		}
+		actionIDs[oldID] = uuid.NewString()
+	}
+
+	eventIDs := make(map[string]struct{}, len(archive.EventRules))
+	for index := range archive.EventRules {
+		rule := &archive.EventRules[index]
+		oldID := rule.ID
+		if strings.TrimSpace(oldID) == "" {
+			return fmt.Errorf("event rule %d: event rule id is required", index+1)
+		}
+		if _, exists := eventIDs[oldID]; exists {
+			return fmt.Errorf("duplicate event rule id %q", oldID)
+		}
+		eventIDs[oldID] = struct{}{}
+		for _, actionID := range append(append([]string{}, rule.AllActionIDs...), rule.RandomActionIDs...) {
+			if _, exists := actionIDs[actionID]; !exists {
+				return fmt.Errorf("event rule %q references missing action %q", oldID, actionID)
+			}
+		}
+	}
+
+	timerIDs := make(map[string]struct{}, len(archive.Timers))
+	for index := range archive.Timers {
+		timer := &archive.Timers[index]
+		oldID := timer.ID
+		if strings.TrimSpace(oldID) == "" {
+			return fmt.Errorf("timer %d: timer id is required", index+1)
+		}
+		if _, exists := timerIDs[oldID]; exists {
+			return fmt.Errorf("duplicate timer id %q", oldID)
+		}
+		timerIDs[oldID] = struct{}{}
+		if _, exists := actionIDs[timer.ActionID]; !exists {
+			return fmt.Errorf("timer %q references missing action %q", oldID, timer.ActionID)
+		}
+	}
+
+	for index := range archive.Actions {
+		archive.Actions[index].ID = actionIDs[archive.Actions[index].ID]
+	}
+	for index := range archive.EventRules {
+		rule := &archive.EventRules[index]
+		rule.ID = uuid.NewString()
+		for actionIndex, actionID := range rule.AllActionIDs {
+			rule.AllActionIDs[actionIndex] = actionIDs[actionID]
+		}
+		for actionIndex, actionID := range rule.RandomActionIDs {
+			rule.RandomActionIDs[actionIndex] = actionIDs[actionID]
+		}
+	}
+	for index := range archive.Timers {
+		archive.Timers[index].ID = uuid.NewString()
+		archive.Timers[index].ActionID = actionIDs[archive.Timers[index].ActionID]
+	}
+	return nil
+}
+
 func applyIntegrationCredentials(settings *domain.SetupSettings, credentials localsecrets.IntegrationCredentials) {
 	settings.OBSPassword = credentials.OBSPassword
 	settings.StreamerbotPassword = credentials.StreamerbotPassword
@@ -1895,26 +1962,24 @@ func (s *Service) ImportSettings(ctx context.Context, path string) (domain.Impor
 	if err := decoder.Decode(&archive); err != nil {
 		return result, fmt.Errorf("decode configuration: %w", err)
 	}
+	var trailing interface{}
+	if err := decoder.Decode(&trailing); !errors.Is(err, io.EOF) {
+		return result, errors.New("configuration file contains trailing data")
+	}
+	currentSetup, err := s.store.SetupSettings(ctx)
+	if err != nil {
+		return result, err
+	}
+	archive.Setup.TikTokUsername = currentSetup.TikTokUsername
+	archive.Setup.PublicOverlayURL = currentSetup.PublicOverlayURL
 	clearIntegrationCredentials(&archive.Setup)
 	for index := range archive.Actions {
 		if actionHasEffect(archive.Actions[index], domain.EffectKeystroke) || actionHasEffect(archive.Actions[index], domain.EffectMinecraft) {
 			archive.Actions[index].Enabled = false
 		}
 	}
-	currentSetup, err := s.store.SetupSettings(ctx)
-	if err != nil {
-		return result, err
-	}
-	archive.Setup.PublicOverlayURL = currentSetup.PublicOverlayURL
-	archive.Setup.TikTokUsername = accesscontrol.NormalizeTikTokUsername(archive.Setup.TikTokUsername)
-	if archive.Setup.TikTokUsername != "" {
-		if err := s.requireTikTokUsernameAccess(ctx, archive.Setup.TikTokUsername); err != nil {
-			return result, err
-		}
-	}
-	var trailing interface{}
-	if err := decoder.Decode(&trailing); !errors.Is(err, io.EOF) {
-		return result, errors.New("configuration file contains trailing data")
+	if err := remapImportedArchiveIDs(&archive); err != nil {
+		return result, fmt.Errorf("prepare configuration import: %w", err)
 	}
 	if err := s.store.ImportConfig(ctx, archive, tiktok.Capabilities()); err != nil {
 		return result, err

@@ -781,6 +781,8 @@ func (s *Store) ExportConfig(ctx context.Context) (domain.ConfigArchive, error) 
 	if archive.Setup, err = s.SetupSettings(ctx); err != nil {
 		return archive, err
 	}
+	archive.Setup.TikTokUsername = ""
+	archive.Setup.PublicOverlayURL = ""
 	archive.Setup.OBSPassword = ""
 	archive.Setup.StreamerbotPassword = ""
 	archive.Setup.MinecraftKey = ""

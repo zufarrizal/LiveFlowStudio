@@ -1041,6 +1041,13 @@ func TestServiceExportsAndImportsConfigurationOnly(t *testing.T) {
 			t.Fatalf("export contains forbidden runtime data %q", forbidden)
 		}
 	}
+	var exported domain.ConfigArchive
+	if err := json.Unmarshal(data, &exported); err != nil {
+		t.Fatal(err)
+	}
+	if exported.Setup.TikTokUsername != "" || exported.Setup.PublicOverlayURL != "" {
+		t.Fatalf("export leaked account identity: %+v", exported.Setup)
+	}
 	if err := service.DeleteAction(ctx, action.ID); err != nil {
 		t.Fatal(err)
 	}
@@ -1052,6 +1059,97 @@ func TestServiceExportsAndImportsConfigurationOnly(t *testing.T) {
 	loaded, _ := service.SetupSettings(ctx)
 	if result.Actions != 1 || len(actions) != 1 || loaded.CurrencyName != "Stars" {
 		t.Fatalf("import mismatch: result=%+v actions=%d settings=%+v", result, len(actions), loaded)
+	}
+}
+
+func TestImportSettingsAcrossAccountsPreservesTargetIdentityAndRemapsIDs(t *testing.T) {
+	directory := t.TempDir()
+	service, err := NewWithOptions(context.Background(), nil, Options{
+		DatabasePath: filepath.Join(directory, "app.db"), OverlayAddress: "127.0.0.1:0",
+	})
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer service.Close()
+	ctx := context.Background()
+
+	if _, err := service.store.SetAccountOwner(ctx, "owner-a"); err != nil {
+		t.Fatal(err)
+	}
+	sourceSetup := domain.DefaultSetupSettings()
+	sourceSetup.TikTokUsername = "creator_a"
+	sourceSetup.CurrencyName = "Source Stars"
+	sourceSetup.PublicOverlayURL = "https://source.example.com"
+	if _, err := service.store.SaveSetupSettings(ctx, sourceSetup); err != nil {
+		t.Fatal(err)
+	}
+	sourceAction, err := service.SaveAction(ctx, domain.Action{
+		Name: "Portable Alert", Enabled: true, Effects: []domain.EffectType{domain.EffectAlert},
+		Screen: 1, Duration: 1, Volume: 100,
+	})
+	if err != nil {
+		t.Fatal(err)
+	}
+	if _, err := service.SaveEventRule(ctx, domain.EventRule{
+		Active: true, Audience: domain.AudienceEveryone, Trigger: domain.TriggerFollow,
+		AllActionIDs: []string{sourceAction.ID},
+	}); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := service.SaveTimer(ctx, domain.TimerRule{Active: true, Interval: 5, ActionID: sourceAction.ID}); err != nil {
+		t.Fatal(err)
+	}
+	exportPath, err := service.ExportSettings(ctx, filepath.Join(directory, "portable.json"))
+	if err != nil {
+		t.Fatal(err)
+	}
+
+	if _, err := service.store.SetAccountOwner(ctx, "owner-b"); err != nil {
+		t.Fatal(err)
+	}
+	targetSetup := domain.DefaultSetupSettings()
+	targetSetup.TikTokUsername = "creator_b"
+	targetSetup.PublicOverlayURL = "https://target.example.com"
+	if _, err := service.store.SaveSetupSettings(ctx, targetSetup); err != nil {
+		t.Fatal(err)
+	}
+	result, err := service.ImportSettings(ctx, exportPath)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if result.Actions != 1 || result.EventRules != 1 || result.Timers != 1 {
+		t.Fatalf("unexpected import result: %+v", result)
+	}
+
+	loadedSetup, err := service.store.SetupSettings(ctx)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if loadedSetup.TikTokUsername != "creator_b" || loadedSetup.PublicOverlayURL != "https://target.example.com" || loadedSetup.CurrencyName != "Source Stars" {
+		t.Fatalf("target account identity was not preserved: %+v", loadedSetup)
+	}
+	loadedActions, err := service.ListActions(ctx)
+	if err != nil || len(loadedActions) != 1 {
+		t.Fatalf("unexpected target Actions: actions=%+v err=%v", loadedActions, err)
+	}
+	if loadedActions[0].ID == sourceAction.ID {
+		t.Fatal("import reused the source Action ID")
+	}
+	loadedRules, err := service.ListEventRules(ctx)
+	if err != nil || len(loadedRules) != 1 || len(loadedRules[0].AllActionIDs) != 1 || loadedRules[0].AllActionIDs[0] != loadedActions[0].ID {
+		t.Fatalf("import did not remap Event Action references: rules=%+v err=%v", loadedRules, err)
+	}
+	loadedTimers, err := service.ListTimers(ctx)
+	if err != nil || len(loadedTimers) != 1 || loadedTimers[0].ActionID != loadedActions[0].ID {
+		t.Fatalf("import did not remap Timer Action references: timers=%+v err=%v", loadedTimers, err)
+	}
+
+	if _, err := service.store.SetAccountOwner(ctx, "owner-a"); err != nil {
+		t.Fatal(err)
+	}
+	sourceActions, err := service.ListActions(ctx)
+	if err != nil || len(sourceActions) != 1 || sourceActions[0].ID != sourceAction.ID {
+		t.Fatalf("source account configuration changed: actions=%+v err=%v", sourceActions, err)
 	}
 }
 
