@@ -6,7 +6,7 @@ import (
 	"encoding/json"
 	"errors"
 
-	"github.com/danieljoos/wincred"
+	"LiveFlowStudio/internal/wincredstore"
 )
 
 const adminCredentialTarget = "LiveFlowAdmin/SupabaseSecret"
@@ -16,15 +16,15 @@ type windowsConfigVault struct{}
 func newConfigVault() configVault { return &windowsConfigVault{} }
 
 func (*windowsConfigVault) Load() (adminCredential, error) {
-	stored, err := wincred.GetGenericCredential(adminCredentialTarget)
-	if errors.Is(err, wincred.ErrElementNotFound) {
+	stored, err := wincredstore.Load(adminCredentialTarget)
+	if errors.Is(err, wincredstore.ErrNotFound) {
 		return adminCredential{}, errConfigNotFound
 	}
 	if err != nil {
 		return adminCredential{}, err
 	}
 	var value adminCredential
-	if err := json.Unmarshal(stored.CredentialBlob, &value); err != nil {
+	if err := json.Unmarshal(stored.Value, &value); err != nil {
 		return adminCredential{}, err
 	}
 	return value, nil
@@ -35,21 +35,9 @@ func (*windowsConfigVault) Save(value adminCredential) error {
 	if err != nil {
 		return err
 	}
-	stored := wincred.NewGenericCredential(adminCredentialTarget)
-	stored.UserName = "LiveFlow Admin"
-	stored.CredentialBlob = encoded
-	stored.Persist = wincred.PersistLocalMachine
-	stored.Comment = "LiveFlow Admin Supabase secret"
-	return stored.Write()
+	return wincredstore.Save(adminCredentialTarget, "LiveFlow Admin", "LiveFlow Admin Supabase secret", encoded)
 }
 
 func (*windowsConfigVault) Delete() error {
-	stored, err := wincred.GetGenericCredential(adminCredentialTarget)
-	if errors.Is(err, wincred.ErrElementNotFound) {
-		return nil
-	}
-	if err != nil {
-		return err
-	}
-	return stored.Delete()
+	return wincredstore.Delete(adminCredentialTarget)
 }

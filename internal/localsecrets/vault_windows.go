@@ -8,7 +8,7 @@ import (
 	"errors"
 	"strings"
 
-	"github.com/danieljoos/wincred"
+	"LiveFlowStudio/internal/wincredstore"
 )
 
 const legacyIntegrationCredentialTarget = "LiveFlowStudio/IntegrationCredentials"
@@ -27,27 +27,24 @@ func integrationCredentialTarget(ownerID string) string {
 
 func (*credentialVault) Load(ownerID string) (IntegrationCredentials, error) {
 	target := integrationCredentialTarget(ownerID)
-	credential, err := wincred.GetGenericCredential(target)
-	if errors.Is(err, wincred.ErrElementNotFound) && strings.TrimSpace(ownerID) == "local" {
-		credential, err = wincred.GetGenericCredential(legacyIntegrationCredentialTarget)
+	credential, err := wincredstore.Load(target)
+	if errors.Is(err, wincredstore.ErrNotFound) && strings.TrimSpace(ownerID) == "local" {
+		credential, err = wincredstore.Load(legacyIntegrationCredentialTarget)
 		if err == nil {
-			credential.TargetName = target
-			if writeErr := credential.Write(); writeErr != nil {
+			if writeErr := wincredstore.Save(target, credential.Username, credential.Comment, credential.Value); writeErr != nil {
 				return IntegrationCredentials{}, writeErr
 			}
-			if legacy, legacyErr := wincred.GetGenericCredential(legacyIntegrationCredentialTarget); legacyErr == nil {
-				_ = legacy.Delete()
-			}
+			_ = wincredstore.Delete(legacyIntegrationCredentialTarget)
 		}
 	}
-	if errors.Is(err, wincred.ErrElementNotFound) {
+	if errors.Is(err, wincredstore.ErrNotFound) {
 		return IntegrationCredentials{}, ErrNotFound
 	}
 	if err != nil {
 		return IntegrationCredentials{}, err
 	}
 	var value IntegrationCredentials
-	if err := json.Unmarshal(credential.CredentialBlob, &value); err != nil {
+	if err := json.Unmarshal(credential.Value, &value); err != nil {
 		return IntegrationCredentials{}, err
 	}
 	return value, nil
@@ -61,21 +58,14 @@ func (*credentialVault) Save(ownerID string, value IntegrationCredentials) error
 	if err != nil {
 		return err
 	}
-	credential := wincred.NewGenericCredential(integrationCredentialTarget(ownerID))
-	credential.UserName = "LiveFlow account " + strings.TrimSpace(ownerID)
-	credential.CredentialBlob = encoded
-	credential.Persist = wincred.PersistLocalMachine
-	credential.Comment = "LiveFlow Studio OBS, Streamer.bot, and Minecraft credentials"
-	return credential.Write()
+	return wincredstore.Save(
+		integrationCredentialTarget(ownerID),
+		"LiveFlow account "+strings.TrimSpace(ownerID),
+		"LiveFlow Studio OBS, Streamer.bot, and Minecraft credentials",
+		encoded,
+	)
 }
 
 func (*credentialVault) Delete(ownerID string) error {
-	credential, err := wincred.GetGenericCredential(integrationCredentialTarget(ownerID))
-	if errors.Is(err, wincred.ErrElementNotFound) {
-		return nil
-	}
-	if err != nil {
-		return err
-	}
-	return credential.Delete()
+	return wincredstore.Delete(integrationCredentialTarget(ownerID))
 }
