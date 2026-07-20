@@ -4,7 +4,7 @@ import {
   faBolt, faCommentDots, faFaceSmile, faGift, faHeart, faRightToBracket, faShareNodes, faStar, faTerminal, faUserPlus, faUsers,
 } from '@fortawesome/free-solid-svg-icons';
 import type {IconDefinition} from '@fortawesome/fontawesome-svg-core';
-import {Check, ChevronDown, Clipboard, LoaderCircle, Pencil, Plus, RefreshCw, Save, Search, ShieldAlert, Trash2, X} from 'lucide-react';
+import {Check, ChevronDown, Clipboard, Copy, LoaderCircle, Pencil, Plus, RefreshCw, Save, Search, ShieldAlert, Trash2, X} from 'lucide-react';
 import './App.css';
 import {ActionEditorModal} from './components/ActionEditorModal';
 import {AppShell} from './components/AppShell';
@@ -144,6 +144,16 @@ const auditEventTime = (value: string): string => {
   return Number.isNaN(date.getTime()) ? '--:--:--' : date.toLocaleTimeString('id-ID', {hour12: false});
 };
 
+const duplicateActionName = (name: string, actions: ActionItem[]): string => {
+  const usedNames = new Set(actions.map((action) => action.name.trim().toLocaleLowerCase()));
+  for (let copyNumber = 1; copyNumber < 10000; copyNumber += 1) {
+    const suffix = copyNumber === 1 ? ' (Copy)' : ` (Copy ${copyNumber})`;
+    const candidate = `${name.trim().slice(0, Math.max(1, 100 - suffix.length)).trimEnd()}${suffix}`;
+    if (!usedNames.has(candidate.toLocaleLowerCase())) return candidate;
+  }
+  return `${name.trim().slice(0, 89).trimEnd()} (Duplicate)`;
+};
+
 function ActionsEventsPage({auditEvents, notify}: {auditEvents: TikTokAuditEvent[]; notify: (title: string, detail: string) => void}) {
   const [enabled, setEnabled] = useState(true);
   const [presets, setPresets] = useState<ActionPreset[]>([]);
@@ -161,6 +171,7 @@ function ActionsEventsPage({auditEvents, notify}: {auditEvents: TikTokAuditEvent
   const [actionSearch, setActionSearch] = useState('');
   const [eventSearch, setEventSearch] = useState('');
   const [actionEditor, setActionEditor] = useState<ActionItem | 'new' | null>(null);
+  const [duplicatingAction, setDuplicatingAction] = useState('');
   const [eventEditor, setEventEditor] = useState<EventRule | 'new' | null>(null);
   const [gift, setGift] = useState('');
   const [simulatorCatalog, setSimulatorCatalog] = useState<TikTokEventCatalog>(emptyCatalog);
@@ -196,11 +207,23 @@ function ActionsEventsPage({auditEvents, notify}: {auditEvents: TikTokAuditEvent
     return indexed;
   }, [simulatorCatalog.gifts]);
   const giftForCondition = (condition: string) => giftCatalogByCondition.get(condition) || giftCatalogByCondition.get(condition.trim().toLowerCase());
-  const filteredActions = useMemo(() => actions.filter((action) => `${action.name} ${action.description}`.toLowerCase().includes(actionSearch.toLowerCase())), [actions, actionSearch]);
+  const filteredActions = useMemo(() => actions
+    .filter((action) => `${action.name} ${action.description}`.toLowerCase().includes(actionSearch.toLowerCase()))
+    .sort((left, right) => left.name.localeCompare(right.name, undefined, {numeric: true, sensitivity: 'base'})), [actions, actionSearch]);
+  const eventCoinValue = (event: EventRule): number => {
+    if (event.trigger === 'gift-minimum') {
+      const minimum = Number.parseInt(event.condition, 10);
+      return Number.isFinite(minimum) ? Math.max(0, minimum) : Number.MAX_SAFE_INTEGER;
+    }
+    if (event.trigger === 'gift-specific') return giftForCondition(event.condition)?.coins ?? Number.MAX_SAFE_INTEGER;
+    return 0;
+  };
   const filteredEvents = useMemo(() => events.filter((event) => {
     const giftName = event.trigger === 'gift-specific' ? giftCatalogByCondition.get(event.condition)?.name || giftCatalogByCondition.get(event.condition.trim().toLowerCase())?.name || '' : '';
     return `${audienceLabels[event.audience]} ${triggerLabels[event.trigger]} ${event.condition} ${giftName}`.toLowerCase().includes(eventSearch.toLowerCase());
-  }), [events, eventSearch, giftCatalogByCondition]);
+  }).sort((left, right) => eventCoinValue(left) - eventCoinValue(right)
+    || triggerLabels[left.trigger].localeCompare(triggerLabels[right.trigger], undefined, {sensitivity: 'base'})
+    || left.condition.localeCompare(right.condition, undefined, {numeric: true, sensitivity: 'base'})), [events, eventSearch, giftCatalogByCondition]);
   const simulatorGifts = useMemo(() => [...simulatorCatalog.gifts].sort((left, right) => left.coins - right.coins || left.name.localeCompare(right.name) || left.id.localeCompare(right.id)), [simulatorCatalog.gifts]);
   const actionName = (id: string) => actions.find((action) => action.id === id)?.name ?? 'Unknown Action';
   const eventTrigger = (event: EventRule) => {
@@ -435,6 +458,28 @@ function ActionsEventsPage({auditEvents, notify}: {auditEvents: TikTokAuditEvent
       notify('Action was not deleted', error instanceof Error ? error.message : String(error));
     }
   };
+  const duplicateAction = async (action: ActionItem) => {
+    if (duplicatingAction) return;
+    setDuplicatingAction(action.id);
+    try {
+      const duplicate: ActionItem = {
+        ...action,
+        id: crypto.randomUUID(),
+        name: duplicateActionName(action.name, actions),
+        effectSettings: action.effectSettings ? {...action.effectSettings} : undefined,
+        createdAt: undefined,
+        updatedAt: undefined,
+      };
+      const saved = hasWailsRuntime() ? fromBackendAction(await SaveAction(new domain.Action(duplicate))) : duplicate;
+      upsertAction(saved);
+      await refreshPresetSummary();
+      notify('Action duplicated', saved.name);
+    } catch (error) {
+      notify('Action was not duplicated', error instanceof Error ? error.message : String(error));
+    } finally {
+      setDuplicatingAction('');
+    }
+  };
   const deleteEvent = async (event: EventRule) => {
     try {
       if (hasWailsRuntime()) await DeleteEventRule(event.id);
@@ -530,7 +575,7 @@ function ActionsEventsPage({auditEvents, notify}: {auditEvents: TikTokAuditEvent
           </div>
           <div className="data-grid action-grid">
             <table><thead><tr><th/><th>Name</th><th>Screen</th><th>Duration (sec.)</th><th>Points +/-</th><th>Animation</th><th>Picture</th><th>Sound</th><th>Video</th><th>Description</th><th/></tr></thead>
-              <tbody>{filteredActions.map((action) => <tr key={action.id}><td><input aria-label={`Enable ${action.name}`} type="checkbox" checked={action.enabled} onChange={(e) => void toggleAction(action, e.target.checked)}/></td><td>{action.name}</td><td>{usesOverlayScreen(action.effects) ? action.screen : 'Local PC'}</td><td>{action.duration}</td><td>{action.pointsAdd ? `+${action.pointsAdd}` : action.pointsRemove ? `-${action.pointsRemove}` : ''}</td><td>{action.effects.includes('animation') ? '✓' : ''}</td><td>{action.effects.includes('picture') ? '✓' : ''}</td><td>{action.effects.includes('audio') ? '✓' : ''}</td><td>{action.effects.some((e) => e === 'video' || e === 'youtube') ? '✓' : ''}</td><td>{action.description}</td><td><span className="row-buttons"><button aria-label={`Edit ${action.name}`} onClick={() => setActionEditor(action)} type="button"><Pencil size={15}/></button><button aria-label={`Delete ${action.name}`} onClick={() => void deleteAction(action)} type="button"><Trash2 size={15}/></button></span></td></tr>)}</tbody>
+              <tbody>{filteredActions.map((action) => <tr key={action.id}><td><input aria-label={`Enable ${action.name}`} type="checkbox" checked={action.enabled} onChange={(e) => void toggleAction(action, e.target.checked)}/></td><td>{action.name}</td><td>{usesOverlayScreen(action.effects) ? action.screen : 'Local PC'}</td><td>{action.duration}</td><td>{action.pointsAdd ? `+${action.pointsAdd}` : action.pointsRemove ? `-${action.pointsRemove}` : ''}</td><td>{action.effects.includes('animation') ? '✓' : ''}</td><td>{action.effects.includes('picture') ? '✓' : ''}</td><td>{action.effects.includes('audio') ? '✓' : ''}</td><td>{action.effects.some((e) => e === 'video' || e === 'youtube') ? '✓' : ''}</td><td>{action.description}</td><td><span className="row-buttons"><button aria-label={`Edit ${action.name}`} onClick={() => setActionEditor(action)} type="button"><Pencil size={15}/></button><button aria-label={`Duplicate ${action.name}`} disabled={Boolean(duplicatingAction)} onClick={() => void duplicateAction(action)} title="Duplicate Action" type="button">{duplicatingAction === action.id ? <LoaderCircle className="spin" size={15}/> : <Copy size={15}/>}</button><button aria-label={`Delete ${action.name}`} onClick={() => void deleteAction(action)} type="button"><Trash2 size={15}/></button></span></td></tr>)}</tbody>
             </table>
             {!filteredActions.length && <div className="grid-empty">{loadingConfiguration ? 'Loading Actions from SQLite...' : actionSearch ? 'No matching Actions' : 'No Actions defined'}</div>}
           </div>

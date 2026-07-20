@@ -267,6 +267,7 @@
 .row-buttons { height: 100%; display: flex; align-items: center; justify-content: center; gap: 2px; }
 .row-buttons button, .table-delete { width: 27px; height: 27px; display: grid; place-items: center; border: 0; color: #aaa; background: transparent; cursor: pointer; }
 .row-buttons button:hover, .table-delete:hover { color: white; background: #3b3b3b; }
+.row-buttons button:disabled { opacity: .45; cursor: not-allowed; }
 
 .overlay-table { margin-top: 17px; }
 .overlay-table th:nth-child(1) { width: 17%; }.overlay-table th:nth-child(2) { width: 51%; }.overlay-table th:nth-child(3) { width: 20%; }.overlay-table th:nth-child(4) { width: 12%; }
