@@ -596,11 +596,7 @@ func TestOverlayGalleryMirrorsRealtimeEventsWithProfilePhotos(t *testing.T) {
 }
 
 func TestHistoricalLikesSeedTopLikerWithoutChangingGoalProgress(t *testing.T) {
-	service, err := NewWithOptions(context.Background(), nil, Options{DatabasePath: filepath.Join(t.TempDir(), "historical-widget-state.db"), OverlayAddress: "127.0.0.1:0"})
-	if err != nil {
-		t.Fatal(err)
-	}
-	defer service.Close()
+	service := newTestService(t, nil, nil)
 	service.ingest <- domain.NormalizedEvent{
 		ProviderMessageID: 9, Trigger: domain.TriggerLikes, LikeCount: 350, LikeTotal: 1_000_000, Historical: true,
 		User: domain.UserContext{ID: "200", UniqueID: "historical_liker", Nickname: "Historical Liker", AvatarURL: "https://example.com/liker.jpg"},
@@ -657,14 +653,9 @@ func TestGiftCatalogImageURLIsReplacedWithLocalMediaURL(t *testing.T) {
 	defer imageServer.Close()
 
 	directory := t.TempDir()
-	service, err := NewWithOptions(context.Background(), nil, Options{
-		DatabasePath:   filepath.Join(directory, "gift-cache.db"),
-		OverlayAddress: "127.0.0.1:0",
+	service := newTestService(t, nil, func(options *Options) {
+		options.DatabasePath = filepath.Join(directory, "gift-cache.db")
 	})
-	if err != nil {
-		t.Fatal(err)
-	}
-	defer service.Close()
 
 	localized := service.localizeGiftImages(context.Background(), []domain.TikTokCatalogItem{{
 		ID: "5655", Name: "Rose", Coins: 1, ImageURL: imageServer.URL + "/rose.png",
@@ -688,7 +679,7 @@ func TestGiftCatalogImageURLIsReplacedWithLocalMediaURL(t *testing.T) {
 
 func TestAudioEffectPublishesPlaybackToDesktopApp(t *testing.T) {
 	audioEvents := make(chan localAudioPlayback, 1)
-	service, err := NewWithOptions(context.Background(), func(topic string, data interface{}) {
+	service := newTestService(t, func(topic string, data interface{}) {
 		if topic != "local.audio.play" {
 			return
 		}
@@ -696,14 +687,7 @@ func TestAudioEffectPublishesPlaybackToDesktopApp(t *testing.T) {
 		if ok {
 			audioEvents <- playback
 		}
-	}, Options{
-		DatabasePath:   filepath.Join(t.TempDir(), "audio.db"),
-		OverlayAddress: "127.0.0.1:0",
-	})
-	if err != nil {
-		t.Fatal(err)
-	}
-	defer service.Close()
+	}, nil)
 
 	if err := os.MkdirAll(service.audioDirectory, 0o700); err != nil {
 		t.Fatal(err)
@@ -815,14 +799,11 @@ func TestServicePublishesOnlyThroughCloudflareRealtime(t *testing.T) {
 	}))
 	defer server.Close()
 
-	service, err := NewWithOptions(context.Background(), nil, Options{
-		DatabasePath: filepath.Join(t.TempDir(), "realtime.db"), OverlayAddress: "127.0.0.1:0",
-		SupabaseURL: server.URL, SupabasePublishableKey: "publishable-test-key", CloudOverlayURL: server.URL,
+	service := newTestService(t, nil, func(options *Options) {
+		options.SupabaseURL = server.URL
+		options.SupabasePublishableKey = "publishable-test-key"
+		options.CloudOverlayURL = server.URL
 	})
-	if err != nil {
-		t.Fatal(err)
-	}
-	defer service.Close()
 	if err := service.ConfigureCloudAuth(context.Background(), "publisher-secret", "user-1", "waletagensi"); err != nil {
 		t.Fatal(err)
 	}
@@ -882,14 +863,10 @@ func TestSupabaseControlsSavedTikTokUsername(t *testing.T) {
 	}))
 	defer server.Close()
 
-	service, err := NewWithOptions(context.Background(), nil, Options{
-		DatabasePath: filepath.Join(t.TempDir(), "access.db"), OverlayAddress: "127.0.0.1:0",
-		SupabaseURL: server.URL, SupabasePublishableKey: "publishable-test-key",
+	service := newTestService(t, nil, func(options *Options) {
+		options.SupabaseURL = server.URL
+		options.SupabasePublishableKey = "publishable-test-key"
 	})
-	if err != nil {
-		t.Fatal(err)
-	}
-	defer service.Close()
 
 	settings := domain.DefaultSetupSettings()
 	settings.TikTokUsername = "@WaletAgensi"
@@ -922,13 +899,7 @@ func TestSupabaseControlsSavedTikTokUsername(t *testing.T) {
 }
 
 func TestDisconnectKeepsStartupGiftCatalogInMemory(t *testing.T) {
-	service, err := NewWithOptions(context.Background(), nil, Options{
-		DatabasePath: filepath.Join(t.TempDir(), "app.db"), OverlayAddress: "127.0.0.1:0",
-	})
-	if err != nil {
-		t.Fatal(err)
-	}
-	defer service.Close()
+	service := newTestService(t, nil, nil)
 	service.mu.Lock()
 	service.live = true
 	service.liveUsername = "creator"
@@ -946,14 +917,7 @@ func TestDisconnectKeepsStartupGiftCatalogInMemory(t *testing.T) {
 }
 
 func TestServiceSimulatesSelectedGiftUsingTransientCatalogMetadata(t *testing.T) {
-	service, err := NewWithOptions(context.Background(), nil, Options{
-		DatabasePath: filepath.Join(t.TempDir(), "app.db"), OverlayAddress: "127.0.0.1:0",
-	})
-	if err != nil {
-		t.Fatal(err)
-	}
-	defer service.Close()
-	authorizeServiceForTest(t, service)
+	service := newAuthorizedTestService(t, nil, nil)
 
 	service.observeCatalog(domain.NormalizedEvent{
 		SessionID: "room-1", Trigger: domain.TriggerGiftSpecific, GiftID: 777,
@@ -990,14 +954,7 @@ func TestServiceSimulatesSelectedGiftUsingTransientCatalogMetadata(t *testing.T)
 }
 
 func TestServiceExecutesActionDirectly(t *testing.T) {
-	service, err := NewWithOptions(context.Background(), nil, Options{
-		DatabasePath: filepath.Join(t.TempDir(), "app.db"), OverlayAddress: "127.0.0.1:0",
-	})
-	if err != nil {
-		t.Fatal(err)
-	}
-	defer service.Close()
-	authorizeServiceForTest(t, service)
+	service := newAuthorizedTestService(t, nil, nil)
 
 	action, err := service.SaveAction(context.Background(), domain.Action{
 		Name: "Direct Preview", Enabled: true, Effects: []domain.EffectType{domain.EffectAlert},
@@ -1053,14 +1010,7 @@ func TestSimulatedGiftExecutesMinecraftCommandEndToEnd(t *testing.T) {
 		t.Fatal(err)
 	}
 
-	service, err := NewWithOptions(context.Background(), nil, Options{
-		DatabasePath: filepath.Join(t.TempDir(), "app.db"), OverlayAddress: "127.0.0.1:0",
-	})
-	if err != nil {
-		t.Fatal(err)
-	}
-	defer service.Close()
-	authorizeServiceForTest(t, service)
+	service := newAuthorizedTestService(t, nil, nil)
 	settings := domain.DefaultSetupSettings()
 	settings.MinecraftAddress = host
 	settings.MinecraftPort = port
@@ -1114,13 +1064,10 @@ func TestIntegrationCredentialsMigrateOutOfSQLiteAndExports(t *testing.T) {
 	_ = repository.Close()
 
 	vault := localsecrets.NewMemoryVault()
-	service, err := NewWithOptions(context.Background(), nil, Options{
-		DatabasePath: databasePath, OverlayAddress: "127.0.0.1:0", IntegrationVault: vault,
+	service := newTestService(t, nil, func(options *Options) {
+		options.DatabasePath = databasePath
+		options.IntegrationVault = vault
 	})
-	if err != nil {
-		t.Fatal(err)
-	}
-	defer service.Close()
 	loaded, err := service.SetupSettings(context.Background())
 	if err != nil {
 		t.Fatal(err)
@@ -1182,15 +1129,12 @@ func TestAuthenticatedAccountsUseSeparateSetupGoalsScreensAndCredentials(t *test
 	defer server.Close()
 
 	vault := localsecrets.NewMemoryVault()
-	service, err := NewWithOptions(context.Background(), nil, Options{
-		DatabasePath: filepath.Join(t.TempDir(), "account-runtime.db"), OverlayAddress: "127.0.0.1:0",
-		SupabaseURL: server.URL, SupabasePublishableKey: "publishable-test-key", CloudOverlayURL: server.URL,
-		IntegrationVault: vault,
+	service := newTestService(t, nil, func(options *Options) {
+		options.SupabaseURL = server.URL
+		options.SupabasePublishableKey = "publishable-test-key"
+		options.CloudOverlayURL = server.URL
+		options.IntegrationVault = vault
 	})
-	if err != nil {
-		t.Fatal(err)
-	}
-	defer service.Close()
 
 	if err := service.ConfigureCloudAuth(context.Background(), "token-one", "user-one", "creator_one"); err != nil {
 		t.Fatal(err)
@@ -1268,11 +1212,9 @@ func TestAuthenticatedAccountsUseSeparateSetupGoalsScreensAndCredentials(t *test
 
 func TestServiceExportsAndImportsConfigurationOnly(t *testing.T) {
 	directory := t.TempDir()
-	service, err := NewWithOptions(context.Background(), nil, Options{DatabasePath: filepath.Join(directory, "app.db"), OverlayAddress: "127.0.0.1:0"})
-	if err != nil {
-		t.Fatal(err)
-	}
-	defer service.Close()
+	service := newTestService(t, nil, func(options *Options) {
+		options.DatabasePath = filepath.Join(directory, "app.db")
+	})
 	ctx := context.Background()
 	settings := domain.DefaultSetupSettings()
 	settings.CurrencyName = "Stars"
@@ -1320,13 +1262,9 @@ func TestServiceExportsAndImportsConfigurationOnly(t *testing.T) {
 
 func TestImportSettingsAcrossAccountsPreservesTargetIdentityAndRemapsIDs(t *testing.T) {
 	directory := t.TempDir()
-	service, err := NewWithOptions(context.Background(), nil, Options{
-		DatabasePath: filepath.Join(directory, "app.db"), OverlayAddress: "127.0.0.1:0",
+	service := newTestService(t, nil, func(options *Options) {
+		options.DatabasePath = filepath.Join(directory, "app.db")
 	})
-	if err != nil {
-		t.Fatal(err)
-	}
-	defer service.Close()
 	ctx := context.Background()
 
 	if _, err := service.store.SetAccountOwner(ctx, "owner-a"); err != nil {
@@ -1438,15 +1376,9 @@ func TestEventCatalogStaysInMemory(t *testing.T) {
 }
 
 func TestRefreshEventCatalogRequiresUsernameSavedOnSetup(t *testing.T) {
-	service, err := NewWithOptions(context.Background(), nil, Options{
-		DatabasePath: filepath.Join(t.TempDir(), "catalog.db"), OverlayAddress: "127.0.0.1:0",
-	})
-	if err != nil {
-		t.Fatal(err)
-	}
-	defer service.Close()
+	service := newTestService(t, nil, nil)
 
-	_, err = service.RefreshEventCatalog(context.Background())
+	_, err := service.RefreshEventCatalog(context.Background())
 	if err == nil || !strings.Contains(err.Error(), "enter and save it on Setup") {
 		t.Fatalf("expected Setup username error, got %v", err)
 	}
