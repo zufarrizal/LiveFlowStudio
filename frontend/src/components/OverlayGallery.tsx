@@ -1,10 +1,11 @@
 import {useEffect, useState, type CSSProperties} from 'react';
-import {Clipboard, LoaderCircle, Play, Save, Settings2} from 'lucide-react';
+import {LoaderCircle} from 'lucide-react';
 import {EventsOn} from '../../wailsjs/runtime/runtime';
 import {ListOverlayWidgetStates, ListOverlayWidgets, SaveOverlayWidget, TestOverlayWidget} from '../../wailsjs/go/main/App';
 import {domain} from '../../wailsjs/go/models';
 import type {OverlayWidgetEntry, OverlayWidgetKind, OverlayWidgetSettings, OverlayWidgetState} from '../types';
 import {Modal} from './Modal';
+import {OverlayCardHeading, OverlayColorField, OverlayModalFooter, OverlayURLControls} from './OverlayControls';
 
 type WidgetSettings = OverlayWidgetSettings;
 
@@ -119,13 +120,8 @@ export function OverlayGallery({goalURL, onNotify}: {goalURL: string; onNotify: 
         const url = widgetURL(goalURL || current.url, widget.kind);
         const dirty = JSON.stringify(current) !== JSON.stringify(savedSettings[widget.kind]);
         return <section className="overlay-widget-card" id={`widget-${widget.kind}`} key={widget.kind}>
-          <div className="overlay-widget-copy"><div className="overlay-widget-heading"><h2>{widget.title}</h2><label className="goal-active-toggle"><input type="checkbox" checked={current.active} onChange={(event) => setSettings((old) => ({...old, [widget.kind]: {...old[widget.kind], active: event.target.checked}}))}/><span>{current.active ? 'Active' : 'Non-active'}</span></label><button className="goal-save-button" disabled={!dirty || saving === widget.kind} onClick={() => void saveSettings(widget.kind, current)} type="button">{saving === widget.kind ? <LoaderCircle className="spin" size={15}/> : <Save size={15}/>} Save</button></div><p>{widget.description}</p><small>{widget.note}</small></div>
-          <div className="overlay-widget-controls">
-            <input aria-label={`${widget.title} URL`} readOnly value={url}/>
-            <button disabled={!url} onClick={() => void copyURL(widget)} type="button"><Clipboard size={15}/> Copy URL</button>
-            <button disabled={!current.active || !url || saving === `test-${widget.kind}`} onClick={() => void test(widget)} type="button">{saving === `test-${widget.kind}` ? <LoaderCircle className="spin" size={15}/> : <Play size={15}/>} Test</button>
-            <button onClick={() => setCustomizing(widget.kind)} type="button"><Settings2 size={15}/> Customize</button>
-          </div>
+          <div className="overlay-widget-copy"><OverlayCardHeading title={widget.title} active={current.active} saving={saving === widget.kind} saveDisabled={!dirty} onActiveChange={(active) => setSettings((old) => ({...old, [widget.kind]: {...old[widget.kind], active}}))} onSave={() => void saveSettings(widget.kind, current)}/><p>{widget.description}</p><small>{widget.note}</small></div>
+          <OverlayURLControls className="overlay-widget-controls" url={url} active={current.active} testing={saving === `test-${widget.kind}`} showTestingSpinner inputLabel={`${widget.title} URL`} onCopy={() => void copyURL(widget)} onTest={() => void test(widget)} onCustomize={() => setCustomizing(widget.kind)}/>
           <RealtimeWidgetPreview kind={widget.kind} settings={current} state={widgetStates[widget.kind]}/>
         </section>;
       })}
@@ -172,10 +168,10 @@ function WidgetCustomizeModal({kind, settings, state, saving, onClose, onSave}: 
   const definition = widgets.find((widget) => widget.kind === kind)!;
   const patch = <K extends keyof WidgetSettings>(key: K, next: WidgetSettings[K]) => setValue((current) => ({...current, [key]: next}));
   const dirty = JSON.stringify(value) !== JSON.stringify(settings);
-  return <Modal className="widget-customize-modal" title={`${definition.title} Overlay Settings`} onClose={onClose} footer={<><button className="modal-button muted" disabled={saving} onClick={onClose} type="button">Cancel</button><button className="modal-button save" disabled={!dirty || saving} onClick={() => void onSave(value)} type="button">{saving ? 'Saving...' : 'Save settings'}</button></>}>
+  return <Modal className="widget-customize-modal" title={`${definition.title} Overlay Settings`} onClose={onClose} footer={<OverlayModalFooter dirty={dirty} saving={saving} saveLabel="Save settings" onCancel={onClose} onSave={() => void onSave(value)}/>}>
     <div className="widget-customize-form">
-      <label>Text color<span><input type="color" value={value.textColor} onChange={(event) => patch('textColor', event.target.value)}/><input value={value.textColor} onChange={(event) => patch('textColor', event.target.value)}/></span></label>
-      <label>Accent color<span><input type="color" value={value.accentColor} onChange={(event) => patch('accentColor', event.target.value)}/><input value={value.accentColor} onChange={(event) => patch('accentColor', event.target.value)}/></span></label>
+      <OverlayColorField label="Text color" value={value.textColor} onChange={(next) => patch('textColor', next)}/>
+      <OverlayColorField label="Accent color" value={value.accentColor} onChange={(next) => patch('accentColor', next)}/>
       <label>Background<input value={value.backgroundColor} onChange={(event) => patch('backgroundColor', event.target.value)} placeholder="rgba(15, 18, 24, 0.82)"/></label>
       <label>Maximum items<input type="number" min="1" max="20" value={value.maxItems} onChange={(event) => patch('maxItems', Math.min(20, Math.max(1, Number(event.target.value))))}/></label>
     </div>

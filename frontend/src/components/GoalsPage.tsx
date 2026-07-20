@@ -1,10 +1,11 @@
 import {useEffect, useMemo, useRef, useState, type CSSProperties} from 'react';
-import {ChevronLeft, ChevronRight, Clipboard, LoaderCircle, Play, RotateCcw, Save, Settings2} from 'lucide-react';
+import {ChevronLeft, ChevronRight, LoaderCircle, RotateCcw, Save} from 'lucide-react';
 import {EventsOn} from '../../wailsjs/runtime/runtime';
 import {AdjustGoal, GetGoalSettings, ListActions, ListGoals, ResetAllGoals, SaveGoal, SaveGoalSettings, TestGoal} from '../../wailsjs/go/main/App';
 import {domain} from '../../wailsjs/go/models';
 import type {ActionItem, GoalAppearance, GoalOverlay, GoalSettings} from '../types';
 import {Modal} from './Modal';
+import {OverlayCardHeading, OverlayColorField, OverlayModalFooter, OverlayURLControls} from './OverlayControls';
 import {OverlayGallery} from './OverlayGallery';
 
 const emptySettings: GoalSettings = {resetCustomOnConnect: true, pollMode: false};
@@ -252,7 +253,7 @@ function GoalCard({goal, actions, dirty, saving, onChange, onCopy, onCustomize, 
   const busy = saving === goal.metric;
   return <section className="goal-card" id={`goal-${goal.metric}`}>
     <div className="goal-card-title">
-      <div className="overlay-widget-heading goal-card-heading"><h2>{goal.label}</h2><label className="goal-active-toggle"><input type="checkbox" checked={goal.active} onChange={(event) => onChange({active: event.target.checked})}/><span>{goal.active ? 'Active' : 'Non-active'}</span></label><button disabled={saving === `adjust-${goal.metric}`} onClick={onReset} type="button"><RotateCcw size={14}/> Reset progress</button><button className="goal-save-button" disabled={!dirty || busy || !goal.title.trim()} onClick={onSave} type="button">{busy ? <LoaderCircle className="spin" size={15}/> : <Save size={15}/>} Save</button></div>
+      <OverlayCardHeading title={goal.label} active={goal.active} saving={busy} saveDisabled={!dirty || !goal.title.trim()} className="goal-card-heading" onActiveChange={(active) => onChange({active})} onSave={onSave}><button disabled={saving === `adjust-${goal.metric}`} onClick={onReset} type="button"><RotateCcw size={14}/> Reset progress</button></OverlayCardHeading>
       {customControl && <div className="goal-manual-control"><label>Change Value:<input disabled={!goal.active} type="number" min="0" value={customControl.value} onChange={(event) => customControl.onValue(Number(event.target.value))}/></label><button disabled={!goal.active || saving === `adjust-${goal.metric}`} onClick={customControl.onSet} type="button">Set</button></div>}
     </div>
     <div className="goal-config-grid goal-config-header"><span>Goal:</span><span>Title:</span><span>When reached:</span><span>Action on reaching:</span></div>
@@ -262,7 +263,7 @@ function GoalCard({goal, actions, dirty, saving, onChange, onCopy, onCustomize, 
       <div className="goal-reached-control"><select value={goal.whenReached} onChange={(event) => onChange({whenReached: event.target.value as GoalOverlay['whenReached']})}><option value="keep">Keep Goal unchanged</option><option value="increase">Increase Goal</option><option value="double">Double Goal</option><option value="hide">Hide</option></select>{goal.whenReached === 'increase' && <input aria-label={`${goal.label} increase amount`} type="number" min="1" value={goal.increaseBy} onChange={(event) => onChange({increaseBy: Math.max(1, Number(event.target.value))})}/>}</div>
       <select value={goal.actionId} onChange={(event) => onChange({actionId: event.target.value})}><option value="">Select...</option>{actions.filter((action) => action.enabled).map((action) => <option key={action.id} value={action.id}>{action.name}</option>)}</select>
     </div>
-    <div className="goal-url-row"><input readOnly value={goal.url}/><button disabled={!goal.url} onClick={onCopy} type="button"><Clipboard size={15}/> Copy URL</button><button disabled={!goal.active || !goal.url || saving === `test-${goal.metric}`} onClick={onTest} type="button"><Play size={15}/> Test</button><button onClick={onCustomize} type="button"><Settings2 size={15}/> Customize</button></div>
+    <OverlayURLControls className="goal-url-row" url={goal.url} active={goal.active} testing={saving === `test-${goal.metric}`} onCopy={onCopy} onTest={onTest} onCustomize={onCustomize}/>
     <div className="goal-preview-row"><button aria-label="Previous goal style" disabled={goal.style <= 1} onClick={() => onChange({style: Math.max(1, goal.style - 1)})} type="button"><ChevronLeft size={18}/></button><GoalPreview goal={goal}/><button aria-label="Next goal style" disabled={goal.style >= 7} onClick={() => onChange({style: Math.min(7, goal.style + 1)})} type="button"><ChevronRight size={18}/></button><span>Style: {goal.style}/7</span></div>
   </section>;
 }
@@ -286,16 +287,11 @@ function GoalCustomizeModal({goal, saving, onClose, onSave}: {goal: GoalOverlay;
   const [appearance, setAppearance] = useState<GoalAppearance>({...goal.appearance});
   const update = <K extends keyof GoalAppearance>(key: K, value: GoalAppearance[K]) => setAppearance((current) => ({...current, [key]: value}));
   const dirty = JSON.stringify(appearance) !== JSON.stringify(goal.appearance);
-  const footer = <><button className="modal-button muted" disabled={saving} onClick={onClose} type="button">Cancel</button><button className="modal-button save" disabled={!dirty || saving} onClick={() => void onSave(appearance)} type="button">{saving ? 'Saving...' : 'Save appearance'}</button></>;
+  const footer = <OverlayModalFooter dirty={dirty} saving={saving} saveLabel="Save appearance" onCancel={onClose} onSave={() => void onSave(appearance)}/>;
   return <Modal title={`${goal.label} Overlay Settings`} onClose={onClose} footer={footer} className="goal-customize-modal"><div className="goal-customize-form">
-    <ColorField label="Color Background" value={appearance.backgroundColor} onChange={(value) => update('backgroundColor', value)}/><ColorField label="Percentage Color" value={appearance.percentageColor} onChange={(value) => update('percentageColor', value)}/><ColorField label="Progress Color" value={appearance.progressColor} onChange={(value) => update('progressColor', value)}/><ColorField label="Remaining Color" value={appearance.remainingColor} onChange={(value) => update('remainingColor', value)}/>
+    <OverlayColorField label="Color Background" value={appearance.backgroundColor} pickerFallback="#178bbd" spanClassName="goal-color-field" onChange={(value) => update('backgroundColor', value)}/><OverlayColorField label="Percentage Color" value={appearance.percentageColor} pickerFallback="#178bbd" spanClassName="goal-color-field" onChange={(value) => update('percentageColor', value)}/><OverlayColorField label="Progress Color" value={appearance.progressColor} pickerFallback="#178bbd" spanClassName="goal-color-field" onChange={(value) => update('progressColor', value)}/><OverlayColorField label="Remaining Color" value={appearance.remainingColor} pickerFallback="#178bbd" spanClassName="goal-color-field" onChange={(value) => update('remainingColor', value)}/>
     <label className="goal-custom-check"><span>Show Title</span><input type="checkbox" checked={appearance.showTitle} onChange={(event) => update('showTitle', event.target.checked)}/></label>
     <label className="goal-custom-check"><span>Parallelogram Shape</span><input type="checkbox" checked={appearance.parallelogram} onChange={(event) => update('parallelogram', event.target.checked)}/></label>
     <GoalPreview goal={{...goal, appearance}}/>
   </div></Modal>;
-}
-
-function ColorField({label, value, onChange}: {label: string; value: string; onChange: (value: string) => void}) {
-  const color = /^#[0-9a-f]{6}$/i.test(value) ? value : '#178bbd';
-  return <label>{label}<span className="goal-color-field"><input type="color" value={color} onChange={(event) => onChange(event.target.value)}/><input value={value} onChange={(event) => onChange(event.target.value)}/></span></label>;
 }
