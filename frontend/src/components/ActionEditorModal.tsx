@@ -2,10 +2,7 @@ import {useCallback, useState} from 'react';
 import {actionEffectDefinitions, defaultAlertColor, defaultAlertText} from '../domain/actionEffects';
 import {usesOverlayScreen} from '../types';
 import type {ActionItem, EffectType} from '../types';
-import {AudioEffectConfig, LocalMediaEffectConfig} from './action-effects/MediaEffectConfigs';
-import {KeystrokeEffectConfig} from './action-effects/KeystrokeEffectConfig';
-import {GoalEffectConfig, MinecraftEffectConfig, WebhookEffectConfig} from './action-effects/CommandEffectConfigs';
-import {AlertEffectConfig, AnimationEffectConfig, ChatbotEffectConfig, TTSEffectConfig, YouTubeEffectConfig} from './action-effects/VisualTextEffectConfigs';
+import {ActionEffectConfig} from './action-effects/ActionEffectConfig';
 import {Modal} from './Modal';
 import {SoundLibraryModal} from './SoundLibraryModal';
 import {productionActionEffects, productionUI} from '../productionFeatures';
@@ -48,30 +45,6 @@ export function ActionEditorModal({action, onClose, onSave}: Props) {
       return {...old, effects: selected ? old.effects.filter((effect) => effect !== id) : [...old.effects, id], effectSettings};
     });
   };
-  const config = (id: EffectType) => {
-    if (!form.effects.includes(id)) return null;
-    switch (id) {
-      case 'animation': return <AnimationEffectConfig settings={settings} onSettingChange={setSetting} showLibrary={productionUI.animationLibrary}/>;
-      case 'picture': return <LocalMediaEffectConfig kind="picture" settings={settings} onPatch={patchSettings}/>;
-      case 'audio': return <AudioEffectConfig settings={settings} onOpenLibrary={() => setSoundLibraryOpen(true)}/>;
-      case 'video': return <LocalMediaEffectConfig kind="video" settings={settings} onPatch={patchSettings}/>;
-      case 'youtube': return <YouTubeEffectConfig settings={settings} onSettingChange={setSetting}/>;
-      case 'alert': return <AlertEffectConfig settings={settings} onSettingChange={setSetting} showGlobalSettings={productionUI.globalOverlaySettings}/>;
-      case 'tts': return <TTSEffectConfig settings={settings} onSettingChange={setSetting}/>;
-      case 'chatbot': return <ChatbotEffectConfig settings={settings} onSettingChange={setSetting}/>;
-      case 'obs-scene': return <div className="conditional-config"><label>OBS Scene<select><option>Select...</option><option>Main Scene</option><option>BRB Scene</option></select></label><button className="field-button" type="button">OBS Settings</button></div>;
-      case 'obs-source': return <div className="conditional-config"><label>OBS Source<select><option>Select...</option><option>Webcam</option><option>Gift Overlay</option></select></label></div>;
-      case 'webhook': return <WebhookEffectConfig settings={settings} onSettingChange={setSetting}/>;
-      case 'minecraft': return <MinecraftEffectConfig settings={settings} onSettingChange={setSetting}/>;
-      case 'keystroke': return <KeystrokeEffectConfig settings={settings} selecting={selectingKeystroke} holdMs={keystrokeHoldMs} holdInvalid={keystrokeHoldInvalid} pressCount={keystrokePressCount} pressCountInvalid={keystrokePressCountInvalid} onSelectingChange={setSelectingKeystroke} onSettingChange={setSetting}/>;
-      case 'third-party': return <div className="conditional-config"><label>Category<select><option>Select...</option><option>Lighting</option><option>Streaming</option></select></label><label>Action<select><option>Select...</option></select></label><button className="field-button" type="button">Test</button></div>;
-      case 'goal': return <GoalEffectConfig settings={settings} onSettingChange={setSetting}/>;
-      case 'voicemod': return <div className="conditional-config"><label>Voice<select><option>Select...</option></select></label><label>Duration (sec.)<input type="number" defaultValue="10"/></label><button className="field-button" type="button">Test</button></div>;
-      case 'streamerbot': return <div className="conditional-config"><label>Streamer.bot Action<select><option>Select...</option></select></label></div>;
-      case 'timer-control': return <div className="conditional-config"><label>Timer<select><option>Select...</option><option>Timer 1</option></select></label><label>Command<select><option>Start</option><option>Pause</option><option>Reset</option><option>Add time</option></select></label><label>Seconds<input type="number" defaultValue="0"/></label></div>;
-    }
-  };
-
   const audioMissing = form.effects.includes('audio') && !settings.audioSourceURL && !settings.audioAsset;
   const pictureMissing = form.effects.includes('picture') && !settings.pictureSourcePath && !settings.pictureAsset;
   const videoMissing = form.effects.includes('video') && !settings.videoSourcePath && !settings.videoAsset;
@@ -99,7 +72,7 @@ export function ActionEditorModal({action, onClose, onSave}: Props) {
         <label className="question-field"><span>What is the name of the action?</span><input autoFocus value={form.name} onChange={(e) => update('name', e.target.value)} placeholder="e.g. Subscription Animation"/></label>
         <div className="form-question">What should happen? (multiple options selectable)</div>
         <div className="effect-list">
-          {effects.map((effect) => <div className="effect-option" key={effect.id}><label><input type="checkbox" checked={form.effects.includes(effect.id)} onChange={() => toggle(effect.id)}/><span>{effect.label}</span></label>{config(effect.id)}</div>)}
+          {effects.map((effect) => <div className="effect-option" key={effect.id}><label><input type="checkbox" checked={form.effects.includes(effect.id)} onChange={() => toggle(effect.id)}/><span>{effect.label}</span></label>{form.effects.includes(effect.id) && <ActionEffectConfig effect={effect.id} settings={settings} onPatch={patchSettings} onSettingChange={setSetting} onOpenSoundLibrary={() => setSoundLibraryOpen(true)} selectingKeystroke={selectingKeystroke} keystrokeHoldMs={keystrokeHoldMs} keystrokeHoldInvalid={keystrokeHoldInvalid} keystrokePressCount={keystrokePressCount} keystrokePressCountInvalid={keystrokePressCountInvalid} onSelectingKeystrokeChange={setSelectingKeystroke}/>}</div>)}
         </div>
 
         <div className="settings-title">General Action Settings</div>
