@@ -1,12 +1,10 @@
 package auth
 
 import (
-	"bytes"
 	"context"
 	"encoding/json"
 	"errors"
 	"fmt"
-	"io"
 	"net/http"
 	"net/url"
 	"strings"
@@ -14,6 +12,7 @@ import (
 	"time"
 
 	"LiveFlowStudio/internal/domain"
+	"LiveFlowStudio/internal/supabasehttp"
 )
 
 type authUser struct {
@@ -270,52 +269,11 @@ func (c *Client) liveFlowAccess(ctx context.Context, current *session) (accountA
 }
 
 func (c *Client) request(ctx context.Context, method, path, accessToken string, payload, output interface{}) error {
-	var body io.Reader
-	if payload != nil {
-		encoded, err := json.Marshal(payload)
-		if err != nil {
-			return err
-		}
-		body = bytes.NewReader(encoded)
-	}
-	request, err := http.NewRequestWithContext(ctx, method, c.projectURL+path, body)
-	if err != nil {
-		return err
-	}
-	request.Header.Set("apikey", c.publishableKey)
-	request.Header.Set("Accept", "application/json")
-	request.Header.Set("User-Agent", "LiveFlowStudio/1.0")
-	if payload != nil {
-		request.Header.Set("Content-Type", "application/json")
-	}
-	if accessToken != "" {
-		request.Header.Set("Authorization", "Bearer "+accessToken)
-	}
-	response, err := c.httpClient.Do(request)
-	if err != nil {
-		return fmt.Errorf("contact Supabase Auth: %w", err)
-	}
-	defer response.Body.Close()
-	responseBody, err := io.ReadAll(io.LimitReader(response.Body, 256<<10))
-	if err != nil {
-		return err
-	}
-	if response.StatusCode < http.StatusOK || response.StatusCode >= http.StatusMultipleChoices {
-		var problem struct {
-			Message          string `json:"msg"`
-			ErrorDescription string `json:"error_description"`
-			Error            string `json:"error"`
-		}
-		_ = json.Unmarshal(responseBody, &problem)
-		detail := firstNonEmpty(problem.Message, problem.ErrorDescription, problem.Error, strings.TrimSpace(string(responseBody)))
-		return fmt.Errorf("Supabase returned HTTP %d: %s", response.StatusCode, detail)
-	}
-	if output != nil && len(bytes.TrimSpace(responseBody)) > 0 {
-		if err := json.Unmarshal(responseBody, output); err != nil {
-			return fmt.Errorf("decode Supabase response: %w", err)
-		}
-	}
-	return nil
+	return supabasehttp.DoJSON(ctx, c.httpClient, method, c.projectURL+path, payload, output, supabasehttp.Options{
+		APIKey: c.publishableKey, BearerToken: accessToken, UserAgent: "LiveFlowStudio/1.0",
+		ContactName: "Supabase Auth", MaxResponseBytes: 256 << 10,
+		ErrorFields: []string{"msg", "error_description", "error"},
+	})
 }
 
 func (c *Client) normalizeSession(value *session) {
@@ -369,13 +327,4 @@ func (c *Client) setState(value *session, state domain.AuthState) domain.AuthSta
 
 func normalizeUsername(value string) string {
 	return strings.ToLower(strings.TrimSpace(strings.TrimLeft(strings.TrimSpace(value), "@")))
-}
-
-func firstNonEmpty(values ...string) string {
-	for _, value := range values {
-		if strings.TrimSpace(value) != "" {
-			return strings.TrimSpace(value)
-		}
-	}
-	return "unknown error"
 }

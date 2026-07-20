@@ -1,18 +1,17 @@
 package main
 
 import (
-	"bytes"
 	"context"
-	"encoding/json"
 	"errors"
 	"fmt"
-	"io"
 	"net/http"
 	"net/url"
 	"regexp"
 	"sort"
 	"strings"
 	"time"
+
+	"LiveFlowStudio/internal/supabasehttp"
 )
 
 var usernamePattern = regexp.MustCompile(`^[a-z0-9._]{2,24}$`)
@@ -193,55 +192,15 @@ func (c *adminClient) request(ctx context.Context, method, path string, payload,
 }
 
 func (c *adminClient) requestWithHeaders(ctx context.Context, method, path string, payload, output interface{}, extra map[string]string) error {
-	var body io.Reader
-	if payload != nil {
-		encoded, err := json.Marshal(payload)
-		if err != nil {
-			return err
-		}
-		body = bytes.NewReader(encoded)
-	}
-	request, err := http.NewRequestWithContext(ctx, method, c.projectURL+path, body)
-	if err != nil {
-		return err
-	}
-	request.Header.Set("apikey", c.secretKey)
-	request.Header.Set("Accept", "application/json")
-	request.Header.Set("User-Agent", "LiveFlowAdmin/1.0 (Go desktop owner tool)")
+	bearerToken := ""
 	if strings.HasPrefix(c.secretKey, "eyJ") {
-		request.Header.Set("Authorization", "Bearer "+c.secretKey)
+		bearerToken = c.secretKey
 	}
-	if payload != nil {
-		request.Header.Set("Content-Type", "application/json")
-	}
-	for key, value := range extra {
-		request.Header.Set(key, value)
-	}
-	response, err := c.httpClient.Do(request)
-	if err != nil {
-		return fmt.Errorf("contact Supabase: %w", err)
-	}
-	defer response.Body.Close()
-	responseBody, err := io.ReadAll(io.LimitReader(response.Body, 512<<10))
-	if err != nil {
-		return err
-	}
-	if response.StatusCode < 200 || response.StatusCode >= 300 {
-		var problem struct {
-			Message string `json:"message"`
-			Msg     string `json:"msg"`
-			Error   string `json:"error"`
-		}
-		_ = json.Unmarshal(responseBody, &problem)
-		detail := firstAdminError(problem.Message, problem.Msg, problem.Error, string(responseBody))
-		return fmt.Errorf("Supabase returned HTTP %d: %s", response.StatusCode, detail)
-	}
-	if output != nil && len(bytes.TrimSpace(responseBody)) > 0 {
-		if err := json.Unmarshal(responseBody, output); err != nil {
-			return fmt.Errorf("decode Supabase response: %w", err)
-		}
-	}
-	return nil
+	return supabasehttp.DoJSON(ctx, c.httpClient, method, c.projectURL+path, payload, output, supabasehttp.Options{
+		APIKey: c.secretKey, BearerToken: bearerToken, UserAgent: "LiveFlowAdmin/1.0 (Go desktop owner tool)",
+		ContactName: "Supabase", MaxResponseBytes: 512 << 10,
+		ErrorFields: []string{"message", "msg", "error"}, ExtraHeaders: extra,
+	})
 }
 
 func normalizeAdminUsername(value string) (string, error) {
@@ -261,13 +220,4 @@ func trialExpiration(days int) (*time.Time, error) {
 	}
 	expiresAt := time.Now().UTC().AddDate(0, 0, days)
 	return &expiresAt, nil
-}
-
-func firstAdminError(values ...string) string {
-	for _, value := range values {
-		if strings.TrimSpace(value) != "" {
-			return strings.TrimSpace(value)
-		}
-	}
-	return "unknown error"
 }
