@@ -513,8 +513,8 @@ func (s *Store) SetOverlayQueueLimit(ctx context.Context, id, limit int) error {
 func scanGoal(row scanner) (domain.GoalOverlay, error) {
 	var goal domain.GoalOverlay
 	var appearanceJSON, updated string
-	var hidden int
-	err := row.Scan(&goal.Metric, &goal.Label, &goal.Unit, &goal.Title, &goal.Current, &goal.Target, &goal.WhenReached, &goal.IncreaseBy, &goal.ActionID, &goal.Style, &appearanceJSON, &hidden, &updated)
+	var active, hidden int
+	err := row.Scan(&goal.Metric, &goal.Label, &goal.Unit, &goal.Title, &goal.Current, &goal.Target, &goal.InitialTarget, &active, &goal.WhenReached, &goal.IncreaseBy, &goal.ActionID, &goal.Style, &appearanceJSON, &hidden, &updated)
 	if err != nil {
 		return goal, err
 	}
@@ -522,11 +522,12 @@ func scanGoal(row scanner) (domain.GoalOverlay, error) {
 		return goal, err
 	}
 	goal.Hidden = hidden != 0
+	goal.Active = active != 0
 	goal.UpdatedAt = parseStamp(updated)
 	return goal, nil
 }
 
-const selectGoalSQL = `SELECT metric,label,unit,title,current_value,target_value,when_reached,increase_by,action_id,style,appearance_json,hidden,updated_at FROM account_goal_overlays`
+const selectGoalSQL = `SELECT metric,label,unit,title,current_value,target_value,initial_target,active,when_reached,increase_by,action_id,style,appearance_json,hidden,updated_at FROM account_goal_overlays`
 
 func (s *Store) ListGoals(ctx context.Context) ([]domain.GoalOverlay, error) {
 	rows, err := s.db.QueryContext(ctx, selectGoalSQL+` WHERE owner_id=? ORDER BY CASE metric WHEN 'likes' THEN 1 WHEN 'shares' THEN 2 WHEN 'follows' THEN 3 WHEN 'viewers' THEN 4 WHEN 'coins' THEN 5 WHEN 'points' THEN 6 WHEN 'subscribers' THEN 7 WHEN 'custom1' THEN 8 WHEN 'custom2' THEN 9 WHEN 'custom3' THEN 10 ELSE 99 END`, s.presetOwnerID())
@@ -558,8 +559,8 @@ func (s *Store) SaveGoal(ctx context.Context, goal domain.GoalOverlay) (domain.G
 	if err != nil {
 		return goal, err
 	}
-	result, err := s.db.ExecContext(ctx, `UPDATE account_goal_overlays SET label=?,unit=?,title=?,current_value=?,target_value=?,when_reached=?,increase_by=?,action_id=?,style=?,appearance_json=?,hidden=?,updated_at=? WHERE owner_id=? AND metric=?`,
-		goal.Label, goal.Unit, goal.Title, goal.Current, goal.Target, goal.WhenReached, goal.IncreaseBy, goal.ActionID, goal.Style, appearanceJSON, boolInt(goal.Hidden), stamp(goal.UpdatedAt), s.presetOwnerID(), goal.Metric)
+	result, err := s.db.ExecContext(ctx, `UPDATE account_goal_overlays SET label=?,unit=?,title=?,current_value=?,target_value=?,initial_target=?,active=?,when_reached=?,increase_by=?,action_id=?,style=?,appearance_json=?,hidden=?,updated_at=? WHERE owner_id=? AND metric=?`,
+		goal.Label, goal.Unit, goal.Title, goal.Current, goal.Target, goal.InitialTarget, boolInt(goal.Active), goal.WhenReached, goal.IncreaseBy, goal.ActionID, goal.Style, appearanceJSON, boolInt(goal.Hidden), stamp(goal.UpdatedAt), s.presetOwnerID(), goal.Metric)
 	if err != nil {
 		return goal, err
 	}
@@ -606,6 +607,7 @@ func (s *Store) AdjustGoal(ctx context.Context, adjustment domain.GoalAdjustment
 		return goal, false, err
 	}
 	previous := goal.Current
+	syncing := adjustment.Operation == "sync"
 	switch adjustment.Operation {
 	case "add":
 		if adjustment.Value < 0 {
@@ -620,28 +622,44 @@ func (s *Store) AdjustGoal(ctx context.Context, adjustment domain.GoalAdjustment
 		if goal.Current < 0 {
 			goal.Current = 0
 		}
-	case "set":
+	case "set", "sync":
 		if adjustment.Value < 0 {
 			return goal, false, errors.New("goal value cannot be negative")
 		}
 		goal.Current = adjustment.Value
 	case "reset":
 		goal.Current = 0
+		goal.Target = goal.InitialTarget
 		goal.Hidden = false
 	default:
 		return goal, false, fmt.Errorf("unsupported goal operation %q", adjustment.Operation)
 	}
-	reached := previous < goal.Target && goal.Current >= goal.Target
-	if reached {
+	reached := !syncing && previous < goal.Target && goal.Current >= goal.Target
+	if goal.Current >= goal.Target {
 		switch goal.WhenReached {
 		case domain.GoalIncrease:
 			increase := goal.IncreaseBy
 			if increase <= 0 {
 				increase = goal.Target
 			}
-			goal.Target += increase
+			if increase <= 0 {
+				return goal, false, errors.New("goal increase must be positive")
+			}
+			steps := (goal.Current-goal.Target)/increase + 1
+			if steps > (math.MaxInt64-goal.Target)/increase {
+				return goal, false, errors.New("goal target overflow")
+			}
+			goal.Target += steps * increase
 		case domain.GoalDouble:
-			goal.Target *= 2
+			if goal.Target <= 0 {
+				return goal, false, errors.New("goal target must be positive")
+			}
+			for goal.Target <= goal.Current {
+				if goal.Target > math.MaxInt64/2 {
+					return goal, false, errors.New("goal target overflow")
+				}
+				goal.Target *= 2
+			}
 		case domain.GoalHide:
 			goal.Hidden = true
 		}
@@ -662,7 +680,7 @@ func (s *Store) ResetSessionGoals(ctx context.Context, resetCustom bool) error {
 		metrics = append(metrics, domain.GoalCustom1, domain.GoalCustom2, domain.GoalCustom3)
 	}
 	for _, metric := range metrics {
-		if _, err := s.db.ExecContext(ctx, `UPDATE account_goal_overlays SET current_value=0,hidden=0,updated_at=? WHERE owner_id=? AND metric=?`, stamp(time.Now()), s.presetOwnerID(), metric); err != nil {
+		if _, err := s.db.ExecContext(ctx, `UPDATE account_goal_overlays SET current_value=0,target_value=initial_target,hidden=0,updated_at=? WHERE owner_id=? AND metric=?`, stamp(time.Now()), s.presetOwnerID(), metric); err != nil {
 			return err
 		}
 	}
@@ -670,13 +688,13 @@ func (s *Store) ResetSessionGoals(ctx context.Context, resetCustom bool) error {
 }
 
 func (s *Store) ResetAllGoals(ctx context.Context) error {
-	_, err := s.db.ExecContext(ctx, `UPDATE account_goal_overlays SET current_value=0,hidden=0,updated_at=? WHERE owner_id=?`, stamp(time.Now()), s.presetOwnerID())
+	_, err := s.db.ExecContext(ctx, `UPDATE account_goal_overlays SET current_value=0,target_value=initial_target,hidden=0,updated_at=? WHERE owner_id=?`, stamp(time.Now()), s.presetOwnerID())
 	return err
 }
 
 func (s *Store) ResetCustomGoals(ctx context.Context) error {
 	for _, metric := range []domain.GoalMetric{domain.GoalCustom1, domain.GoalCustom2, domain.GoalCustom3} {
-		if _, err := s.db.ExecContext(ctx, `UPDATE account_goal_overlays SET current_value=0,hidden=0,updated_at=? WHERE owner_id=? AND metric=?`, stamp(time.Now()), s.presetOwnerID(), metric); err != nil {
+		if _, err := s.db.ExecContext(ctx, `UPDATE account_goal_overlays SET current_value=0,target_value=initial_target,hidden=0,updated_at=? WHERE owner_id=? AND metric=?`, stamp(time.Now()), s.presetOwnerID(), metric); err != nil {
 			return err
 		}
 	}

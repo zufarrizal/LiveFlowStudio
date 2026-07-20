@@ -158,6 +158,14 @@ func (p *RealtimePublisher) GoalURL(username string, metric domain.GoalMetric) s
 	return p.baseURL + "/" + url.PathEscape(username) + "/goal/" + url.PathEscape(string(metric))
 }
 
+func (p *RealtimePublisher) WidgetURL(username string, kind domain.OverlayWidgetKind) string {
+	username = NormalizeUsername(username)
+	if p == nil || p.baseURL == "" || username == "" || strings.TrimSpace(string(kind)) == "" {
+		return ""
+	}
+	return p.baseURL + "/" + url.PathEscape(username) + "/widget/" + url.PathEscape(string(kind))
+}
+
 func (p *RealtimePublisher) Close() error {
 	p.cancel()
 	select {
@@ -183,6 +191,33 @@ func (p *RealtimePublisher) PublishGoal(ctx context.Context, username string, go
 		return fmt.Errorf("unsupported cloud goal metric %q", goal.Metric)
 	}
 	return p.publish(ctx, username, map[string]interface{}{"type": "goal.update", "metric": goal.Metric, "goal": goal})
+}
+
+func (p *RealtimePublisher) PublishWidgetEvent(ctx context.Context, username string, event domain.NormalizedEvent, widgets []domain.OverlayWidgetKind) error {
+	if len(widgets) == 0 {
+		return nil
+	}
+	return p.publish(ctx, username, map[string]interface{}{"type": "widget.event", "event": event, "widgets": widgets})
+}
+
+func (p *RealtimePublisher) PublishWidgetSnapshot(ctx context.Context, username string, snapshot domain.OverlayWidgetState) error {
+	return p.publish(ctx, username, map[string]interface{}{"type": "widget.snapshot", "snapshot": snapshot})
+}
+
+func (p *RealtimePublisher) PublishWidgetSettings(ctx context.Context, username string, widgets []domain.OverlayWidgetSettings) error {
+	return p.publish(ctx, username, map[string]interface{}{"type": "widgets.config", "widgets": widgets})
+}
+
+func (p *RealtimePublisher) PublishWidgetSetting(ctx context.Context, username string, widget domain.OverlayWidgetSettings) error {
+	return p.publish(ctx, username, map[string]interface{}{"type": "widget.config", "widget": widget})
+}
+
+func (p *RealtimePublisher) PublishWidgetTest(ctx context.Context, username string, kind domain.OverlayWidgetKind) error {
+	return p.publish(ctx, username, map[string]interface{}{"type": "widget.test", "widget": kind})
+}
+
+func (p *RealtimePublisher) ResetWidgets(ctx context.Context, username, streamSessionID string) error {
+	return p.publish(ctx, username, map[string]interface{}{"type": "widgets.reset", "streamSessionId": strings.TrimSpace(streamSessionID)})
 }
 
 func (p *RealtimePublisher) Publish(ctx context.Context, username string, job domain.ExecutionJob, queueLimit int) error {

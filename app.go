@@ -367,6 +367,38 @@ func (a *App) ListGoals() ([]domain.GoalOverlay, error) {
 	return service.ListGoals(a.ctx)
 }
 
+func (a *App) ListOverlayWidgets() ([]domain.OverlayWidgetSettings, error) {
+	service, err := a.service()
+	if err != nil {
+		return nil, err
+	}
+	return service.ListOverlayWidgets(a.ctx)
+}
+
+func (a *App) ListOverlayWidgetStates() ([]domain.OverlayWidgetState, error) {
+	service, err := a.service()
+	if err != nil {
+		return nil, err
+	}
+	return service.ListOverlayWidgetStates(), nil
+}
+
+func (a *App) SaveOverlayWidget(widget domain.OverlayWidgetSettings) (domain.OverlayWidgetSettings, error) {
+	service, err := a.service()
+	if err != nil {
+		return widget, err
+	}
+	return service.SaveOverlayWidget(a.ctx, widget)
+}
+
+func (a *App) TestOverlayWidget(kind domain.OverlayWidgetKind) error {
+	service, err := a.service()
+	if err != nil {
+		return err
+	}
+	return service.TestOverlayWidget(a.ctx, kind)
+}
+
 func (a *App) SaveGoal(goal domain.GoalOverlay) (domain.GoalOverlay, error) {
 	service, err := a.service()
 	if err != nil {

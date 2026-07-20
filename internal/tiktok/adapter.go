@@ -77,6 +77,7 @@ func (a *Adapter) Run(ctx context.Context, username string, out chan<- domain.No
 				gifts.Reset()
 				likes.Reset()
 				a.emit("connected", sessionID, "connected")
+				go emitRoomSnapshot(connectorCtx, sessionID, out)
 				continue
 			case events.EventReconnecting:
 				a.emit("reconnecting", sessionID, "connector retrying")
@@ -88,11 +89,12 @@ func (a *Adapter) Run(ctx context.Context, username string, out chan<- domain.No
 				a.emit("ended", sessionID, "live ended")
 				return ErrLiveEnded
 			}
-			if evt.IsHistory {
-				continue
-			}
 			normalized, ok := normalize(evt, sessionID, gifts, likes)
 			if !ok {
+				continue
+			}
+			normalized.Historical = evt.IsHistory
+			if evt.IsHistory && !forwardHistoricalWidgetEvent(normalized) {
 				continue
 			}
 			select {
@@ -102,6 +104,10 @@ func (a *Adapter) Run(ctx context.Context, username string, out chan<- domain.No
 			}
 		}
 	}
+}
+
+func forwardHistoricalWidgetEvent(event domain.NormalizedEvent) bool {
+	return event.WidgetSnapshot != nil || event.Trigger == domain.TriggerChat || event.Trigger == domain.TriggerLikes || event.Trigger == domain.TriggerGiftSpecific
 }
 
 func normalize(evt events.Event, sessionID string, gifts *helpers.GiftStreakTracker, likes *helpers.LikeAccumulator) (domain.NormalizedEvent, bool) {
@@ -133,6 +139,8 @@ func normalize(evt events.Event, sessionID string, gifts *helpers.GiftStreakTrac
 		common = msg.Common
 		n.Trigger = domain.TriggerFollow
 		n.User = toUser(msg.User, nil)
+		n.FollowTotal = int64(msg.FollowCount)
+		n.ShareTotal = int64(msg.ShareCount)
 	case events.EventShare:
 		msg, ok := evt.Data.(*pb.WebcastSocialMessage)
 		if !ok {
@@ -141,6 +149,8 @@ func normalize(evt events.Event, sessionID string, gifts *helpers.GiftStreakTrac
 		common = msg.Common
 		n.Trigger = domain.TriggerShare
 		n.User = toUser(msg.User, nil)
+		n.FollowTotal = int64(msg.FollowCount)
+		n.ShareTotal = int64(msg.ShareCount)
 	case events.EventLike:
 		msg, ok := evt.Data.(*pb.WebcastLikeMessage)
 		if !ok {
@@ -151,6 +161,7 @@ func normalize(evt events.Event, sessionID string, gifts *helpers.GiftStreakTrac
 		n.User = toUser(msg.User, nil)
 		stats := likes.Process(msg)
 		n.LikeCount = int(stats.EventLikeCount)
+		n.LikeTotal = int64(stats.TotalLikeCount)
 	case events.EventRoomUserSeq:
 		msg, ok := evt.Data.(*pb.WebcastRoomUserSeqMessage)
 		if !ok {
@@ -159,6 +170,7 @@ func normalize(evt events.Event, sessionID string, gifts *helpers.GiftStreakTrac
 		common = msg.Common
 		n.Trigger = domain.TriggerViewerCount
 		n.ViewerCount = int(msg.Total)
+		n.WidgetSnapshot = topGifterSnapshot(msg.RanksList)
 	case events.EventGift:
 		msg, ok := evt.Data.(*pb.WebcastGiftMessage)
 		if !ok {
@@ -220,6 +232,57 @@ func normalize(evt events.Event, sessionID string, gifts *helpers.GiftStreakTrac
 	return n, true
 }
 
+func topGifterSnapshot(contributors []*pb.WebcastRoomUserSeqMessage_Contributor) *domain.OverlayWidgetState {
+	entries := make([]domain.OverlayWidgetEntry, 0, min(20, len(contributors)))
+	for _, contributor := range contributors {
+		if contributor == nil || contributor.User == nil || contributor.Score <= 0 {
+			continue
+		}
+		user := toUser(contributor.User, nil)
+		username := strings.TrimSpace(user.UniqueID)
+		if username == "" {
+			username = strings.TrimSpace(user.ID)
+		}
+		if username == "" {
+			continue
+		}
+		nickname := strings.TrimSpace(user.Nickname)
+		if nickname == "" {
+			nickname = username
+		}
+		entries = append(entries, domain.OverlayWidgetEntry{
+			ID: fmt.Sprintf("rank-%d-%s", contributor.Rank, username), Username: username, Nickname: nickname,
+			AvatarURL: strings.TrimSpace(user.AvatarURL), Value: int64(contributor.Score),
+		})
+		if len(entries) == 20 {
+			break
+		}
+	}
+	if len(entries) == 0 {
+		return nil
+	}
+	return &domain.OverlayWidgetState{Kind: domain.WidgetTopGifter, Active: true, Entries: entries}
+}
+
+func emitRoomSnapshot(ctx context.Context, roomID string, out chan<- domain.NormalizedEvent) {
+	roomID = strings.TrimSpace(roomID)
+	if roomID == "" {
+		return
+	}
+	info, err := golive.FetchRoomInfo(roomID, 12*time.Second, "")
+	if err != nil || info == nil {
+		return
+	}
+	event := domain.NormalizedEvent{
+		SessionID: roomID, ReceivedAt: time.Now().UTC(), Trigger: domain.TriggerViewerCount,
+		LikeTotal: max(int64(0), info.Likes), ViewerCount: int(max(int64(0), info.Viewers)),
+	}
+	select {
+	case out <- event:
+	case <-ctx.Done():
+	}
+}
+
 func firstImageURL(image *pb.Image) string {
 	if image == nil || len(image.UrlList) == 0 {
 		return ""
@@ -249,6 +312,7 @@ func toUser(user *pb.User, identity *pb.UserIdentity) domain.UserContext {
 			result.UniqueID = user.DisplayId
 		}
 		result.Nickname = user.Nickname
+		result.AvatarURL = firstImageURL(user.AvatarThumb)
 		result.Follower = user.IsFollower
 		result.Subscriber = user.IsSubscribe
 		if user.UserAttr != nil {

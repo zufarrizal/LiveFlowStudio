@@ -28,6 +28,14 @@ Contoh:
 https://liveflow-overlay.liveflowstudio.workers.dev/waletagensi/goal/likes
 ```
 
+Overlay Gallery memakai URL per username dan jenis Widget:
+
+```text
+https://liveflow-overlay.liveflowstudio.workers.dev/<username>/widget/<kind>
+```
+
+Jenis Widget yang tersedia: `gift-feed`, `chat`, `top-gifter`, dan `top-liker`.
+
 Tambahkan `?demo=1` hanya untuk pengujian visual mandiri. URL permanen di TikTok LIVE Studio tidak menggunakan parameter demo atau debug.
 
 ## Alur runtime
@@ -40,7 +48,7 @@ TikTok LIVE / Event Simulator
        -> efek visual dikirim melalui WebSocket publisher Cloudflare
        -> progres Goal disimpan di SQLite lalu sync/delta dikirim ke Cloudflare
     -> Durable Object per username
-    -> WebSocket subscriber Screen / Goal
+    -> WebSocket subscriber Screen / Goal / Widget
     -> TikTok LIVE Studio / OBS
 ```
 
@@ -61,7 +69,9 @@ Audio, Minecraft, keystroke, OBS command, Streamer.bot, dan integrasi PC lainnya
 - Raw event TikTok dan execution history tidak dimasukkan ke SQLite maupun tabel event Supabase.
 - Koneksi dipisahkan berdasarkan username dan screen: `/ws/users/<username>/screens/<1-8>`.
 - Koneksi Goal dipisahkan berdasarkan username dan metric: `/ws/users/<username>/goals/<metric>`.
+- Koneksi Widget dipisahkan berdasarkan username dan jenis: `/ws/users/<username>/widgets/<kind>`.
 - Konfigurasi dan nilai Goal disimpan di SQLite lokal; raw event TikTok tetap tidak disimpan.
+- Konfigurasi Widget disimpan di SQLite lokal per Supabase `user_id`; daftar Gift Feed, Chat, Top Gifter, dan Top Liker hanya menjadi state sesi sementara.
 - Initial Goal sync dikirim ketika publisher terhubung. Durable Object menyimpan state Goal terakhir dan langsung memberikannya kepada browser source yang baru dibuka.
 - Antrean overlay hanya hidup di memori halaman browser.
 
@@ -82,7 +92,8 @@ Aplikasi lokal
     -> Durable Object per username
        -> state Goal terbaru
        -> WebSocket per Goal metric
-       -> WebSocket per nomor Screen
+        -> WebSocket per nomor Screen
+        -> WebSocket per jenis Widget
     -> halaman overlay di OBS / TikTok LIVE Studio
 ```
 
@@ -159,17 +170,30 @@ Contoh job Screen:
 }
 ```
 
+### Overlay Gallery Widgets
+
+Widget menampilkan data sesi LIVE tanpa menyimpan raw event sebagai histori:
+
+- Gift Feed menyimpan daftar gift terbaru sampai batas `maxItems`.
+- Chat menyimpan komentar terbaru sampai batas `maxItems`.
+- Top Gifter mengakumulasi coin per pengguna selama sesi aktif.
+- Top Liker mengakumulasi likes per pengguna selama sesi aktif.
+- `widgets.reset` menghapus state ketika sesi LIVE baru dimulai.
+- `widgets.config` dan `widget.config` mengirim konfigurasi aktif; setting utama tetap berada di SQLite lokal.
+- Browser baru menerima snapshot state Widget yang relevan dari Durable Object, bukan seluruh data aplikasi.
+
 ### Endpoint dan channel target
 
 ```text
 WS   /ws/users/<username>/publisher
 WS   /ws/users/<username>/goals/<metric>
 WS   /ws/users/<username>/screens/<1-8>
+WS   /ws/users/<username>/widgets/<gift-feed|chat|top-gifter|top-liker>
 HTTP /<username>/media/video/<asset-id>
 HTTP /<username>/media/picture/<asset-id>
 ```
 
-Aplikasi desktop mengirim `goals.sync`, `goal.update`, `overlay.job`, `overlay.clear`, dan respons media melalui WebSocket publisher. Koneksi publisher memakai access token Supabase dari sesi pengguna; token tidak ditaruh di URL overlay dan tidak boleh dicatat di log.
+Aplikasi desktop mengirim `goals.sync`, `goal.update`, `overlay.job`, `overlay.clear`, `widgets.config`, `widget.config`, `widget.event`, `widget.snapshot`, `widget.test`, `widgets.reset`, dan respons media melalui WebSocket publisher. Koneksi publisher memakai access token Supabase dari sesi pengguna; token tidak ditaruh di URL overlay dan tidak boleh dicatat di log.
 
 ### Urutan migrasi dari Supabase Realtime
 
@@ -184,13 +208,13 @@ Aplikasi desktop mengirim `goals.sync`, `goal.update`, `overlay.job`, `overlay.c
 
 ### Status implementasi
 
-- Tahap 1 selesai: binding SQLite Durable Object per username, route health, WebSocket publisher, WebSocket Goal, WebSocket Screen, autentikasi publisher, penyimpanan state Goal terakhir, dan broadcast job Screen.
+- Tahap 1 selesai: binding SQLite Durable Object per username, route health, WebSocket publisher, WebSocket Goal, WebSocket Screen, WebSocket Widget, autentikasi publisher, penyimpanan state Goal/Widget terbaru, dan broadcast job Screen.
 - Tahap 2 selesai di kode: publisher WebSocket backend Go, reconnect dengan backoff, heartbeat, pergantian username Setup/LIVE, initial `goals.sync`, delta `goal.update`, `overlay.job`, dan `overlay.clear`.
-- Subscriber browser Screen dan Goal selesai dipindahkan dari Supabase Realtime ke WebSocket Cloudflare, termasuk reconnect, heartbeat, initial Goal state, `sessionId`, `sequence`, dan deduplikasi `jobId` pada antrean Screen.
+- Subscriber browser Screen, Goal, dan Widget selesai dipindahkan ke WebSocket Cloudflare, termasuk reconnect, heartbeat, initial Goal/Widget state, `sessionId`, `sequence`, dan deduplikasi `jobId` pada antrean Screen.
 - Supabase Auth selesai di kode: login email/password invite-only, pemulihan sesi otomatis, refresh token di Windows Credential Manager, dan penguncian username berdasarkan tabel `liveflow_accounts`.
 - Worker memverifikasi access token melalui JWKS Supabase lalu memanggil `get_my_tiktok_username()` menggunakan JWT user. `service_role` tidak digunakan.
 - Aplikasi desktop memasok access token Supabase tersebut ke publisher secara otomatis. Tidak ada fallback publisher token atau secret pada URL overlay.
-- Bundle browser production, publisher terautentikasi, WebSocket Screen/Goal, satu Goal, dan Action Screen sudah diverifikasi. Publisher Supabase Realtime lama telah dihapus dari runtime desktop.
+- Bundle browser production, publisher terautentikasi, WebSocket Screen/Goal/Widget, Goal, Widget test, dan Action Screen sudah diverifikasi oleh test otomatis. Publisher Supabase Realtime lama telah dihapus dari runtime desktop.
 
 ## Media cloud
 
@@ -301,7 +325,7 @@ Pengembang tetap perlu:
 ## Verifikasi
 
 - Unit test Go publisher menggunakan server mock.
-- Unit test TypeScript memvalidasi route, payload, visual effect filtering, dan queue limit.
+- Unit test TypeScript memvalidasi route, payload, visual effect filtering, queue limit, Widget state, reset sesi, konfigurasi, dan subscriber route.
 - Pengujian runtime memastikan Action dikirim hanya melalui WebSocket Cloudflare dan tidak melakukan Broadcast Supabase Realtime lama.
 - Bundle production telah terverifikasi memakai subscriber Cloudflare tanpa Supabase client.
 - WebSocket production Screen 1 dan Goal Likes telah terverifikasi menerima heartbeat `pong`.

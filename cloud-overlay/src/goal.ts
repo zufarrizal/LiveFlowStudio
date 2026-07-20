@@ -93,7 +93,7 @@ export function demoGoal(metric: GoalMetric): GoalState {
   };
   const [label, title, unit] = labels[metric];
   return {
-    metric, label, title, unit, current: 64, target: 100, style: 1, hidden: false,
+    metric, label, title, unit, current: 64, target: 100, active: true, style: 1, hidden: false,
     appearance: {
       font: 'Exo 2', fontSize: 50, lineSpacing: 80, letterSpacing: 50, variation: 'default',
       backgroundColor: 'rgba(23, 139, 189, 0.6)', fontColor: '#d6eaff', percentageColor: '#d6eaff',

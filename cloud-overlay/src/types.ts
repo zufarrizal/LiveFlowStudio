@@ -46,6 +46,7 @@ export type GoalState = {
   title: string;
   current: number;
   target: number;
+  active: boolean;
   style: number;
   appearance: GoalAppearance;
   hidden: boolean;
@@ -58,4 +59,34 @@ export type GoalOverlayRoute = {
   topic: string;
 };
 
-export type OverlayRoute = ScreenOverlayRoute | GoalOverlayRoute;
+export const widgetKinds = new Set(['chat', 'gift-feed', 'top-gifter', 'top-liker'] as const);
+export type WidgetKind = 'chat' | 'gift-feed' | 'top-gifter' | 'top-liker';
+
+export type WidgetEntry = {
+  id: string;
+  username: string;
+  nickname: string;
+  avatarUrl?: string;
+  text?: string;
+  giftName?: string;
+  giftCount?: number;
+  giftCoins?: number;
+  giftImageUrl?: string;
+  value?: number;
+  receivedAt?: string;
+};
+
+export type WidgetState = {
+  kind: WidgetKind;
+  active?: boolean;
+  entries: WidgetEntry[];
+};
+
+export type WidgetOverlayRoute = {
+  kind: 'widget';
+  username: string;
+  widget: WidgetKind;
+  topic: string;
+};
+
+export type OverlayRoute = ScreenOverlayRoute | GoalOverlayRoute | WidgetOverlayRoute;

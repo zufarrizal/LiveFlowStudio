@@ -7,7 +7,9 @@ Owner-only local Go/Wails application for managing LiveFlow Studio access in Sup
 - verify and store a Supabase `sb_secret_...` key in Windows Credential Manager;
 - list Supabase Auth users together with their single `liveflow_accounts` mapping;
 - create an email/password Auth user plus its account mapping as one rollback-safe operation;
+- create permanent access or a trial account with a configurable duration in days;
 - edit the Auth email, TikTok username, active status, and optional custom password;
+- show and extend account expiration while keeping permanent accounts without a countdown;
 - reset a user password to `Live@3Flow` after confirmation;
 - permanently delete a user; the account mapping is removed by the database cascade.
 

@@ -102,6 +102,14 @@ export function ListOverlayScreens() {
   return window['go']['main']['App']['ListOverlayScreens']();
 }
 
+export function ListOverlayWidgetStates() {
+  return window['go']['main']['App']['ListOverlayWidgetStates']();
+}
+
+export function ListOverlayWidgets() {
+  return window['go']['main']['App']['ListOverlayWidgets']();
+}
+
 export function ListTimers() {
   return window['go']['main']['App']['ListTimers']();
 }
@@ -126,12 +134,12 @@ export function RenameActionPreset(arg1, arg2) {
   return window['go']['main']['App']['RenameActionPreset'](arg1, arg2);
 }
 
-export function ResetAllPoints() {
-  return window['go']['main']['App']['ResetAllPoints']();
-}
-
 export function ResetAllGoals() {
   return window['go']['main']['App']['ResetAllGoals']();
+}
+
+export function ResetAllPoints() {
+  return window['go']['main']['App']['ResetAllPoints']();
 }
 
 export function SaveAction(arg1) {
@@ -148,6 +156,10 @@ export function SaveGoal(arg1) {
 
 export function SaveGoalSettings(arg1) {
   return window['go']['main']['App']['SaveGoalSettings'](arg1);
+}
+
+export function SaveOverlayWidget(arg1) {
+  return window['go']['main']['App']['SaveOverlayWidget'](arg1);
 }
 
 export function SaveSetupSettings(arg1) {
@@ -200,6 +212,10 @@ export function TestMinecraftConnection(arg1, arg2, arg3) {
 
 export function TestOBSConnection(arg1, arg2, arg3) {
   return window['go']['main']['App']['TestOBSConnection'](arg1, arg2, arg3);
+}
+
+export function TestOverlayWidget(arg1) {
+  return window['go']['main']['App']['TestOverlayWidget'](arg1);
 }
 
 export function TestStreamerbotConnection(arg1, arg2, arg3) {

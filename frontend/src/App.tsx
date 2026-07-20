@@ -622,6 +622,7 @@ function App() {
   });
   const [authLoading, setAuthLoading] = useState(desktopRuntime);
   const [module, setModule] = useState('Setup');
+  const [overlayLocation, setOverlayLocation] = useState('Overlay Gallery');
   const [live, setLive] = useState(false);
   const [connecting, setConnecting] = useState(false);
   const [liveError, setLiveError] = useTransientMessage();
@@ -780,13 +781,13 @@ function App() {
     };
   }, []);
 
-  const location = module === 'Actions' ? 'Actions & Events' : module === 'Overlays' ? 'Goal Overlays' : module;
+  const location = module === 'Actions' ? 'Actions & Events' : module === 'Overlays' ? overlayLocation : module;
   const page = module === 'Setup'
     ? <SetupPage accountEmail={authState.email} assignedUsername={authState.tiktokUsername} connecting={connecting} live={live} onLiveToggle={toggleLive} onLogout={logout} onSettingsSaved={(settings) => void refreshProfile(settings.tiktokUsername)}/>
     : module === 'Actions'
       ? <ActionsEventsPage auditEvents={auditEvents}/>
       : module === 'Overlays'
-        ? <GoalsPage/>
+        ? <GoalsPage onLocationChange={setOverlayLocation}/>
         : module === 'Support'
           ? <SupportPage/>
       : <div className="module-placeholder"><h1>{module}</h1><p>This module uses the shared LiveFlow header and navigation. Its feature page will be implemented in a later stage.</p></div>;

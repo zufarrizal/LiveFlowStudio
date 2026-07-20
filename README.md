@@ -20,17 +20,17 @@ Konfigurasi automasi disimpan secara lokal di SQLite. Event TikTok hanya diterim
 - Gift catalog beserta ikon, nama, dan diamond value; daftar diurutkan dari nilai terkecil.
 - Actions & Events tersimpan di SQLite dan langsung digunakan oleh rule engine Go.
 - Maksimal 10 preset Actions & Events untuk setiap akun Supabase.
-- Setup, Goals, Screens, Timers, preset, dan credential integrasi dipisahkan berdasarkan Supabase `user_id`.
+- Setup, Goals, Screens, Overlay Gallery, Timers, preset, dan credential integrasi dipisahkan berdasarkan Supabase `user_id`.
 - Event Simulator menggunakan jalur backend yang sama dengan event TikTok asli.
 - Audit Log realtime menampilkan 15 event TikTok terbaru hanya di memori, tanpa menyimpannya ke database atau file.
 - Repeat gift combo, cooldown global/per-user, random Action, dan multiple Actions.
-- Delapan Overlay Screen serta Goal Overlay melalui URL HTTPS Cloudflare Workers.
+- Delapan Overlay Screen, Goal Overlay, serta Overlay Gallery realtime melalui URL HTTPS Cloudflare Workers.
 - Picture/GIF dan video tetap lokal, kemudian direlay sementara ke cloud overlay saat dibutuhkan.
 - Audio tersimpan dan diputar langsung oleh aplikasi desktop.
 - Integrasi lokal yang aktif pada rilis awal: Minecraft command dan keystroke.
 - Goal realtime untuk likes, followers, subscribers, shares, diamonds, gifts, dan nilai custom.
 - MyInstants Sound Library dengan preview, pencarian, dan penyimpanan audio lokal.
-- Import/export konfigurasi lokal.
+- Import/export konfigurasi portabel lintas akun tanpa membawa identitas atau credential akun asal.
 - Aplikasi Admin terpisah untuk registrasi, edit akun, reset password, dan pengelolaan akses.
 
 ## Upcoming Features
@@ -157,6 +157,8 @@ Pada halaman **Actions**:
 
 Setiap akun dapat memiliki maksimal 10 preset. Action, Event, dan status Enabled dipisahkan untuk setiap preset. Preset terakhir tidak dapat dihapus.
 
+File konfigurasi dapat dipindahkan ke akun lain melalui **Export Settings** dan **Import Settings from file**. Export tidak menyertakan TikTok username, URL overlay akun, password integrasi, maupun sesi login. Saat import, identitas akun tujuan tetap dipertahankan dan ID Action, Event, serta Timer dibuat ulang beserta seluruh referensinya agar tidak bentrok dengan akun lain pada database lokal yang sama. Import mengganti konfigurasi pada preset aktif dan dibatasi maksimal 16 MB. Action Minecraft dan keystroke hasil import otomatis dinonaktifkan sampai diperiksa serta diaktifkan kembali oleh pengguna.
+
 ### 5. Hubungkan TikTok LIVE
 
 Saat username sedang LIVE, klik **Connect to TikTok LIVE**. Status header akan berubah setelah sesi berhasil ditemukan dan listener aktif.
@@ -187,6 +189,18 @@ Contoh saat combo berkembang dari `x1` menjadi `x3`:
 
 Perilaku tersebut dilindungi oleh pengujian otomatis dan harus tetap diuji setiap kali logika gift atau connector TikTok diperbarui.
 
+### Prioritas Event berbasis gift
+
+Satu update gift hanya memilih satu Event berbasis gift sebagai pemenang:
+
+1. Event **Sending a specific gift** yang cocok selalu mengalahkan Event **Sending a gift with min. coins value**.
+2. Jika beberapa Event Specific Gift cocok, Event dengan angka `priority` paling kecil menang. Jika nilainya sama, Event yang dibuat lebih dahulu menang.
+3. Event Minimum coin hanya menjadi fallback ketika tidak ada Specific Gift yang cocok.
+4. Jika beberapa Event Minimum coin cocok, aturan priority yang sama digunakan dan hanya satu Event dijalankan.
+5. Event pemenang tetap dapat menjalankan beberapa Actions melalui **Trigger all of these actions** atau satu Action acak melalui **Trigger one of these actions (random)**.
+
+Contoh: Rosa bernilai 10 coin cocok dengan Specific Rosa dan Minimum 10 coin. Hanya Event Specific Rosa yang dijalankan.
+
 Efek yang dikirim ke Overlay Screen:
 
 - Show Animation
@@ -204,13 +218,14 @@ Efek yang berjalan langsung di PC antara lain:
 
 Placeholder Minecraft yang tersedia ditampilkan langsung di bawah input command, misalnya `{username}`, `{nickname}`, `{giftname}`, dan nilai event lainnya.
 
-## Overlay Screen dan Goal Overlay
+## Overlay Screen, Goal Overlay, dan Overlay Gallery
 
 URL production menggunakan domain gratis `workers.dev`:
 
 ```text
 https://liveflow-overlay.liveflowstudio.workers.dev/<username>/screen/<1-8>
 https://liveflow-overlay.liveflowstudio.workers.dev/<username>/goal/<metric>
+https://liveflow-overlay.liveflowstudio.workers.dev/<username>/widget/<kind>
 ```
 
 Contoh:
@@ -218,7 +233,17 @@ Contoh:
 ```text
 https://liveflow-overlay.liveflowstudio.workers.dev/waletagensi/screen/1
 https://liveflow-overlay.liveflowstudio.workers.dev/waletagensi/goal/likes
+https://liveflow-overlay.liveflowstudio.workers.dev/waletagensi/widget/gift-feed
 ```
+
+Overlay Gallery menyediakan empat widget session realtime:
+
+- `gift-feed`: gift terbaru;
+- `chat`: komentar terbaru;
+- `top-gifter`: ranking coin dari gifter selama sesi LIVE aktif;
+- `top-liker`: ranking likes per pengguna selama sesi LIVE aktif.
+
+Setiap widget memiliki tombol Save, Copy URL, Test, dan Customize untuk font, ukuran teks, warna, background, accent, serta jumlah item maksimum. Setting disimpan di SQLite per Supabase `user_id`; isi feed/ranking hanya disimpan sementara untuk sesi LIVE aktif dan direset ketika sesi baru dimulai.
 
 Tambahkan URL sebagai Browser Source di OBS atau TikTok LIVE Studio. Gunakan `?demo=1` hanya untuk preview dan `?debug=1` hanya saat troubleshooting.
 
@@ -234,10 +259,11 @@ Dokumentasi implementasi overlay selengkapnya tersedia di [overlay.md](overlay.m
 |---|---|---:|
 | Login session | Windows Credential Manager | Ya |
 | Password OBS/Streamer.bot dan Minecraft ServerTap key | Windows Credential Manager | Ya |
-| Setup, Actions, Events, preset, timer, goal, dan points | SQLite lokal | Ya |
+| Setup, Actions, Events, preset, timer, goal, widget settings, dan points | SQLite lokal | Ya |
 | Audio, Picture/GIF, video, dan gift icon | Folder media lokal | Ya |
 | Supabase user dan mapping TikTok username | Supabase Auth/database | Ya |
 | Audit Log event TikTok terbaru (maks. 15) | Memori aplikasi | Tidak |
+| Gift Feed, Chat, Top Gifter, dan Top Liker aktif | Memori sesi + relay Durable Object | Tidak sebagai histori |
 | Execution history | Memori proses | Tidak |
 | Job visual di Cloudflare | Relay/Durable Object sementara | Tidak sebagai histori |
 | Media overlay | Komputer pengguna, direlay saat diminta | Tidak di Supabase Storage |
@@ -335,6 +361,23 @@ npm run build
 cd ..
 ```
 
+Build seluruh aplikasi Windows dari root repository:
+
+```powershell
+.\build-portable.bat --no-pause
+.\build-admin.bat --no-pause
+.\build-installer.bat --no-pause
+```
+
+Output utama:
+
+```text
+build\bin\LiveFlowStudio.exe
+admin-app\build\bin\LiveFlowAdmin.exe
+release\LiveFlowStudio-<version>\LiveFlowStudio-Setup-<version>-x64.exe
+release\LiveFlowStudio-<version>-windows-x64.zip
+```
+
 Build portable Windows x64:
 
 ```powershell
@@ -426,7 +469,7 @@ Root directory: cloud-overlay
 Build non-production branches: disabled (disarankan)
 ```
 
-Worker memvalidasi access token Supabase dan mapping username sebelum menerima publisher WebSocket. Tidak ada fallback publisher token; Supabase Auth adalah satu-satunya jalur autentikasi publisher.
+Worker memvalidasi access token Supabase dan mapping username sebelum menerima publisher WebSocket. Tidak ada fallback publisher token; Supabase Auth adalah satu-satunya jalur autentikasi publisher. Durable Object meneruskan Screen, Goal, dan Widget session realtime tanpa membuat tabel histori event.
 
 Jangan menaruh Supabase `service_role`, database password, TikTok cookies, atau token pelanggan di Worker maupun source code.
 

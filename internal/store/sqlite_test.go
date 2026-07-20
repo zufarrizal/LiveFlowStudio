@@ -51,7 +51,7 @@ func TestStoreCRUDAndNoEventPersistenceTables(t *testing.T) {
 	allowed := map[string]bool{
 		"settings": true, "action_presets": true, "actions": true, "event_rules": true,
 		"timers": true, "overlay_screens": true, "goal_overlays": true, "points_balances": true,
-		"account_settings": true, "account_goal_overlays": true, "account_overlay_screens": true, "account_timers": true,
+		"account_settings": true, "account_goal_overlays": true, "account_overlay_screens": true, "account_widget_overlays": true, "account_timers": true,
 	}
 	for rows.Next() {
 		var name string
@@ -78,9 +78,11 @@ func TestGoalOverlaysPersistAndApplyCompletionBehavior(t *testing.T) {
 	goal := goals[0]
 	goal.Title = "Road to 100 likes"
 	goal.Target = 100
+	goal.InitialTarget = 100
 	goal.WhenReached = domain.GoalIncrease
 	goal.IncreaseBy = 25
 	goal.Style = 4
+	goal.Active = false
 	if _, err := repo.SaveGoal(ctx, goal); err != nil {
 		t.Fatal(err)
 	}
@@ -101,12 +103,142 @@ func TestGoalOverlaysPersistAndApplyCompletionBehavior(t *testing.T) {
 	}
 	defer repo.Close()
 	loaded, err := repo.Goal(ctx, domain.GoalLikes)
-	if err != nil || loaded.Title != goal.Title || loaded.Style != 4 || loaded.Current != 100 || loaded.Target != 125 {
+	if err != nil || loaded.Title != goal.Title || loaded.Style != 4 || loaded.Current != 100 || loaded.Target != 125 || loaded.Active {
 		t.Fatalf("goal did not persist: goal=%+v err=%v", loaded, err)
 	}
 	loadedSettings, err := repo.GoalSettings(ctx)
 	if err != nil || !loadedSettings.PollMode || loadedSettings.ResetCustomOnConnect {
 		t.Fatalf("goal settings did not persist: settings=%+v err=%v", loadedSettings, err)
+	}
+}
+
+func TestOverlayWidgetSettingsPersist(t *testing.T) {
+	databasePath := filepath.Join(t.TempDir(), "widgets.db")
+	repo, err := Open(databasePath)
+	if err != nil {
+		t.Fatal(err)
+	}
+	ctx := context.Background()
+	widgets, err := repo.ListOverlayWidgets(ctx)
+	if err != nil || len(widgets) != 4 {
+		t.Fatalf("widgets=%d err=%v", len(widgets), err)
+	}
+	chat, err := repo.OverlayWidget(ctx, domain.WidgetChat)
+	if err != nil {
+		t.Fatal(err)
+	}
+	chat.Active = false
+	chat.Font = "Inter"
+	chat.FontSize = 28
+	chat.MaxItems = 12
+	chat.URL = "https://must-not-be-persisted.example"
+	if _, err := repo.SaveOverlayWidget(ctx, chat); err != nil {
+		t.Fatal(err)
+	}
+	if err := repo.Close(); err != nil {
+		t.Fatal(err)
+	}
+
+	repo, err = Open(databasePath)
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer repo.Close()
+	loaded, err := repo.OverlayWidget(ctx, domain.WidgetChat)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if loaded.Active || loaded.Font != "Inter" || loaded.FontSize != 28 || loaded.MaxItems != 12 || loaded.URL != "" {
+		t.Fatalf("widget settings did not persist correctly: %+v", loaded)
+	}
+}
+
+func TestEveryGoalAndWidgetActiveStatePersistsAcrossReopen(t *testing.T) {
+	databasePath := filepath.Join(t.TempDir(), "all-overlay-active-states.db")
+	repo, err := Open(databasePath)
+	if err != nil {
+		t.Fatal(err)
+	}
+	ctx := context.Background()
+	wantGoals := make(map[domain.GoalMetric]bool)
+	goals, err := repo.ListGoals(ctx)
+	if err != nil {
+		t.Fatal(err)
+	}
+	for index, goal := range goals {
+		goal.Active = index%2 == 0
+		wantGoals[goal.Metric] = goal.Active
+		if _, err := repo.SaveGoal(ctx, goal); err != nil {
+			t.Fatal(err)
+		}
+	}
+	wantWidgets := make(map[domain.OverlayWidgetKind]bool)
+	widgets, err := repo.ListOverlayWidgets(ctx)
+	if err != nil {
+		t.Fatal(err)
+	}
+	for index, widget := range widgets {
+		widget.Active = index%2 != 0
+		wantWidgets[widget.Kind] = widget.Active
+		if _, err := repo.SaveOverlayWidget(ctx, widget); err != nil {
+			t.Fatal(err)
+		}
+	}
+	if err := repo.Close(); err != nil {
+		t.Fatal(err)
+	}
+
+	repo, err = Open(databasePath)
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer repo.Close()
+	loadedGoals, err := repo.ListGoals(ctx)
+	if err != nil {
+		t.Fatal(err)
+	}
+	for _, goal := range loadedGoals {
+		if goal.Active != wantGoals[goal.Metric] {
+			t.Fatalf("goal %s active=%v want=%v", goal.Metric, goal.Active, wantGoals[goal.Metric])
+		}
+	}
+	loadedWidgets, err := repo.ListOverlayWidgets(ctx)
+	if err != nil {
+		t.Fatal(err)
+	}
+	for _, widget := range loadedWidgets {
+		if widget.Active != wantWidgets[widget.Kind] {
+			t.Fatalf("widget %s active=%v want=%v", widget.Kind, widget.Active, wantWidgets[widget.Kind])
+		}
+	}
+}
+
+func TestGoalInitialSyncSkipsHistoricalMilestonesAndCatchesUpTarget(t *testing.T) {
+	repo, err := Open(filepath.Join(t.TempDir(), "goal-initial-sync.db"))
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer repo.Close()
+	ctx := context.Background()
+	goal, err := repo.Goal(ctx, domain.GoalLikes)
+	if err != nil {
+		t.Fatal(err)
+	}
+	goal.Target = 100_000
+	goal.WhenReached = domain.GoalIncrease
+	goal.IncreaseBy = 100_000
+	if _, err := repo.SaveGoal(ctx, goal); err != nil {
+		t.Fatal(err)
+	}
+
+	updated, reached, err := repo.AdjustGoal(ctx, domain.GoalAdjustment{Metric: domain.GoalLikes, Operation: "sync", Value: 1_000_000})
+	if err != nil || reached || updated.Current != 1_000_000 || updated.Target != 1_100_000 {
+		t.Fatalf("initial sync did not catch up correctly: goal=%+v reached=%v err=%v", updated, reached, err)
+	}
+
+	updated, reached, err = repo.AdjustGoal(ctx, domain.GoalAdjustment{Metric: domain.GoalLikes, Operation: "set", Value: 1_100_000})
+	if err != nil || !reached || updated.Current != 1_100_000 || updated.Target != 1_200_000 {
+		t.Fatalf("next live milestone did not advance normally: goal=%+v reached=%v err=%v", updated, reached, err)
 	}
 }
 
@@ -132,6 +264,42 @@ func TestResetAllGoalsResetsBuiltInAndCustomProgress(t *testing.T) {
 	for _, goal := range goals {
 		if goal.Current != 0 || goal.Hidden {
 			t.Fatalf("goal was not reset: %+v", goal)
+		}
+	}
+}
+
+func TestResetAllGoalsRestoresEveryInitialTarget(t *testing.T) {
+	repo, err := Open(filepath.Join(t.TempDir(), "reset-goal-targets.db"))
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer repo.Close()
+	ctx := context.Background()
+	goals, err := repo.ListGoals(ctx)
+	if err != nil {
+		t.Fatal(err)
+	}
+	want := make(map[domain.GoalMetric]int64, len(goals))
+	for index, goal := range goals {
+		goal.InitialTarget = int64(10_000 + index)
+		goal.Target = 1_000_000 + int64(index)
+		goal.Current = 999_999
+		goal.Hidden = true
+		want[goal.Metric] = goal.InitialTarget
+		if _, err := repo.SaveGoal(ctx, goal); err != nil {
+			t.Fatal(err)
+		}
+	}
+	if err := repo.ResetAllGoals(ctx); err != nil {
+		t.Fatal(err)
+	}
+	reset, err := repo.ListGoals(ctx)
+	if err != nil {
+		t.Fatal(err)
+	}
+	for _, goal := range reset {
+		if goal.Current != 0 || goal.Target != want[goal.Metric] || goal.InitialTarget != want[goal.Metric] || goal.Hidden {
+			t.Fatalf("goal was not restored to its initial state: %+v", goal)
 		}
 	}
 }

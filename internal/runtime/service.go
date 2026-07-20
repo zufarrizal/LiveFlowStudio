@@ -9,6 +9,7 @@ import (
 	"net/url"
 	"os"
 	"path/filepath"
+	"sort"
 	"strconv"
 	"strings"
 	"sync"
@@ -61,6 +62,15 @@ type Service struct {
 	ingest             chan domain.NormalizedEvent
 	emit               EmitFunc
 	mu                 sync.RWMutex
+	goalSyncMu         sync.Mutex
+	goalSynced         map[domain.GoalMetric]bool
+	goalActiveMu       sync.RWMutex
+	goalActive         map[domain.GoalMetric]bool
+	widgetActiveMu     sync.RWMutex
+	widgetActive       map[domain.OverlayWidgetKind]bool
+	widgetStateMu      sync.RWMutex
+	widgetEntries      map[domain.OverlayWidgetKind][]domain.OverlayWidgetEntry
+	widgetRankings     map[domain.OverlayWidgetKind]map[string]domain.OverlayWidgetEntry
 	cloudConfigMu      sync.Mutex
 	credentialMu       sync.RWMutex
 	live               bool
@@ -138,10 +148,32 @@ func NewWithOptions(parent context.Context, emit EmitFunc, options Options) (*Se
 		integrationSecrets: integrationSecrets,
 		credentialOwner:    localAccountOwner,
 		keystrokeCancels:   make(map[uint64]context.CancelFunc),
-		audioDirectory:     filepath.Join(filepath.Dir(repo.Path()), "media", "audio"),
-		pictureDirectory:   filepath.Join(filepath.Dir(repo.Path()), "media", "pictures"),
-		videoDirectory:     filepath.Join(filepath.Dir(repo.Path()), "media", "videos"),
-		giftDirectory:      filepath.Join(filepath.Dir(repo.Path()), "media", "gifts")}
+		goalSynced:         make(map[domain.GoalMetric]bool),
+		goalActive:         make(map[domain.GoalMetric]bool),
+		widgetActive:       make(map[domain.OverlayWidgetKind]bool),
+		widgetEntries:      make(map[domain.OverlayWidgetKind][]domain.OverlayWidgetEntry),
+		widgetRankings: map[domain.OverlayWidgetKind]map[string]domain.OverlayWidgetEntry{
+			domain.WidgetTopGifter: {},
+			domain.WidgetTopLiker:  {},
+		},
+		audioDirectory:   filepath.Join(filepath.Dir(repo.Path()), "media", "audio"),
+		pictureDirectory: filepath.Join(filepath.Dir(repo.Path()), "media", "pictures"),
+		videoDirectory:   filepath.Join(filepath.Dir(repo.Path()), "media", "videos"),
+		giftDirectory:    filepath.Join(filepath.Dir(repo.Path()), "media", "gifts")}
+	initialGoals, err := repo.ListGoals(ctx)
+	if err != nil {
+		repo.Close()
+		cancel()
+		return nil, err
+	}
+	s.setGoalActiveGoals(initialGoals)
+	initialWidgets, err := repo.ListOverlayWidgets(ctx)
+	if err != nil {
+		repo.Close()
+		cancel()
+		return nil, err
+	}
+	s.setWidgetActiveSettings(initialWidgets)
 	s.monitor = monitor.New(500, func(item domain.MonitorItem) { s.publish("runtime.monitor", item) })
 	screens, err := repo.ListOverlayScreens(ctx)
 	if err != nil {
@@ -236,6 +268,7 @@ func (s *Service) newRealtimePublisher(baseURL, token string) (*cloudoverlay.Rea
 		s.publishOverlayScreenStatuses()
 	}, func(username string) {
 		go s.syncRealtimeGoals(username)
+		go s.syncRealtimeWidgets(username)
 	})
 	if err != nil {
 		return nil, err
@@ -265,11 +298,23 @@ func (s *Service) ingestLoop() {
 		case <-s.ctx.Done():
 			return
 		case event := <-s.ingest:
+			if event.WidgetSnapshot != nil {
+				if snapshot, applied := s.applyOverlayWidgetSnapshot(*event.WidgetSnapshot); applied {
+					go s.publishRealtimeWidgetSnapshot(snapshot)
+				}
+			}
+			if event.Historical {
+				s.processOverlayWidgetEvent(event)
+				go s.publishRealtimeWidgetEvent(event)
+				continue
+			}
 			if !event.Simulated {
 				s.publish("tiktok.audit", event)
 			}
 			s.observeCatalog(event)
 			s.processGoalEvent(event)
+			s.processOverlayWidgetEvent(event)
+			go s.publishRealtimeWidgetEvent(event)
 			s.engine.Process(s.ctx, event)
 		}
 	}
@@ -319,7 +364,10 @@ func (s *Service) handleLifecycle(lifecycle tiktok.Lifecycle) {
 	s.mu.Unlock()
 	if lifecycle.State == "connected" {
 		s.engine.ResetSession()
+		s.resetOverlayWidgetStates()
+		s.resetRealtimeWidgets(lifecycle.SessionID)
 		if previousSession == "" || previousSession != lifecycle.SessionID {
+			s.resetGoalTotalSync()
 			settings, err := s.store.GoalSettings(s.ctx)
 			if err != nil {
 				s.monitor.Add("goals", "Goal reset failed", err.Error(), "warning")
@@ -327,6 +375,18 @@ func (s *Service) handleLifecycle(lifecycle tiktok.Lifecycle) {
 				s.monitor.Add("goals", "Goal reset failed", err.Error(), "warning")
 			} else {
 				go s.broadcastGoals(false)
+			}
+		}
+	} else if lifecycle.State == "ended" || lifecycle.State == "disconnected" || lifecycle.State == "error" {
+		s.resetGoalTotalSync()
+		s.resetOverlayWidgetStates()
+		s.resetRealtimeWidgets("")
+		if err := s.store.ResetAllGoals(s.ctx); err != nil {
+			s.monitor.Add("goals", "Goal disconnect reset failed", err.Error(), "warning")
+		} else {
+			go s.broadcastGoals(true)
+			if username, realtime := s.goalUsername(); realtime != nil && username != "" {
+				go s.syncRealtimeGoals(username)
 			}
 		}
 	}
@@ -406,6 +466,7 @@ func (s *Service) DisconnectLive() {
 	if realtime != nil {
 		realtime.SetUsername(setupUsername)
 	}
+	s.resetOverlayWidgetStates()
 	s.publish("tiktok.catalog", s.EventCatalog())
 	if cancel != nil {
 		cancel()
@@ -941,6 +1002,71 @@ func (s *Service) ListGoals(ctx context.Context) ([]domain.GoalOverlay, error) {
 	return goals, nil
 }
 
+func (s *Service) ListOverlayWidgets(ctx context.Context) ([]domain.OverlayWidgetSettings, error) {
+	widgets, err := s.store.ListOverlayWidgets(ctx)
+	if err != nil {
+		return nil, err
+	}
+	username, realtime := s.goalUsername()
+	if realtime != nil && username != "" {
+		for index := range widgets {
+			widgets[index].URL = realtime.WidgetURL(username, widgets[index].Kind)
+		}
+	}
+	return widgets, nil
+}
+
+func (s *Service) ListOverlayWidgetStates() []domain.OverlayWidgetState {
+	active := s.overlayWidgetActiveSnapshot()
+	s.widgetStateMu.RLock()
+	defer s.widgetStateMu.RUnlock()
+	states := make([]domain.OverlayWidgetState, 0, 4)
+	for _, kind := range []domain.OverlayWidgetKind{domain.WidgetGiftFeed, domain.WidgetChat, domain.WidgetTopGifter, domain.WidgetTopLiker} {
+		states = append(states, domain.OverlayWidgetState{Kind: kind, Active: active[kind], Entries: append([]domain.OverlayWidgetEntry(nil), s.widgetEntries[kind]...)})
+	}
+	return states
+}
+
+func (s *Service) SaveOverlayWidget(ctx context.Context, widget domain.OverlayWidgetSettings) (domain.OverlayWidgetSettings, error) {
+	saved, err := s.store.SaveOverlayWidget(ctx, widget)
+	if err != nil {
+		return saved, err
+	}
+	s.setWidgetActive(saved.Kind, saved.Active)
+	if !saved.Active {
+		s.clearOverlayWidgetState(saved.Kind)
+	}
+	s.publish("widgets.settings", saved)
+	go s.publishRealtimeWidgetSetting(saved, true)
+	username, realtime := s.goalUsername()
+	if realtime != nil && username != "" {
+		saved.URL = realtime.WidgetURL(username, saved.Kind)
+	}
+	return saved, nil
+}
+
+func (s *Service) TestOverlayWidget(ctx context.Context, kind domain.OverlayWidgetKind) error {
+	if err := s.requireAuthorizedSession(); err != nil {
+		return err
+	}
+	widget, err := s.store.OverlayWidget(ctx, kind)
+	if err != nil {
+		return err
+	}
+	if !widget.Active {
+		return fmt.Errorf("activate and save %s before testing it", kind)
+	}
+	username, realtime := s.goalUsername()
+	if realtime == nil || username == "" {
+		return errors.New("save a TikTok username in Setup before testing a cloud widget")
+	}
+	if err := realtime.PublishWidgetTest(ctx, username, kind); err != nil {
+		return err
+	}
+	s.monitor.Add("overlays", "Cloud widget test sent", fmt.Sprintf("@%s Â· %s", username, kind), "success")
+	return nil
+}
+
 func (s *Service) SaveGoal(ctx context.Context, goal domain.GoalOverlay) (domain.GoalOverlay, error) {
 	current, err := s.store.Goal(ctx, goal.Metric)
 	if err != nil {
@@ -954,6 +1080,14 @@ func (s *Service) SaveGoal(ctx context.Context, goal domain.GoalOverlay) (domain
 	saved, err := s.store.SaveGoal(ctx, goal)
 	if err != nil {
 		return saved, err
+	}
+	saved, _, err = s.store.AdjustGoal(ctx, domain.GoalAdjustment{Metric: saved.Metric, Operation: "sync", Value: saved.Current})
+	if err != nil {
+		return saved, err
+	}
+	s.setGoalActive(saved.Metric, saved.Active)
+	if current.Active != saved.Active {
+		s.resetGoalMetricSync(saved.Metric)
 	}
 	go s.broadcastGoals(true)
 	go s.publishRealtimeGoal(saved, true)
@@ -1011,6 +1145,9 @@ func (s *Service) TestGoal(ctx context.Context, metric domain.GoalMetric) error 
 	found := false
 	for index := range goals {
 		if goals[index].Metric == metric {
+			if !goals[index].Active {
+				return fmt.Errorf("activate and save %s before testing it", goals[index].Label)
+			}
 			goals[index].Current = max(int64(1), goals[index].Target*64/100)
 			goals[index].Hidden = false
 			found = true
@@ -1038,13 +1175,29 @@ func (s *Service) TestGoal(ctx context.Context, metric domain.GoalMetric) error 
 func (s *Service) processGoalEvent(event domain.NormalizedEvent) {
 	switch event.Trigger {
 	case domain.TriggerLikes:
-		if event.LikeCount > 0 {
+		if event.LikeTotal > 0 {
+			s.adjustGoalFromEvent(s.ctx, domain.GoalLikes, s.goalTotalOperation(domain.GoalLikes), event.LikeTotal, event)
+		} else if event.LikeCount > 0 {
 			s.adjustGoalFromEvent(s.ctx, domain.GoalLikes, "add", int64(event.LikeCount), event)
 		}
 	case domain.TriggerShare:
-		s.adjustGoalFromEvent(s.ctx, domain.GoalShares, "add", 1, event)
+		if event.ShareTotal > 0 {
+			s.adjustGoalFromEvent(s.ctx, domain.GoalShares, s.goalTotalOperation(domain.GoalShares), event.ShareTotal, event)
+		} else {
+			s.adjustGoalFromEvent(s.ctx, domain.GoalShares, "add", 1, event)
+		}
+		if event.FollowTotal > 0 {
+			s.adjustGoalFromEvent(s.ctx, domain.GoalFollows, s.goalTotalOperation(domain.GoalFollows), event.FollowTotal, event)
+		}
 	case domain.TriggerFollow:
-		s.adjustGoalFromEvent(s.ctx, domain.GoalFollows, "add", 1, event)
+		if event.FollowTotal > 0 {
+			s.adjustGoalFromEvent(s.ctx, domain.GoalFollows, s.goalTotalOperation(domain.GoalFollows), event.FollowTotal, event)
+		} else {
+			s.adjustGoalFromEvent(s.ctx, domain.GoalFollows, "add", 1, event)
+		}
+		if event.ShareTotal > 0 {
+			s.adjustGoalFromEvent(s.ctx, domain.GoalShares, s.goalTotalOperation(domain.GoalShares), event.ShareTotal, event)
+		}
 	case domain.TriggerSubscribe:
 		s.adjustGoalFromEvent(s.ctx, domain.GoalSubscribers, "add", 1, event)
 	case domain.TriggerGiftSpecific:
@@ -1052,13 +1205,66 @@ func (s *Service) processGoalEvent(event domain.NormalizedEvent) {
 			s.adjustGoalFromEvent(s.ctx, domain.GoalCoins, "add", event.GiftCoins, event)
 		}
 	case domain.TriggerViewerCount:
+		if event.LikeTotal > 0 {
+			s.adjustGoalFromEvent(s.ctx, domain.GoalLikes, s.goalTotalOperation(domain.GoalLikes), event.LikeTotal, event)
+		}
 		if event.ViewerCount >= 0 {
-			s.adjustGoalFromEvent(s.ctx, domain.GoalViewers, "set", int64(event.ViewerCount), event)
+			s.adjustGoalFromEvent(s.ctx, domain.GoalViewers, s.goalTotalOperation(domain.GoalViewers), int64(event.ViewerCount), event)
 		}
 	}
 }
 
+func (s *Service) goalTotalOperation(metric domain.GoalMetric) string {
+	if !s.goalIsActive(metric) {
+		return ""
+	}
+	s.goalSyncMu.Lock()
+	defer s.goalSyncMu.Unlock()
+	if !s.goalSynced[metric] {
+		s.goalSynced[metric] = true
+		return "sync"
+	}
+	return "set"
+}
+
+func (s *Service) resetGoalTotalSync() {
+	s.goalSyncMu.Lock()
+	s.goalSynced = make(map[domain.GoalMetric]bool)
+	s.goalSyncMu.Unlock()
+}
+
+func (s *Service) resetGoalMetricSync(metric domain.GoalMetric) {
+	s.goalSyncMu.Lock()
+	delete(s.goalSynced, metric)
+	s.goalSyncMu.Unlock()
+}
+
+func (s *Service) goalIsActive(metric domain.GoalMetric) bool {
+	s.goalActiveMu.RLock()
+	defer s.goalActiveMu.RUnlock()
+	return s.goalActive[metric]
+}
+
+func (s *Service) setGoalActive(metric domain.GoalMetric, active bool) {
+	s.goalActiveMu.Lock()
+	s.goalActive[metric] = active
+	s.goalActiveMu.Unlock()
+}
+
+func (s *Service) setGoalActiveGoals(goals []domain.GoalOverlay) {
+	active := make(map[domain.GoalMetric]bool, len(goals))
+	for _, goal := range goals {
+		active[goal.Metric] = goal.Active
+	}
+	s.goalActiveMu.Lock()
+	s.goalActive = active
+	s.goalActiveMu.Unlock()
+}
+
 func (s *Service) adjustGoalFromEvent(ctx context.Context, metric domain.GoalMetric, operation string, value int64, event domain.NormalizedEvent) {
+	if operation == "" || !s.goalIsActive(metric) {
+		return
+	}
 	if _, _, err := s.adjustGoal(ctx, domain.GoalAdjustment{Metric: metric, Operation: operation, Value: value}, event); err != nil {
 		s.monitor.Add("goals", "Goal update failed", err.Error(), "warning")
 	}
@@ -1152,6 +1358,74 @@ func (s *Service) syncRealtimeGoals(username string) {
 	s.monitor.Add("goals", "Cloudflare goals synced", fmt.Sprintf("@%s · %d goals", username, len(goals)), "success")
 }
 
+func (s *Service) syncRealtimeWidgets(username string) {
+	if s.ctx.Err() != nil {
+		return
+	}
+	s.mu.RLock()
+	realtime := s.cloudRealtime
+	activeUsername := s.liveUsername
+	if activeUsername == "" {
+		activeUsername = s.setupUsername
+	}
+	s.mu.RUnlock()
+	if realtime == nil || username == "" || username != activeUsername {
+		return
+	}
+	widgets, err := s.store.ListOverlayWidgets(s.ctx)
+	if err != nil {
+		s.monitor.Add("overlays", "Cloud widget sync failed", err.Error(), "warning")
+		return
+	}
+	ctx, cancel := context.WithTimeout(s.ctx, 5*time.Second)
+	defer cancel()
+	if err := realtime.PublishWidgetSettings(ctx, username, widgets); err != nil {
+		s.monitor.Add("overlays", "Cloud widget sync failed", err.Error(), "warning")
+	}
+}
+
+func (s *Service) publishRealtimeWidgetSetting(widget domain.OverlayWidgetSettings, reportFailure bool) {
+	if s.ctx.Err() != nil {
+		return
+	}
+	s.mu.RLock()
+	realtime := s.cloudRealtime
+	username := s.liveUsername
+	if username == "" {
+		username = s.setupUsername
+	}
+	s.mu.RUnlock()
+	if realtime == nil || username == "" {
+		return
+	}
+	ctx, cancel := context.WithTimeout(s.ctx, 2*time.Second)
+	defer cancel()
+	if err := realtime.PublishWidgetSetting(ctx, username, widget); err != nil && reportFailure {
+		s.monitor.Add("overlays", "Cloud widget setting failed", err.Error(), "warning")
+	}
+}
+
+func (s *Service) publishRealtimeWidgetSnapshot(snapshot domain.OverlayWidgetState) {
+	if s.ctx.Err() != nil {
+		return
+	}
+	s.mu.RLock()
+	realtime := s.cloudRealtime
+	username := s.liveUsername
+	if username == "" {
+		username = s.setupUsername
+	}
+	s.mu.RUnlock()
+	if realtime == nil || username == "" {
+		return
+	}
+	ctx, cancel := context.WithTimeout(s.ctx, 2*time.Second)
+	defer cancel()
+	if err := realtime.PublishWidgetSnapshot(ctx, username, snapshot); err != nil && s.ctx.Err() == nil {
+		s.monitor.Add("overlays", "Widget ranking sync failed", err.Error(), "warning")
+	}
+}
+
 func (s *Service) publishRealtimeGoal(goal domain.GoalOverlay, reportFailure bool) {
 	if s.ctx.Err() != nil {
 		return
@@ -1170,6 +1444,257 @@ func (s *Service) publishRealtimeGoal(goal domain.GoalOverlay, reportFailure boo
 	defer cancel()
 	if err := realtime.PublishGoal(ctx, username, goal); err != nil && reportFailure {
 		s.monitor.Add("goals", "Cloudflare goal update failed", err.Error(), "warning")
+	}
+}
+
+func (s *Service) applyOverlayWidgetSnapshot(snapshot domain.OverlayWidgetState) (domain.OverlayWidgetState, bool) {
+	if snapshot.Kind != domain.WidgetTopGifter && snapshot.Kind != domain.WidgetTopLiker {
+		return snapshot, false
+	}
+	if len(s.activeWidgets(snapshot.Kind)) == 0 {
+		return snapshot, false
+	}
+	ranking := make(map[string]domain.OverlayWidgetEntry)
+	for _, entry := range snapshot.Entries {
+		entry.Username = strings.TrimSpace(entry.Username)
+		if entry.Username == "" || entry.Value <= 0 {
+			continue
+		}
+		entry.Nickname = strings.TrimSpace(entry.Nickname)
+		if entry.Nickname == "" {
+			entry.Nickname = entry.Username
+		}
+		entry.AvatarURL = strings.TrimSpace(entry.AvatarURL)
+		ranking[strings.ToLower(entry.Username)] = entry
+	}
+	entries := rankedOverlayWidgetEntries(ranking, 20)
+	snapshot = domain.OverlayWidgetState{Kind: snapshot.Kind, Active: true, Entries: entries}
+	s.widgetStateMu.Lock()
+	s.widgetRankings[snapshot.Kind] = ranking
+	s.widgetEntries[snapshot.Kind] = append([]domain.OverlayWidgetEntry(nil), entries...)
+	s.widgetStateMu.Unlock()
+	s.publish("widgets.updated", snapshot)
+	return snapshot, true
+}
+
+func (s *Service) processOverlayWidgetEvent(event domain.NormalizedEvent) {
+	var kinds []domain.OverlayWidgetKind
+	switch event.Trigger {
+	case domain.TriggerChat, domain.TriggerCommand:
+		if strings.TrimSpace(event.Comment) == "" {
+			return
+		}
+		kinds = s.activeWidgets(domain.WidgetChat)
+	case domain.TriggerGiftSpecific:
+		if !event.GiftFinal {
+			return
+		}
+		kinds = s.activeWidgets(domain.WidgetGiftFeed, domain.WidgetTopGifter)
+	case domain.TriggerLikes:
+		if event.LikeCount <= 0 {
+			return
+		}
+		kinds = s.activeWidgets(domain.WidgetTopLiker)
+	default:
+		return
+	}
+	if len(kinds) == 0 {
+		return
+	}
+
+	entry, userKey := overlayWidgetEntry(event)
+	s.widgetStateMu.Lock()
+	updated := make([]domain.OverlayWidgetState, 0, len(kinds))
+	for _, kind := range kinds {
+		switch kind {
+		case domain.WidgetChat:
+			entry.Text = strings.TrimSpace(event.Comment)
+			s.widgetEntries[kind] = prependOverlayWidgetEntry(s.widgetEntries[kind], entry, 40)
+		case domain.WidgetGiftFeed:
+			entry.GiftName = strings.TrimSpace(event.GiftName)
+			entry.GiftCount = max(1, event.GiftCount)
+			entry.GiftCoins = max(int64(0), event.GiftCoins)
+			entry.GiftImageURL = strings.TrimSpace(event.GiftImageURL)
+			s.widgetEntries[kind] = prependOverlayWidgetEntry(s.widgetEntries[kind], entry, 30)
+		case domain.WidgetTopGifter:
+			current := s.widgetRankings[kind][userKey]
+			entry.Value = current.Value + max(int64(0), event.GiftCoins)
+			s.widgetRankings[kind][userKey] = entry
+			s.widgetEntries[kind] = rankedOverlayWidgetEntries(s.widgetRankings[kind], 20)
+		case domain.WidgetTopLiker:
+			current := s.widgetRankings[kind][userKey]
+			entry.Value = current.Value + int64(max(0, event.LikeCount))
+			s.widgetRankings[kind][userKey] = entry
+			s.widgetEntries[kind] = rankedOverlayWidgetEntries(s.widgetRankings[kind], 20)
+		}
+		updated = append(updated, domain.OverlayWidgetState{Kind: kind, Active: true, Entries: append([]domain.OverlayWidgetEntry(nil), s.widgetEntries[kind]...)})
+	}
+	s.widgetStateMu.Unlock()
+	for _, state := range updated {
+		s.publish("widgets.updated", state)
+	}
+}
+
+func overlayWidgetEntry(event domain.NormalizedEvent) (domain.OverlayWidgetEntry, string) {
+	username := strings.TrimSpace(event.User.UniqueID)
+	if username == "" {
+		username = strings.TrimSpace(event.User.ID)
+	}
+	if username == "" {
+		username = "viewer"
+	}
+	nickname := strings.TrimSpace(event.User.Nickname)
+	if nickname == "" {
+		nickname = username
+	}
+	id := strconv.FormatInt(event.ProviderMessageID, 10)
+	if event.ProviderMessageID == 0 {
+		id = uuid.NewString()
+	}
+	receivedAt := event.ReceivedAt
+	if receivedAt.IsZero() {
+		receivedAt = time.Now().UTC()
+	}
+	entry := domain.OverlayWidgetEntry{ID: id, Username: username, Nickname: nickname, AvatarURL: strings.TrimSpace(event.User.AvatarURL), ReceivedAt: receivedAt}
+	return entry, strings.ToLower(username)
+}
+
+func prependOverlayWidgetEntry(entries []domain.OverlayWidgetEntry, entry domain.OverlayWidgetEntry, limit int) []domain.OverlayWidgetEntry {
+	result := make([]domain.OverlayWidgetEntry, 1, min(limit, len(entries)+1))
+	result[0] = entry
+	result = append(result, entries[:min(len(entries), limit-1)]...)
+	return result
+}
+
+func rankedOverlayWidgetEntries(ranking map[string]domain.OverlayWidgetEntry, limit int) []domain.OverlayWidgetEntry {
+	entries := make([]domain.OverlayWidgetEntry, 0, len(ranking))
+	for _, entry := range ranking {
+		entries = append(entries, entry)
+	}
+	sort.SliceStable(entries, func(left, right int) bool {
+		if entries[left].Value == entries[right].Value {
+			return strings.ToLower(entries[left].Username) < strings.ToLower(entries[right].Username)
+		}
+		return entries[left].Value > entries[right].Value
+	})
+	return entries[:min(limit, len(entries))]
+}
+
+func (s *Service) overlayWidgetActiveSnapshot() map[domain.OverlayWidgetKind]bool {
+	s.widgetActiveMu.RLock()
+	defer s.widgetActiveMu.RUnlock()
+	active := make(map[domain.OverlayWidgetKind]bool, len(s.widgetActive))
+	for kind, enabled := range s.widgetActive {
+		active[kind] = enabled
+	}
+	return active
+}
+
+func (s *Service) clearOverlayWidgetState(kind domain.OverlayWidgetKind) {
+	s.widgetStateMu.Lock()
+	s.widgetEntries[kind] = nil
+	if kind == domain.WidgetTopGifter || kind == domain.WidgetTopLiker {
+		s.widgetRankings[kind] = make(map[string]domain.OverlayWidgetEntry)
+	}
+	s.widgetStateMu.Unlock()
+	s.publish("widgets.updated", domain.OverlayWidgetState{Kind: kind, Active: false, Entries: []domain.OverlayWidgetEntry{}})
+}
+
+func (s *Service) resetOverlayWidgetStates() {
+	active := s.overlayWidgetActiveSnapshot()
+	s.widgetStateMu.Lock()
+	s.widgetEntries = make(map[domain.OverlayWidgetKind][]domain.OverlayWidgetEntry)
+	s.widgetRankings = map[domain.OverlayWidgetKind]map[string]domain.OverlayWidgetEntry{
+		domain.WidgetTopGifter: {},
+		domain.WidgetTopLiker:  {},
+	}
+	s.widgetStateMu.Unlock()
+	for _, kind := range []domain.OverlayWidgetKind{domain.WidgetGiftFeed, domain.WidgetChat, domain.WidgetTopGifter, domain.WidgetTopLiker} {
+		s.publish("widgets.updated", domain.OverlayWidgetState{Kind: kind, Active: active[kind], Entries: []domain.OverlayWidgetEntry{}})
+	}
+}
+
+func (s *Service) publishRealtimeWidgetEvent(event domain.NormalizedEvent) {
+	var widgets []domain.OverlayWidgetKind
+	switch event.Trigger {
+	case domain.TriggerChat, domain.TriggerCommand, domain.TriggerLikes, domain.TriggerGiftSpecific:
+	default:
+		return
+	}
+	switch event.Trigger {
+	case domain.TriggerChat, domain.TriggerCommand:
+		widgets = s.activeWidgets(domain.WidgetChat)
+	case domain.TriggerGiftSpecific:
+		if !event.GiftFinal {
+			return
+		}
+		widgets = s.activeWidgets(domain.WidgetGiftFeed, domain.WidgetTopGifter)
+	case domain.TriggerLikes:
+		widgets = s.activeWidgets(domain.WidgetTopLiker)
+	}
+	if len(widgets) == 0 {
+		return
+	}
+	s.mu.RLock()
+	realtime := s.cloudRealtime
+	username := s.liveUsername
+	if username == "" {
+		username = s.setupUsername
+	}
+	s.mu.RUnlock()
+	if realtime == nil || username == "" {
+		return
+	}
+	ctx, cancel := context.WithTimeout(s.ctx, 2*time.Second)
+	defer cancel()
+	if err := realtime.PublishWidgetEvent(ctx, username, event, widgets); err != nil && s.ctx.Err() == nil {
+		s.monitor.Add("overlays", "Widget update failed", err.Error(), "warning")
+	}
+}
+
+func (s *Service) activeWidgets(kinds ...domain.OverlayWidgetKind) []domain.OverlayWidgetKind {
+	s.widgetActiveMu.RLock()
+	defer s.widgetActiveMu.RUnlock()
+	result := make([]domain.OverlayWidgetKind, 0, len(kinds))
+	for _, kind := range kinds {
+		if s.widgetActive[kind] {
+			result = append(result, kind)
+		}
+	}
+	return result
+}
+
+func (s *Service) setWidgetActiveSettings(widgets []domain.OverlayWidgetSettings) {
+	active := make(map[domain.OverlayWidgetKind]bool, len(widgets))
+	for _, widget := range widgets {
+		active[widget.Kind] = widget.Active
+	}
+	s.widgetActiveMu.Lock()
+	s.widgetActive = active
+	s.widgetActiveMu.Unlock()
+}
+
+func (s *Service) setWidgetActive(kind domain.OverlayWidgetKind, active bool) {
+	s.widgetActiveMu.Lock()
+	s.widgetActive[kind] = active
+	s.widgetActiveMu.Unlock()
+}
+
+func (s *Service) resetRealtimeWidgets(streamSessionID string) {
+	s.mu.RLock()
+	realtime := s.cloudRealtime
+	username := s.liveUsername
+	if username == "" {
+		username = s.setupUsername
+	}
+	s.mu.RUnlock()
+	if realtime == nil || username == "" {
+		return
+	}
+	ctx, cancel := context.WithTimeout(s.ctx, 2*time.Second)
+	defer cancel()
+	if err := realtime.ResetWidgets(ctx, username, streamSessionID); err != nil && s.ctx.Err() == nil {
+		s.monitor.Add("overlays", "Widget reset failed", err.Error(), "warning")
 	}
 }
 
@@ -1492,6 +2017,18 @@ func (s *Service) reloadAccountScopedRuntime(ctx context.Context) error {
 			return err
 		}
 	}
+	goals, err := s.store.ListGoals(ctx)
+	if err != nil {
+		return err
+	}
+	s.setGoalActiveGoals(goals)
+	s.resetGoalTotalSync()
+	widgets, err := s.store.ListOverlayWidgets(ctx)
+	if err != nil {
+		return err
+	}
+	s.setWidgetActiveSettings(widgets)
+	s.resetOverlayWidgetStates()
 	go s.broadcastGoals(true)
 	s.publishOverlayScreenStatuses()
 	return nil

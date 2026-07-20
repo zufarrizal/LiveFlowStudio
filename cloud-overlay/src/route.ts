@@ -1,4 +1,4 @@
-import {goalMetrics, type GoalMetric, type OverlayRoute} from './types';
+import {goalMetrics, widgetKinds, type GoalMetric, type OverlayRoute, type WidgetKind} from './types';
 
 const usernamePattern = /^[a-z0-9._]{2,24}$/;
 
@@ -20,6 +20,11 @@ export function parseOverlayRoute(pathname: string): OverlayRoute | null {
     const metric = decodeURIComponent(parts[2]).toLowerCase() as GoalMetric;
     if (!goalMetrics.has(metric)) return null;
     return {kind: 'goal', username, metric, topic: `goals:${username}`};
+  }
+  if (parts[1].toLowerCase() === 'widget') {
+    const widget = decodeURIComponent(parts[2]).toLowerCase() as WidgetKind;
+    if (!widgetKinds.has(widget)) return null;
+    return {kind: 'widget', username, widget, topic: `widgets:${username}:${widget}`};
   }
   return null;
 }

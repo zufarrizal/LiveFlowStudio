@@ -18,6 +18,7 @@ import (
 	"LiveFlowStudio/internal/domain"
 	"LiveFlowStudio/internal/localsecrets"
 	"LiveFlowStudio/internal/store"
+	"LiveFlowStudio/internal/tiktok"
 	"github.com/gorilla/websocket"
 )
 
@@ -358,8 +359,8 @@ func TestGoalRealtimeUpdatesEmitWithoutCloudOverlayAndCanReset(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	if reset.Current != 0 || reset.Hidden {
-		t.Fatalf("reset goal=%+v, want current=0 and visible", reset)
+	if reset.Current != 0 || reset.Target != reset.InitialTarget || reset.Hidden {
+		t.Fatalf("reset goal=%+v, want current=0, initial target, and visible", reset)
 	}
 	waitForGoalValue(t, updates, domain.GoalLikes, 0)
 }
@@ -372,9 +373,9 @@ func TestGoalProgressTracksNormalizedLiveEvents(t *testing.T) {
 	defer service.Close()
 
 	for _, event := range []domain.NormalizedEvent{
-		{Trigger: domain.TriggerLikes, LikeCount: 23},
-		{Trigger: domain.TriggerShare},
-		{Trigger: domain.TriggerFollow},
+		{Trigger: domain.TriggerLikes, LikeCount: 23, LikeTotal: 1234},
+		{Trigger: domain.TriggerShare, ShareTotal: 18, FollowTotal: 9},
+		{Trigger: domain.TriggerFollow, ShareTotal: 18, FollowTotal: 9},
 		{Trigger: domain.TriggerSubscribe},
 		{Trigger: domain.TriggerGiftSpecific, GiftCoins: 25, GiftFinal: true},
 		{Trigger: domain.TriggerViewerCount, ViewerCount: 321},
@@ -383,7 +384,7 @@ func TestGoalProgressTracksNormalizedLiveEvents(t *testing.T) {
 	}
 
 	want := map[domain.GoalMetric]int64{
-		domain.GoalLikes: 23, domain.GoalShares: 1, domain.GoalFollows: 1,
+		domain.GoalLikes: 1234, domain.GoalShares: 18, domain.GoalFollows: 9,
 		domain.GoalSubscribers: 1, domain.GoalCoins: 25, domain.GoalViewers: 321,
 	}
 	goals, err := service.ListGoals(context.Background())
@@ -400,6 +401,257 @@ func TestGoalProgressTracksNormalizedLiveEvents(t *testing.T) {
 	}
 	if len(want) != 0 {
 		t.Fatalf("live goal metrics were not updated: %+v", want)
+	}
+}
+
+func TestLikeGoalInitialTotalCatchesUpWithoutReplayingHistoricalMilestones(t *testing.T) {
+	service, err := NewWithOptions(context.Background(), nil, Options{DatabasePath: filepath.Join(t.TempDir(), "goal-like-sync.db"), OverlayAddress: "127.0.0.1:0"})
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer service.Close()
+	goal, err := service.store.Goal(context.Background(), domain.GoalLikes)
+	if err != nil {
+		t.Fatal(err)
+	}
+	goal.Target = 100_000
+	goal.InitialTarget = 100_000
+	goal.IncreaseBy = 100_000
+	goal.WhenReached = domain.GoalIncrease
+	if _, err := service.store.SaveGoal(context.Background(), goal); err != nil {
+		t.Fatal(err)
+	}
+
+	service.processGoalEvent(domain.NormalizedEvent{Trigger: domain.TriggerLikes, LikeTotal: 1_000_000})
+	synced, err := service.store.Goal(context.Background(), domain.GoalLikes)
+	if err != nil || synced.Current != 1_000_000 || synced.Target != 1_100_000 {
+		t.Fatalf("initial total was not synchronized: goal=%+v err=%v", synced, err)
+	}
+
+	service.processGoalEvent(domain.NormalizedEvent{Trigger: domain.TriggerLikes, LikeTotal: 1_100_000})
+	advanced, err := service.store.Goal(context.Background(), domain.GoalLikes)
+	if err != nil || advanced.Current != 1_100_000 || advanced.Target != 1_200_000 {
+		t.Fatalf("next live milestone did not advance: goal=%+v err=%v", advanced, err)
+	}
+}
+
+func TestSavingGoalImmediatelyCatchesTargetUpToCurrentLiveTotal(t *testing.T) {
+	service, err := NewWithOptions(context.Background(), nil, Options{DatabasePath: filepath.Join(t.TempDir(), "goal-save-catch-up.db"), OverlayAddress: "127.0.0.1:0"})
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer service.Close()
+	ctx := context.Background()
+	goal, err := service.store.Goal(ctx, domain.GoalLikes)
+	if err != nil {
+		t.Fatal(err)
+	}
+	goal.Target = 2_000_000
+	goal.InitialTarget = 2_000_000
+	if _, err := service.store.SaveGoal(ctx, goal); err != nil {
+		t.Fatal(err)
+	}
+	if _, _, err := service.store.AdjustGoal(ctx, domain.GoalAdjustment{Metric: domain.GoalLikes, Operation: "sync", Value: 1_000_000}); err != nil {
+		t.Fatal(err)
+	}
+
+	goal, err = service.store.Goal(ctx, domain.GoalLikes)
+	if err != nil {
+		t.Fatal(err)
+	}
+	goal.Target = 100_000
+	goal.InitialTarget = 100_000
+	goal.IncreaseBy = 100_000
+	goal.WhenReached = domain.GoalIncrease
+	saved, err := service.SaveGoal(ctx, goal)
+	if err != nil || saved.Current != 1_000_000 || saved.Target != 1_100_000 {
+		t.Fatalf("saved goal did not catch up immediately: goal=%+v err=%v", saved, err)
+	}
+}
+
+func TestTikTokDisconnectResetsAllGoalsAndRestoresInitialTargets(t *testing.T) {
+	service, err := NewWithOptions(context.Background(), nil, Options{DatabasePath: filepath.Join(t.TempDir(), "goal-disconnect-reset.db"), OverlayAddress: "127.0.0.1:0"})
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer service.Close()
+	ctx := context.Background()
+	goals, err := service.store.ListGoals(ctx)
+	if err != nil {
+		t.Fatal(err)
+	}
+	want := make(map[domain.GoalMetric]int64, len(goals))
+	for index, goal := range goals {
+		goal.InitialTarget = int64(10_000 + index)
+		goal.Target = 1_100_000 + int64(index)
+		goal.Current = 1_000_000
+		goal.Hidden = true
+		want[goal.Metric] = goal.InitialTarget
+		if _, err := service.store.SaveGoal(ctx, goal); err != nil {
+			t.Fatal(err)
+		}
+	}
+
+	service.handleLifecycle(tiktok.Lifecycle{State: "disconnected", SessionID: "room-1", Detail: "connection stopped"})
+	reset, err := service.store.ListGoals(ctx)
+	if err != nil {
+		t.Fatal(err)
+	}
+	for _, goal := range reset {
+		if goal.Current != 0 || goal.Target != want[goal.Metric] || goal.InitialTarget != want[goal.Metric] || goal.Hidden {
+			t.Fatalf("disconnect did not restore goal: %+v", goal)
+		}
+	}
+}
+
+func TestInactiveGoalsIgnoreLiveUpdatesAndResyncWhenReactivated(t *testing.T) {
+	service, err := NewWithOptions(context.Background(), nil, Options{DatabasePath: filepath.Join(t.TempDir(), "inactive-goals.db"), OverlayAddress: "127.0.0.1:0"})
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer service.Close()
+	ctx := context.Background()
+	goals, err := service.store.ListGoals(ctx)
+	if err != nil {
+		t.Fatal(err)
+	}
+	for _, goal := range goals {
+		goal.Active = false
+		if _, err := service.SaveGoal(ctx, goal); err != nil {
+			t.Fatal(err)
+		}
+		service.adjustGoalFromEvent(ctx, goal.Metric, "add", 100, domain.NormalizedEvent{})
+	}
+	inactive, err := service.store.ListGoals(ctx)
+	if err != nil {
+		t.Fatal(err)
+	}
+	for _, goal := range inactive {
+		if goal.Current != 0 {
+			t.Fatalf("inactive goal processed a live update: %+v", goal)
+		}
+	}
+
+	likes, err := service.store.Goal(ctx, domain.GoalLikes)
+	if err != nil {
+		t.Fatal(err)
+	}
+	likes.Active = true
+	likes.InitialTarget = 100_000
+	likes.Target = 100_000
+	likes.IncreaseBy = 100_000
+	likes.WhenReached = domain.GoalIncrease
+	if _, err := service.SaveGoal(ctx, likes); err != nil {
+		t.Fatal(err)
+	}
+	service.processGoalEvent(domain.NormalizedEvent{Trigger: domain.TriggerLikes, LikeTotal: 1_000_000})
+	reactivated, err := service.store.Goal(ctx, domain.GoalLikes)
+	if err != nil || reactivated.Current != 1_000_000 || reactivated.Target != 1_100_000 {
+		t.Fatalf("reactivated goal did not resync: goal=%+v err=%v", reactivated, err)
+	}
+}
+
+func TestInactiveOverlayWidgetIsRemovedFromRealtimeTargets(t *testing.T) {
+	service, err := NewWithOptions(context.Background(), nil, Options{DatabasePath: filepath.Join(t.TempDir(), "inactive-widget.db"), OverlayAddress: "127.0.0.1:0"})
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer service.Close()
+	ctx := context.Background()
+	chat, err := service.store.OverlayWidget(ctx, domain.WidgetChat)
+	if err != nil {
+		t.Fatal(err)
+	}
+	chat.Active = false
+	if _, err := service.SaveOverlayWidget(ctx, chat); err != nil {
+		t.Fatal(err)
+	}
+	if targets := service.activeWidgets(domain.WidgetChat, domain.WidgetGiftFeed); len(targets) != 1 || targets[0] != domain.WidgetGiftFeed {
+		t.Fatalf("unexpected active widget targets: %v", targets)
+	}
+	stored, err := service.store.OverlayWidget(ctx, domain.WidgetChat)
+	if err != nil || stored.Active {
+		t.Fatalf("inactive widget was not saved: widget=%+v err=%v", stored, err)
+	}
+}
+
+func TestOverlayGalleryMirrorsRealtimeEventsWithProfilePhotos(t *testing.T) {
+	service, err := NewWithOptions(context.Background(), nil, Options{DatabasePath: filepath.Join(t.TempDir(), "local-widget-state.db"), OverlayAddress: "127.0.0.1:0"})
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer service.Close()
+	user := domain.UserContext{ID: "100", UniqueID: "naya_live", Nickname: "Naya", AvatarURL: "https://example.com/naya.jpg"}
+	if _, applied := service.applyOverlayWidgetSnapshot(domain.OverlayWidgetState{Kind: domain.WidgetTopGifter, Entries: []domain.OverlayWidgetEntry{{ID: "rank-1", Username: user.UniqueID, Nickname: user.Nickname, AvatarURL: user.AvatarURL, Value: 1_000}}}); !applied {
+		t.Fatal("expected current TikTok gifter snapshot to be applied")
+	}
+	service.processOverlayWidgetEvent(domain.NormalizedEvent{ProviderMessageID: 1, Trigger: domain.TriggerChat, Comment: "Halo LIVE!", User: user})
+	service.processOverlayWidgetEvent(domain.NormalizedEvent{ProviderMessageID: 2, Trigger: domain.TriggerGiftSpecific, GiftFinal: true, GiftName: "Rose", GiftCount: 2, GiftCoins: 20, GiftImageURL: "https://example.com/rose.png", User: user})
+	service.processOverlayWidgetEvent(domain.NormalizedEvent{ProviderMessageID: 3, Trigger: domain.TriggerLikes, LikeCount: 35, User: user})
+	service.processOverlayWidgetEvent(domain.NormalizedEvent{ProviderMessageID: 4, Trigger: domain.TriggerLikes, LikeCount: 15, User: user})
+
+	states := make(map[domain.OverlayWidgetKind]domain.OverlayWidgetState)
+	for _, state := range service.ListOverlayWidgetStates() {
+		states[state.Kind] = state
+	}
+	chat := states[domain.WidgetChat].Entries
+	if len(chat) != 1 || chat[0].Text != "Halo LIVE!" || chat[0].AvatarURL != user.AvatarURL {
+		t.Fatalf("chat did not mirror the real user: %+v", chat)
+	}
+	gifts := states[domain.WidgetGiftFeed].Entries
+	if len(gifts) != 1 || gifts[0].GiftName != "Rose" || gifts[0].GiftCount != 2 || gifts[0].GiftImageURL == "" {
+		t.Fatalf("gift feed did not mirror the real gift: %+v", gifts)
+	}
+	gifters := states[domain.WidgetTopGifter].Entries
+	if len(gifters) != 1 || gifters[0].Value != 1_020 || gifters[0].AvatarURL != user.AvatarURL {
+		t.Fatalf("top gifter did not accumulate the real user: %+v", gifters)
+	}
+	likers := states[domain.WidgetTopLiker].Entries
+	if len(likers) != 1 || likers[0].Value != 50 || likers[0].AvatarURL != user.AvatarURL {
+		t.Fatalf("top liker did not accumulate the real user: %+v", likers)
+	}
+
+	service.resetOverlayWidgetStates()
+	for _, state := range service.ListOverlayWidgetStates() {
+		if len(state.Entries) != 0 {
+			t.Fatalf("widget state was not reset: %+v", state)
+		}
+	}
+}
+
+func TestHistoricalLikesSeedTopLikerWithoutChangingGoalProgress(t *testing.T) {
+	service, err := NewWithOptions(context.Background(), nil, Options{DatabasePath: filepath.Join(t.TempDir(), "historical-widget-state.db"), OverlayAddress: "127.0.0.1:0"})
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer service.Close()
+	service.ingest <- domain.NormalizedEvent{
+		ProviderMessageID: 9, Trigger: domain.TriggerLikes, LikeCount: 350, LikeTotal: 1_000_000, Historical: true,
+		User: domain.UserContext{ID: "200", UniqueID: "historical_liker", Nickname: "Historical Liker", AvatarURL: "https://example.com/liker.jpg"},
+	}
+	deadline := time.Now().Add(2 * time.Second)
+	for {
+		states := service.ListOverlayWidgetStates()
+		var value int64
+		for _, state := range states {
+			if state.Kind == domain.WidgetTopLiker && len(state.Entries) > 0 {
+				value = state.Entries[0].Value
+			}
+		}
+		if value == 350 {
+			break
+		}
+		if time.Now().After(deadline) {
+			t.Fatalf("historical liker baseline was not applied: %d", value)
+		}
+		time.Sleep(10 * time.Millisecond)
+	}
+	goal, err := service.store.Goal(context.Background(), domain.GoalLikes)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if goal.Current != 0 {
+		t.Fatalf("historical likes incorrectly changed the Goal Overlay: %+v", goal)
 	}
 }
 

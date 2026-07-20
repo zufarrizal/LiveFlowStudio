@@ -127,6 +127,7 @@ export type TikTokAuditEvent = {
     id: string;
     uniqueId: string;
     nickname: string;
+    avatarUrl: string;
     follower: boolean;
     subscriber: boolean;
     moderator: boolean;
@@ -135,6 +136,9 @@ export type TikTokAuditEvent = {
   };
   comment: string;
   likeCount: number;
+  likeTotal: number;
+  shareTotal: number;
+  followTotal: number;
   viewerCount: number;
   giftId: number;
   giftName: string;
@@ -182,6 +186,8 @@ export type GoalOverlay = {
   title: string;
   current: number;
   target: number;
+  initialTarget: number;
+  active: boolean;
   whenReached: GoalCompletion;
   increaseBy: number;
   actionId: string;
@@ -195,6 +201,41 @@ export type GoalOverlay = {
 export type GoalSettings = {
   resetCustomOnConnect: boolean;
   pollMode: boolean;
+};
+
+export type OverlayWidgetKind = 'gift-feed' | 'chat' | 'top-gifter' | 'top-liker';
+
+export type OverlayWidgetSettings = {
+  kind: OverlayWidgetKind;
+  active: boolean;
+  font: string;
+  fontSize: number;
+  textColor: string;
+  backgroundColor: string;
+  accentColor: string;
+  maxItems: number;
+  url: string;
+  updatedAt?: unknown;
+};
+
+export type OverlayWidgetEntry = {
+  id: string;
+  username: string;
+  nickname: string;
+  avatarUrl: string;
+  text: string;
+  giftName: string;
+  giftCount: number;
+  giftCoins: number;
+  giftImageUrl: string;
+  value: number;
+  receivedAt?: unknown;
+};
+
+export type OverlayWidgetState = {
+  kind: OverlayWidgetKind;
+  active: boolean;
+  entries: OverlayWidgetEntry[];
 };
 
 export type TimerRule = {

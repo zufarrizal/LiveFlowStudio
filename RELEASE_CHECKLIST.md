@@ -7,13 +7,24 @@
 - Jalankan versi terbaru `supabase/auth.sql`; uji akun aktif, dinonaktifkan, dan kedaluwarsa.
 - Pastikan tidak ada `service_role`, database password, cookie TikTok, atau credential test di source.
 - Jalankan seluruh test pada Windows 10/11 x64.
-- Uji Connect TikTok LIVE, gift combo, Event Simulator, OBS, Streamer.bot, Minecraft, audio lokal, media overlay, dan uninstall.
+- Uji Connect TikTok LIVE, gift combo, Event Simulator, OBS, Streamer.bot, Minecraft, audio lokal, media overlay, Overlay Gallery, dan uninstall.
+- Uji bahwa Specific Gift mengalahkan Minimum coin, hanya satu Event gift menang, dan priority memilih satu rule dalam kategori yang sama.
+- Export dari akun A lalu import ke akun B; pastikan username/URL/credential akun B tidak berubah dan referensi Action/Event/Timer tetap valid.
+- Uji Gift Feed, Chat, Top Gifter, dan Top Liker melalui tombol Test serta event LIVE nyata; pastikan state session direset saat LIVE baru dimulai.
 - Pastikan media dari pengujian tidak ikut dalam installer.
 
 ## Build
 
 ```powershell
 powershell -ExecutionPolicy Bypass -File .\scripts\build-release.ps1
+```
+
+Untuk memverifikasi seluruh target lokal sebelum distribusi:
+
+```powershell
+.\build-portable.bat --no-pause
+.\build-admin.bat --no-pause
+.\build-installer.bat --no-pause
 ```
 
 Script menghasilkan installer dan ZIP di folder `release`, memverifikasi binary,

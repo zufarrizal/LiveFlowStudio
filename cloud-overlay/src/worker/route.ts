@@ -1,4 +1,4 @@
-import {goalMetrics, type GoalMetric} from '../types';
+import {goalMetrics, widgetKinds, type GoalMetric, type WidgetKind} from '../types';
 import {normalizeUsername} from '../route';
 
 const usernamePattern = /^[a-z0-9._]{2,24}$/;
@@ -6,6 +6,7 @@ const usernamePattern = /^[a-z0-9._]{2,24}$/;
 export type WorkerWebSocketRoute =
   | {kind: 'publisher'; username: string}
   | {kind: 'goal'; username: string; metric: GoalMetric}
+  | {kind: 'widget'; username: string; widget: WidgetKind}
   | {kind: 'screen'; username: string; screen: number};
 
 export function parseWorkerWebSocketRoute(pathname: string): WorkerWebSocketRoute | null {
@@ -32,6 +33,11 @@ export function parseWorkerWebSocketRoute(pathname: string): WorkerWebSocketRout
   if (parts.length === 5 && parts[3].toLowerCase() === 'screens') {
     const screen = Number(parts[4]);
     return Number.isInteger(screen) && screen >= 1 && screen <= 8 ? {kind: 'screen', username, screen} : null;
+  }
+
+  if (parts.length === 5 && parts[3].toLowerCase() === 'widgets') {
+    const widget = parts[4].toLowerCase() as WidgetKind;
+    return widgetKinds.has(widget) ? {kind: 'widget', username, widget} : null;
   }
 
   return null;

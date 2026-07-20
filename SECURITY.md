@@ -30,6 +30,8 @@ The following controls are implemented for the desktop production boundary:
 - Keep only non-sensitive integration settings such as address, port, endpoint, and player selector in SQLite.
 - Existing installations must migrate saved credentials without silently losing them.
 - Configuration exports must never contain passwords, API keys, Supabase sessions, or other credentials.
+- Portable exports must omit the source TikTok username and public overlay URL. Import must preserve the destination account identity and remap Action, Event, and Timer IDs so one archive can be used by different accounts without cross-owner collisions.
+- Minecraft and keystroke Actions imported from a file must remain disabled until the destination user reviews and explicitly re-enables them.
 - Configuration imports must ignore or reject credential fields from older or untrusted files.
 
 ### 2. Revalidate account authorization and revoke access promptly

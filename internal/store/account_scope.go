@@ -32,7 +32,7 @@ func (s *Store) migrateAccountScopedTables(ctx context.Context) error {
 		)`,
 		`CREATE TABLE IF NOT EXISTS account_goal_overlays (
 			owner_id TEXT NOT NULL, metric TEXT NOT NULL, label TEXT NOT NULL, unit TEXT NOT NULL, title TEXT NOT NULL,
-			current_value INTEGER NOT NULL CHECK(current_value >= 0), target_value INTEGER NOT NULL CHECK(target_value > 0),
+			current_value INTEGER NOT NULL CHECK(current_value >= 0), target_value INTEGER NOT NULL CHECK(target_value > 0), initial_target INTEGER NOT NULL CHECK(initial_target > 0), active INTEGER NOT NULL,
 			when_reached TEXT NOT NULL, increase_by INTEGER NOT NULL CHECK(increase_by >= 0), action_id TEXT NOT NULL,
 			style INTEGER NOT NULL CHECK(style BETWEEN 1 AND 7), appearance_json TEXT NOT NULL,
 			hidden INTEGER NOT NULL, updated_at TEXT NOT NULL, PRIMARY KEY(owner_id,metric)
@@ -41,6 +41,13 @@ func (s *Store) migrateAccountScopedTables(ctx context.Context) error {
 			owner_id TEXT NOT NULL, id INTEGER NOT NULL CHECK(id BETWEEN 1 AND 8),
 			queue_limit INTEGER NOT NULL CHECK(queue_limit BETWEEN 0 AND 1000), updated_at TEXT NOT NULL,
 			PRIMARY KEY(owner_id,id)
+		)`,
+		`CREATE TABLE IF NOT EXISTS account_widget_overlays (
+			owner_id TEXT NOT NULL, kind TEXT NOT NULL, active INTEGER NOT NULL,
+			font TEXT NOT NULL, font_size INTEGER NOT NULL CHECK(font_size BETWEEN 12 AND 64),
+			text_color TEXT NOT NULL, background_color TEXT NOT NULL, accent_color TEXT NOT NULL,
+			max_items INTEGER NOT NULL CHECK(max_items BETWEEN 1 AND 20), updated_at TEXT NOT NULL,
+			PRIMARY KEY(owner_id,kind)
 		)`,
 		`CREATE TABLE IF NOT EXISTS account_timers (
 			owner_id TEXT NOT NULL, id TEXT NOT NULL, active INTEGER NOT NULL,
@@ -55,9 +62,30 @@ func (s *Store) migrateAccountScopedTables(ctx context.Context) error {
 			return fmt.Errorf("create account-scoped storage: %w", err)
 		}
 	}
+	hasInitialTarget, err := s.tableHasColumn(ctx, "account_goal_overlays", "initial_target")
+	if err != nil {
+		return err
+	}
+	if !hasInitialTarget {
+		if _, err := s.db.ExecContext(ctx, `ALTER TABLE account_goal_overlays ADD COLUMN initial_target INTEGER NOT NULL DEFAULT 1`); err != nil {
+			return fmt.Errorf("add initial Goal target: %w", err)
+		}
+		if _, err := s.db.ExecContext(ctx, `UPDATE account_goal_overlays SET initial_target=target_value`); err != nil {
+			return fmt.Errorf("initialize Goal target: %w", err)
+		}
+	}
+	hasActive, err := s.tableHasColumn(ctx, "account_goal_overlays", "active")
+	if err != nil {
+		return err
+	}
+	if !hasActive {
+		if _, err := s.db.ExecContext(ctx, `ALTER TABLE account_goal_overlays ADD COLUMN active INTEGER NOT NULL DEFAULT 1`); err != nil {
+			return fmt.Errorf("add Goal active state: %w", err)
+		}
+	}
 
 	var marker string
-	err := s.db.QueryRowContext(ctx, `SELECT value FROM settings WHERE key=?`, accountScopeSchemaMarker).Scan(&marker)
+	err = s.db.QueryRowContext(ctx, `SELECT value FROM settings WHERE key=?`, accountScopeSchemaMarker).Scan(&marker)
 	if err == nil {
 		return s.ensureAccountOwnerDefaults(ctx, localPresetOwner)
 	}
@@ -73,8 +101,8 @@ func (s *Store) migrateAccountScopedTables(ctx context.Context) error {
 	legacyCopies := []string{
 		`INSERT OR IGNORE INTO account_settings(owner_id,key,value,updated_at)
 		 SELECT 'local',key,value,updated_at FROM settings WHERE key IN ('setup_settings','goal_settings')`,
-		`INSERT OR IGNORE INTO account_goal_overlays(owner_id,metric,label,unit,title,current_value,target_value,when_reached,increase_by,action_id,style,appearance_json,hidden,updated_at)
-		 SELECT 'local',metric,label,unit,title,current_value,target_value,when_reached,increase_by,action_id,style,appearance_json,hidden,updated_at FROM goal_overlays`,
+		`INSERT OR IGNORE INTO account_goal_overlays(owner_id,metric,label,unit,title,current_value,target_value,initial_target,active,when_reached,increase_by,action_id,style,appearance_json,hidden,updated_at)
+		 SELECT 'local',metric,label,unit,title,current_value,target_value,target_value,1,when_reached,increase_by,action_id,style,appearance_json,hidden,updated_at FROM goal_overlays`,
 		`INSERT OR IGNORE INTO account_overlay_screens(owner_id,id,queue_limit,updated_at)
 		 SELECT 'local',id,queue_limit,updated_at FROM overlay_screens`,
 		`INSERT OR IGNORE INTO account_timers(owner_id,id,active,interval_minutes,action_id,created_at,updated_at)
@@ -118,13 +146,19 @@ func (s *Store) ensureAccountOwnerDefaults(ctx context.Context, ownerID string) 
 		if err != nil {
 			return err
 		}
-		if _, err := s.db.ExecContext(ctx, `INSERT OR IGNORE INTO account_goal_overlays(owner_id,metric,label,unit,title,current_value,target_value,when_reached,increase_by,action_id,style,appearance_json,hidden,updated_at) VALUES(?,?,?,?,?,?,?,?,?,?,?,?,?,?)`,
-			ownerID, goal.Metric, goal.Label, goal.Unit, goal.Title, goal.Current, goal.Target, goal.WhenReached, goal.IncreaseBy, goal.ActionID, goal.Style, appearance, boolInt(goal.Hidden), now); err != nil {
+		if _, err := s.db.ExecContext(ctx, `INSERT OR IGNORE INTO account_goal_overlays(owner_id,metric,label,unit,title,current_value,target_value,initial_target,active,when_reached,increase_by,action_id,style,appearance_json,hidden,updated_at) VALUES(?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?)`,
+			ownerID, goal.Metric, goal.Label, goal.Unit, goal.Title, goal.Current, goal.Target, goal.InitialTarget, boolInt(goal.Active), goal.WhenReached, goal.IncreaseBy, goal.ActionID, goal.Style, appearance, boolInt(goal.Hidden), now); err != nil {
 			return err
 		}
 	}
 	for id := 1; id <= 8; id++ {
 		if _, err := s.db.ExecContext(ctx, `INSERT OR IGNORE INTO account_overlay_screens(owner_id,id,queue_limit,updated_at) VALUES(?,?,5,?)`, ownerID, id, now); err != nil {
+			return err
+		}
+	}
+	for _, widget := range domain.DefaultOverlayWidgetSettings() {
+		if _, err := s.db.ExecContext(ctx, `INSERT OR IGNORE INTO account_widget_overlays(owner_id,kind,active,font,font_size,text_color,background_color,accent_color,max_items,updated_at) VALUES(?,?,?,?,?,?,?,?,?,?)`,
+			ownerID, widget.Kind, boolInt(widget.Active), widget.Font, widget.FontSize, widget.TextColor, widget.BackgroundColor, widget.AccentColor, widget.MaxItems, now); err != nil {
 			return err
 		}
 	}
@@ -153,7 +187,7 @@ func (s *Store) SetAccountOwner(ctx context.Context, ownerID string) (bool, erro
 				return false, err
 			}
 			defer tx.Rollback()
-			for _, table := range []string{"account_settings", "account_goal_overlays", "account_overlay_screens", "account_timers"} {
+			for _, table := range []string{"account_settings", "account_goal_overlays", "account_overlay_screens", "account_widget_overlays", "account_timers"} {
 				if _, err := tx.ExecContext(ctx, `UPDATE `+table+` SET owner_id=? WHERE owner_id=?`, ownerID, localPresetOwner); err != nil {
 					return false, err
 				}

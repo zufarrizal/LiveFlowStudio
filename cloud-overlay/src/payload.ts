@@ -84,8 +84,9 @@ export function extractGoalState(message: unknown, wanted: GoalMetric): GoalStat
     title: String(candidate.title ?? candidate.label ?? metric),
     current: Math.max(0, Math.trunc(finiteNumber(candidate.current, 0))),
     target,
+    active: candidate.active !== false,
     style: Math.min(7, Math.max(1, Math.trunc(finiteNumber(candidate.style, 1)))),
     appearance: goalAppearance(candidate.appearance),
-    hidden: candidate.hidden === true,
+    hidden: candidate.active === false || candidate.hidden === true,
   };
 }

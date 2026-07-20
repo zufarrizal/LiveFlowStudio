@@ -203,22 +203,6 @@ export namespace domain {
 	        this.latencyMs = source["latencyMs"];
 	    }
 	}
-	export class KeystrokeSafetyStatus {
-	    stopped: boolean;
-	    active: number;
-	    maxPressesPerMinute: number;
-	
-	    static createFrom(source: any = {}) {
-	        return new KeystrokeSafetyStatus(source);
-	    }
-	
-	    constructor(source: any = {}) {
-	        if ('string' === typeof source) source = JSON.parse(source);
-	        this.stopped = source["stopped"];
-	        this.active = source["active"];
-	        this.maxPressesPerMinute = source["maxPressesPerMinute"];
-	    }
-	}
 	export class EventRule {
 	    id: string;
 	    active: boolean;
@@ -316,6 +300,8 @@ export namespace domain {
 	    title: string;
 	    current: number;
 	    target: number;
+	    initialTarget: number;
+	    active: boolean;
 	    whenReached: string;
 	    increaseBy: number;
 	    actionId: string;
@@ -338,6 +324,8 @@ export namespace domain {
 	        this.title = source["title"];
 	        this.current = source["current"];
 	        this.target = source["target"];
+	        this.initialTarget = source["initialTarget"];
+	        this.active = source["active"];
 	        this.whenReached = source["whenReached"];
 	        this.increaseBy = source["increaseBy"];
 	        this.actionId = source["actionId"];
@@ -400,6 +388,22 @@ export namespace domain {
 	        this.screens = source["screens"];
 	    }
 	}
+	export class KeystrokeSafetyStatus {
+	    stopped: boolean;
+	    active: number;
+	    maxPressesPerMinute: number;
+
+	    static createFrom(source: any = {}) {
+	        return new KeystrokeSafetyStatus(source);
+	    }
+
+	    constructor(source: any = {}) {
+	        if ('string' === typeof source) source = JSON.parse(source);
+	        this.stopped = source["stopped"];
+	        this.active = source["active"];
+	        this.maxPressesPerMinute = source["maxPressesPerMinute"];
+	    }
+	}
 	export class MonitorItem {
 	    id: string;
 	    kind: string;
@@ -460,6 +464,140 @@ export namespace domain {
 	        this.queueDepth = source["queueDepth"];
 	        this.url = source["url"];
 	    }
+	}
+	export class OverlayWidgetEntry {
+	    id: string;
+	    username: string;
+	    nickname: string;
+	    avatarUrl: string;
+	    text: string;
+	    giftName: string;
+	    giftCount: number;
+	    giftCoins: number;
+	    giftImageUrl: string;
+	    value: number;
+	    // Go type: time
+	    receivedAt: any;
+
+	    static createFrom(source: any = {}) {
+	        return new OverlayWidgetEntry(source);
+	    }
+
+	    constructor(source: any = {}) {
+	        if ('string' === typeof source) source = JSON.parse(source);
+	        this.id = source["id"];
+	        this.username = source["username"];
+	        this.nickname = source["nickname"];
+	        this.avatarUrl = source["avatarUrl"];
+	        this.text = source["text"];
+	        this.giftName = source["giftName"];
+	        this.giftCount = source["giftCount"];
+	        this.giftCoins = source["giftCoins"];
+	        this.giftImageUrl = source["giftImageUrl"];
+	        this.value = source["value"];
+	        this.receivedAt = this.convertValues(source["receivedAt"], null);
+	    }
+
+		convertValues(a: any, classs: any, asMap: boolean = false): any {
+		    if (!a) {
+		        return a;
+		    }
+		    if (a.slice && a.map) {
+		        return (a as any[]).map(elem => this.convertValues(elem, classs));
+		    } else if ("object" === typeof a) {
+		        if (asMap) {
+		            for (const key of Object.keys(a)) {
+		                a[key] = new classs(a[key]);
+		            }
+		            return a;
+		        }
+		        return new classs(a);
+		    }
+		    return a;
+		}
+	}
+	export class OverlayWidgetSettings {
+	    kind: string;
+	    active: boolean;
+	    font: string;
+	    fontSize: number;
+	    textColor: string;
+	    backgroundColor: string;
+	    accentColor: string;
+	    maxItems: number;
+	    url: string;
+	    // Go type: time
+	    updatedAt: any;
+
+	    static createFrom(source: any = {}) {
+	        return new OverlayWidgetSettings(source);
+	    }
+
+	    constructor(source: any = {}) {
+	        if ('string' === typeof source) source = JSON.parse(source);
+	        this.kind = source["kind"];
+	        this.active = source["active"];
+	        this.font = source["font"];
+	        this.fontSize = source["fontSize"];
+	        this.textColor = source["textColor"];
+	        this.backgroundColor = source["backgroundColor"];
+	        this.accentColor = source["accentColor"];
+	        this.maxItems = source["maxItems"];
+	        this.url = source["url"];
+	        this.updatedAt = this.convertValues(source["updatedAt"], null);
+	    }
+
+		convertValues(a: any, classs: any, asMap: boolean = false): any {
+		    if (!a) {
+		        return a;
+		    }
+		    if (a.slice && a.map) {
+		        return (a as any[]).map(elem => this.convertValues(elem, classs));
+		    } else if ("object" === typeof a) {
+		        if (asMap) {
+		            for (const key of Object.keys(a)) {
+		                a[key] = new classs(a[key]);
+		            }
+		            return a;
+		        }
+		        return new classs(a);
+		    }
+		    return a;
+		}
+	}
+	export class OverlayWidgetState {
+	    kind: string;
+	    active: boolean;
+	    entries: OverlayWidgetEntry[];
+
+	    static createFrom(source: any = {}) {
+	        return new OverlayWidgetState(source);
+	    }
+
+	    constructor(source: any = {}) {
+	        if ('string' === typeof source) source = JSON.parse(source);
+	        this.kind = source["kind"];
+	        this.active = source["active"];
+	        this.entries = this.convertValues(source["entries"], OverlayWidgetEntry);
+	    }
+
+		convertValues(a: any, classs: any, asMap: boolean = false): any {
+		    if (!a) {
+		        return a;
+		    }
+		    if (a.slice && a.map) {
+		        return (a as any[]).map(elem => this.convertValues(elem, classs));
+		    } else if ("object" === typeof a) {
+		        if (asMap) {
+		            for (const key of Object.keys(a)) {
+		                a[key] = new classs(a[key]);
+		            }
+		            return a;
+		        }
+		        return new classs(a);
+		    }
+		    return a;
+		}
 	}
 	export class SetupSettings {
 	    tiktokUsername: string;
@@ -680,5 +818,4 @@ export namespace domain {
 		    return a;
 		}
 	}
-
 }

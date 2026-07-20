@@ -270,20 +270,22 @@ type GoalAppearance struct {
 }
 
 type GoalOverlay struct {
-	Metric      GoalMetric     `json:"metric"`
-	Label       string         `json:"label"`
-	Unit        string         `json:"unit"`
-	Title       string         `json:"title"`
-	Current     int64          `json:"current"`
-	Target      int64          `json:"target"`
-	WhenReached GoalCompletion `json:"whenReached"`
-	IncreaseBy  int64          `json:"increaseBy"`
-	ActionID    string         `json:"actionId"`
-	Style       int            `json:"style"`
-	Appearance  GoalAppearance `json:"appearance"`
-	Hidden      bool           `json:"hidden"`
-	URL         string         `json:"url"`
-	UpdatedAt   time.Time      `json:"updatedAt"`
+	Metric        GoalMetric     `json:"metric"`
+	Label         string         `json:"label"`
+	Unit          string         `json:"unit"`
+	Title         string         `json:"title"`
+	Current       int64          `json:"current"`
+	Target        int64          `json:"target"`
+	InitialTarget int64          `json:"initialTarget"`
+	Active        bool           `json:"active"`
+	WhenReached   GoalCompletion `json:"whenReached"`
+	IncreaseBy    int64          `json:"increaseBy"`
+	ActionID      string         `json:"actionId"`
+	Style         int            `json:"style"`
+	Appearance    GoalAppearance `json:"appearance"`
+	Hidden        bool           `json:"hidden"`
+	URL           string         `json:"url"`
+	UpdatedAt     time.Time      `json:"updatedAt"`
 }
 
 func DefaultGoalAppearance() GoalAppearance {
@@ -296,7 +298,7 @@ func DefaultGoalAppearance() GoalAppearance {
 
 func DefaultGoalOverlays() []GoalOverlay {
 	appearance := DefaultGoalAppearance()
-	return []GoalOverlay{
+	goals := []GoalOverlay{
 		{Metric: GoalLikes, Label: "Likes", Unit: "Likes", Title: "Like Goal", Target: 50000, WhenReached: GoalKeep, IncreaseBy: 50000, Style: 1, Appearance: appearance},
 		{Metric: GoalShares, Label: "Shares", Unit: "Shares", Title: "Share Goal", Target: 50, WhenReached: GoalKeep, IncreaseBy: 50, Style: 1, Appearance: appearance},
 		{Metric: GoalFollows, Label: "Follows", Unit: "Follows", Title: "New Followers", Target: 100, WhenReached: GoalKeep, IncreaseBy: 100, Style: 1, Appearance: appearance},
@@ -308,6 +310,11 @@ func DefaultGoalOverlays() []GoalOverlay {
 		{Metric: GoalCustom2, Label: "Custom Goal 2", Unit: "", Title: "Your Title", Target: 50, WhenReached: GoalKeep, IncreaseBy: 50, Style: 1, Appearance: appearance},
 		{Metric: GoalCustom3, Label: "Custom Goal 3", Unit: "", Title: "Your Title", Target: 50, WhenReached: GoalKeep, IncreaseBy: 50, Style: 1, Appearance: appearance},
 	}
+	for index := range goals {
+		goals[index].InitialTarget = goals[index].Target
+		goals[index].Active = true
+	}
+	return goals
 }
 
 func (goal *GoalOverlay) Validate() error {
@@ -316,10 +323,13 @@ func (goal *GoalOverlay) Validate() error {
 	}
 	goal.Title = strings.TrimSpace(goal.Title)
 	goal.ActionID = strings.TrimSpace(goal.ActionID)
+	if goal.InitialTarget <= 0 {
+		goal.InitialTarget = goal.Target
+	}
 	if goal.Title == "" || len(goal.Title) > 100 {
 		return errors.New("goal title must contain 1-100 characters")
 	}
-	if goal.Current < 0 || goal.Target <= 0 || goal.IncreaseBy < 0 {
+	if goal.Current < 0 || goal.Target <= 0 || goal.InitialTarget <= 0 || goal.IncreaseBy < 0 {
 		return errors.New("goal values must be non-negative and target must be greater than zero")
 	}
 	if goal.WhenReached != GoalKeep && goal.WhenReached != GoalIncrease && goal.WhenReached != GoalDouble && goal.WhenReached != GoalHide {
@@ -343,6 +353,84 @@ type GoalSettings struct {
 	PollMode             bool `json:"pollMode"`
 }
 
+type OverlayWidgetKind string
+
+const (
+	WidgetGiftFeed  OverlayWidgetKind = "gift-feed"
+	WidgetChat      OverlayWidgetKind = "chat"
+	WidgetTopGifter OverlayWidgetKind = "top-gifter"
+	WidgetTopLiker  OverlayWidgetKind = "top-liker"
+)
+
+var validOverlayWidgetKinds = map[OverlayWidgetKind]struct{}{
+	WidgetGiftFeed: {}, WidgetChat: {}, WidgetTopGifter: {}, WidgetTopLiker: {},
+}
+
+type OverlayWidgetSettings struct {
+	Kind            OverlayWidgetKind `json:"kind"`
+	Active          bool              `json:"active"`
+	Font            string            `json:"font"`
+	FontSize        int               `json:"fontSize"`
+	TextColor       string            `json:"textColor"`
+	BackgroundColor string            `json:"backgroundColor"`
+	AccentColor     string            `json:"accentColor"`
+	MaxItems        int               `json:"maxItems"`
+	URL             string            `json:"url"`
+	UpdatedAt       time.Time         `json:"updatedAt"`
+}
+
+type OverlayWidgetEntry struct {
+	ID           string    `json:"id"`
+	Username     string    `json:"username"`
+	Nickname     string    `json:"nickname"`
+	AvatarURL    string    `json:"avatarUrl"`
+	Text         string    `json:"text"`
+	GiftName     string    `json:"giftName"`
+	GiftCount    int       `json:"giftCount"`
+	GiftCoins    int64     `json:"giftCoins"`
+	GiftImageURL string    `json:"giftImageUrl"`
+	Value        int64     `json:"value"`
+	ReceivedAt   time.Time `json:"receivedAt"`
+}
+
+type OverlayWidgetState struct {
+	Kind    OverlayWidgetKind    `json:"kind"`
+	Active  bool                 `json:"active"`
+	Entries []OverlayWidgetEntry `json:"entries"`
+}
+
+func DefaultOverlayWidgetSettings() []OverlayWidgetSettings {
+	result := make([]OverlayWidgetSettings, 0, len(validOverlayWidgetKinds))
+	for _, kind := range []OverlayWidgetKind{WidgetGiftFeed, WidgetChat, WidgetTopGifter, WidgetTopLiker} {
+		result = append(result, OverlayWidgetSettings{Kind: kind, Active: true, Font: "Arial", FontSize: 22, TextColor: "#ffffff", BackgroundColor: "rgba(15, 18, 24, 0.82)", AccentColor: "#e33b6b", MaxItems: 8})
+	}
+	return result
+}
+
+func (settings *OverlayWidgetSettings) Validate() error {
+	if _, ok := validOverlayWidgetKinds[settings.Kind]; !ok {
+		return fmt.Errorf("unsupported overlay widget %q", settings.Kind)
+	}
+	settings.Font = strings.TrimSpace(settings.Font)
+	settings.TextColor = strings.TrimSpace(settings.TextColor)
+	settings.BackgroundColor = strings.TrimSpace(settings.BackgroundColor)
+	settings.AccentColor = strings.TrimSpace(settings.AccentColor)
+	settings.URL = ""
+	if settings.Font == "" || len(settings.Font) > 80 {
+		return errors.New("widget font must contain 1-80 characters")
+	}
+	if settings.FontSize < 12 || settings.FontSize > 64 {
+		return errors.New("widget font size must be between 12 and 64")
+	}
+	if settings.MaxItems < 1 || settings.MaxItems > 20 {
+		return errors.New("widget maximum items must be between 1 and 20")
+	}
+	if settings.TextColor == "" || settings.BackgroundColor == "" || settings.AccentColor == "" {
+		return errors.New("widget colors are required")
+	}
+	return nil
+}
+
 func DefaultGoalSettings() GoalSettings {
 	return GoalSettings{ResetCustomOnConnect: true}
 }
@@ -357,6 +445,7 @@ type UserContext struct {
 	ID         string `json:"id"`
 	UniqueID   string `json:"uniqueId"`
 	Nickname   string `json:"nickname"`
+	AvatarURL  string `json:"avatarUrl"`
 	Follower   bool   `json:"follower"`
 	Subscriber bool   `json:"subscriber"`
 	Moderator  bool   `json:"moderator"`
@@ -366,25 +455,30 @@ type UserContext struct {
 
 // NormalizedEvent is transient by design. It must never be passed to a repository.
 type NormalizedEvent struct {
-	ProviderMessageID int64       `json:"providerMessageId"`
-	SessionID         string      `json:"sessionId"`
-	ReceivedAt        time.Time   `json:"receivedAt"`
-	Trigger           TriggerType `json:"trigger"`
-	User              UserContext `json:"user"`
-	Comment           string      `json:"comment"`
-	LikeCount         int         `json:"likeCount"`
-	ViewerCount       int         `json:"viewerCount"`
-	GiftID            int64       `json:"giftId"`
-	GiftName          string      `json:"giftName"`
-	GiftCount         int         `json:"giftCount"`
-	GiftCoins         int64       `json:"giftCoins"`
-	GiftGroupID       int64       `json:"giftGroupId"`
-	GiftFinal         bool        `json:"giftFinal"`
-	GiftImageURL      string      `json:"giftImageUrl"`
-	EmoteID           string      `json:"emoteId"`
-	EmoteImageURL     string      `json:"emoteImageUrl"`
-	ProductName       string      `json:"productName"`
-	Simulated         bool        `json:"simulated"`
+	ProviderMessageID int64               `json:"providerMessageId"`
+	SessionID         string              `json:"sessionId"`
+	ReceivedAt        time.Time           `json:"receivedAt"`
+	Trigger           TriggerType         `json:"trigger"`
+	User              UserContext         `json:"user"`
+	Comment           string              `json:"comment"`
+	LikeCount         int                 `json:"likeCount"`
+	LikeTotal         int64               `json:"likeTotal"`
+	ShareTotal        int64               `json:"shareTotal"`
+	FollowTotal       int64               `json:"followTotal"`
+	ViewerCount       int                 `json:"viewerCount"`
+	GiftID            int64               `json:"giftId"`
+	GiftName          string              `json:"giftName"`
+	GiftCount         int                 `json:"giftCount"`
+	GiftCoins         int64               `json:"giftCoins"`
+	GiftGroupID       int64               `json:"giftGroupId"`
+	GiftFinal         bool                `json:"giftFinal"`
+	GiftImageURL      string              `json:"giftImageUrl"`
+	EmoteID           string              `json:"emoteId"`
+	EmoteImageURL     string              `json:"emoteImageUrl"`
+	ProductName       string              `json:"productName"`
+	Simulated         bool                `json:"simulated"`
+	Historical        bool                `json:"historical"`
+	WidgetSnapshot    *OverlayWidgetState `json:"widgetSnapshot,omitempty"`
 }
 
 // TikTokCatalogItem is transient metadata discovered or fetched for the active

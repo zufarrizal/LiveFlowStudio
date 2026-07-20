@@ -34,4 +34,10 @@ describe('overlay payload', () => {
       goal: {metric: 'likes', title: 'Like Goal', current: 65, target: 100, style: 3},
     }, 'likes')).toMatchObject({metric: 'likes', current: 65, target: 100, style: 3});
   });
+
+  it('hides a non-active Goal state', () => {
+    expect(extractGoalState({payload: {goals: [{
+      metric: 'likes', title: 'Like Goal', current: 64, target: 100, active: false,
+    }]}}, 'likes')).toMatchObject({metric: 'likes', active: false, hidden: true});
+  });
 });

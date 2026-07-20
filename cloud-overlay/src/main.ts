@@ -4,6 +4,8 @@ import {extractGoalState, extractOverlayJob, extractQueueLimit} from './payload'
 import {OverlayQueue, type OverlayQueueState} from './queue';
 import {parseOverlayRoute} from './route';
 import type {GoalMetric, OverlayJob} from './types';
+import type {WidgetKind, WidgetState} from './types';
+import {demoWidgetState, renderWidget} from './widget';
 import './style.css';
 
 const stageElement = document.querySelector<HTMLElement>('#stage');
@@ -24,7 +26,7 @@ function setStatus(status: string): void {
 
 const route = parseOverlayRoute(location.pathname);
 if (!route) {
-  setStatus('Invalid URL. Use /<username>/screen/<1-8> or /<username>/goal/<metric>.');
+  setStatus('Invalid URL. Use /<username>/screen/<1-8>, /<username>/goal/<metric>, or /<username>/widget/<kind>.');
 } else {
   if (route.kind === 'screen') {
     if (demoEnabled) {
@@ -34,12 +36,30 @@ if (!route) {
     } else {
       connectScreenCloudflare(route.username, route.screen);
     }
-  } else if (demoEnabled) {
+  } else if (route.kind === 'goal' && demoEnabled) {
     renderGoal(stage, demoGoal(route.metric));
     setStatus(`Demo: @${route.username} / Goal ${route.metric}`);
-  } else {
+  } else if (route.kind === 'goal') {
     connectGoalCloudflare(route.username, route.metric);
+  } else if (demoEnabled) {
+    renderWidget(stage, demoWidgetState(route.widget));
+    setStatus(`Demo: @${route.username} / Widget ${route.widget}`);
+  } else {
+    connectWidgetCloudflare(route.username, route.widget);
   }
+}
+
+function connectWidgetCloudflare(username: string, widget: WidgetKind): void {
+  const order = new MessageOrder();
+  const socket = new CloudOverlaySocket(`/ws/users/${encodeURIComponent(username)}/widgets/${widget}`, (message) => {
+    if (!order.accept(message) || message == null || typeof message !== 'object') return;
+    if (!('type' in message) || message.type !== 'widget.state' || !('entries' in message) || !Array.isArray(message.entries)) return;
+    const active = !('active' in message) || message.active !== false;
+    renderWidget(stage, {kind: widget, active, entries: message.entries} as WidgetState);
+    setStatus(active ? `Widget updated: ${message.entries.length} entries` : 'Widget is non-active');
+  }, (status) => setStatus(`${status}: @${username} / Widget ${widget}`));
+  socket.start();
+  addEventListener('beforeunload', () => socket.stop(), {once: true});
 }
 
 function queueStateText(state: OverlayQueueState): string {

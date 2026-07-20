@@ -1,6 +1,6 @@
 # LiveFlow Cloud Overlay
 
-Cloudflare-hosted transparent overlay for TikTok LIVE Studio and OBS. This project receives transient `ExecutionJob` messages from the desktop publisher and never stores TikTok events.
+Cloudflare-hosted transparent overlay for TikTok LIVE Studio and OBS. This project receives transient Screen jobs, Goal state, and session Widget updates from the desktop publisher and never creates a TikTok event-history database.
 
 Only these effects are rendered:
 
@@ -44,6 +44,7 @@ GET /api/liveflow/health
 WS  /ws/users/<username>/publisher
 WS  /ws/users/<username>/goals/<metric>
 WS  /ws/users/<username>/screens/<1-8>
+WS  /ws/users/<username>/widgets/<gift-feed|chat|top-gifter|top-liker>
 GET /<username>/media/video/<asset-id>
 GET /<username>/media/picture/<asset-id>
 ```
@@ -57,9 +58,14 @@ goals.sync
 goal.update
 overlay.job
 overlay.clear
+widgets.config / widget.config
+widget.event / widget.snapshot / widget.test
+widgets.reset
 ping
 media.request / media.response
 ```
+
+Widget settings are persisted locally in the desktop SQLite database per Supabase `user_id`. Gift Feed, Chat, Top Gifter, and Top Liker entries are transient session state. They reset for a new LIVE session and are not inserted into Supabase Storage or an event-history table.
 
 Saved local videos and Picture/GIF files are requested on demand through the authenticated desktop publisher. Video requests use bounded HTTP `206 Partial Content` responses for streaming and seeking. Picture/GIF files are transferred in bounded chunks and assembled by the Worker before the browser receives the complete image. Nothing is uploaded to Supabase Storage. The desktop application must remain open and signed in while local cloud media is displayed.
 
@@ -69,12 +75,15 @@ Production overlay:
 
 ```text
 https://liveflow-overlay.<account>.workers.dev/waletagensi/screen/1
+https://liveflow-overlay.<account>.workers.dev/waletagensi/goal/likes
+https://liveflow-overlay.<account>.workers.dev/waletagensi/widget/gift-feed
 ```
 
 Transparent overlays show nothing until an Action is received. Test rendering without the desktop publisher by adding `demo=1`:
 
 ```text
 https://liveflow-overlay.<account>.workers.dev/waletagensi/screen/1?demo=1
+https://liveflow-overlay.<account>.workers.dev/waletagensi/widget/top-gifter?demo=1
 ```
 
 Add `debug=1` to display connection diagnostics. Do not use debug mode in the permanent TikTok LIVE Studio Browser Source URL.

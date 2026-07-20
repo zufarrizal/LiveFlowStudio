@@ -6,11 +6,41 @@ import {domain} from '../../wailsjs/go/models';
 import type {ActionItem, GoalAppearance, GoalOverlay, GoalSettings} from '../types';
 import {useTransientMessage} from '../hooks/useTransientMessage';
 import {Modal} from './Modal';
+import {OverlayGallery} from './OverlayGallery';
 
 const emptySettings: GoalSettings = {resetCustomOnConnect: true, pollMode: false};
 const isCustom = (goal: GoalOverlay) => goal.metric.startsWith('custom');
+type OverlayCategory = {
+  id: string;
+  label: string;
+  expandable?: boolean;
+  items?: Array<{label: string; metric: string}>;
+};
 
-export function GoalsPage() {
+const overlayCategories: OverlayCategory[] = [
+  {id: 'gallery', label: 'Overlay Gallery'},
+  {id: 'goals', label: 'Goal Overlays', expandable: true, items: [
+    {label: 'Likes', metric: 'likes'},
+    {label: 'Shares', metric: 'shares'},
+    {label: 'Follows', metric: 'follows'},
+    {label: 'Viewer Count', metric: 'viewers'},
+    {label: 'Coins Earned', metric: 'coins'},
+    {label: 'Channel Points Earned', metric: 'points'},
+    {label: 'New Subscribers', metric: 'subscribers'},
+    {label: 'Custom Goal 1', metric: 'custom1'},
+    {label: 'Custom Goal 2', metric: 'custom2'},
+    {label: 'Custom Goal 3', metric: 'custom3'},
+  ]},
+  {id: 'followers', label: 'Follower Count'},
+  {id: 'countdown', label: 'Countdown Goals', expandable: true},
+  {id: 'gifts', label: 'Gift Overlays', expandable: true},
+  {id: 'last-x', label: 'Last X Overlays', expandable: true},
+  {id: 'graphics', label: 'Graphic Overlays', expandable: true},
+  {id: 'obs-docks', label: 'OBS Docks'},
+  {id: 'gift-browser', label: 'Gift Browser'},
+];
+
+export function GoalsPage({onLocationChange}: {onLocationChange?: (location: string) => void}) {
   const [goals, setGoals] = useState<GoalOverlay[]>([]);
   const [actions, setActions] = useState<ActionItem[]>([]);
   const [settings, setSettings] = useState<GoalSettings>(emptySettings);
@@ -20,6 +50,7 @@ export function GoalsPage() {
   const [saving, setSaving] = useState('');
   const [loading, setLoading] = useState(true);
   const [confirmResetAll, setConfirmResetAll] = useState(false);
+  const [activeCategory, setActiveCategory] = useState<'gallery' | 'goals'>('gallery');
   const [notice, setNotice] = useTransientMessage();
   const dirtyGoalFields = useRef(new Map<string, Set<keyof GoalOverlay>>());
 
@@ -40,6 +71,8 @@ export function GoalsPage() {
     });
     return () => {cancelled = true; cancelGoals();};
   }, []);
+
+  useEffect(() => onLocationChange?.('Overlay Gallery'), [onLocationChange]);
 
   const updateGoal = (metric: string, patch: Partial<GoalOverlay>) => {
     const fields = dirtyGoalFields.current.get(metric) ?? new Set<keyof GoalOverlay>();
@@ -123,12 +156,41 @@ export function GoalsPage() {
   const settingsDirty = settings.resetCustomOnConnect !== savedSettings.resetCustomOnConnect || settings.pollMode !== savedSettings.pollMode;
 
   return (
-    <div className="goals-page">
+    <div className="goals-layout">
+      <aside className="setup-subnav goals-subnav">
+        <nav>
+          <ul className="goals-subnav-list">
+            {overlayCategories.map((category) => (
+              <li key={category.label}>
+                <a aria-current={activeCategory === category.id ? 'page' : undefined} className={activeCategory === category.id ? 'active' : ''} href="#" onClick={(event) => {
+                  if (category.id !== 'gallery' && category.id !== 'goals') return;
+                  event.preventDefault();
+                  setActiveCategory(category.id);
+                  onLocationChange?.(category.label);
+                }}>
+                  <span>{category.label}</span>
+                  <span className="goals-subnav-meta">
+                    {category.expandable && <ChevronRight size={16}/>}
+                  </span>
+                </a>
+                {activeCategory === category.id && category.items && <ul className="goals-subnav-items">
+                  {category.items.map((item) => <li key={item.metric}>
+                    <a href={`#goal-${item.metric}`}><span>{item.label}</span></a>
+                  </li>)}
+                </ul>}
+              </li>
+            ))}
+          </ul>
+        </nav>
+      </aside>
+
+      <main className="goals-page">
+      {notice && <div className="goals-notice"><Check size={15}/>{notice}</div>}
+      {activeCategory === 'gallery' ? <OverlayGallery goalURL={goals[0]?.url ?? ''} onNotice={setNotice}/> : <>
       <section className="goals-intro">
         <div className="goals-intro-heading"><h1>Goal Overlays</h1><button className="danger-button goal-reset-all" disabled={loading || Boolean(saving)} onClick={() => setConfirmResetAll(true)} type="button">{saving === 'reset-all' ? <LoaderCircle className="spin" size={15}/> : <RotateCcw size={15}/>} Reset All</button></div>
         <p>Define Like, Share, Follow, Viewer, Coin, Point, Subscriber, and Custom Goals as public progress indicators.</p>
-        <p>Copy a Cloudflare URL into OBS Browser Source or TikTok LIVE Studio. Goal values stay in local SQLite; only transient snapshots are sent through Supabase Realtime.</p>
-        {notice && <div className="goals-notice"><Check size={15}/>{notice}</div>}
+        <p>Copy a Cloudflare URL into OBS Browser Source or TikTok LIVE Studio. Goal values stay in local SQLite; only transient snapshots are sent through the Cloudflare WebSocket.</p>
         {!loading && goals.length > 0 && !goals[0].url && <div className="goals-warning">Save an allowed TikTok username on Setup to generate public goal URLs.</div>}
       </section>
 
@@ -153,6 +215,8 @@ export function GoalsPage() {
 
       {customizing && <GoalCustomizeModal goal={customizing} saving={saving === customizing.metric} onClose={() => setCustomizing(null)} onSave={(appearance) => saveGoal(customizing, appearance)}/>}
       {confirmResetAll && <Modal title="Reset all Goal progress?" onClose={() => setConfirmResetAll(false)} className="goal-reset-modal" footer={<><button className="modal-button muted" disabled={saving === 'reset-all'} onClick={() => setConfirmResetAll(false)} type="button">Cancel</button><button className="danger-button compact-danger" disabled={saving === 'reset-all'} onClick={() => void resetAllGoals()} type="button">{saving === 'reset-all' ? 'Resetting...' : 'Reset All'}</button></>}><p>This resets all built-in and Custom Goal progress to 0. Goal configuration and appearance will not be changed.</p></Modal>}
+      </>}
+      </main>
     </div>
   );
 }
@@ -172,16 +236,16 @@ type GoalCardProps = {
 
 function GoalCard({goal, actions, saving, onChange, onCopy, onCustomize, onReset, onSave, onTest, customControl}: GoalCardProps) {
   const busy = saving === goal.metric;
-  return <section className="goal-card">
-    <div className="goal-card-title"><h2>{goal.label}</h2><div className="goal-manual-control">{customControl && <><label>Change Value:<input type="number" min="0" value={customControl.value} onChange={(event) => customControl.onValue(Number(event.target.value))}/></label><button disabled={saving === `adjust-${goal.metric}`} onClick={customControl.onSet} type="button">Set</button></>}<button disabled={saving === `adjust-${goal.metric}`} onClick={onReset} type="button"><RotateCcw size={14}/> Reset progress</button><button className="goal-save-button" disabled={busy || !goal.title.trim()} onClick={onSave} type="button">{busy ? <LoaderCircle className="spin" size={15}/> : <Save size={15}/>} Save goal</button></div></div>
+  return <section className="goal-card" id={`goal-${goal.metric}`}>
+    <div className="goal-card-title"><h2>{goal.label}</h2><div className="goal-manual-control"><label className="goal-active-toggle"><input type="checkbox" checked={goal.active} onChange={(event) => onChange({active: event.target.checked})}/><span>{goal.active ? 'Active' : 'Non-active'}</span></label>{customControl && <><label>Change Value:<input disabled={!goal.active} type="number" min="0" value={customControl.value} onChange={(event) => customControl.onValue(Number(event.target.value))}/></label><button disabled={!goal.active || saving === `adjust-${goal.metric}`} onClick={customControl.onSet} type="button">Set</button></>}<button disabled={saving === `adjust-${goal.metric}`} onClick={onReset} type="button"><RotateCcw size={14}/> Reset progress</button><button className="goal-save-button" disabled={busy || !goal.title.trim()} onClick={onSave} type="button">{busy ? <LoaderCircle className="spin" size={15}/> : <Save size={15}/>} Save goal</button></div></div>
     <div className="goal-config-grid goal-config-header"><span>Goal:</span><span>Title:</span><span>When reached:</span><span>Action on reaching:</span></div>
     <div className="goal-config-grid">
-      <input aria-label={`${goal.label} target`} type="number" min="1" value={goal.target} onChange={(event) => onChange({target: Math.max(1, Number(event.target.value))})}/>
+      <input aria-label={`${goal.label} target`} type="number" min="1" value={goal.target} onChange={(event) => {const target = Math.max(1, Number(event.target.value)); onChange({target, initialTarget: target});}}/>
       <input aria-label={`${goal.label} title`} maxLength={100} value={goal.title} onChange={(event) => onChange({title: event.target.value})}/>
       <div className="goal-reached-control"><select value={goal.whenReached} onChange={(event) => onChange({whenReached: event.target.value as GoalOverlay['whenReached']})}><option value="keep">Keep Goal unchanged</option><option value="increase">Increase Goal</option><option value="double">Double Goal</option><option value="hide">Hide</option></select>{goal.whenReached === 'increase' && <input aria-label={`${goal.label} increase amount`} type="number" min="1" value={goal.increaseBy} onChange={(event) => onChange({increaseBy: Math.max(1, Number(event.target.value))})}/>}</div>
       <select value={goal.actionId} onChange={(event) => onChange({actionId: event.target.value})}><option value="">Select...</option>{actions.filter((action) => action.enabled).map((action) => <option key={action.id} value={action.id}>{action.name}</option>)}</select>
     </div>
-    <div className="goal-url-row"><input readOnly value={goal.url}/><button disabled={!goal.url} onClick={onCopy} type="button"><Clipboard size={15}/> Copy URL</button><button disabled={!goal.url || saving === `test-${goal.metric}`} onClick={onTest} type="button"><Play size={15}/> Test</button><button onClick={onCustomize} type="button"><Settings2 size={15}/> Customize</button></div>
+    <div className="goal-url-row"><input readOnly value={goal.url}/><button disabled={!goal.url} onClick={onCopy} type="button"><Clipboard size={15}/> Copy URL</button><button disabled={!goal.active || !goal.url || saving === `test-${goal.metric}`} onClick={onTest} type="button"><Play size={15}/> Test</button><button onClick={onCustomize} type="button"><Settings2 size={15}/> Customize</button></div>
     <div className="goal-preview-row"><button aria-label="Previous goal style" disabled={goal.style <= 1} onClick={() => onChange({style: Math.max(1, goal.style - 1)})} type="button"><ChevronLeft size={18}/></button><GoalPreview goal={goal}/><button aria-label="Next goal style" disabled={goal.style >= 7} onClick={() => onChange({style: Math.min(7, goal.style + 1)})} type="button"><ChevronRight size={18}/></button><span>Style: {goal.style}/7</span></div>
   </section>;
 }

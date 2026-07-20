@@ -12,11 +12,15 @@ describe('Worker WebSocket route', () => {
     expect(parseWorkerWebSocketRoute('/ws/users/waletagensi/screens/8')).toEqual({
       kind: 'screen', username: 'waletagensi', screen: 8,
     });
+    expect(parseWorkerWebSocketRoute('/ws/users/waletagensi/widgets/gift-feed')).toEqual({
+      kind: 'widget', username: 'waletagensi', widget: 'gift-feed',
+    });
   });
 
   it('rejects unsupported metrics, screens, and extra path segments', () => {
     expect(parseWorkerWebSocketRoute('/ws/users/waletagensi/goals/unknown')).toBeNull();
     expect(parseWorkerWebSocketRoute('/ws/users/waletagensi/screens/9')).toBeNull();
+    expect(parseWorkerWebSocketRoute('/ws/users/waletagensi/widgets/unknown')).toBeNull();
     expect(parseWorkerWebSocketRoute('/ws/users/waletagensi/publisher/extra')).toBeNull();
     expect(parseWorkerWebSocketRoute('/ws/users/%ZZ/publisher')).toBeNull();
   });

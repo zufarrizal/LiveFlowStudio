@@ -52,6 +52,10 @@ export function ListMonitorItems():Promise<Array<domain.MonitorItem>>;
 
 export function ListOverlayScreens():Promise<Array<domain.OverlayScreen>>;
 
+export function ListOverlayWidgetStates():Promise<Array<domain.OverlayWidgetState>>;
+
+export function ListOverlayWidgets():Promise<Array<domain.OverlayWidgetSettings>>;
+
 export function ListTimers():Promise<Array<domain.TimerRule>>;
 
 export function LoadSoundPreview(arg1:string):Promise<string>;
@@ -64,9 +68,9 @@ export function RefreshTikTokEventCatalog():Promise<domain.TikTokEventCatalog>;
 
 export function RenameActionPreset(arg1:string,arg2:string):Promise<domain.ActionPreset>;
 
-export function ResetAllPoints():Promise<void>;
-
 export function ResetAllGoals():Promise<Array<domain.GoalOverlay>>;
+
+export function ResetAllPoints():Promise<void>;
 
 export function SaveAction(arg1:domain.Action):Promise<domain.Action>;
 
@@ -75,6 +79,8 @@ export function SaveEventRule(arg1:domain.EventRule):Promise<domain.EventRule>;
 export function SaveGoal(arg1:domain.GoalOverlay):Promise<domain.GoalOverlay>;
 
 export function SaveGoalSettings(arg1:domain.GoalSettings):Promise<domain.GoalSettings>;
+
+export function SaveOverlayWidget(arg1:domain.OverlayWidgetSettings):Promise<domain.OverlayWidgetSettings>;
 
 export function SaveSetupSettings(arg1:domain.SetupSettings):Promise<domain.SetupSettings>;
 
@@ -101,5 +107,7 @@ export function TestGoal(arg1:string):Promise<void>;
 export function TestMinecraftConnection(arg1:string,arg2:number,arg3:string):Promise<domain.ConnectionTestResult>;
 
 export function TestOBSConnection(arg1:string,arg2:number,arg3:string):Promise<domain.ConnectionTestResult>;
+
+export function TestOverlayWidget(arg1:domain.OverlayWidgetKind):Promise<void>;
 
 export function TestStreamerbotConnection(arg1:string,arg2:number,arg3:string):Promise<domain.ConnectionTestResult>;

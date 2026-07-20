@@ -22,6 +22,13 @@ describe('overlay route', () => {
     expect(parseOverlayRoute('/waletagensi/goal/unknown')).toBeNull();
   });
 
+  it('creates widget routes for the supported gallery widgets', () => {
+    expect(parseOverlayRoute('/waletagensi/widget/chat')).toEqual({
+      kind: 'widget', username: 'waletagensi', widget: 'chat', topic: 'widgets:waletagensi:chat',
+    });
+    expect(parseOverlayRoute('/waletagensi/widget/unknown')).toBeNull();
+  });
+
   it('rejects invalid usernames and screens', () => {
     expect(parseOverlayRoute('/bad username/screen/1')).toBeNull();
     expect(parseOverlayRoute('/waletagensi/screen/0')).toBeNull();
