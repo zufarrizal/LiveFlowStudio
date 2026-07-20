@@ -5,6 +5,9 @@ export type ActionEffectDefinition = {
   label: string;
 };
 
+export const defaultAlertText = 'Thanks for {giftname}!';
+export const defaultAlertColor = '#dfdfdf';
+
 export const actionEffectDefinitions: ActionEffectDefinition[] = [
   {id: 'animation', label: 'Show Animation'},
   {id: 'picture', label: 'Show Picture / GIF'},
