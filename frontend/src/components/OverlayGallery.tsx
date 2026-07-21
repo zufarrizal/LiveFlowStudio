@@ -3,6 +3,8 @@ import {LoaderCircle} from 'lucide-react';
 import {EventsOn} from '../../wailsjs/runtime/runtime';
 import {ListOverlayWidgetStates, ListOverlayWidgets, SaveOverlayWidget, TestOverlayWidget} from '../../wailsjs/go/main/App';
 import {domain} from '../../wailsjs/go/models';
+import {useAsyncAction} from '../hooks/useAsyncAction';
+import {copyToClipboard} from '../lib/clipboard';
 import type {OverlayWidgetEntry, OverlayWidgetKind, OverlayWidgetSettings, OverlayWidgetState} from '../types';
 import {Modal} from './Modal';
 import {OverlayCardHeading, OverlayColorField, OverlayModalFooter, OverlayURLControls} from './OverlayControls';
@@ -47,7 +49,7 @@ export function OverlayGallery({goalURL, onNotify}: {goalURL: string; onNotify: 
   const [savedSettings, setSavedSettings] = useState(defaultSettingsMap);
   const [widgetStates, setWidgetStates] = useState(defaultStateMap);
   const [customizing, setCustomizing] = useState<OverlayWidgetKind | null>(null);
-  const [saving, setSaving] = useState('');
+  const {busy: saving, run: runSaving} = useAsyncAction<string>('');
   const [loading, setLoading] = useState(true);
 
   useEffect(() => {
@@ -73,37 +75,35 @@ export function OverlayGallery({goalURL, onNotify}: {goalURL: string; onNotify: 
   }, [onNotify]);
 
   const saveSettings = async (kind: OverlayWidgetKind, value: WidgetSettings) => {
-    setSaving(kind);
-    try {
-      const saved = await SaveOverlayWidget(new domain.OverlayWidgetSettings(value)) as WidgetSettings;
-      setSettings((current) => ({...current, [kind]: saved}));
-      setSavedSettings((current) => ({...current, [kind]: saved}));
-      setCustomizing(null);
-      onNotify('Overlay widget saved', `${widgets.find((widget) => widget.kind === kind)?.title ?? 'Widget'} settings were saved to SQLite and Cloudflare.`);
-    } catch (error) {
-      onNotify('Overlay widget was not saved', error instanceof Error ? error.message : String(error));
-    } finally {
-      setSaving('');
-    }
+    await runSaving(kind, async () => {
+      try {
+        const saved = await SaveOverlayWidget(new domain.OverlayWidgetSettings(value)) as WidgetSettings;
+        setSettings((current) => ({...current, [kind]: saved}));
+        setSavedSettings((current) => ({...current, [kind]: saved}));
+        setCustomizing(null);
+        onNotify('Overlay widget saved', `${widgets.find((widget) => widget.kind === kind)?.title ?? 'Widget'} settings were saved to SQLite and Cloudflare.`);
+      } catch (error) {
+        onNotify('Overlay widget was not saved', error instanceof Error ? error.message : String(error));
+      }
+    });
   };
 
   const copyURL = async (widget: WidgetDefinition) => {
     const url = widgetURL(goalURL || settings[widget.kind].url, widget.kind);
     if (!url) return;
-    try {await navigator.clipboard.writeText(url);} catch {/* Clipboard can be unavailable in web preview. */}
+    await copyToClipboard(url);
     onNotify('Overlay URL copied', widget.title);
   };
 
   const test = async (widget: WidgetDefinition) => {
-    setSaving(`test-${widget.kind}`);
-    try {
-      await TestOverlayWidget(widget.kind);
-      onNotify('Overlay test sent', `${widget.title} test was sent through Cloudflare.`);
-    } catch (error) {
-      onNotify('Overlay test failed', error instanceof Error ? error.message : String(error));
-    } finally {
-      setSaving('');
-    }
+    await runSaving(`test-${widget.kind}`, async () => {
+      try {
+        await TestOverlayWidget(widget.kind);
+        onNotify('Overlay test sent', `${widget.title} test was sent through Cloudflare.`);
+      } catch (error) {
+        onNotify('Overlay test failed', error instanceof Error ? error.message : String(error));
+      }
+    });
   };
 
   return <>

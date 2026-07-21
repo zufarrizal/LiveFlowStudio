@@ -3,6 +3,8 @@ import {ChevronLeft, ChevronRight, LoaderCircle, RotateCcw, Save} from 'lucide-r
 import {EventsOn} from '../../wailsjs/runtime/runtime';
 import {AdjustGoal, GetGoalSettings, ListActions, ListGoals, ResetAllGoals, SaveGoal, SaveGoalSettings, TestGoal} from '../../wailsjs/go/main/App';
 import {domain} from '../../wailsjs/go/models';
+import {useAsyncAction} from '../hooks/useAsyncAction';
+import {copyToClipboard} from '../lib/clipboard';
 import type {ActionItem, GoalAppearance, GoalOverlay, GoalSettings} from '../types';
 import {Modal} from './Modal';
 import {OverlayCardHeading, OverlayColorField, OverlayModalFooter, OverlayURLControls} from './OverlayControls';
@@ -55,7 +57,7 @@ export function GoalsPage({notify, onLocationChange}: {notify: (title: string, d
   const [savedSettings, setSavedSettings] = useState<GoalSettings>(emptySettings);
   const [customValues, setCustomValues] = useState<Record<string, number>>({});
   const [customizing, setCustomizing] = useState<GoalOverlay | null>(null);
-  const [saving, setSaving] = useState('');
+  const {busy: saving, run: runSaving} = useAsyncAction<string>('');
   const [loading, setLoading] = useState(true);
   const [confirmResetAll, setConfirmResetAll] = useState(false);
   const [activeCategory, setActiveCategory] = useState<'gallery' | 'goals'>('gallery');
@@ -94,75 +96,70 @@ export function GoalsPage({notify, onLocationChange}: {notify: (title: string, d
     }));
   };
   const saveGoal = async (goal: GoalOverlay, appearance?: GoalAppearance) => {
-    setSaving(goal.metric);
-    try {
-      const saved = await SaveGoal(new domain.GoalOverlay({...goal, appearance: appearance ?? goal.appearance}));
-      dirtyGoalFields.current.delete(goal.metric);
-      setGoals((current) => current.map((item) => item.metric === goal.metric ? saved as GoalOverlay : item));
-      setSavedGoals((current) => current.map((item) => item.metric === goal.metric ? saved as GoalOverlay : item));
-      notify('Goal saved', `${goal.label} was saved to SQLite and sent to Cloudflare.`);
-      setCustomizing(null);
-    } catch (error) {
-      notify('Goal was not saved', error instanceof Error ? error.message : String(error));
-    } finally {
-      setSaving('');
-    }
+    await runSaving(goal.metric, async () => {
+      try {
+        const saved = await SaveGoal(new domain.GoalOverlay({...goal, appearance: appearance ?? goal.appearance}));
+        dirtyGoalFields.current.delete(goal.metric);
+        setGoals((current) => current.map((item) => item.metric === goal.metric ? saved as GoalOverlay : item));
+        setSavedGoals((current) => current.map((item) => item.metric === goal.metric ? saved as GoalOverlay : item));
+        notify('Goal saved', `${goal.label} was saved to SQLite and sent to Cloudflare.`);
+        setCustomizing(null);
+      } catch (error) {
+        notify('Goal was not saved', error instanceof Error ? error.message : String(error));
+      }
+    });
   };
   const saveSettings = async () => {
-    setSaving('settings');
-    try {
-      const saved = await SaveGoalSettings(new domain.GoalSettings(settings));
-      setSettings(saved as GoalSettings);
-      setSavedSettings(saved as GoalSettings);
-      notify('Goal settings saved', 'Custom Goal settings were saved to SQLite.');
-    } catch (error) {
-      notify('Goal settings were not saved', error instanceof Error ? error.message : String(error));
-    } finally {
-      setSaving('');
-    }
+    await runSaving('settings', async () => {
+      try {
+        const saved = await SaveGoalSettings(new domain.GoalSettings(settings));
+        setSettings(saved as GoalSettings);
+        setSavedSettings(saved as GoalSettings);
+        notify('Goal settings saved', 'Custom Goal settings were saved to SQLite.');
+      } catch (error) {
+        notify('Goal settings were not saved', error instanceof Error ? error.message : String(error));
+      }
+    });
   };
   const adjustProgress = async (goal: GoalOverlay, operation: 'set' | 'reset', value = 0) => {
-    setSaving(`adjust-${goal.metric}`);
-    try {
-      const adjusted = await AdjustGoal(goal.metric, operation, Math.max(0, Math.trunc(value))) as GoalOverlay;
-      setGoals((current) => current.map((item) => item.metric === goal.metric ? mergeGoalUpdate(item, adjusted, dirtyGoalFields.current.get(goal.metric)) : item));
-      if (isCustom(goal)) setCustomValues((current) => ({...current, [goal.metric]: adjusted.current}));
-      notify(operation === 'reset' ? 'Goal progress reset' : 'Goal value updated', operation === 'reset' ? `${goal.label} progress was reset to 0.` : `${goal.label} value was updated.`);
-    } catch (error) {
-      notify('Goal progress was not updated', error instanceof Error ? error.message : String(error));
-    } finally {
-      setSaving('');
-    }
+    await runSaving(`adjust-${goal.metric}`, async () => {
+      try {
+        const adjusted = await AdjustGoal(goal.metric, operation, Math.max(0, Math.trunc(value))) as GoalOverlay;
+        setGoals((current) => current.map((item) => item.metric === goal.metric ? mergeGoalUpdate(item, adjusted, dirtyGoalFields.current.get(goal.metric)) : item));
+        if (isCustom(goal)) setCustomValues((current) => ({...current, [goal.metric]: adjusted.current}));
+        notify(operation === 'reset' ? 'Goal progress reset' : 'Goal value updated', operation === 'reset' ? `${goal.label} progress was reset to 0.` : `${goal.label} value was updated.`);
+      } catch (error) {
+        notify('Goal progress was not updated', error instanceof Error ? error.message : String(error));
+      }
+    });
   };
   const testGoal = async (goal: GoalOverlay) => {
-    setSaving(`test-${goal.metric}`);
-    try {
-      await TestGoal(goal.metric);
-      notify('Goal test sent', goal.url || goal.label);
-    } catch (error) {
-      notify('Goal test failed', error instanceof Error ? error.message : String(error));
-    } finally {
-      setSaving('');
-    }
+    await runSaving(`test-${goal.metric}`, async () => {
+      try {
+        await TestGoal(goal.metric);
+        notify('Goal test sent', goal.url || goal.label);
+      } catch (error) {
+        notify('Goal test failed', error instanceof Error ? error.message : String(error));
+      }
+    });
   };
   const resetAllGoals = async () => {
-    setSaving('reset-all');
-    try {
-      const resetGoals = await ResetAllGoals() as GoalOverlay[];
-      setGoals((current) => resetGoals.map((goal) => mergeGoalUpdate(current.find((item) => item.metric === goal.metric), goal, dirtyGoalFields.current.get(goal.metric))));
-      setSavedGoals(resetGoals);
-      setCustomValues({});
-      setConfirmResetAll(false);
-      notify('All Goal progress reset', 'Every Goal Overlay progress value was reset to 0.');
-    } catch (error) {
-      notify('Goals were not reset', error instanceof Error ? error.message : String(error));
-    } finally {
-      setSaving('');
-    }
+    await runSaving('reset-all', async () => {
+      try {
+        const resetGoals = await ResetAllGoals() as GoalOverlay[];
+        setGoals((current) => resetGoals.map((goal) => mergeGoalUpdate(current.find((item) => item.metric === goal.metric), goal, dirtyGoalFields.current.get(goal.metric))));
+        setSavedGoals(resetGoals);
+        setCustomValues({});
+        setConfirmResetAll(false);
+        notify('All Goal progress reset', 'Every Goal Overlay progress value was reset to 0.');
+      } catch (error) {
+        notify('Goals were not reset', error instanceof Error ? error.message : String(error));
+      }
+    });
   };
   const copyURL = async (goal: GoalOverlay) => {
     if (!goal.url) return;
-    try {await navigator.clipboard.writeText(goal.url);} catch {/* clipboard can be unavailable in web preview */}
+    await copyToClipboard(goal.url);
     notify('Goal URL copied', goal.label);
   };
 

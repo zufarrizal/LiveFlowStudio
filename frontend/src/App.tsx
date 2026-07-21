@@ -15,6 +15,7 @@ import {ToastStack} from './components/ToastStack';
 import {audienceLabels, triggerIcons, triggerLabels} from './domain/eventDefinitions';
 import {useTikTokCatalog, type TikTokCatalogController} from './hooks/useTikTokCatalog';
 import {useToasts} from './hooks/useToasts';
+import {copyToClipboard} from './lib/clipboard';
 import {hasWailsRuntime} from './lib/wailsRuntime';
 import {SetupPage} from './pages/SetupPage';
 import {SupportPage} from './pages/SupportPage';
@@ -441,7 +442,7 @@ function ActionsEventsPage({auditEvents, notify, tiktokCatalog}: {auditEvents: T
     }
   };
   const overlayUrl = (screen: OverlayScreen) => screen.url || 'Local overlay is starting...';
-  const copyUrl = async (screen: OverlayScreen) => {try {await navigator.clipboard.writeText(overlayUrl(screen));} catch {/* preview clipboard may be unavailable */} notify(`Screen ${screen.id} URL copied`, 'Paste it into OBS or LIVE Studio');};
+  const copyUrl = async (screen: OverlayScreen) => {await copyToClipboard(overlayUrl(screen)); notify(`Screen ${screen.id} URL copied`, 'Paste it into OBS or LIVE Studio');};
   const simulate = async (trigger: TriggerType, condition: string, label: string) => {
     const simulationKey = `${trigger}:${condition}`;
     setSimulating(simulationKey);
