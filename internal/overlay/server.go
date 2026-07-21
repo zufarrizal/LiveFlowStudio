@@ -175,6 +175,7 @@ type screenState struct {
 	queue      []domain.ExecutionJob
 	clients    map[*websocket.Conn]struct{}
 	playing    bool
+	generation uint64
 }
 
 type Server struct {
@@ -514,6 +515,26 @@ func (s *Server) Enqueue(job domain.ExecutionJob) error {
 	return nil
 }
 
+// ClearAll removes queued jobs and immediately clears any visual that belongs
+// to the previous TikTok LIVE room. A generation change prevents an older job
+// timer from completing over a newer room's playback state.
+func (s *Server) ClearAll() {
+	for id := 1; id <= 8; id++ {
+		screen := s.screens[id]
+		screen.mu.Lock()
+		screen.queue = nil
+		screen.playing = false
+		screen.generation++
+		clients := make([]*websocket.Conn, 0, len(screen.clients))
+		for client := range screen.clients {
+			clients = append(clients, client)
+		}
+		screen.mu.Unlock()
+		s.broadcast(clients, map[string]interface{}{"type": "complete"})
+		s.emitStatus(id)
+	}
+}
+
 func (s *Server) process(id int) {
 	screen := s.screens[id]
 	for {
@@ -525,6 +546,7 @@ func (s *Server) process(id int) {
 		job := screen.queue[0]
 		screen.queue = screen.queue[1:]
 		screen.playing = true
+		generation := screen.generation
 		clients := make([]*websocket.Conn, 0, len(screen.clients))
 		for client := range screen.clients {
 			clients = append(clients, client)
@@ -544,13 +566,17 @@ func (s *Server) process(id int) {
 		case <-s.ctx.Done():
 			return
 		}
+		screen.mu.Lock()
+		if screen.generation != generation {
+			screen.mu.Unlock()
+			return
+		}
+		screen.playing = false
+		screen.mu.Unlock()
 		s.broadcast(clients, map[string]interface{}{"type": "complete", "jobId": job.ID})
 		if s.onJob != nil {
 			s.onJob(job, "completed")
 		}
-		screen.mu.Lock()
-		screen.playing = false
-		screen.mu.Unlock()
 		s.emitStatus(id)
 	}
 }

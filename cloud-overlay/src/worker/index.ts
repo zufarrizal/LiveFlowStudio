@@ -23,7 +23,7 @@ export default {
     const url = new URL(request.url);
 
     if (url.pathname === '/api/liveflow/health') {
-      return jsonResponse({ok: true, service: 'liveflow-overlay', realtime: 'durable-object'});
+      return jsonResponse({ok: true, service: 'liveflow-overlay', realtime: 'durable-object', protocol: 2, sessionScope: 'tiktok-room-id'});
     }
 
     if (url.pathname.startsWith('/ws/')) {

@@ -106,7 +106,9 @@ Aplikasi lokal
 - Setelah initial sync, kirim hanya delta atau item yang berubah.
 - Ketika WebSocket reconnect, kirim state terbaru yang relevan satu kali.
 - Heartbeat WebSocket hanya menjaga koneksi dan tidak membawa seluruh payload.
-- Setiap update memakai `sessionId` dan `sequence` agar pesan lama tidak menimpa state terbaru.
+- `publisherSessionId`/`sessionId` dan `sequence` dipakai untuk urutan pesan dari satu instance aplikasi.
+- `roomId` TikTok dipakai sebagai batas sesi LIVE. Reconnect ke room yang sama mempertahankan state; aktivasi room baru mereset progres transient dan menolak update terlambat dari room sebelumnya.
+- URL subscriber tetap berdasarkan username agar alamat OBS dan TikTok LIVE Studio tidak berubah ketika `roomId` berganti.
 - Raw event TikTok dan riwayat eksekusi tetap tidak disimpan di cloud.
 
 ### Goal Overlay
@@ -130,7 +132,8 @@ Contoh delta Goal:
   "metric": "likes",
   "current": 65,
   "target": 100,
-  "sessionId": "live-session-id",
+  "roomId": "tiktok-room-id",
+  "sessionId": "publisher-session-id",
   "sequence": 42
 }
 ```
@@ -167,7 +170,8 @@ Contoh job Screen:
   "jobId": "execution-job-id",
   "duration": 5,
   "effects": ["alert"],
-  "sessionId": "live-session-id",
+  "roomId": "tiktok-room-id",
+  "sessionId": "publisher-session-id",
   "sequence": 108
 }
 ```

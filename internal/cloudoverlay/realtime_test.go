@@ -48,6 +48,7 @@ func TestRealtimePublisherAuthenticatesAndSendsGoalAndScreenMessages(t *testing.
 		t.Fatal(err)
 	}
 	defer publisher.Close()
+	publisher.SetRoomID("room-42")
 
 	ctx, cancel := context.WithTimeout(context.Background(), 3*time.Second)
 	defer cancel()
@@ -68,12 +69,46 @@ func TestRealtimePublisherAuthenticatesAndSendsGoalAndScreenMessages(t *testing.
 	if goalMessage["sessionId"] == "" || goalMessage["sequence"] != float64(1) {
 		t.Fatalf("goal message has no ordering metadata: %+v", goalMessage)
 	}
+	if goalMessage["roomId"] != "room-42" || goalMessage["publisherSessionId"] != goalMessage["sessionId"] {
+		t.Fatalf("goal message has incorrect room metadata: %+v", goalMessage)
+	}
 	screenMessage := receiveRealtimeMessage(t, messages)
 	if screenMessage["type"] != "overlay.job" || screenMessage["screen"] != float64(3) || screenMessage["queueLimit"] != float64(12) {
 		t.Fatalf("unexpected screen message: %+v", screenMessage)
 	}
 	if screenMessage["sessionId"] != goalMessage["sessionId"] || screenMessage["sequence"] != float64(2) {
 		t.Fatalf("screen message ordering metadata is inconsistent: %+v", screenMessage)
+	}
+	if screenMessage["roomId"] != "room-42" {
+		t.Fatalf("screen message was not scoped to the active room: %+v", screenMessage)
+	}
+}
+
+func TestRealtimePublisherActivatesAndEndsTikTokRoom(t *testing.T) {
+	messages := make(chan map[string]interface{}, 2)
+	server := newRealtimeTestServer(t, messages)
+	defer server.Close()
+	publisher, err := NewRealtimePublisher(context.Background(), server.URL, "publisher-secret", nil, nil)
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer publisher.Close()
+	ctx, cancel := context.WithTimeout(context.Background(), 3*time.Second)
+	defer cancel()
+	goals := domain.DefaultGoalOverlays()[:1]
+	if err := publisher.ActivateRoom(ctx, "waletagensi", "room-77", goals); err != nil {
+		t.Fatal(err)
+	}
+	activated := receiveRealtimeMessage(t, messages)
+	if activated["type"] != "stream.activate" || activated["roomId"] != "room-77" || publisher.RoomID() != "room-77" {
+		t.Fatalf("unexpected room activation: message=%+v active=%q", activated, publisher.RoomID())
+	}
+	if err := publisher.EndRoom(ctx, "waletagensi", "room-77", goals); err != nil {
+		t.Fatal(err)
+	}
+	ended := receiveRealtimeMessage(t, messages)
+	if ended["type"] != "stream.end" || ended["roomId"] != "room-77" || publisher.RoomID() != "" {
+		t.Fatalf("unexpected room end: message=%+v active=%q", ended, publisher.RoomID())
 	}
 }
 

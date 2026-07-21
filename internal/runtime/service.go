@@ -301,8 +301,7 @@ func (s *Service) newRealtimePublisher(baseURL, token string) (*cloudoverlay.Rea
 		s.monitor.Add("overlay", title, fmt.Sprintf("@%s · %s", status.Username, status.Detail), level)
 		s.publishOverlayScreenStatuses()
 	}, func(username string) {
-		go s.syncRealtimeGoals(username)
-		go s.syncRealtimeWidgets(username)
+		go s.syncRealtimeSession(username)
 	})
 	if err != nil {
 		return nil, err
@@ -332,6 +331,9 @@ func (s *Service) ingestLoop() {
 		case <-s.ctx.Done():
 			return
 		case event := <-s.ingest:
+			if !s.acceptEventRoom(event) {
+				continue
+			}
 			if event.WidgetSnapshot != nil {
 				if snapshot, applied := s.applyOverlayWidgetSnapshot(*event.WidgetSnapshot); applied {
 					go s.publishRealtimeWidgetSnapshot(snapshot)
@@ -352,6 +354,20 @@ func (s *Service) ingestLoop() {
 			s.engine.Process(s.ctx, event)
 		}
 	}
+}
+
+func (s *Service) acceptEventRoom(event domain.NormalizedEvent) bool {
+	if event.Simulated {
+		return true
+	}
+	eventRoomID := strings.TrimSpace(event.SessionID)
+	if eventRoomID == "" {
+		return false
+	}
+	s.mu.RLock()
+	activeRoomID := strings.TrimSpace(s.sessionID)
+	s.mu.RUnlock()
+	return activeRoomID != "" && eventRoomID == activeRoomID
 }
 
 func (s *Service) Close() error {
@@ -397,9 +413,6 @@ func (s *Service) handleLifecycle(lifecycle tiktok.Lifecycle) {
 	live := s.live
 	s.mu.Unlock()
 	if lifecycle.State == "connected" {
-		s.engine.ResetSession()
-		s.resetOverlayWidgetStates()
-		s.resetRealtimeWidgets(lifecycle.SessionID)
 		storedSession, sessionErr := s.store.LiveSessionID(s.ctx)
 		if sessionErr != nil {
 			s.monitor.Add("goals", "Goal session could not be loaded", sessionErr.Error(), "warning")
@@ -421,7 +434,10 @@ func (s *Service) handleLifecycle(lifecycle tiktok.Lifecycle) {
 			}
 		}
 		if !sameSession {
+			s.engine.ResetSession()
 			s.resetGoalTotalSync()
+			s.resetOverlayWidgetStates()
+			s.overlay.ClearAll()
 			settings, err := s.store.GoalSettings(s.ctx)
 			if err != nil {
 				s.monitor.Add("goals", "Goal reset failed", err.Error(), "warning")
@@ -436,10 +452,23 @@ func (s *Service) handleLifecycle(lifecycle tiktok.Lifecycle) {
 		if err := s.store.SaveLiveSessionID(s.ctx, lifecycle.SessionID); err != nil {
 			s.monitor.Add("goals", "Goal session could not be saved", err.Error(), "warning")
 		}
+		s.mu.RLock()
+		realtime := s.cloudRealtime
+		username := s.liveUsername
+		if username == "" {
+			username = s.setupUsername
+		}
+		s.mu.RUnlock()
+		if realtime != nil {
+			realtime.SetRoomID(lifecycle.SessionID)
+		}
+		if username != "" {
+			s.syncRealtimeSession(username)
+		}
 	} else if lifecycle.State == "ended" {
 		s.resetGoalTotalSync()
 		s.resetOverlayWidgetStates()
-		s.resetRealtimeWidgets("")
+		s.overlay.ClearAll()
 		if err := s.store.SaveLiveSessionID(s.ctx, ""); err != nil {
 			s.monitor.Add("goals", "Goal session could not be cleared", err.Error(), "warning")
 		}
@@ -447,18 +476,11 @@ func (s *Service) handleLifecycle(lifecycle tiktok.Lifecycle) {
 			s.monitor.Add("goals", "Goal stream-end reset failed", err.Error(), "warning")
 		} else {
 			go s.broadcastGoals(true)
-			if username, realtime := s.goalUsername(); realtime != nil && username != "" {
-				go s.syncRealtimeGoals(username)
-			}
+			s.endRealtimeRoom(previousSession)
 		}
 	} else if lifecycle.State == "disconnected" || lifecycle.State == "error" {
 		s.resetGoalTotalSync()
-		s.resetOverlayWidgetStates()
-		s.resetRealtimeWidgets("")
 		go s.broadcastGoals(true)
-		if username, realtime := s.goalUsername(); realtime != nil && username != "" {
-			go s.syncRealtimeGoals(username)
-		}
 	}
 	s.timers.SetLive(live)
 	status := "neutral"
@@ -1374,6 +1396,84 @@ func (s *Service) broadcastGoals(reportFailure bool) {
 	s.publish("goals.updated", goals)
 }
 
+func (s *Service) syncRealtimeSession(username string) {
+	if s.ctx.Err() != nil {
+		return
+	}
+	s.mu.RLock()
+	realtime := s.cloudRealtime
+	activeUsername := s.liveUsername
+	if activeUsername == "" {
+		activeUsername = s.setupUsername
+	}
+	roomID := s.sessionID
+	s.mu.RUnlock()
+	if realtime == nil || username == "" || username != activeUsername {
+		return
+	}
+	if roomID == "" {
+		storedRoomID, err := s.store.LiveSessionID(s.ctx)
+		if err != nil {
+			s.monitor.Add("overlays", "Cloud session could not be loaded", err.Error(), "warning")
+			return
+		}
+		roomID = storedRoomID
+	}
+	realtime.SetRoomID(roomID)
+	goals, err := s.store.ListGoals(s.ctx)
+	if err != nil {
+		s.monitor.Add("goals", "Cloudflare goal sync failed", err.Error(), "warning")
+		return
+	}
+	widgets, err := s.store.ListOverlayWidgets(s.ctx)
+	if err != nil {
+		s.monitor.Add("overlays", "Cloud widget sync failed", err.Error(), "warning")
+		return
+	}
+	ctx, cancel := context.WithTimeout(s.ctx, 5*time.Second)
+	defer cancel()
+	if roomID != "" {
+		if err := realtime.ActivateRoom(ctx, username, roomID, goals); err != nil {
+			s.monitor.Add("overlays", "Cloud LIVE session sync failed", err.Error(), "warning")
+			return
+		}
+	} else if err := realtime.PublishGoals(ctx, username, goals); err != nil {
+		s.monitor.Add("goals", "Cloudflare goal sync failed", err.Error(), "warning")
+		return
+	}
+	if err := realtime.PublishWidgetSettings(ctx, username, widgets); err != nil {
+		s.monitor.Add("overlays", "Cloud widget sync failed", err.Error(), "warning")
+	}
+}
+
+func (s *Service) endRealtimeRoom(roomID string) {
+	roomID = strings.TrimSpace(roomID)
+	if roomID == "" || s.ctx.Err() != nil {
+		return
+	}
+	s.mu.RLock()
+	realtime := s.cloudRealtime
+	username := s.liveUsername
+	if username == "" {
+		username = s.setupUsername
+	}
+	s.mu.RUnlock()
+	if realtime == nil || username == "" {
+		return
+	}
+	defer realtime.SetRoomID("")
+	goals, err := s.store.ListGoals(s.ctx)
+	if err != nil {
+		s.monitor.Add("goals", "Cloud LIVE end sync failed", err.Error(), "warning")
+		return
+	}
+	ctx, cancel := context.WithTimeout(s.ctx, 5*time.Second)
+	defer cancel()
+	if err := realtime.EndRoom(ctx, username, roomID, goals); err != nil && s.ctx.Err() == nil {
+		s.monitor.Add("overlays", "Cloud LIVE end sync failed", err.Error(), "warning")
+	}
+}
+
 func (s *Service) syncRealtimeGoals(username string) {
 	if s.ctx.Err() != nil {
 		return
@@ -1724,24 +1824,6 @@ func (s *Service) setWidgetActive(kind domain.OverlayWidgetKind, active bool) {
 	s.widgetActiveMu.Unlock()
 }
 
-func (s *Service) resetRealtimeWidgets(streamSessionID string) {
-	s.mu.RLock()
-	realtime := s.cloudRealtime
-	username := s.liveUsername
-	if username == "" {
-		username = s.setupUsername
-	}
-	s.mu.RUnlock()
-	if realtime == nil || username == "" {
-		return
-	}
-	ctx, cancel := context.WithTimeout(s.ctx, 2*time.Second)
-	defer cancel()
-	if err := realtime.ResetWidgets(ctx, username, streamSessionID); err != nil && s.ctx.Err() == nil {
-		s.monitor.Add("overlays", "Widget reset failed", err.Error(), "warning")
-	}
-}
-
 func (s *Service) ListOverlayScreens() []domain.OverlayScreen {
 	screens := s.overlay.Screens()
 	for index := range screens {
@@ -2073,6 +2155,20 @@ func (s *Service) reloadAccountScopedRuntime(ctx context.Context) error {
 	}
 	s.setWidgetActiveSettings(widgets)
 	s.resetOverlayWidgetStates()
+	storedRoomID, err := s.store.LiveSessionID(ctx)
+	if err != nil {
+		return err
+	}
+	s.mu.Lock()
+	if !s.live {
+		s.sessionID = storedRoomID
+	}
+	realtime := s.cloudRealtime
+	roomID := s.sessionID
+	s.mu.Unlock()
+	if realtime != nil {
+		realtime.SetRoomID(roomID)
+	}
 	go s.broadcastGoals(true)
 	s.publishOverlayScreenStatuses()
 	return nil
@@ -2177,6 +2273,10 @@ func (s *Service) ConfigureCloudAuth(ctx context.Context, accessToken, userID, u
 	} else {
 		realtime.SetToken(accessToken)
 	}
+	s.mu.RLock()
+	roomID := s.sessionID
+	s.mu.RUnlock()
+	realtime.SetRoomID(roomID)
 	realtime.SetUsername(username)
 	s.scheduleGiftCatalogLoad(username)
 	s.publish("setup.updated", saved)
@@ -2208,6 +2308,7 @@ func (s *Service) ClearCloudAuth(ctx context.Context) {
 	s.cloudConfigMu.Lock()
 	defer s.cloudConfigMu.Unlock()
 	if realtime != nil {
+		realtime.SetRoomID("")
 		realtime.SetUsername("")
 		realtime.SetToken("")
 	}

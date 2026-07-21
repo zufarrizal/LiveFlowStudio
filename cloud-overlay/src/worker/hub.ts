@@ -12,9 +12,11 @@ type SocketAttachment =
 type ScreenRuntimeStatus = 'ready' | 'queued' | 'playing';
 
 type PublisherMessage = Record<string, unknown> & {type: string};
-type GoalStoredState = {goal: Record<string, unknown>; sessionId?: string; sequence?: number};
+type RealtimeMetadata = {sessionId?: string; publisherSessionId?: string; roomId: string; sequence?: number};
+type GoalStoredState = {goal: Record<string, unknown>} & RealtimeMetadata;
 type WidgetStoredState = {
-  streamSessionId: string;
+  roomId: string;
+  streamSessionId?: string;
   active: Record<WidgetKind, boolean>;
   appearance: Record<WidgetKind, WidgetAppearance>;
   chats: WidgetEntry[];
@@ -35,9 +37,9 @@ function isRecord(value: unknown): value is Record<string, unknown> {
   return value != null && typeof value === 'object' && !Array.isArray(value);
 }
 
-function emptyWidgetState(streamSessionId = ''): WidgetStoredState {
+function emptyWidgetState(roomId = ''): WidgetStoredState {
   return {
-    streamSessionId,
+    roomId,
     active: {chat: true, 'gift-feed': true, 'top-gifter': true, 'top-liker': true},
     appearance: {
       chat: defaultWidgetAppearance(),
@@ -54,13 +56,16 @@ function selectedWidgetKinds(value: unknown): WidgetKind[] {
   return value.map(parseWidgetKind).filter((item): item is WidgetKind => item != null);
 }
 
-function normalizeWidgetState(value: WidgetStoredState | undefined, streamSessionId = ''): WidgetStoredState {
-  const empty = emptyWidgetState(streamSessionId);
+function normalizeWidgetState(value: WidgetStoredState | undefined, roomId = ''): WidgetStoredState {
+  const empty = emptyWidgetState(roomId);
   if (!value) return empty;
   const storedAppearance = value.appearance ?? {} as Record<WidgetKind, WidgetAppearance>;
+  const storedRoomId = cleanText(value.roomId || value.streamSessionId, 120);
   return {
     ...empty,
     ...value,
+    roomId: storedRoomId || roomId,
+    streamSessionId: undefined,
     active: {...empty.active, ...(value.active ?? {})},
     appearance: Object.fromEntries(allWidgetKinds.map((kind) => [
       kind,
@@ -98,9 +103,10 @@ function finitePositive(value: unknown): number {
   return Number.isFinite(parsed) ? Math.max(0, Math.trunc(parsed)) : 0;
 }
 
-function orderingMetadata(payload: PublisherMessage): {sessionId?: string; sequence?: number} {
-  const metadata: {sessionId?: string; sequence?: number} = {};
+function orderingMetadata(payload: PublisherMessage): RealtimeMetadata {
+  const metadata: RealtimeMetadata = {roomId: cleanText(payload.roomId, 120)};
   if (typeof payload.sessionId === 'string' && payload.sessionId.trim()) metadata.sessionId = payload.sessionId.trim();
+  if (typeof payload.publisherSessionId === 'string' && payload.publisherSessionId.trim()) metadata.publisherSessionId = payload.publisherSessionId.trim();
   const sequence = Number(payload.sequence);
   if (Number.isSafeInteger(sequence) && sequence >= 0) metadata.sequence = sequence;
   return metadata;
@@ -186,12 +192,15 @@ export class LiveFlowUserHub implements DurableObject {
     if (route.kind === 'goal') {
       this.state.acceptWebSocket(socket, [`goal:${route.metric}`]);
       socket.serializeAttachment({role: 'goal', metric: route.metric} satisfies SocketAttachment);
+      const activeRoomId = await this.activeRoomId();
       const current = await this.state.storage.get<unknown>(`goal:${route.metric}`);
       if (current !== undefined) {
         const stored = isRecord(current) && isRecord(current.goal)
           ? current as GoalStoredState
-          : {goal: current as Record<string, unknown>};
-        socket.send(jsonMessage({type: 'goal.state', metric: route.metric, ...stored}));
+          : {goal: current as Record<string, unknown>, roomId: ''};
+        if (cleanText(stored.roomId, 120) === activeRoomId) {
+          socket.send(jsonMessage({type: 'goal.state', metric: route.metric, ...stored}));
+        }
       }
       return;
     }
@@ -199,7 +208,14 @@ export class LiveFlowUserHub implements DurableObject {
     if (route.kind === 'widget') {
       this.state.acceptWebSocket(socket, [`widget:${route.widget}`]);
       socket.serializeAttachment({role: 'widget', widget: route.widget} satisfies SocketAttachment);
-      const stored = normalizeWidgetState(await this.state.storage.get<WidgetStoredState>('widgets'));
+      const activeRoomId = await this.activeRoomId();
+      let stored = normalizeWidgetState(await this.state.storage.get<WidgetStoredState>('widgets'), activeRoomId);
+      if (stored.roomId !== activeRoomId) {
+        const reset = emptyWidgetState(activeRoomId);
+        reset.active = stored.active;
+        reset.appearance = stored.appearance;
+        stored = reset;
+      }
       socket.send(jsonMessage(this.widgetMessage(route.widget, stored)));
       return;
     }
@@ -211,20 +227,31 @@ export class LiveFlowUserHub implements DurableObject {
 
   private async handlePublisherMessage(socket: WebSocket, payload: PublisherMessage): Promise<void> {
     switch (payload.type) {
+      case 'stream.activate':
+        await this.activateRoom(payload.roomId, payload.goals, payload);
+        return;
+      case 'stream.end':
+        await this.endRoom(payload.roomId, payload.goals, payload);
+        return;
       case 'goals.sync':
+        if (!await this.acceptRoomMessage(socket, payload)) return;
         await this.syncGoals(payload.goals, payload);
         return;
       case 'goal.update':
+        if (!await this.acceptRoomMessage(socket, payload)) return;
         await this.updateGoal(payload.metric, payload.goal, payload);
         return;
       case 'overlay.job':
+        if (!await this.acceptRoomMessage(socket, payload)) return;
         this.publishScreenJob(payload.screen, payload.job, payload.queueLimit, payload);
         return;
       case 'overlay.clear':
+        if (!await this.acceptRoomMessage(socket, payload)) return;
         this.clearScreen(payload.screen, payload);
         return;
       case 'widgets.reset':
-        await this.resetWidgets(payload.streamSessionId);
+        if (!await this.acceptRoomMessage(socket, payload)) return;
+        await this.resetWidgets(payload.roomId, orderingMetadata(payload));
         return;
       case 'widgets.config':
         await this.configureWidgets(payload.widgets);
@@ -236,9 +263,11 @@ export class LiveFlowUserHub implements DurableObject {
         await this.testWidget(payload.widget);
         return;
       case 'widget.event':
+        if (!await this.acceptRoomMessage(socket, payload)) return;
         await this.updateWidgets(payload.event, payload.widgets, payload);
         return;
       case 'widget.snapshot':
+        if (!await this.acceptRoomMessage(socket, payload)) return;
         await this.updateWidgetSnapshot(payload.snapshot, payload);
         return;
       default:
@@ -246,13 +275,52 @@ export class LiveFlowUserHub implements DurableObject {
     }
   }
 
-  private async resetWidgets(streamSessionId: unknown): Promise<void> {
+  private async activeRoomId(): Promise<string> {
+    const stored = cleanText(await this.state.storage.get<string>('activeRoomId'), 120);
+    if (stored) return stored;
+    const legacy = await this.state.storage.get<WidgetStoredState>('widgets');
+    return cleanText(legacy?.roomId || legacy?.streamSessionId, 120);
+  }
+
+  private async acceptRoomMessage(socket: WebSocket, payload: PublisherMessage): Promise<boolean> {
+    const roomId = cleanText(payload.roomId, 120);
+    const activeRoomId = await this.activeRoomId();
+    if (roomId === activeRoomId) return true;
+    socket.send(jsonMessage({type: 'error', code: 'stale_room', roomId, activeRoomId}));
+    return false;
+  }
+
+  private async activateRoom(roomValue: unknown, goals: unknown, source: PublisherMessage): Promise<void> {
+    const roomId = cleanText(roomValue, 120);
+    if (!roomId) return;
+    const previousRoomId = await this.activeRoomId();
+    const changed = previousRoomId !== roomId;
+    await this.state.storage.put('activeRoomId', roomId);
+    const metadata = orderingMetadata(source);
+    if (changed) {
+      await this.resetWidgets(roomId, metadata);
+      this.clearAllScreens(source);
+    }
+    await this.syncGoals(goals, source);
+  }
+
+  private async endRoom(roomValue: unknown, goals: unknown, source: PublisherMessage): Promise<void> {
+    const roomId = cleanText(roomValue, 120);
+    if (!roomId || roomId !== await this.activeRoomId()) return;
+    await this.state.storage.put('activeRoomId', '');
+    const endedSource = {...source, roomId: ''} as PublisherMessage;
+    await this.syncGoals(goals, endedSource);
+    await this.resetWidgets('', orderingMetadata(endedSource));
+    this.clearAllScreens(endedSource);
+  }
+
+  private async resetWidgets(roomId: unknown, metadata: RealtimeMetadata = {roomId: cleanText(roomId, 120)}): Promise<void> {
     const current = normalizeWidgetState(await this.state.storage.get<WidgetStoredState>('widgets'));
-    const state = emptyWidgetState(cleanText(streamSessionId, 120));
+    const state = emptyWidgetState(cleanText(roomId, 120));
     state.active = current.active;
     state.appearance = current.appearance;
     await this.state.storage.put('widgets', state);
-    this.broadcastWidgetStates(state);
+    this.broadcastWidgetStates(state, metadata);
   }
 
   private async configureWidgets(value: unknown): Promise<void> {
@@ -264,7 +332,7 @@ export class LiveFlowUserHub implements DurableObject {
     if (!isRecord(value)) return;
     const kind = parseWidgetKind(value.kind);
     if (!kind) return;
-    const state = normalizeWidgetState(await this.state.storage.get<WidgetStoredState>('widgets'));
+    const state = normalizeWidgetState(await this.state.storage.get<WidgetStoredState>('widgets'), await this.activeRoomId());
     const active = value.active !== false;
     if (state.active[kind] !== active) this.clearWidgetState(kind, state);
     state.active[kind] = active;
@@ -276,7 +344,7 @@ export class LiveFlowUserHub implements DurableObject {
   private async testWidget(value: unknown): Promise<void> {
     const kind = parseWidgetKind(value);
     if (!kind) return;
-    const state = normalizeWidgetState(await this.state.storage.get<WidgetStoredState>('widgets'));
+    const state = normalizeWidgetState(await this.state.storage.get<WidgetStoredState>('widgets'), await this.activeRoomId());
     if (!state.active[kind]) return;
     const entry: WidgetEntry = {id: crypto.randomUUID(), username: 'liveflow_test', nickname: 'LiveFlow Test', avatarUrl: ''};
     if (kind === 'chat') entry.text = 'This is a test chat message.';
@@ -297,16 +365,11 @@ export class LiveFlowUserHub implements DurableObject {
     const requested = selectedWidgetKinds(widgetValue);
     if (requested.length === 0) return;
     const trigger = cleanText(eventValue.trigger, 40);
-    const streamSessionId = cleanText(eventValue.sessionId, 120);
-    let state = normalizeWidgetState(await this.state.storage.get<WidgetStoredState>('widgets'), streamSessionId);
-    if (streamSessionId && state.streamSessionId && streamSessionId !== state.streamSessionId) {
-      const active = state.active;
-      const appearance = state.appearance;
-      state = emptyWidgetState(streamSessionId);
-      state.active = active;
-      state.appearance = appearance;
-    }
-    if (streamSessionId && !state.streamSessionId) state.streamSessionId = streamSessionId;
+    const roomId = cleanText(source.roomId, 120);
+    const eventRoomId = cleanText(eventValue.sessionId, 120);
+    if (eventRoomId && eventRoomId !== roomId) return;
+    const state = normalizeWidgetState(await this.state.storage.get<WidgetStoredState>('widgets'), roomId);
+    if (state.roomId !== roomId) return;
 
     const widgets = requested.filter((kind) => state.active[kind]);
     if (widgets.length === 0) return;
@@ -346,7 +409,9 @@ export class LiveFlowUserHub implements DurableObject {
     if (!isRecord(value) || !Array.isArray(value.entries)) return;
     const kind = parseWidgetKind(value.kind);
     if (kind !== 'top-gifter' && kind !== 'top-liker') return;
-    const state = normalizeWidgetState(await this.state.storage.get<WidgetStoredState>('widgets'));
+    const roomId = cleanText(source.roomId, 120);
+    const state = normalizeWidgetState(await this.state.storage.get<WidgetStoredState>('widgets'), roomId);
+    if (state.roomId !== roomId) return;
     if (!state.active[kind]) return;
     const ranking: Record<string, WidgetEntry> = {};
     for (const raw of value.entries.slice(0, 20)) {
@@ -369,7 +434,7 @@ export class LiveFlowUserHub implements DurableObject {
     this.broadcast(`widget:${kind}`, this.widgetMessage(kind, state, orderingMetadata(source)));
   }
 
-  private widgetMessage(widget: WidgetKind, state: WidgetStoredState, metadata: {sessionId?: string; sequence?: number} = {}): WidgetState & {type: string; sessionId?: string; sequence?: number} {
+  private widgetMessage(widget: WidgetKind, state: WidgetStoredState, metadata: RealtimeMetadata = {roomId: state.roomId}): WidgetState & {type: string} & RealtimeMetadata {
     let entries: WidgetEntry[];
     if (widget === 'chat') entries = state.chats;
     else if (widget === 'gift-feed') entries = state.gifts;
@@ -380,7 +445,7 @@ export class LiveFlowUserHub implements DurableObject {
     return {type: 'widget.state', kind: widget, active: state.active[widget], appearance: state.appearance[widget], entries, ...metadata};
   }
 
-  private broadcastWidgetStates(state: WidgetStoredState, metadata: {sessionId?: string; sequence?: number} = {}): void {
+  private broadcastWidgetStates(state: WidgetStoredState, metadata: RealtimeMetadata = {roomId: state.roomId}): void {
     for (const widget of allWidgetKinds) {
       this.broadcast(`widget:${widget}`, this.widgetMessage(widget, state, metadata));
     }
@@ -417,6 +482,10 @@ export class LiveFlowUserHub implements DurableObject {
     const screen = parseScreenNumber(screenValue);
     if (screen == null) return;
     this.broadcast(`screen:${screen}`, {type: 'overlay.clear', screen, ...orderingMetadata(source)});
+  }
+
+  private clearAllScreens(source: PublisherMessage): void {
+    for (let screen = 1; screen <= 8; screen += 1) this.clearScreen(screen, source);
   }
 
   private broadcast(tag: string, payload: unknown): void {

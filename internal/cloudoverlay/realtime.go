@@ -38,28 +38,30 @@ type ScreenStatus struct {
 type realtimeRequest struct {
 	ctx      context.Context
 	username string
+	roomID   string
 	payload  interface{}
 	result   chan error
 }
 
 type RealtimePublisher struct {
-	ctx            context.Context
-	cancel         context.CancelFunc
-	baseURL        string
-	token          string
-	dialer         *websocket.Dialer
-	requests       chan realtimeRequest
-	wake           chan struct{}
-	done           chan struct{}
-	sessionID      string
-	sequence       atomic.Uint64
-	onStatus       func(RealtimeStatus)
-	onConnected    func(string)
-	mediaHandler   MediaHandler
-	onScreenStatus func(ScreenStatus)
+	ctx                context.Context
+	cancel             context.CancelFunc
+	baseURL            string
+	token              string
+	dialer             *websocket.Dialer
+	requests           chan realtimeRequest
+	wake               chan struct{}
+	done               chan struct{}
+	publisherSessionID string
+	sequence           atomic.Uint64
+	onStatus           func(RealtimeStatus)
+	onConnected        func(string)
+	mediaHandler       MediaHandler
+	onScreenStatus     func(ScreenStatus)
 
 	mu                sync.RWMutex
 	username          string
+	roomID            string
 	credentialVersion uint64
 	connected         bool
 	statusReported    bool
@@ -79,11 +81,25 @@ func NewRealtimePublisher(parent context.Context, baseURL, token string, onStatu
 	publisher := &RealtimePublisher{
 		ctx: ctx, cancel: cancel, baseURL: baseURL, token: token,
 		dialer: websocket.DefaultDialer, requests: make(chan realtimeRequest, 256),
-		wake: make(chan struct{}, 1), done: make(chan struct{}), sessionID: uuid.NewString(),
+		wake: make(chan struct{}, 1), done: make(chan struct{}), publisherSessionID: uuid.NewString(),
 		onStatus: onStatus, onConnected: onConnected, screenStatuses: make(map[int]ScreenStatus, 8),
 	}
 	go publisher.run()
 	return publisher, nil
+}
+
+// SetRoomID sets the TikTok LIVE room represented by subsequent realtime
+// messages. It deliberately does not change the public username-based URL.
+func (p *RealtimePublisher) SetRoomID(roomID string) {
+	p.mu.Lock()
+	p.roomID = strings.TrimSpace(roomID)
+	p.mu.Unlock()
+}
+
+func (p *RealtimePublisher) RoomID() string {
+	p.mu.RLock()
+	defer p.mu.RUnlock()
+	return p.roomID
 }
 
 func (p *RealtimePublisher) SetUsername(username string) {
@@ -186,6 +202,45 @@ func (p *RealtimePublisher) PublishGoals(ctx context.Context, username string, g
 	return p.publish(ctx, username, map[string]interface{}{"type": "goals.sync", "goals": indexed})
 }
 
+// ActivateRoom makes roomID the authoritative LIVE session for this username.
+// Re-activating the same room preserves its progress; activating a different
+// room lets the Worker discard the previous room's transient state.
+func (p *RealtimePublisher) ActivateRoom(ctx context.Context, username, roomID string, goals []domain.GoalOverlay) error {
+	roomID = strings.TrimSpace(roomID)
+	if roomID == "" {
+		return errors.New("TikTok room ID is required to activate a realtime session")
+	}
+	indexed := make(map[string]domain.GoalOverlay, len(goals))
+	for _, goal := range goals {
+		if validGoalMetric(goal.Metric) {
+			indexed[string(goal.Metric)] = goal
+		}
+	}
+	p.SetRoomID(roomID)
+	return p.publish(ctx, username, map[string]interface{}{"type": "stream.activate", "goals": indexed})
+}
+
+// EndRoom clears transient cloud state only when roomID is still the active
+// room, preventing a delayed end signal from erasing a newer LIVE session.
+func (p *RealtimePublisher) EndRoom(ctx context.Context, username, roomID string, goals []domain.GoalOverlay) error {
+	roomID = strings.TrimSpace(roomID)
+	if roomID == "" {
+		return errors.New("TikTok room ID is required to end a realtime session")
+	}
+	indexed := make(map[string]domain.GoalOverlay, len(goals))
+	for _, goal := range goals {
+		if validGoalMetric(goal.Metric) {
+			indexed[string(goal.Metric)] = goal
+		}
+	}
+	p.SetRoomID(roomID)
+	if err := p.publish(ctx, username, map[string]interface{}{"type": "stream.end", "goals": indexed}); err != nil {
+		return err
+	}
+	p.SetRoomID("")
+	return nil
+}
+
 func (p *RealtimePublisher) PublishGoal(ctx context.Context, username string, goal domain.GoalOverlay) error {
 	if !validGoalMetric(goal.Metric) {
 		return fmt.Errorf("unsupported cloud goal metric %q", goal.Metric)
@@ -243,7 +298,10 @@ func (p *RealtimePublisher) publish(ctx context.Context, username string, payloa
 		return errors.New("TikTok username is required for Cloudflare realtime")
 	}
 	p.SetUsername(username)
-	request := realtimeRequest{ctx: ctx, username: username, payload: payload, result: make(chan error, 1)}
+	p.mu.RLock()
+	roomID := p.roomID
+	p.mu.RUnlock()
+	request := realtimeRequest{ctx: ctx, username: username, roomID: roomID, payload: payload, result: make(chan error, 1)}
 	select {
 	case p.requests <- request:
 	case <-ctx.Done():
@@ -421,11 +479,13 @@ func (p *RealtimePublisher) serveConnection(connection *websocket.Conn, username
 				request.result <- errors.New("invalid Cloudflare realtime payload")
 				continue
 			}
-			message := make(map[string]interface{}, len(payload)+2)
+			message := make(map[string]interface{}, len(payload)+4)
 			for key, value := range payload {
 				message[key] = value
 			}
-			message["sessionId"] = p.sessionID
+			message["sessionId"] = p.publisherSessionID
+			message["publisherSessionId"] = p.publisherSessionID
+			message["roomId"] = request.roomID
 			message["sequence"] = p.sequence.Add(1)
 			_ = connection.SetWriteDeadline(time.Now().Add(5 * time.Second))
 			err := connection.WriteJSON(message)

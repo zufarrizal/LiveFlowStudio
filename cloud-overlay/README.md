@@ -35,7 +35,7 @@ The browser overlay connects only to the Cloudflare Worker WebSocket. Broadcast 
 
 ## Cloudflare realtime migration
 
-The Worker exposes a SQLite-backed Durable Object per username. The Go desktop publisher and browser subscribers use reconnect, heartbeat, initial Goal state, Goal deltas, ordered messages, and deduplicated Screen jobs.
+The Worker exposes a SQLite-backed Durable Object per username so public URLs remain stable. Inside that Durable Object, TikTok `roomId` scopes transient Goal, Widget, and Screen state. Reconnecting the same room preserves progress; activating a new room clears the previous room's transient state and rejects delayed updates from that room.
 
 Available routes:
 
@@ -54,6 +54,7 @@ The publisher route requires `Authorization: Bearer <Supabase access token>`. Th
 Publisher messages currently supported by the Durable Object are:
 
 ```text
+stream.activate / stream.end
 goals.sync
 goal.update
 overlay.job
@@ -66,6 +67,8 @@ media.request / media.response
 ```
 
 Widget settings are persisted locally in the desktop SQLite database per Supabase `user_id`. Gift Feed, Chat, Top Gifter, and Top Liker entries are transient session state. They reset for a new LIVE session and are not inserted into Supabase Storage or an event-history table.
+
+Every state-changing publisher message carries both `roomId` and ordering metadata. `roomId` identifies the TikTok LIVE session, while `publisherSessionId`/`sessionId` plus `sequence` identify and order messages from one desktop publisher instance.
 
 Saved local videos and Picture/GIF files are requested on demand through the authenticated desktop publisher. Video requests use bounded HTTP `206 Partial Content` responses for streaming and seeking. Picture/GIF files are transferred in bounded chunks and assembled by the Worker before the browser receives the complete image. Nothing is uploaded to Supabase Storage. The desktop application must remain open and signed in while local cloud media is displayed.
 

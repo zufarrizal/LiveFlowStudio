@@ -247,6 +247,8 @@ Sidebar Overlays pada versi produksi awal hanya menampilkan **Overlay Gallery** 
 
 Setiap widget memiliki tombol Save, Copy URL, Test, dan Customize untuk warna, background, accent, serta jumlah item maksimum. Tombol Save pada Overlay Gallery dan Goal Overlays menggunakan tampilan yang sama dan hanya aktif setelah ada perubahan yang belum disimpan. Font dan ukuran teks menggunakan tampilan tetap agar konsisten. Setting disimpan di SQLite per Supabase `user_id`; isi feed/ranking hanya disimpan sementara untuk sesi LIVE aktif dan direset ketika sesi baru dimulai.
 
+URL publik tetap memakai TikTok username agar tidak perlu diubah di OBS atau TikTok LIVE Studio. Di balik URL tersebut, `roomId` TikTok menjadi batas sesi untuk Goal, Overlay Gallery, dan antrean Screen: reconnect ke room yang sama mempertahankan progres, sedangkan room baru mereset state transient tanpa menghapus konfigurasi, target, atau tampilan. Event terlambat dari room sebelumnya ditolak sebelum diproses oleh Goal, Overlay, maupun Actions & Events.
+
 Notifikasi keberhasilan dan kegagalan menggunakan satu pola toast yang sama seperti Actions & Events dan otomatis hilang setelah 3 detik. Pesan validasi yang melekat pada form tetap ditampilkan di dekat input terkait agar penyebabnya mudah ditemukan.
 
 URL yang disalin selalu pendek dan permanen dalam format `/<username>/widget/<nama-overlay>`, tanpa parameter font, warna, token, atau pengaturan lain. Aplikasi mengirim setting tampilan ke Cloudflare melalui koneksi publisher realtime.

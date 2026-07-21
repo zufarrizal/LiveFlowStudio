@@ -208,6 +208,7 @@ func TestTikTokAuditEmitsOnlyLiveEventsWithoutPersistence(t *testing.T) {
 			auditEvents <- event
 		}
 	}, nil)
+	service.handleLifecycle(tiktok.Lifecycle{State: "connected", SessionID: "room-1", Detail: "connected"})
 
 	liveEvent := domain.NormalizedEvent{
 		ProviderMessageID: 42,
@@ -550,6 +551,35 @@ func TestTikTokReconnectPreservesGoalsForSameRoomAndResetsNewRoom(t *testing.T) 
 	}
 }
 
+func TestTikTokReconnectPreservesWidgetsForSameRoomAndResetsNewRoom(t *testing.T) {
+	service := newTestService(t, nil, nil)
+	service.handleLifecycle(tiktok.Lifecycle{State: "connected", SessionID: "room-1", Detail: "connected"})
+	service.processOverlayWidgetEvent(domain.NormalizedEvent{
+		ProviderMessageID: 1,
+		SessionID:         "room-1",
+		Trigger:           domain.TriggerChat,
+		Comment:           "keep this chat",
+		User:              domain.UserContext{ID: "100", UniqueID: "naya", Nickname: "Naya"},
+	})
+	assertChatCount := func(want int) {
+		t.Helper()
+		for _, state := range service.ListOverlayWidgetStates() {
+			if state.Kind == domain.WidgetChat && len(state.Entries) != want {
+				t.Fatalf("chat entries=%d want=%d: %+v", len(state.Entries), want, state.Entries)
+			}
+		}
+	}
+	assertChatCount(1)
+
+	service.handleLifecycle(tiktok.Lifecycle{State: "disconnected", SessionID: "room-1", Detail: "temporary disconnect"})
+	assertChatCount(1)
+	service.handleLifecycle(tiktok.Lifecycle{State: "connected", SessionID: "room-1", Detail: "reconnected"})
+	assertChatCount(1)
+
+	service.handleLifecycle(tiktok.Lifecycle{State: "connected", SessionID: "room-2", Detail: "new LIVE"})
+	assertChatCount(0)
+}
+
 func TestTikTokReconnectAfterRestartRestoresSameRoomGoal(t *testing.T) {
 	databasePath := filepath.Join(t.TempDir(), "same-room.db")
 	ctx := context.Background()
@@ -692,8 +722,9 @@ func TestOverlayGalleryMirrorsRealtimeEventsWithProfilePhotos(t *testing.T) {
 
 func TestHistoricalLikesSeedTopLikerWithoutChangingGoalProgress(t *testing.T) {
 	service := newTestService(t, nil, nil)
+	service.handleLifecycle(tiktok.Lifecycle{State: "connected", SessionID: "room-1", Detail: "connected"})
 	service.ingest <- domain.NormalizedEvent{
-		ProviderMessageID: 9, Trigger: domain.TriggerLikes, LikeCount: 350, LikeTotal: 1_000_000, Historical: true,
+		ProviderMessageID: 9, SessionID: "room-1", Trigger: domain.TriggerLikes, LikeCount: 350, LikeTotal: 1_000_000, Historical: true,
 		User: domain.UserContext{ID: "200", UniqueID: "historical_liker", Nickname: "Historical Liker", AvatarURL: "https://example.com/liker.jpg"},
 	}
 	deadline := time.Now().Add(2 * time.Second)
@@ -719,6 +750,28 @@ func TestHistoricalLikesSeedTopLikerWithoutChangingGoalProgress(t *testing.T) {
 	}
 	if goal.Current != 0 {
 		t.Fatalf("historical likes incorrectly changed the Goal Overlay: %+v", goal)
+	}
+}
+
+func TestIngestRejectsEventsFromPreviousTikTokRoom(t *testing.T) {
+	service := newTestService(t, nil, nil)
+	service.handleLifecycle(tiktok.Lifecycle{State: "connected", SessionID: "room-2", Detail: "connected"})
+	service.ingest <- domain.NormalizedEvent{
+		ProviderMessageID: 10, SessionID: "room-1", Trigger: domain.TriggerLikes, LikeCount: 99, LikeTotal: 99,
+		User: domain.UserContext{ID: "old", UniqueID: "old_room", Nickname: "Old Room"},
+	}
+	time.Sleep(100 * time.Millisecond)
+	goal, err := service.store.Goal(context.Background(), domain.GoalLikes)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if goal.Current != 0 {
+		t.Fatalf("stale room changed Like Goal: %+v", goal)
+	}
+	for _, state := range service.ListOverlayWidgetStates() {
+		if state.Kind == domain.WidgetTopLiker && len(state.Entries) != 0 {
+			t.Fatalf("stale room changed Top Liker: %+v", state.Entries)
+		}
 	}
 }
 

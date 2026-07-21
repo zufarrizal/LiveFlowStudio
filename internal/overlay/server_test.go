@@ -49,6 +49,10 @@ func TestOverlayServerRunsLocallyAndKeepsQueueInMemory(t *testing.T) {
 	if screens[0].QueueDepth != 1 || screens[0].Status != "offline" {
 		t.Fatalf("unexpected screen: %+v", screens[0])
 	}
+	server.ClearAll()
+	if cleared := server.Screens()[0]; cleared.QueueDepth != 0 || cleared.Status != "offline" {
+		t.Fatalf("ClearAll did not remove the previous room queue: %+v", cleared)
+	}
 }
 
 func TestOverlayServerCanCloseImmediatelyAfterStart(t *testing.T) {

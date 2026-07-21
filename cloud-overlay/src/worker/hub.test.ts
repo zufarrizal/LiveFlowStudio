@@ -107,8 +107,13 @@ describe('LiveFlow publisher target validation', () => {
     };
     const hub = new LiveFlowUserHub(state as unknown as DurableObjectState);
 
-    await hub.webSocketMessage(publisher as unknown as WebSocket, JSON.stringify({type: 'overlay.job', screen: '3', job: {id: 'job-1'}}));
-    await hub.webSocketMessage(publisher as unknown as WebSocket, JSON.stringify({type: 'goal.update', metric: 'LIKES', goal: {current: 4, target: 10}}));
+    await hub.webSocketMessage(publisher as unknown as WebSocket, JSON.stringify({
+      type: 'stream.activate', roomId: 'room-1', sessionId: 'publisher-1', sequence: 1, goals: {},
+    }));
+    for (const target of Object.values(messages)) target.length = 0;
+
+    await hub.webSocketMessage(publisher as unknown as WebSocket, JSON.stringify({type: 'overlay.job', roomId: 'room-1', screen: '3', job: {id: 'job-1'}}));
+    await hub.webSocketMessage(publisher as unknown as WebSocket, JSON.stringify({type: 'goal.update', roomId: 'room-1', metric: 'LIKES', goal: {current: 4, target: 10}}));
     await hub.webSocketMessage(publisher as unknown as WebSocket, JSON.stringify({type: 'widget.config', widget: {kind: 'CHAT', active: true}}));
 
     expect(messages.screen.at(-1)).toMatchObject({type: 'overlay.job', screen: 3, job: {id: 'job-1'}});
@@ -116,10 +121,89 @@ describe('LiveFlow publisher target validation', () => {
     expect(messages.widget.at(-1)).toMatchObject({type: 'widget.state', kind: 'chat', active: true});
 
     const counts = Object.fromEntries(Object.entries(messages).map(([key, value]) => [key, value.length]));
-    await hub.webSocketMessage(publisher as unknown as WebSocket, JSON.stringify({type: 'overlay.job', screen: 9, job: {id: 'job-2'}}));
-    await hub.webSocketMessage(publisher as unknown as WebSocket, JSON.stringify({type: 'goal.update', metric: 'unknown', goal: {current: 5}}));
+    await hub.webSocketMessage(publisher as unknown as WebSocket, JSON.stringify({type: 'overlay.job', roomId: 'room-1', screen: 9, job: {id: 'job-2'}}));
+    await hub.webSocketMessage(publisher as unknown as WebSocket, JSON.stringify({type: 'goal.update', roomId: 'room-1', metric: 'unknown', goal: {current: 5}}));
     await hub.webSocketMessage(publisher as unknown as WebSocket, JSON.stringify({type: 'widget.config', widget: {kind: 'unknown', active: true}}));
     expect(Object.fromEntries(Object.entries(messages).map(([key, value]) => [key, value.length]))).toEqual(counts);
+  });
+});
+
+describe('LiveFlow TikTok room isolation', () => {
+  it('preserves one room on reconnect, resets a new room, and rejects stale updates', async () => {
+    const stored = new Map<string, unknown>();
+    const goalMessages: Array<Record<string, unknown>> = [];
+    const chatMessages: Array<Record<string, unknown>> = [];
+    const screenMessages: Array<Record<string, unknown>> = [];
+    const publisherMessages: Array<Record<string, unknown>> = [];
+    const publisher = {
+      deserializeAttachment: () => ({role: 'publisher'}),
+      send: (message: string) => publisherMessages.push(JSON.parse(message) as Record<string, unknown>),
+    };
+    const sockets: Record<string, unknown[]> = {
+      'goal:likes': [{send: (message: string) => goalMessages.push(JSON.parse(message) as Record<string, unknown>)}],
+      'widget:chat': [{send: (message: string) => chatMessages.push(JSON.parse(message) as Record<string, unknown>)}],
+      'screen:1': [{send: (message: string) => screenMessages.push(JSON.parse(message) as Record<string, unknown>)}],
+    };
+    const state = {
+      storage: {
+        get: (key: string) => Promise.resolve(stored.get(key)),
+        put: (key: string, value: unknown) => {stored.set(key, value); return Promise.resolve();},
+      },
+      getWebSockets: (tag: string) => sockets[tag] ?? [],
+    };
+    const hub = new LiveFlowUserHub(state as unknown as DurableObjectState);
+    const activate = (roomId: string, current: number, sequence: number) => hub.webSocketMessage(
+      publisher as unknown as WebSocket,
+      JSON.stringify({
+        type: 'stream.activate', roomId, sessionId: 'publisher-1', sequence,
+        goals: {likes: {metric: 'likes', current, target: 100}},
+      }),
+    );
+
+    await activate('room-1', 5, 1);
+    goalMessages.length = 0;
+    chatMessages.length = 0;
+    screenMessages.length = 0;
+    await hub.webSocketMessage(publisher as unknown as WebSocket, JSON.stringify({
+      type: 'widget.event', roomId: 'room-1', sessionId: 'publisher-1', sequence: 2,
+      widgets: ['chat'], event: {
+        trigger: 'chat', comment: 'preserved', sessionId: 'room-1', providerMessageId: 'chat-1',
+        user: {uniqueId: 'naya', nickname: 'Naya'},
+      },
+    }));
+    expect(chatMessages.at(-1)?.entries).toEqual([expect.objectContaining({text: 'preserved'})]);
+
+    await activate('room-1', 6, 3);
+    expect(screenMessages).toHaveLength(0);
+    expect(stored.get('widgets')).toMatchObject({roomId: 'room-1', chats: [expect.objectContaining({text: 'preserved'})]});
+    expect(stored.get('goal:likes')).toMatchObject({roomId: 'room-1', goal: {current: 6}});
+
+    await hub.webSocketMessage(publisher as unknown as WebSocket, JSON.stringify({
+      type: 'goal.update', roomId: 'room-old', sessionId: 'publisher-old', sequence: 99,
+      metric: 'likes', goal: {metric: 'likes', current: 99, target: 100},
+    }));
+    expect(publisherMessages.at(-1)).toMatchObject({type: 'error', code: 'stale_room', roomId: 'room-old', activeRoomId: 'room-1'});
+    expect(stored.get('goal:likes')).toMatchObject({goal: {current: 6}});
+
+    await activate('room-2', 0, 4);
+    expect(stored.get('activeRoomId')).toBe('room-2');
+    expect(stored.get('widgets')).toMatchObject({roomId: 'room-2', chats: []});
+    expect(stored.get('goal:likes')).toMatchObject({roomId: 'room-2', goal: {current: 0}});
+    expect(screenMessages.at(-1)).toMatchObject({type: 'overlay.clear', screen: 1, roomId: 'room-2'});
+
+    await hub.webSocketMessage(publisher as unknown as WebSocket, JSON.stringify({
+      type: 'stream.end', roomId: 'room-1', sessionId: 'publisher-old', sequence: 100,
+      goals: {likes: {metric: 'likes', current: 0, target: 100}},
+    }));
+    expect(stored.get('activeRoomId')).toBe('room-2');
+
+    await hub.webSocketMessage(publisher as unknown as WebSocket, JSON.stringify({
+      type: 'stream.end', roomId: 'room-2', sessionId: 'publisher-1', sequence: 5,
+      goals: {likes: {metric: 'likes', current: 0, target: 100}},
+    }));
+    expect(stored.get('activeRoomId')).toBe('');
+    expect(stored.get('widgets')).toMatchObject({roomId: '', chats: []});
+    expect(stored.get('goal:likes')).toMatchObject({roomId: '', goal: {current: 0}});
   });
 });
 
@@ -147,8 +231,12 @@ describe('LiveFlow gallery widgets', () => {
       getWebSockets: (tag: string) => sockets[tag] ?? [],
     };
     const hub = new LiveFlowUserHub(state as unknown as DurableObjectState);
+    await hub.webSocketMessage(publisher as unknown as WebSocket, JSON.stringify({
+      type: 'stream.activate', roomId: 'stream-1', sessionId: 'publisher-1', sequence: 1, goals: {},
+    }));
+    for (const target of Object.values(messages)) target.length = 0;
     const sendEvent = (widgets: string[], event: Record<string, unknown>) => hub.webSocketMessage(publisher as unknown as WebSocket, JSON.stringify({
-      type: 'widget.event', sessionId: 'publisher-1', sequence: messages.chat.length + 1,
+      type: 'widget.event', roomId: 'stream-1', sessionId: 'publisher-1', sequence: messages.chat.length + 2,
       widgets,
       event: {providerMessageId: crypto.randomUUID(), sessionId: 'stream-1', receivedAt: '2026-07-20T10:00:00Z', user: {uniqueId: 'naya', nickname: 'Naya'}, ...event},
     }));
@@ -180,12 +268,17 @@ describe('LiveFlow gallery widgets', () => {
     };
     const hub = new LiveFlowUserHub(state as unknown as DurableObjectState);
 
+    await hub.webSocketMessage(publisher as unknown as WebSocket, JSON.stringify({
+      type: 'stream.activate', roomId: 'stream-1', sessionId: 'publisher-1', sequence: 1, goals: {},
+    }));
+    chatMessages.length = 0;
+
     await hub.webSocketMessage(publisher as unknown as WebSocket, JSON.stringify({type: 'widget.config', widget: {kind: 'chat', active: false}}));
     expect(chatMessages.at(-1)).toMatchObject({kind: 'chat', active: false, entries: []});
     const broadcastsAfterDisable = chatMessages.length;
 
     await hub.webSocketMessage(publisher as unknown as WebSocket, JSON.stringify({
-      type: 'widget.event', widgets: ['chat'], event: {
+      type: 'widget.event', roomId: 'stream-1', widgets: ['chat'], event: {
         trigger: 'chat', comment: 'should be ignored', sessionId: 'stream-1', providerMessageId: 'chat-1',
         user: {uniqueId: 'naya', nickname: 'Naya'},
       },
@@ -237,13 +330,18 @@ describe('LiveFlow gallery widgets', () => {
     const hub = new LiveFlowUserHub(state as unknown as DurableObjectState);
 
     await hub.webSocketMessage(publisher as unknown as WebSocket, JSON.stringify({
-      type: 'widget.snapshot', sessionId: 'publisher-1', sequence: 7, snapshot: {kind: 'top-gifter', entries: [
+      type: 'stream.activate', roomId: 'stream-1', sessionId: 'publisher-1', sequence: 1, goals: {},
+    }));
+    messages.length = 0;
+
+    await hub.webSocketMessage(publisher as unknown as WebSocket, JSON.stringify({
+      type: 'widget.snapshot', roomId: 'stream-1', sessionId: 'publisher-1', sequence: 7, snapshot: {kind: 'top-gifter', entries: [
         {id: 'rank-1', username: 'naya', nickname: 'Naya', avatarUrl: 'https://example.com/naya.jpg', value: 1250},
         {id: 'rank-2', username: 'raka', nickname: 'Raka', avatarUrl: 'https://example.com/raka.jpg', value: 700},
       ]},
     }));
 
-    expect(messages.at(-1)).toMatchObject({kind: 'top-gifter', sessionId: 'publisher-1', sequence: 7, entries: [
+    expect(messages.at(-1)).toMatchObject({kind: 'top-gifter', roomId: 'stream-1', sessionId: 'publisher-1', sequence: 7, entries: [
       expect.objectContaining({username: 'naya', value: 1250}),
       expect.objectContaining({username: 'raka', value: 700}),
     ]});
