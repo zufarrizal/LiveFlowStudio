@@ -124,6 +124,7 @@
 .setup-connect-grid { min-height: 140px; display: grid; grid-template-columns: minmax(300px,560px) auto; align-items: center; gap: 34px; }
 .setup-connect-grid label, .wide-field, .connection-fields label, .two-field-grid label { display: flex; flex-direction: column; gap: 8px; color: #ddd; font-size: var(--font-control); }
 .setup-connect-grid label em { color: #e33b6b; font-style: italic; }.setup-connect-grid .secondary-button { align-self: center; justify-self: start; }
+.auto-live-setting { margin-top: 8px; padding-top: 18px; border-top: 1px solid #393939; }.auto-live-setting .setup-toggle-row { grid-template-columns: minmax(250px,330px) minmax(0,1fr); }.auto-live-setting small { color: #9f9f9f; font-size: var(--font-small); line-height: 1.45; }
 .tiktok-name-field { display: flex; min-width: 0; flex-direction: column; gap: 10px; }
 .username-access { display: flex; align-items: center; gap: 7px; color: #aaa; font-size: var(--font-label); line-height: 1.35; }
 .username-access.allowed { color: #75c993; }.username-access.denied, .username-access.error { color: #e1727d; }.username-access.checking { color: #72b9d1; }
@@ -605,7 +606,7 @@
   .simulator-row { grid-template-columns: repeat(2,1fr); }.gift-row { width: 100%; grid-template-columns: minmax(220px, 1fr) 140px 145px; }
   .audit-log-heading { align-items: stretch; flex-direction: column; gap: 10px; }.audit-memory-badge { align-self: flex-start; }
   .setup-layout, .goals-layout { grid-template-columns: 220px minmax(0,1fr); }.setup-content { width: calc(100vw - 284px); padding-inline: 18px; }.setup-card { padding-inline: 25px; }
-  .setup-connect-grid { grid-template-columns: 1fr; gap: 14px; }.connection-fields { grid-template-columns: 1fr 1fr; }.connection-fields label:nth-child(3) { grid-column: 1 / -1; }.pro-card { grid-template-columns: 1fr; }
+  .setup-connect-grid { grid-template-columns: 1fr; gap: 14px; }.auto-live-setting .setup-toggle-row { grid-template-columns: 1fr; }.connection-fields { grid-template-columns: 1fr 1fr; }.connection-fields label:nth-child(3) { grid-column: 1 / -1; }.pro-card { grid-template-columns: 1fr; }
 }
 
 .login-page { width: 100%; height: 100%; display: grid; place-items: center; padding: 32px; background: radial-gradient(circle at 50% 20%,#263139 0,#1c2023 34%,#161616 78%); }

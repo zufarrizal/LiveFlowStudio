@@ -550,6 +550,7 @@ type AuthState struct {
 
 type SetupSettings struct {
 	TikTokUsername             string  `json:"tiktokUsername"`
+	AutoConnectTikTokLive      bool    `json:"autoConnectTikTokLive"`
 	CurrencyName               string  `json:"currencyName"`
 	PointsPerCoinEnabled       bool    `json:"pointsPerCoinEnabled"`
 	PointsPerCoin              float64 `json:"pointsPerCoin"`

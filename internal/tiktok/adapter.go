@@ -12,6 +12,7 @@ import (
 	golive "github.com/PirateTok/live-go"
 	"github.com/PirateTok/live-go/events"
 	"github.com/PirateTok/live-go/helpers"
+	livehttp "github.com/PirateTok/live-go/http"
 	pb "github.com/PirateTok/live-go/proto"
 )
 
@@ -28,6 +29,33 @@ type Adapter struct {
 }
 
 func New(onLifecycle func(Lifecycle)) *Adapter { return &Adapter{onLifecycle: onLifecycle} }
+
+// CheckOnline performs one bounded HTTP status check without opening a LIVE
+// WebSocket or loading room gifts. An offline account is a normal result.
+func CheckOnline(ctx context.Context, username string) (bool, error) {
+	username = strings.TrimSpace(strings.TrimPrefix(strings.TrimSpace(username), "@"))
+	if username == "" {
+		return false, errors.New("tiktok username is required")
+	}
+	result := make(chan error, 1)
+	go func() {
+		_, err := golive.CheckOnline(username, 12*time.Second)
+		result <- err
+	}()
+	select {
+	case <-ctx.Done():
+		return false, ctx.Err()
+	case err := <-result:
+		if err == nil {
+			return true, nil
+		}
+		var offline *livehttp.HostNotOnlineError
+		if errors.As(err, &offline) {
+			return false, nil
+		}
+		return false, err
+	}
+}
 
 func Capabilities() domain.CapabilitySet {
 	return domain.CapabilitySet{

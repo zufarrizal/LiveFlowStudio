@@ -48,6 +48,12 @@ type Options struct {
 	SupabasePublishableKey string
 	CloudOverlayURL        string
 	IntegrationVault       localsecrets.Vault
+	LiveOnlineChecker      func(context.Context, string) (bool, error)
+	LiveRunner             func(context.Context, string, chan<- domain.NormalizedEvent) error
+	AutoLiveAuthorizer     func(context.Context, string) error
+	AutoLiveIntervals      []time.Duration
+	AutoLiveRestartDelay   time.Duration
+	AutoLiveJitter         func(time.Duration) time.Duration
 }
 
 type Service struct {
@@ -80,6 +86,16 @@ type Service struct {
 	catalogVersion     uint64
 	connectorCancel    context.CancelFunc
 	connectorDone      chan struct{}
+	autoLiveMu         sync.Mutex
+	autoLiveCancel     context.CancelFunc
+	autoLiveDone       chan struct{}
+	autoLivePaused     bool
+	liveOnlineChecker  func(context.Context, string) (bool, error)
+	liveRunner         func(context.Context, string, chan<- domain.NormalizedEvent) error
+	autoLiveAuthorizer func(context.Context, string) error
+	autoLiveIntervals  []time.Duration
+	autoLiveRestart    time.Duration
+	autoLiveJitter     func(time.Duration) time.Duration
 	simulatedID        atomic.Int64
 	minecraftKey       string
 	integrationVault   localsecrets.Vault
@@ -101,6 +117,8 @@ type Service struct {
 	cloudRealtime      *cloudoverlay.RealtimePublisher
 	setupUsername      string
 	authorizedUsername string
+	authAccessToken    string
+	authUserID         string
 	authRequired       bool
 }
 
@@ -160,6 +178,32 @@ func NewWithOptions(parent context.Context, emit EmitFunc, options Options) (*Se
 		pictureDirectory: filepath.Join(filepath.Dir(repo.Path()), "media", "pictures"),
 		videoDirectory:   filepath.Join(filepath.Dir(repo.Path()), "media", "videos"),
 		giftDirectory:    filepath.Join(filepath.Dir(repo.Path()), "media", "gifts")}
+	s.liveOnlineChecker = options.LiveOnlineChecker
+	if s.liveOnlineChecker == nil {
+		s.liveOnlineChecker = tiktok.CheckOnline
+	}
+	s.liveRunner = options.LiveRunner
+	if s.liveRunner == nil {
+		s.liveRunner = func(ctx context.Context, username string, out chan<- domain.NormalizedEvent) error {
+			return s.tiktok.Run(ctx, username, out)
+		}
+	}
+	s.autoLiveAuthorizer = options.AutoLiveAuthorizer
+	if s.autoLiveAuthorizer == nil {
+		s.autoLiveAuthorizer = s.verifyAutoLiveAuthorization
+	}
+	s.autoLiveIntervals = append([]time.Duration(nil), options.AutoLiveIntervals...)
+	if len(s.autoLiveIntervals) == 0 {
+		s.autoLiveIntervals = []time.Duration{time.Minute, 90 * time.Second, 2 * time.Minute, 3 * time.Minute, 5 * time.Minute}
+	}
+	s.autoLiveRestart = options.AutoLiveRestartDelay
+	if s.autoLiveRestart <= 0 {
+		s.autoLiveRestart = time.Minute
+	}
+	s.autoLiveJitter = options.AutoLiveJitter
+	if s.autoLiveJitter == nil {
+		s.autoLiveJitter = jitterAutoLiveDelay
+	}
 	initialGoals, err := repo.ListGoals(ctx)
 	if err != nil {
 		repo.Close()
@@ -402,80 +446,15 @@ func (s *Service) ConnectLive(username string) error {
 	if err := s.requireTikTokUsernameAccess(s.ctx, username); err != nil {
 		return err
 	}
-	s.DisconnectLive()
-	connectorCtx, cancel := context.WithCancel(s.ctx)
-	done := make(chan struct{})
-	s.mu.Lock()
-	s.connectorCancel = cancel
-	s.connectorDone = done
-	s.liveUsername = username
-	realtime := s.cloudRealtime
-	s.mu.Unlock()
-	if realtime != nil {
-		realtime.SetUsername(username)
-	}
-	go func() {
-		defer close(done)
-		attempt := 0
-		for {
-			err := s.tiktok.Run(connectorCtx, username, s.ingest)
-			if connectorCtx.Err() != nil || errors.Is(err, tiktok.ErrLiveEnded) {
-				break
-			}
-			attempt++
-			delay := time.Duration(1<<min(attempt, 5)) * time.Second
-			s.monitor.Add("live", "Connector supervisor retry", fmt.Sprintf("retry in %s", delay), "warning")
-			select {
-			case <-time.After(delay):
-			case <-connectorCtx.Done():
-				return
-			}
-		}
-		s.mu.Lock()
-		if s.connectorDone == done {
-			s.connectorCancel = nil
-			s.connectorDone = nil
-			s.live = false
-		}
-		s.mu.Unlock()
-		s.timers.SetLive(false)
-	}()
-	return nil
+	s.stopAutoLiveMonitoring(false)
+	s.setAutoLivePaused(false)
+	s.disconnectLiveConnector()
+	return s.startLiveConnector(username)
 }
 
 func (s *Service) DisconnectLive() {
-	s.mu.Lock()
-	cancel := s.connectorCancel
-	done := s.connectorDone
-	s.connectorCancel = nil
-	s.connectorDone = nil
-	s.live = false
-	s.sessionID = ""
-	s.liveUsername = ""
-	setupUsername := s.setupUsername
-	realtime := s.cloudRealtime
-	s.eventCatalog.Online = false
-	s.mu.Unlock()
-	if realtime != nil {
-		realtime.SetUsername(setupUsername)
-	}
-	s.resetOverlayWidgetStates()
-	s.publish("tiktok.catalog", s.EventCatalog())
-	if cancel != nil {
-		cancel()
-	}
-	if done != nil {
-		select {
-		case <-done:
-		case <-time.After(2 * time.Second):
-		}
-	}
-	if s.timers != nil {
-		s.timers.SetLive(false)
-	}
-	if s.engine != nil {
-		s.engine.ResetSession()
-	}
+	s.stopAutoLiveMonitoring(true)
+	s.disconnectLiveConnector()
 }
 
 func (s *Service) Status(ctx context.Context) (domain.BackendStatus, error) {
@@ -2091,6 +2070,7 @@ func (s *Service) ConfigureCloudAuth(ctx context.Context, accessToken, userID, u
 	s.mu.RLock()
 	previousUsername := s.authorizedUsername
 	s.mu.RUnlock()
+	identityChanged := previousUsername == "" || previousUsername != username || (previousOwner != "" && previousOwner != localAccountOwner && previousOwner != userID)
 	if (previousOwner != "" && previousOwner != localAccountOwner && previousOwner != userID) || (previousUsername != "" && previousUsername != username) {
 		s.DisconnectLive()
 	}
@@ -2098,6 +2078,8 @@ func (s *Service) ConfigureCloudAuth(ctx context.Context, accessToken, userID, u
 	s.mu.Lock()
 	s.authRequired = true
 	s.authorizedUsername = username
+	s.authAccessToken = accessToken
+	s.authUserID = userID
 	s.mu.Unlock()
 	configured := false
 	defer func() {
@@ -2106,6 +2088,8 @@ func (s *Service) ConfigureCloudAuth(ctx context.Context, accessToken, userID, u
 		}
 		s.mu.Lock()
 		s.authorizedUsername = ""
+		s.authAccessToken = ""
+		s.authUserID = ""
 		s.mu.Unlock()
 		if s.engine != nil {
 			s.engine.SetEnabled(false)
@@ -2161,6 +2145,11 @@ func (s *Service) ConfigureCloudAuth(ctx context.Context, accessToken, userID, u
 		s.publish("overlay.status", screen)
 	}
 	configured = true
+	if identityChanged {
+		s.resumeAutoLiveMonitoring(0)
+	} else {
+		s.startAutoLiveMonitoring(0)
+	}
 	return nil
 }
 
@@ -2169,6 +2158,8 @@ func (s *Service) ClearCloudAuth(ctx context.Context) {
 	s.mu.Lock()
 	s.authRequired = true
 	s.authorizedUsername = ""
+	s.authAccessToken = ""
+	s.authUserID = ""
 	realtime := s.cloudRealtime
 	s.mu.Unlock()
 	s.engine.SetEnabled(false)
@@ -2226,6 +2217,11 @@ func (s *Service) SaveSetupSettings(ctx context.Context, settings domain.SetupSe
 			s.publish("overlay.status", screen)
 		}
 		go s.broadcastGoals(true)
+		if saved.AutoConnectTikTokLive {
+			s.resumeAutoLiveMonitoring(0)
+		} else {
+			s.stopAutoLiveMonitoring(false)
+		}
 	}
 	return saved, err
 }

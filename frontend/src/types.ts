@@ -271,6 +271,7 @@ export type AuthState = {
 
 export type SetupSettings = {
   tiktokUsername: string;
+  autoConnectTikTokLive: boolean;
   currencyName: string;
   pointsPerCoinEnabled: boolean;
   pointsPerCoin: number;

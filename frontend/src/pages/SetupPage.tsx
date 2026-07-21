@@ -10,7 +10,6 @@ import {
   ResetAllPoints, SaveSetupSettings, TestMinecraftConnection, TestOBSConnection,
   TestStreamerbotConnection,
 } from '../../wailsjs/go/main/App';
-import {domain} from '../../wailsjs/go/models';
 import {hasWailsRuntime} from '../lib/wailsRuntime';
 import {productionSetupSections, productionUI} from '../productionFeatures';
 
@@ -27,7 +26,7 @@ type SetupPageProps = {
 type UsernameAccess = {state: 'unknown' | 'checking' | 'allowed' | 'denied' | 'error'; message: string};
 
 const defaults: SetupSettings = {
-  tiktokUsername: '', currencyName: 'Points', pointsPerCoinEnabled: true, pointsPerCoin: 1,
+  tiktokUsername: '', autoConnectTikTokLive: false, currencyName: 'Points', pointsPerCoinEnabled: true, pointsPerCoin: 1,
   pointsPerShareEnabled: false, pointsPerShare: 3, pointsPerChatMinuteEnabled: false,
   pointsPerChatMinute: 0.5, subscriberBonusPercent: 0, levelPoints: 50, levelMultiplier: 1,
   obsAddress: '127.0.0.1', obsPort: 4455, obsPassword: '', streamerbotAddress: '127.0.0.1',
@@ -125,7 +124,7 @@ export function SetupPage({accountEmail, assignedUsername, live, connecting, not
     setSaving(true);
     try {
       if (hasWailsRuntime()) {
-        const stored = await SaveSetupSettings(new domain.SetupSettings(settings));
+        const stored = await SaveSetupSettings(settings);
         const normalized = {...defaults, ...stored} as SetupSettings;
         setSettings(normalized); setSavedSettings(normalized);
         onSettingsSaved(normalized);
@@ -220,7 +219,7 @@ export function SetupPage({accountEmail, assignedUsername, live, connecting, not
         <header className="setup-heading"><div><h1>Setup</h1><p>Here you can define the basic settings.</p></div><button className="save-settings-button" disabled={!dirty || saving || loading} onClick={save} type="button">{saving ? <LoaderCircle className="spin" size={17}/> : <Save size={17}/>}Save settings</button></header>
 
         {loading ? <div className="setup-loading"><LoaderCircle className="spin"/>Loading configuration...</div> : <>
-          <section className="setup-card" id="setup-connect"><div className="setup-connect-grid"><div className="tiktok-name-field"><label><span>Your TikTok Name <em>(Assigned by Admin)</em></span><input readOnly value={settings.tiktokUsername} placeholder="TikTok @username"/></label><div className={`username-access ${usernameChanged ? 'unknown' : usernameAccess.state}`}>{usernameChanged || usernameAccess.state === 'unknown' ? <CircleHelp size={15}/> : usernameAccess.state === 'checking' ? <LoaderCircle className="spin" size={15}/> : usernameAccess.state === 'allowed' ? <ShieldCheck size={15}/> : <AlertTriangle size={15}/>}<span>{usernameChanged ? 'The account assignment is being applied.' : usernameAccess.message}</span></div></div><button className={`secondary-button live-button ${live ? 'connected' : ''}`} disabled={connecting} onClick={toggleLive} type="button">{connecting ? <LoaderCircle className="spin" size={16}/> : <Link2 size={16}/>} {live ? 'Disconnect TikTok LIVE' : 'Connect to TikTok LIVE'}</button></div></section>
+          <section className="setup-card" id="setup-connect"><div className="setup-connect-grid"><div className="tiktok-name-field"><label><span>Your TikTok Name <em>(Assigned by Admin)</em></span><input readOnly value={settings.tiktokUsername} placeholder="TikTok @username"/></label><div className={`username-access ${usernameChanged ? 'unknown' : usernameAccess.state}`}>{usernameChanged || usernameAccess.state === 'unknown' ? <CircleHelp size={15}/> : usernameAccess.state === 'checking' ? <LoaderCircle className="spin" size={15}/> : usernameAccess.state === 'allowed' ? <ShieldCheck size={15}/> : <AlertTriangle size={15}/>}<span>{usernameChanged ? 'The account assignment is being applied.' : usernameAccess.message}</span></div></div><button className={`secondary-button live-button ${live ? 'connected' : ''}`} disabled={connecting} onClick={toggleLive} type="button">{connecting ? <LoaderCircle className="spin" size={16}/> : <Link2 size={16}/>} {live ? 'Disconnect TikTok LIVE' : 'Connect to TikTok LIVE'}</button></div><div className="auto-live-setting"><ToggleRow checked={settings.autoConnectTikTokLive} label="Automatically connect when LIVE starts" onChange={(value) => patch('autoConnectTikTokLive', value)}><small>Uses lightweight adaptive checks while offline, stops checking after connecting, and disconnects automatically when the LIVE ends. Manual Disconnect pauses automation until you connect manually, disable and re-enable this option, or restart the app.</small></ToggleRow></div></section>
 
           {productionSetupSections.has('points') && <section className="setup-card" id="setup-points"><h2>Points System</h2><label className="wide-field"><span>Name of your currency</span><input value={settings.currencyName} onChange={(event) => patch('currencyName', event.target.value)}/></label><div className="point-rates"><ToggleRow checked={settings.pointsPerCoinEnabled} label="Points per coin" onChange={(value) => patch('pointsPerCoinEnabled', value)}><input type="number" min="0" step="0.1" value={settings.pointsPerCoin} onChange={(event) => patch('pointsPerCoin', Number(event.target.value))}/></ToggleRow><ToggleRow checked={settings.pointsPerShareEnabled} label="Points per share" onChange={(value) => patch('pointsPerShareEnabled', value)}><input type="number" min="0" step="0.1" value={settings.pointsPerShare} onChange={(event) => patch('pointsPerShare', Number(event.target.value))}/></ToggleRow><ToggleRow checked={settings.pointsPerChatMinuteEnabled} label="Points per chat minute" onChange={(value) => patch('pointsPerChatMinuteEnabled', value)}><input type="number" min="0" step="0.1" value={settings.pointsPerChatMinute} onChange={(event) => patch('pointsPerChatMinute', Number(event.target.value))}/></ToggleRow></div></section>}
 

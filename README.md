@@ -17,6 +17,7 @@ Konfigurasi automasi disimpan secara lokal di SQLite. Event TikTok hanya diterim
 - Login invite-only menggunakan Supabase Auth dengan sesi aman di Windows Credential Manager.
 - TikTok username ditentukan oleh Admin dan dikunci untuk setiap akun.
 - Koneksi TikTok LIVE langsung melalui snapshot TikPirate `live-go` yang sudah dipin.
+- Auto-connect opsional memakai pemeriksaan status ringan dengan interval adaptif; polling berhenti sepenuhnya selama koneksi LIVE aktif dan dimulai kembali setelah LIVE berakhir.
 - Gift catalog beserta ikon, nama, dan diamond value; daftar diurutkan dari nilai terkecil.
 - Actions & Events tersimpan di SQLite dan langsung digunakan oleh rule engine Go.
 - Maksimal 10 preset Actions & Events untuk setiap akun Supabase.
@@ -136,6 +137,7 @@ Sesi login dipulihkan otomatis saat aplikasi dibuka kembali. Gunakan tombol **Lo
 Pada halaman **Setup**:
 
 - pastikan Your TikTok Name sesuai akun;
+- aktifkan **Automatically connect when LIVE starts** jika aplikasi harus memantau status LIVE secara otomatis;
 - konfigurasi Minecraft jika dibutuhkan;
 - klik **Test Connection** untuk memeriksa koneksi;
 - klik **Save settings** untuk menyimpan perubahan ke SQLite.
@@ -162,6 +164,8 @@ File konfigurasi dapat dipindahkan ke akun lain melalui **Export Settings** dan 
 ### 5. Hubungkan TikTok LIVE
 
 Saat username sedang LIVE, klik **Connect to TikTok LIVE**. Status header akan berubah setelah sesi berhasil ditemukan dan listener aktif.
+
+Jika **Automatically connect when LIVE starts** diaktifkan dan disimpan, aplikasi menjalankan satu pemeriksaan HTTP ringan saat mulai lalu memakai interval bertahap 1 menit, 90 detik, 2 menit, 3 menit, hingga maksimal 5 menit dengan jitter kecil. Pemeriksaan berhenti setelah LIVE ditemukan karena event berikutnya diterima melalui WebSocket. Ketika TikTok mengirim status LIVE berakhir, koneksi ditutup dan monitoring ringan dimulai kembali setelah jeda satu menit. Sebelum koneksi otomatis dibuat, mapping akun diverifikasi ulang ke Supabase. Menekan Disconnect secara manual menjeda automasi untuk sesi aplikasi tersebut.
 
 Setiap penekanan tombol Connect memvalidasi ulang sesi dan mapping username langsung ke Supabase. Jika Admin menonaktifkan akun atau mengganti username, koneksi lama ditolak dan aplikasi menerapkan assignment terbaru sebelum pengguna dapat mencoba kembali.
 

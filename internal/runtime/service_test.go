@@ -11,6 +11,7 @@ import (
 	"path/filepath"
 	"strconv"
 	"strings"
+	"sync/atomic"
 	"testing"
 	"time"
 
@@ -914,6 +915,141 @@ func TestDisconnectKeepsStartupGiftCatalogInMemory(t *testing.T) {
 	catalog := service.EventCatalog()
 	if catalog.Online || catalog.Username != "creator" || len(catalog.Gifts) != 1 || catalog.Gifts[0].ID != "5655" {
 		t.Fatalf("disconnect discarded the startup gift catalog: %+v", catalog)
+	}
+}
+
+func TestAutoLiveMonitorStopsCheckingAfterConnectorStarts(t *testing.T) {
+	var checks atomic.Int32
+	connectorStarted := make(chan struct{}, 1)
+	service := newAuthorizedTestService(t, nil, func(options *Options) {
+		options.LiveOnlineChecker = func(context.Context, string) (bool, error) {
+			checks.Add(1)
+			return true, nil
+		}
+		options.LiveRunner = func(ctx context.Context, _ string, _ chan<- domain.NormalizedEvent) error {
+			select {
+			case connectorStarted <- struct{}{}:
+			default:
+			}
+			<-ctx.Done()
+			return ctx.Err()
+		}
+		options.AutoLiveAuthorizer = func(context.Context, string) error { return nil }
+		options.AutoLiveIntervals = []time.Duration{5 * time.Millisecond}
+		options.AutoLiveRestartDelay = 5 * time.Millisecond
+		options.AutoLiveJitter = func(delay time.Duration) time.Duration { return delay }
+	})
+	settings, err := service.SetupSettings(context.Background())
+	if err != nil {
+		t.Fatal(err)
+	}
+	settings.AutoConnectTikTokLive = true
+	if _, err := service.SaveSetupSettings(context.Background(), settings); err != nil {
+		t.Fatal(err)
+	}
+	select {
+	case <-connectorStarted:
+	case <-time.After(time.Second):
+		t.Fatal("auto LIVE monitor did not start the connector")
+	}
+	time.Sleep(30 * time.Millisecond)
+	if got := checks.Load(); got != 1 {
+		t.Fatalf("online polling continued after connector start: %d checks", got)
+	}
+	service.DisconnectLive()
+	time.Sleep(20 * time.Millisecond)
+	if got := checks.Load(); got != 1 {
+		t.Fatalf("manual disconnect did not pause automatic monitoring: %d checks", got)
+	}
+}
+
+func TestAutoLiveMonitorUsesBackoffAndStopsWhenDisabled(t *testing.T) {
+	var checks atomic.Int32
+	checked := make(chan struct{}, 8)
+	service := newAuthorizedTestService(t, nil, func(options *Options) {
+		options.LiveOnlineChecker = func(context.Context, string) (bool, error) {
+			checks.Add(1)
+			checked <- struct{}{}
+			return false, nil
+		}
+		options.AutoLiveAuthorizer = func(context.Context, string) error { return nil }
+		options.AutoLiveIntervals = []time.Duration{5 * time.Millisecond, 10 * time.Millisecond}
+		options.AutoLiveJitter = func(delay time.Duration) time.Duration { return delay }
+	})
+	settings, err := service.SetupSettings(context.Background())
+	if err != nil {
+		t.Fatal(err)
+	}
+	settings.AutoConnectTikTokLive = true
+	if _, err := service.SaveSetupSettings(context.Background(), settings); err != nil {
+		t.Fatal(err)
+	}
+	for index := 0; index < 3; index++ {
+		select {
+		case <-checked:
+		case <-time.After(time.Second):
+			t.Fatal("adaptive LIVE monitor did not perform the expected checks")
+		}
+	}
+	settings.AutoConnectTikTokLive = false
+	if _, err := service.SaveSetupSettings(context.Background(), settings); err != nil {
+		t.Fatal(err)
+	}
+	stoppedAt := checks.Load()
+	time.Sleep(40 * time.Millisecond)
+	if got := checks.Load(); got != stoppedAt {
+		t.Fatalf("offline polling continued after auto-connect was disabled: before=%d after=%d", stoppedAt, got)
+	}
+	for len(checked) > 0 {
+		<-checked
+	}
+	settings.AutoConnectTikTokLive = true
+	if _, err := service.SaveSetupSettings(context.Background(), settings); err != nil {
+		t.Fatal(err)
+	}
+	select {
+	case <-checked:
+	case <-time.After(time.Second):
+		t.Fatal("automatic monitoring did not resume after the setting was re-enabled")
+	}
+}
+
+func TestAutoLiveMonitorReturnsAfterLiveEnds(t *testing.T) {
+	var starts atomic.Int32
+	secondConnectorStarted := make(chan struct{}, 1)
+	service := newAuthorizedTestService(t, nil, func(options *Options) {
+		options.LiveOnlineChecker = func(context.Context, string) (bool, error) { return true, nil }
+		options.LiveRunner = func(ctx context.Context, _ string, _ chan<- domain.NormalizedEvent) error {
+			if starts.Add(1) == 1 {
+				return tiktok.ErrLiveEnded
+			}
+			select {
+			case secondConnectorStarted <- struct{}{}:
+			default:
+			}
+			<-ctx.Done()
+			return ctx.Err()
+		}
+		options.AutoLiveAuthorizer = func(context.Context, string) error { return nil }
+		options.AutoLiveIntervals = []time.Duration{5 * time.Millisecond}
+		options.AutoLiveRestartDelay = 10 * time.Millisecond
+		options.AutoLiveJitter = func(delay time.Duration) time.Duration { return delay }
+	})
+	settings, err := service.SetupSettings(context.Background())
+	if err != nil {
+		t.Fatal(err)
+	}
+	settings.AutoConnectTikTokLive = true
+	if _, err := service.SaveSetupSettings(context.Background(), settings); err != nil {
+		t.Fatal(err)
+	}
+	select {
+	case <-secondConnectorStarted:
+	case <-time.After(time.Second):
+		t.Fatal("auto LIVE monitoring did not resume after LIVE ended")
+	}
+	if got := starts.Load(); got != 2 {
+		t.Fatalf("unexpected connector start count: %d", got)
 	}
 }
 
