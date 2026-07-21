@@ -1,7 +1,5 @@
-import {goalMetrics, widgetKinds, type GoalMetric, type WidgetKind} from '../types';
-import {normalizeUsername} from '../route';
-
-const usernamePattern = /^[a-z0-9._]{2,24}$/;
+import {parseGoalMetric, parseScreenNumber, parseUsername, parseWidgetKind} from '../route-validation';
+import type {GoalMetric, WidgetKind} from '../types';
 
 export type WorkerWebSocketRoute =
   | {kind: 'publisher'; username: string}
@@ -18,26 +16,26 @@ export function parseWorkerWebSocketRoute(pathname: string): WorkerWebSocketRout
   }
   if (parts.length < 4 || parts[0].toLowerCase() !== 'ws' || parts[1].toLowerCase() !== 'users') return null;
 
-  const username = normalizeUsername(parts[2]);
-  if (!usernamePattern.test(username)) return null;
+  const username = parseUsername(parts[2]);
+  if (!username) return null;
 
   if (parts.length === 4 && parts[3].toLowerCase() === 'publisher') {
     return {kind: 'publisher', username};
   }
 
   if (parts.length === 5 && parts[3].toLowerCase() === 'goals') {
-    const metric = parts[4].toLowerCase() as GoalMetric;
-    return goalMetrics.has(metric) ? {kind: 'goal', username, metric} : null;
+    const metric = parseGoalMetric(parts[4]);
+    return metric ? {kind: 'goal', username, metric} : null;
   }
 
   if (parts.length === 5 && parts[3].toLowerCase() === 'screens') {
-    const screen = Number(parts[4]);
-    return Number.isInteger(screen) && screen >= 1 && screen <= 8 ? {kind: 'screen', username, screen} : null;
+    const screen = parseScreenNumber(parts[4]);
+    return screen == null ? null : {kind: 'screen', username, screen};
   }
 
   if (parts.length === 5 && parts[3].toLowerCase() === 'widgets') {
-    const widget = parts[4].toLowerCase() as WidgetKind;
-    return widgetKinds.has(widget) ? {kind: 'widget', username, widget} : null;
+    const widget = parseWidgetKind(parts[4]);
+    return widget ? {kind: 'widget', username, widget} : null;
   }
 
   return null;

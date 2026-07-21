@@ -1,29 +1,34 @@
-import {goalMetrics, widgetKinds, type GoalMetric, type OverlayRoute, type WidgetKind} from './types';
+import {parseGoalMetric, parseScreenNumber, parseUsername, parseWidgetKind} from './route-validation';
+import type {OverlayRoute} from './types';
 
-const usernamePattern = /^[a-z0-9._]{2,24}$/;
-
-export function normalizeUsername(value: string): string {
-  return value.trim().replace(/^@+/, '').toLowerCase();
-}
+export {normalizeUsername} from './route-validation';
 
 export function parseOverlayRoute(pathname: string): OverlayRoute | null {
   const parts = pathname.split('/').filter(Boolean);
   if (parts.length !== 3) return null;
-  const username = normalizeUsername(decodeURIComponent(parts[0]));
-  if (!usernamePattern.test(username)) return null;
+  let usernamePart: string;
+  let valuePart: string;
+  try {
+    usernamePart = decodeURIComponent(parts[0]);
+    valuePart = decodeURIComponent(parts[2]);
+  } catch {
+    return null;
+  }
+  const username = parseUsername(usernamePart);
+  if (!username) return null;
   if (parts[1].toLowerCase() === 'screen') {
-    const screen = Number(parts[2]);
-    if (!Number.isInteger(screen) || screen < 1 || screen > 8) return null;
+    const screen = parseScreenNumber(valuePart);
+    if (screen == null) return null;
     return {kind: 'screen', username, screen, topic: `overlay:${username}:screen:${screen}`};
   }
   if (parts[1].toLowerCase() === 'goal') {
-    const metric = decodeURIComponent(parts[2]).toLowerCase() as GoalMetric;
-    if (!goalMetrics.has(metric)) return null;
+    const metric = parseGoalMetric(valuePart);
+    if (!metric) return null;
     return {kind: 'goal', username, metric, topic: `goals:${username}`};
   }
   if (parts[1].toLowerCase() === 'widget') {
-    const widget = decodeURIComponent(parts[2]).toLowerCase() as WidgetKind;
-    if (!widgetKinds.has(widget)) return null;
+    const widget = parseWidgetKind(valuePart);
+    if (!widget) return null;
     return {kind: 'widget', username, widget, topic: `widgets:${username}:${widget}`};
   }
   return null;

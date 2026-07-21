@@ -34,5 +34,6 @@ describe('overlay route', () => {
     expect(parseOverlayRoute('/waletagensi/screen/0')).toBeNull();
     expect(parseOverlayRoute('/waletagensi/screen/9')).toBeNull();
     expect(parseOverlayRoute('/waletagensi/other/1')).toBeNull();
+    expect(parseOverlayRoute('/%ZZ/screen/1')).toBeNull();
   });
 });
