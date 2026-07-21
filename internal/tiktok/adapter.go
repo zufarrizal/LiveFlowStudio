@@ -293,21 +293,41 @@ func topGifterSnapshot(contributors []*pb.WebcastRoomUserSeqMessage_Contributor)
 }
 
 func emitRoomSnapshot(ctx context.Context, roomID string, out chan<- domain.NormalizedEvent) {
+	emitRoomSnapshotWithRetry(ctx, roomID, out, golive.FetchRoomInfo, []time.Duration{0, time.Second, 3 * time.Second})
+}
+
+type roomInfoFetcher func(string, time.Duration, string) (*livehttp.RoomInfo, error)
+
+func emitRoomSnapshotWithRetry(ctx context.Context, roomID string, out chan<- domain.NormalizedEvent, fetch roomInfoFetcher, retryDelays []time.Duration) {
 	roomID = strings.TrimSpace(roomID)
-	if roomID == "" {
+	if roomID == "" || fetch == nil {
 		return
 	}
-	info, err := golive.FetchRoomInfo(roomID, 12*time.Second, "")
-	if err != nil || info == nil {
+	for _, delay := range retryDelays {
+		if delay > 0 {
+			timer := time.NewTimer(delay)
+			select {
+			case <-timer.C:
+			case <-ctx.Done():
+				if !timer.Stop() {
+					<-timer.C
+				}
+				return
+			}
+		}
+		info, err := fetch(roomID, 12*time.Second, "")
+		if err != nil || info == nil {
+			continue
+		}
+		event := domain.NormalizedEvent{
+			SessionID: roomID, ReceivedAt: time.Now().UTC(), Trigger: domain.TriggerViewerCount,
+			LikeTotal: max(int64(0), info.Likes), ViewerCount: int(max(int64(0), info.Viewers)),
+		}
+		select {
+		case out <- event:
+		case <-ctx.Done():
+		}
 		return
-	}
-	event := domain.NormalizedEvent{
-		SessionID: roomID, ReceivedAt: time.Now().UTC(), Trigger: domain.TriggerViewerCount,
-		LikeTotal: max(int64(0), info.Likes), ViewerCount: int(max(int64(0), info.Viewers)),
-	}
-	select {
-	case out <- event:
-	case <-ctx.Done():
 	}
 }
 

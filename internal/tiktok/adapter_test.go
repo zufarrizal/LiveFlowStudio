@@ -1,11 +1,15 @@
 package tiktok
 
 import (
+	"context"
+	"errors"
 	"testing"
+	"time"
 
 	"LiveFlowStudio/internal/domain"
 	"github.com/PirateTok/live-go/events"
 	"github.com/PirateTok/live-go/helpers"
+	livehttp "github.com/PirateTok/live-go/http"
 	pb "github.com/PirateTok/live-go/proto"
 )
 
@@ -54,6 +58,28 @@ func TestNormalizeViewerCount(t *testing.T) {
 	}
 	if normalized.WidgetSnapshot == nil || normalized.WidgetSnapshot.Kind != domain.WidgetTopGifter || len(normalized.WidgetSnapshot.Entries) != 1 || normalized.WidgetSnapshot.Entries[0].Value != 1250 || normalized.WidgetSnapshot.Entries[0].AvatarURL == "" {
 		t.Fatalf("top-gifter snapshot was not normalized: %+v", normalized.WidgetSnapshot)
+	}
+}
+
+func TestEmitRoomSnapshotRetriesTransientFailure(t *testing.T) {
+	out := make(chan domain.NormalizedEvent, 1)
+	attempts := 0
+	fetch := func(roomID string, timeout time.Duration, cookies string) (*livehttp.RoomInfo, error) {
+		attempts++
+		if attempts == 1 {
+			return nil, errors.New("temporary TikTok response")
+		}
+		return &livehttp.RoomInfo{Likes: 12_345, Viewers: 67}, nil
+	}
+
+	emitRoomSnapshotWithRetry(context.Background(), "room-1", out, fetch, []time.Duration{0, 0})
+
+	if attempts != 2 {
+		t.Fatalf("snapshot attempts=%d, want 2", attempts)
+	}
+	event := <-out
+	if event.SessionID != "room-1" || event.Trigger != domain.TriggerViewerCount || event.LikeTotal != 12_345 || event.ViewerCount != 67 {
+		t.Fatalf("unexpected room snapshot: %+v", event)
 	}
 }
 

@@ -275,7 +275,7 @@ func FetchRoomInfo(roomID string, timeout time.Duration, cookies string, languag
 
 	info := &RoomInfo{
 		Title:     raw.Data.Title,
-		Likes:     raw.Data.Stats.LikeCount,
+		Likes:     roomLikeCount(raw.Data.LikeCount, raw.Data.Stats.LikeCount),
 		Viewers:   raw.Data.UserCount,
 		TotalUser: raw.Data.Stats.TotalUser,
 	}
@@ -284,6 +284,13 @@ func FetchRoomInfo(roomID string, timeout time.Duration, cookies string, languag
 		info.StreamURL = parseStreamURLs(raw.Data.StreamURL)
 	}
 	return info, nil
+}
+
+func roomLikeCount(direct, stats int64) int64 {
+	if direct > stats {
+		return direct
+	}
+	return stats
 }
 
 // FetchGiftCatalog retrieves the gifts currently available for a TikTok LIVE room.
