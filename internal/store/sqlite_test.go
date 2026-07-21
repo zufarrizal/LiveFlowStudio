@@ -402,6 +402,43 @@ func TestActionPresetLimitIsTenPerOwner(t *testing.T) {
 	}
 }
 
+func TestLiveSessionIDIsScopedPerAccount(t *testing.T) {
+	repo, err := Open(filepath.Join(t.TempDir(), "live-session.db"))
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer repo.Close()
+	ctx := context.Background()
+
+	if _, err := repo.SetAccountOwner(ctx, "user-1"); err != nil {
+		t.Fatal(err)
+	}
+	if err := repo.SaveLiveSessionID(ctx, "room-1"); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := repo.SetAccountOwner(ctx, "user-2"); err != nil {
+		t.Fatal(err)
+	}
+	if sessionID, err := repo.LiveSessionID(ctx); err != nil || sessionID != "" {
+		t.Fatalf("second account inherited session %q: %v", sessionID, err)
+	}
+	if err := repo.SaveLiveSessionID(ctx, "room-2"); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := repo.SetAccountOwner(ctx, "user-1"); err != nil {
+		t.Fatal(err)
+	}
+	if sessionID, err := repo.LiveSessionID(ctx); err != nil || sessionID != "room-1" {
+		t.Fatalf("first account session=%q err=%v", sessionID, err)
+	}
+	if err := repo.SaveLiveSessionID(ctx, ""); err != nil {
+		t.Fatal(err)
+	}
+	if sessionID, err := repo.LiveSessionID(ctx); err != nil || sessionID != "" {
+		t.Fatalf("cleared session=%q err=%v", sessionID, err)
+	}
+}
+
 func TestAccountScopeIsolatesSetupGoalsScreensTimersAndPresets(t *testing.T) {
 	repo, err := Open(filepath.Join(t.TempDir(), "account-scope.db"))
 	if err != nil {

@@ -403,7 +403,27 @@ func (s *Service) handleLifecycle(lifecycle tiktok.Lifecycle) {
 		s.engine.ResetSession()
 		s.resetOverlayWidgetStates()
 		s.resetRealtimeWidgets(lifecycle.SessionID)
-		if previousSession == "" || previousSession != lifecycle.SessionID {
+		storedSession, sessionErr := s.store.LiveSessionID(s.ctx)
+		if sessionErr != nil {
+			s.monitor.Add("goals", "Goal session could not be loaded", sessionErr.Error(), "warning")
+		}
+		sameSession := lifecycle.SessionID != "" && (previousSession == lifecycle.SessionID || storedSession == lifecycle.SessionID)
+		if !sameSession && storedSession == "" && previousSession == "" {
+			// Builds before live_session_id was introduced could leave valid progress
+			// after an abrupt stop. Adopt it once instead of erasing it on upgrade.
+			goals, err := s.store.ListGoals(s.ctx)
+			if err != nil {
+				s.monitor.Add("goals", "Legacy Goal progress could not be checked", err.Error(), "warning")
+			} else {
+				for _, goal := range goals {
+					if !goal.Metric.IsCustom() && goal.Current > 0 {
+						sameSession = true
+						break
+					}
+				}
+			}
+		}
+		if !sameSession {
 			s.resetGoalTotalSync()
 			settings, err := s.store.GoalSettings(s.ctx)
 			if err != nil {
@@ -413,18 +433,34 @@ func (s *Service) handleLifecycle(lifecycle tiktok.Lifecycle) {
 			} else {
 				go s.broadcastGoals(false)
 			}
+		} else {
+			go s.broadcastGoals(false)
 		}
-	} else if lifecycle.State == "ended" || lifecycle.State == "disconnected" || lifecycle.State == "error" {
+		if err := s.store.SaveLiveSessionID(s.ctx, lifecycle.SessionID); err != nil {
+			s.monitor.Add("goals", "Goal session could not be saved", err.Error(), "warning")
+		}
+	} else if lifecycle.State == "ended" {
 		s.resetGoalTotalSync()
 		s.resetOverlayWidgetStates()
 		s.resetRealtimeWidgets("")
+		if err := s.store.SaveLiveSessionID(s.ctx, ""); err != nil {
+			s.monitor.Add("goals", "Goal session could not be cleared", err.Error(), "warning")
+		}
 		if err := s.store.ResetAllGoals(s.ctx); err != nil {
-			s.monitor.Add("goals", "Goal disconnect reset failed", err.Error(), "warning")
+			s.monitor.Add("goals", "Goal stream-end reset failed", err.Error(), "warning")
 		} else {
 			go s.broadcastGoals(true)
 			if username, realtime := s.goalUsername(); realtime != nil && username != "" {
 				go s.syncRealtimeGoals(username)
 			}
+		}
+	} else if lifecycle.State == "disconnected" || lifecycle.State == "error" {
+		s.resetGoalTotalSync()
+		s.resetOverlayWidgetStates()
+		s.resetRealtimeWidgets("")
+		go s.broadcastGoals(true)
+		if username, realtime := s.goalUsername(); realtime != nil && username != "" {
+			go s.syncRealtimeGoals(username)
 		}
 	}
 	s.timers.SetLive(live)

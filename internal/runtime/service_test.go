@@ -495,34 +495,96 @@ func TestSavingGoalImmediatelyCatchesTargetUpToCurrentLiveTotal(t *testing.T) {
 	}
 }
 
-func TestTikTokDisconnectResetsAllGoalsAndRestoresInitialTargets(t *testing.T) {
+func TestTikTokReconnectPreservesGoalsForSameRoomAndResetsNewRoom(t *testing.T) {
 	service := newTestService(t, nil, nil)
 	ctx := context.Background()
+	service.handleLifecycle(tiktok.Lifecycle{State: "connected", SessionID: "room-1", Detail: "connected"})
 	goals, err := service.store.ListGoals(ctx)
 	if err != nil {
 		t.Fatal(err)
 	}
 	want := make(map[domain.GoalMetric]int64, len(goals))
+	preservedTargets := make(map[domain.GoalMetric]int64, len(goals))
 	for index, goal := range goals {
 		goal.InitialTarget = int64(10_000 + index)
 		goal.Target = 1_100_000 + int64(index)
 		goal.Current = 1_000_000
 		goal.Hidden = true
 		want[goal.Metric] = goal.InitialTarget
+		preservedTargets[goal.Metric] = goal.Target
 		if _, err := service.store.SaveGoal(ctx, goal); err != nil {
 			t.Fatal(err)
 		}
 	}
 
 	service.handleLifecycle(tiktok.Lifecycle{State: "disconnected", SessionID: "room-1", Detail: "connection stopped"})
+	preserved, err := service.store.ListGoals(ctx)
+	if err != nil {
+		t.Fatal(err)
+	}
+	for _, goal := range preserved {
+		if goal.Current != 1_000_000 || goal.Target != preservedTargets[goal.Metric] || !goal.Hidden {
+			t.Fatalf("disconnect did not preserve same-session goal: %+v", goal)
+		}
+	}
+
+	service.handleLifecycle(tiktok.Lifecycle{State: "connected", SessionID: "room-1", Detail: "connected"})
+	sameRoom, err := service.store.ListGoals(ctx)
+	if err != nil {
+		t.Fatal(err)
+	}
+	for _, goal := range sameRoom {
+		if goal.Current != 1_000_000 {
+			t.Fatalf("same room reconnect reset goal: %+v", goal)
+		}
+	}
+
+	service.handleLifecycle(tiktok.Lifecycle{State: "connected", SessionID: "room-2", Detail: "connected"})
 	reset, err := service.store.ListGoals(ctx)
 	if err != nil {
 		t.Fatal(err)
 	}
 	for _, goal := range reset {
 		if goal.Current != 0 || goal.Target != want[goal.Metric] || goal.InitialTarget != want[goal.Metric] || goal.Hidden {
-			t.Fatalf("disconnect did not restore goal: %+v", goal)
+			t.Fatalf("new room did not restore goal: %+v", goal)
 		}
+	}
+}
+
+func TestTikTokReconnectAfterRestartRestoresSameRoomGoal(t *testing.T) {
+	databasePath := filepath.Join(t.TempDir(), "same-room.db")
+	ctx := context.Background()
+	first := openTestServiceAt(t, databasePath)
+	first.handleLifecycle(tiktok.Lifecycle{State: "connected", SessionID: "room-1", Detail: "connected"})
+	if _, _, err := first.store.AdjustGoal(ctx, domain.GoalAdjustment{Metric: domain.GoalLikes, Operation: "set", Value: 15_902}); err != nil {
+		t.Fatal(err)
+	}
+	if err := first.Close(); err != nil {
+		t.Fatal(err)
+	}
+
+	second := openTestServiceAt(t, databasePath)
+	defer second.Close()
+	second.handleLifecycle(tiktok.Lifecycle{State: "connected", SessionID: "room-1", Detail: "connected"})
+	goal, err := second.store.Goal(ctx, domain.GoalLikes)
+	if err != nil || goal.Current != 15_902 {
+		t.Fatalf("same-room restart did not restore Like Goal: goal=%+v err=%v", goal, err)
+	}
+}
+
+func TestTikTokConnectAdoptsLegacyProgressWithoutStoredRoom(t *testing.T) {
+	service := newTestService(t, nil, nil)
+	ctx := context.Background()
+	if _, _, err := service.store.AdjustGoal(ctx, domain.GoalAdjustment{Metric: domain.GoalLikes, Operation: "set", Value: 15_977}); err != nil {
+		t.Fatal(err)
+	}
+	service.handleLifecycle(tiktok.Lifecycle{State: "connected", SessionID: "room-legacy", Detail: "connected"})
+	goal, err := service.store.Goal(ctx, domain.GoalLikes)
+	if err != nil || goal.Current != 15_977 {
+		t.Fatalf("legacy Like Goal was erased: goal=%+v err=%v", goal, err)
+	}
+	if sessionID, err := service.store.LiveSessionID(ctx); err != nil || sessionID != "room-legacy" {
+		t.Fatalf("legacy room adoption=%q err=%v", sessionID, err)
 	}
 }
 

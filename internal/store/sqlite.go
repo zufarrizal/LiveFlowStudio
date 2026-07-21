@@ -235,6 +235,25 @@ func (s *Store) SaveSetupSettings(ctx context.Context, settings domain.SetupSett
 	return settings, err
 }
 
+func (s *Store) LiveSessionID(ctx context.Context) (string, error) {
+	var sessionID string
+	err := s.db.QueryRowContext(ctx, `SELECT value FROM account_settings WHERE owner_id=? AND key='live_session_id'`, s.presetOwnerID()).Scan(&sessionID)
+	if errors.Is(err, sql.ErrNoRows) {
+		return "", nil
+	}
+	return strings.TrimSpace(sessionID), err
+}
+
+func (s *Store) SaveLiveSessionID(ctx context.Context, sessionID string) error {
+	sessionID = strings.TrimSpace(sessionID)
+	if sessionID == "" {
+		_, err := s.db.ExecContext(ctx, `DELETE FROM account_settings WHERE owner_id=? AND key='live_session_id'`, s.presetOwnerID())
+		return err
+	}
+	_, err := s.db.ExecContext(ctx, `INSERT INTO account_settings(owner_id,key,value,updated_at) VALUES(?,'live_session_id',?,?) ON CONFLICT(owner_id,key) DO UPDATE SET value=excluded.value,updated_at=excluded.updated_at`, s.presetOwnerID(), sessionID, stamp(time.Now()))
+	return err
+}
+
 func (s *Store) ListActions(ctx context.Context) ([]domain.Action, error) {
 	presetID, err := s.activePresetID(ctx)
 	if err != nil {
