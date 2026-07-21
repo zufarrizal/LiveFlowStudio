@@ -22,7 +22,7 @@ import (
 	"github.com/gorilla/websocket"
 )
 
-func newTestService(t *testing.T, emit func(string, interface{}), configure func(*Options)) *Service {
+func openTestService(t *testing.T, emit func(string, interface{}), configure func(*Options)) *Service {
 	t.Helper()
 	options := Options{
 		DatabasePath:   filepath.Join(t.TempDir(), "runtime.db"),
@@ -35,6 +35,19 @@ func newTestService(t *testing.T, emit func(string, interface{}), configure func
 	if err != nil {
 		t.Fatal(err)
 	}
+	return service
+}
+
+func openTestServiceAt(t *testing.T, databasePath string) *Service {
+	t.Helper()
+	return openTestService(t, nil, func(options *Options) {
+		options.DatabasePath = databasePath
+	})
+}
+
+func newTestService(t *testing.T, emit func(string, interface{}), configure func(*Options)) *Service {
+	t.Helper()
+	service := openTestService(t, emit, configure)
 	t.Cleanup(func() {
 		if err := service.Close(); err != nil {
 			t.Errorf("close test service: %v", err)
@@ -274,10 +287,7 @@ func TestSupabaseAuthAssignmentLocksSetupUsername(t *testing.T) {
 
 func TestGoalProgressFromSimulatorAndActionPersistsInSQLite(t *testing.T) {
 	databasePath := filepath.Join(t.TempDir(), "goals.db")
-	service, err := NewWithOptions(context.Background(), nil, Options{DatabasePath: databasePath, OverlayAddress: "127.0.0.1:0"})
-	if err != nil {
-		t.Fatal(err)
-	}
+	service := openTestServiceAt(t, databasePath)
 	authorizeServiceForTest(t, service)
 
 	if err := service.Simulate(domain.TriggerLikes, "23"); err != nil {
@@ -315,10 +325,7 @@ likesUpdated:
 		t.Fatal(err)
 	}
 
-	reopened, err := NewWithOptions(context.Background(), nil, Options{DatabasePath: databasePath, OverlayAddress: "127.0.0.1:0"})
-	if err != nil {
-		t.Fatal(err)
-	}
+	reopened := openTestServiceAt(t, databasePath)
 	defer reopened.Close()
 	goals, err := reopened.ListGoals(context.Background())
 	if err != nil {
@@ -722,10 +729,7 @@ func TestAudioEffectPublishesPlaybackToDesktopApp(t *testing.T) {
 
 func TestAlertDefaultsArePersistedForSimulatorJobs(t *testing.T) {
 	databasePath := filepath.Join(t.TempDir(), "alert.db")
-	service, err := NewWithOptions(context.Background(), nil, Options{DatabasePath: databasePath, OverlayAddress: "127.0.0.1:0"})
-	if err != nil {
-		t.Fatal(err)
-	}
+	service := openTestServiceAt(t, databasePath)
 	saved, err := service.SaveAction(context.Background(), domain.Action{
 		Name: "Saved Alert", Enabled: true, Effects: []domain.EffectType{domain.EffectAlert},
 		Screen: 1, Duration: 1, Volume: 100,
@@ -741,10 +745,7 @@ func TestAlertDefaultsArePersistedForSimulatorJobs(t *testing.T) {
 	if err := service.Close(); err != nil {
 		t.Fatal(err)
 	}
-	reopened, err := NewWithOptions(context.Background(), nil, Options{DatabasePath: databasePath, OverlayAddress: "127.0.0.1:0"})
-	if err != nil {
-		t.Fatal(err)
-	}
+	reopened := openTestServiceAt(t, databasePath)
 	defer reopened.Close()
 	actions, err := reopened.ListActions(context.Background())
 	if err != nil {
@@ -1349,10 +1350,7 @@ func TestImportSettingsAcrossAccountsPreservesTargetIdentityAndRemapsIDs(t *test
 
 func TestEventCatalogStaysInMemory(t *testing.T) {
 	databasePath := filepath.Join(t.TempDir(), "catalog.db")
-	service, err := NewWithOptions(context.Background(), nil, Options{DatabasePath: databasePath, OverlayAddress: "127.0.0.1:0"})
-	if err != nil {
-		t.Fatal(err)
-	}
+	service := openTestServiceAt(t, databasePath)
 	service.observeCatalog(domain.NormalizedEvent{SessionID: "room-1", Trigger: domain.TriggerGiftSpecific, GiftID: 5655, GiftName: "Rose", GiftCoins: 1})
 	service.observeCatalog(domain.NormalizedEvent{SessionID: "room-1", Trigger: domain.TriggerSubscriberEmote, EmoteID: "wave"})
 	service.observeCatalog(domain.NormalizedEvent{SessionID: "room-1", Trigger: domain.TriggerFanSticker, EmoteID: "fan-1"})
@@ -1364,10 +1362,7 @@ func TestEventCatalogStaysInMemory(t *testing.T) {
 		t.Fatal(err)
 	}
 
-	reopened, err := NewWithOptions(context.Background(), nil, Options{DatabasePath: databasePath, OverlayAddress: "127.0.0.1:0"})
-	if err != nil {
-		t.Fatal(err)
-	}
+	reopened := openTestServiceAt(t, databasePath)
 	defer reopened.Close()
 	loaded := reopened.EventCatalog()
 	if len(loaded.Gifts) != 0 || len(loaded.SubscriberEmotes) != 0 || len(loaded.FanStickers) != 0 {
@@ -1386,10 +1381,7 @@ func TestRefreshEventCatalogRequiresUsernameSavedOnSetup(t *testing.T) {
 
 func TestActionsAndEventsPersistAcrossServiceRestart(t *testing.T) {
 	databasePath := filepath.Join(t.TempDir(), "configuration.db")
-	service, err := NewWithOptions(context.Background(), nil, Options{DatabasePath: databasePath, OverlayAddress: "127.0.0.1:0"})
-	if err != nil {
-		t.Fatal(err)
-	}
+	service := openTestServiceAt(t, databasePath)
 	action, err := service.SaveAction(context.Background(), domain.Action{
 		Name: "Persistent Alert", Enabled: true, Effects: []domain.EffectType{domain.EffectAlert},
 		Screen: 1, Duration: 5, Volume: 100,
@@ -1408,10 +1400,7 @@ func TestActionsAndEventsPersistAcrossServiceRestart(t *testing.T) {
 		t.Fatal(err)
 	}
 
-	reopened, err := NewWithOptions(context.Background(), nil, Options{DatabasePath: databasePath, OverlayAddress: "127.0.0.1:0"})
-	if err != nil {
-		t.Fatal(err)
-	}
+	reopened := openTestServiceAt(t, databasePath)
 	defer reopened.Close()
 	actions, err := reopened.ListActions(context.Background())
 	if err != nil {
@@ -1433,10 +1422,7 @@ func TestPictureActionCopiesFileAndPersistsAssetSettings(t *testing.T) {
 		t.Fatal(err)
 	}
 	databasePath := filepath.Join(directory, "picture.db")
-	service, err := NewWithOptions(context.Background(), nil, Options{DatabasePath: databasePath, OverlayAddress: "127.0.0.1:0"})
-	if err != nil {
-		t.Fatal(err)
-	}
+	service := openTestServiceAt(t, databasePath)
 	saved, err := service.SaveAction(context.Background(), domain.Action{
 		Name: "Persistent Picture", Enabled: true, Effects: []domain.EffectType{domain.EffectPicture},
 		Screen: 1, Duration: 5, Volume: 100,
@@ -1459,10 +1445,7 @@ func TestPictureActionCopiesFileAndPersistsAssetSettings(t *testing.T) {
 		t.Fatal(err)
 	}
 
-	reopened, err := NewWithOptions(context.Background(), nil, Options{DatabasePath: databasePath, OverlayAddress: "127.0.0.1:0"})
-	if err != nil {
-		t.Fatal(err)
-	}
+	reopened := openTestServiceAt(t, databasePath)
 	defer reopened.Close()
 	actions, err := reopened.ListActions(context.Background())
 	if err != nil {
@@ -1480,10 +1463,7 @@ func TestVideoActionCopiesFileAndPersistsAssetSettings(t *testing.T) {
 		t.Fatal(err)
 	}
 	databasePath := filepath.Join(directory, "video.db")
-	service, err := NewWithOptions(context.Background(), nil, Options{DatabasePath: databasePath, OverlayAddress: "127.0.0.1:0"})
-	if err != nil {
-		t.Fatal(err)
-	}
+	service := openTestServiceAt(t, databasePath)
 	saved, err := service.SaveAction(context.Background(), domain.Action{
 		Name: "Persistent Video", Enabled: true, Effects: []domain.EffectType{domain.EffectVideo},
 		Screen: 1, Duration: 5, Volume: 100,
@@ -1506,10 +1486,7 @@ func TestVideoActionCopiesFileAndPersistsAssetSettings(t *testing.T) {
 		t.Fatal(err)
 	}
 
-	reopened, err := NewWithOptions(context.Background(), nil, Options{DatabasePath: databasePath, OverlayAddress: "127.0.0.1:0"})
-	if err != nil {
-		t.Fatal(err)
-	}
+	reopened := openTestServiceAt(t, databasePath)
 	defer reopened.Close()
 	actions, err := reopened.ListActions(context.Background())
 	if err != nil {
