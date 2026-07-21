@@ -24,6 +24,8 @@ type RoomInfo struct {
 	Title     string
 	Viewers   int64
 	Likes     int64
+	Shares    int64
+	Follows   int64
 	TotalUser int64
 	StreamURL *StreamURLs
 }
@@ -252,12 +254,16 @@ func FetchRoomInfo(roomID string, timeout time.Duration, cookies string, languag
 	var raw struct {
 		StatusCode int64 `json:"status_code"`
 		Data       struct {
-			Title     string `json:"title"`
-			LikeCount int64  `json:"like_count"`
-			UserCount int64  `json:"user_count"`
-			Stats     struct {
-				LikeCount int64 `json:"like_count"`
-				TotalUser int64 `json:"total_user"`
+			Title       string `json:"title"`
+			LikeCount   int64  `json:"like_count"`
+			ShareCount  int64  `json:"share_count"`
+			FollowCount int64  `json:"follow_count"`
+			UserCount   int64  `json:"user_count"`
+			Stats       struct {
+				LikeCount   int64 `json:"like_count"`
+				ShareCount  int64 `json:"share_count"`
+				FollowCount int64 `json:"follow_count"`
+				TotalUser   int64 `json:"total_user"`
 			} `json:"stats"`
 			StreamURL json.RawMessage `json:"stream_url"`
 		} `json:"data"`
@@ -275,7 +281,9 @@ func FetchRoomInfo(roomID string, timeout time.Duration, cookies string, languag
 
 	info := &RoomInfo{
 		Title:     raw.Data.Title,
-		Likes:     roomLikeCount(raw.Data.LikeCount, raw.Data.Stats.LikeCount),
+		Likes:     roomStatCount(raw.Data.LikeCount, raw.Data.Stats.LikeCount),
+		Shares:    roomStatCount(raw.Data.ShareCount, raw.Data.Stats.ShareCount),
+		Follows:   roomStatCount(raw.Data.FollowCount, raw.Data.Stats.FollowCount),
 		Viewers:   raw.Data.UserCount,
 		TotalUser: raw.Data.Stats.TotalUser,
 	}
@@ -286,7 +294,7 @@ func FetchRoomInfo(roomID string, timeout time.Duration, cookies string, languag
 	return info, nil
 }
 
-func roomLikeCount(direct, stats int64) int64 {
+func roomStatCount(direct, stats int64) int64 {
 	if direct > stats {
 		return direct
 	}

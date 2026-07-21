@@ -69,7 +69,7 @@ func TestEmitRoomSnapshotRetriesTransientFailure(t *testing.T) {
 		if attempts == 1 {
 			return nil, errors.New("temporary TikTok response")
 		}
-		return &livehttp.RoomInfo{Likes: 12_345, Viewers: 67}, nil
+		return &livehttp.RoomInfo{Likes: 12_345, Shares: 89, Follows: 45, Viewers: 67}, nil
 	}
 
 	emitRoomSnapshotWithRetry(context.Background(), "room-1", out, fetch, []time.Duration{0, 0})
@@ -78,7 +78,7 @@ func TestEmitRoomSnapshotRetriesTransientFailure(t *testing.T) {
 		t.Fatalf("snapshot attempts=%d, want 2", attempts)
 	}
 	event := <-out
-	if event.SessionID != "room-1" || event.Trigger != domain.TriggerViewerCount || event.LikeTotal != 12_345 || event.ViewerCount != 67 {
+	if event.SessionID != "room-1" || event.Trigger != domain.TriggerViewerCount || event.LikeTotal != 12_345 || event.ShareTotal != 89 || event.FollowTotal != 45 || event.ViewerCount != 67 {
 		t.Fatalf("unexpected room snapshot: %+v", event)
 	}
 }

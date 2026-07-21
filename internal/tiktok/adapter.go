@@ -321,7 +321,8 @@ func emitRoomSnapshotWithRetry(ctx context.Context, roomID string, out chan<- do
 		}
 		event := domain.NormalizedEvent{
 			SessionID: roomID, ReceivedAt: time.Now().UTC(), Trigger: domain.TriggerViewerCount,
-			LikeTotal: max(int64(0), info.Likes), ViewerCount: int(max(int64(0), info.Viewers)),
+			LikeTotal: max(int64(0), info.Likes), ShareTotal: max(int64(0), info.Shares), FollowTotal: max(int64(0), info.Follows),
+			ViewerCount: int(max(int64(0), info.Viewers)),
 		}
 		select {
 		case out <- event:

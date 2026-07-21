@@ -412,6 +412,32 @@ func TestGoalProgressTracksNormalizedLiveEvents(t *testing.T) {
 	}
 }
 
+func TestRoomSnapshotSynchronizesEveryAvailableActiveGoal(t *testing.T) {
+	service := newTestService(t, nil, nil)
+	service.processGoalEvent(domain.NormalizedEvent{
+		Trigger: domain.TriggerViewerCount, LikeTotal: 12_345, ShareTotal: 89, FollowTotal: 45, ViewerCount: 67,
+	})
+
+	want := map[domain.GoalMetric]int64{
+		domain.GoalLikes: 12_345, domain.GoalShares: 89, domain.GoalFollows: 45, domain.GoalViewers: 67,
+	}
+	goals, err := service.store.ListGoals(context.Background())
+	if err != nil {
+		t.Fatal(err)
+	}
+	for _, goal := range goals {
+		if value, ok := want[goal.Metric]; ok {
+			if goal.Current != value {
+				t.Fatalf("snapshot goal %s current=%d, want %d", goal.Metric, goal.Current, value)
+			}
+			delete(want, goal.Metric)
+		}
+	}
+	if len(want) != 0 {
+		t.Fatalf("room snapshot did not update metrics: %+v", want)
+	}
+}
+
 func TestLikeGoalInitialTotalCatchesUpWithoutReplayingHistoricalMilestones(t *testing.T) {
 	service := newTestService(t, nil, nil)
 	goal, err := service.store.Goal(context.Background(), domain.GoalLikes)

@@ -1213,6 +1213,12 @@ func (s *Service) processGoalEvent(event domain.NormalizedEvent) {
 		if event.LikeTotal > 0 {
 			s.adjustGoalFromEvent(s.ctx, domain.GoalLikes, s.goalTotalOperation(domain.GoalLikes), event.LikeTotal, event)
 		}
+		if event.ShareTotal > 0 {
+			s.adjustGoalFromEvent(s.ctx, domain.GoalShares, s.goalTotalOperation(domain.GoalShares), event.ShareTotal, event)
+		}
+		if event.FollowTotal > 0 {
+			s.adjustGoalFromEvent(s.ctx, domain.GoalFollows, s.goalTotalOperation(domain.GoalFollows), event.FollowTotal, event)
+		}
 		if event.ViewerCount >= 0 {
 			s.adjustGoalFromEvent(s.ctx, domain.GoalViewers, s.goalTotalOperation(domain.GoalViewers), int64(event.ViewerCount), event)
 		}
