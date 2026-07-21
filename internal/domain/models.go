@@ -522,14 +522,26 @@ const (
 )
 
 type ActionExecutionItem struct {
-	JobID      string                `json:"jobId"`
-	ActionID   string                `json:"actionId"`
-	ActionName string                `json:"actionName"`
-	Status     ActionExecutionStatus `json:"status"`
-	Target     string                `json:"target"`
-	Detail     string                `json:"detail"`
-	CreatedAt  time.Time             `json:"createdAt"`
-	UpdatedAt  time.Time             `json:"updatedAt"`
+	JobID       string                `json:"jobId"`
+	ActionID    string                `json:"actionId"`
+	ActionName  string                `json:"actionName"`
+	Status      ActionExecutionStatus `json:"status"`
+	Target      string                `json:"target"`
+	Detail      string                `json:"detail"`
+	EffectTypes []EffectType          `json:"effectTypes"`
+	CreatedAt   time.Time             `json:"createdAt"`
+	UpdatedAt   time.Time             `json:"updatedAt"`
+}
+
+type ActionEffectExecutionItem struct {
+	JobID       string                `json:"jobId"`
+	EffectIndex int                   `json:"effectIndex"`
+	Effect      EffectType            `json:"effect"`
+	Label       string                `json:"label"`
+	Status      ActionExecutionStatus `json:"status"`
+	Target      string                `json:"target"`
+	Detail      string                `json:"detail"`
+	UpdatedAt   time.Time             `json:"updatedAt"`
 }
 
 type MonitorItem struct {

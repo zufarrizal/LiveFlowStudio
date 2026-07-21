@@ -13,6 +13,7 @@ import {LoginPage} from './components/LoginPage';
 import {Modal} from './components/Modal';
 import {ToastStack} from './components/ToastStack';
 import {audienceLabels, triggerIcons, triggerLabels} from './domain/eventDefinitions';
+import {actionEffectDefinitions} from './domain/actionEffects';
 import {useTikTokCatalog, type TikTokCatalogController} from './hooks/useTikTokCatalog';
 import {useToasts} from './hooks/useToasts';
 import {copyToClipboard} from './lib/clipboard';
@@ -20,7 +21,7 @@ import {hasWailsRuntime} from './lib/wailsRuntime';
 import {SetupPage} from './pages/SetupPage';
 import {SupportPage} from './pages/SupportPage';
 import {initialScreens, initialTimers} from './mockData';
-import type {ActionExecutionItem, ActionExecutionStatus, ActionItem, ActionPreset, AudienceType, AuthState, EffectType, EventRule, OverlayScreen, SetupSettings, TikTokAuditEvent, TikTokEventCatalog, TimerRule, TriggerType} from './types';
+import type {ActionEffectExecutionItem, ActionExecutionItem, ActionExecutionStatus, ActionItem, ActionPreset, AudienceType, AuthState, EffectType, EventRule, OverlayScreen, SetupSettings, TikTokAuditEvent, TikTokEventCatalog, TimerRule, TriggerType} from './types';
 import {usesOverlayScreen} from './types';
 import {productionUI} from './productionFeatures';
 import {
@@ -130,6 +131,28 @@ const executionStatusRank: Record<ActionExecutionStatus, number> = {
   cancelled: 2,
 };
 
+type ActionExecutionView = ActionExecutionItem & {effects: ActionEffectExecutionItem[]};
+const actionEffectLabels = new Map(actionEffectDefinitions.map((definition) => [definition.id, definition.label]));
+const terminalExecutionStatuses = new Set<ActionExecutionStatus>(['success', 'failed', 'cancelled']);
+
+const reconcileEffectResults = (item: ActionExecutionItem, previous: ActionEffectExecutionItem[]): ActionEffectExecutionItem[] =>
+  (item.effectTypes || []).map((effect, effectIndex) => {
+    const existing = previous.find((result) => result.effectIndex === effectIndex);
+    if (existing && (terminalExecutionStatuses.has(existing.status) || !terminalExecutionStatuses.has(item.status))) return existing;
+    const success = item.status === 'success';
+    const cancelled = item.status === 'failed' || item.status === 'cancelled';
+    return {
+      jobId: item.jobId,
+      effectIndex,
+      effect,
+      label: actionEffectLabels.get(effect) || effect,
+      status: success ? 'success' : cancelled ? 'cancelled' : 'queued',
+      target: item.target,
+      detail: success ? 'Effect completed' : cancelled ? 'Effect was not executed' : 'Waiting to run',
+      updatedAt: item.updatedAt,
+    };
+  });
+
 const duplicateActionName = (name: string, actions: ActionItem[]): string => {
   const usedNames = new Set(actions.map((action) => action.name.trim().toLocaleLowerCase()));
   for (let copyNumber = 1; copyNumber < 10000; copyNumber += 1) {
@@ -140,7 +163,7 @@ const duplicateActionName = (name: string, actions: ActionItem[]): string => {
   return `${name.trim().slice(0, 89).trimEnd()} (Duplicate)`;
 };
 
-function ActionsEventsPage({auditEvents, executionItems, notify, tiktokCatalog}: {auditEvents: TikTokAuditEvent[]; executionItems: ActionExecutionItem[]; notify: (title: string, detail: string) => void; tiktokCatalog: TikTokCatalogController}) {
+function ActionsEventsPage({auditEvents, executionItems, notify, tiktokCatalog}: {auditEvents: TikTokAuditEvent[]; executionItems: ActionExecutionView[]; notify: (title: string, detail: string) => void; tiktokCatalog: TikTokCatalogController}) {
   const [enabled, setEnabled] = useState(true);
   const [presets, setPresets] = useState<ActionPreset[]>([]);
   const [presetBusy, setPresetBusy] = useState(false);
@@ -598,7 +621,10 @@ function ActionsEventsPage({auditEvents, executionItems, notify, tiktokCatalog}:
                 <td><span className="execution-action">{item.actionName || item.actionId || 'Action'}</span></td>
                 <td>{item.target || 'Local PC'}</td>
                 <td><span className={`execution-status ${item.status}`}><span/>{executionStatusLabels[item.status]}</span></td>
-                <td><span className="execution-detail" title={item.detail}>{item.detail || '--'}</span></td>
+                <td>{item.effects.length > 0 ? <div className="execution-effects">{item.effects.map((effect) => <div className="execution-effect" key={`${item.jobId}:${effect.effectIndex}`}>
+                  <span className={`execution-effect-status ${effect.status}`} title={executionStatusLabels[effect.status]}><span/></span>
+                  <span className="execution-effect-copy"><strong>{effect.label}</strong><small title={effect.detail}>{effect.target} · {effect.detail}</small></span>
+                </div>)}</div> : <span className="execution-detail" title={item.detail}>{item.detail || '--'}</span>}</td>
               </tr>)}</tbody>
             </table>
             {!executionItems.length && <div className="grid-empty audit-empty">Waiting for an Event to trigger an Action...</div>}
@@ -639,7 +665,7 @@ function App() {
   const {toasts, notify, dismiss: dismissToast} = useToasts();
   const [profile, setProfile] = useState<ShellProfile>({username: '', nickname: '', avatarUrl: ''});
   const [auditEvents, setAuditEvents] = useState<TikTokAuditEvent[]>([]);
-  const [executionItems, setExecutionItems] = useState<ActionExecutionItem[]>([]);
+  const [executionItems, setExecutionItems] = useState<ActionExecutionView[]>([]);
   const activeAudio = useRef<Set<HTMLAudioElement>>(new Set());
   const profileRequest = useRef(0);
 
@@ -736,10 +762,22 @@ function App() {
       setExecutionItems((current) => {
         const existing = current.find((entry) => entry.jobId === item.jobId);
         if (existing && executionStatusRank[existing.status] > executionStatusRank[item.status]) return current;
-        return [item, ...current.filter((entry) => entry.jobId !== item.jobId)].slice(0, 15);
+        const updated: ActionExecutionView = {...item, effects: reconcileEffectResults(item, existing?.effects || [])};
+        return [updated, ...current.filter((entry) => entry.jobId !== item.jobId)].slice(0, 15);
       });
     });
-    return () => { cancelAudit(); cancelExecution(); };
+    const cancelEffectExecution = EventsOn('action.effect.execution', (item: ActionEffectExecutionItem) => {
+      if (!item?.jobId || !executionStatusLabels[item.status]) return;
+      setExecutionItems((current) => current.map((entry) => {
+        if (entry.jobId !== item.jobId) return entry;
+        const existing = entry.effects.find((effect) => effect.effectIndex === item.effectIndex);
+        if (existing && executionStatusRank[existing.status] > executionStatusRank[item.status]) return entry;
+        const effects = [...entry.effects.filter((effect) => effect.effectIndex !== item.effectIndex), item]
+          .sort((left, right) => left.effectIndex - right.effectIndex);
+        return {...entry, effects, updatedAt: item.updatedAt};
+      }));
+    });
+    return () => { cancelAudit(); cancelExecution(); cancelEffectExecution(); };
   }, [desktopRuntime]);
 
   const toggleLive = useCallback(async () => {

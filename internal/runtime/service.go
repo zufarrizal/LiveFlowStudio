@@ -273,6 +273,7 @@ func NewWithOptions(parent context.Context, emit EmitFunc, options Options) (*Se
 	s.monitor.Add("overlay", "Local media server ready", "http://"+s.overlay.Address(), "success")
 	s.engine = engine.New(repo, s, s.monitor, tiktok.Capabilities())
 	s.engine.SetEffectExecutor(s.executeEffects)
+	s.engine.SetEffectObserver(s.publishActionEffect)
 	s.actionDispatcher = newActionDispatcher(s.ctx, defaultActionDispatchLimit, defaultActionConcurrency, s.executeDispatchedAction, s.actionExecutionTargets, func(item domain.ActionExecutionItem) {
 		s.publish("action.execution", item)
 	}, s.monitor)
@@ -2494,6 +2495,79 @@ func (s *Service) TestMinecraftConnection(ctx context.Context, address string, p
 }
 
 func (s *Service) executeEffects(ctx context.Context, job domain.ExecutionJob) error {
+	var failures []error
+	for index, effect := range job.Effects {
+		if domain.IsOverlayEffect(effect) {
+			continue
+		}
+		if err := ctx.Err(); err != nil {
+			s.publishActionEffect(job, index, effect, domain.ActionExecutionCancelled, "Execution was cancelled")
+			failures = append(failures, err)
+			break
+		}
+		if !isSupportedLocalEffect(effect) {
+			err := fmt.Errorf("effect %q is not available in this release", effect)
+			s.publishActionEffect(job, index, effect, domain.ActionExecutionFailed, err.Error())
+			failures = append(failures, err)
+			continue
+		}
+
+		s.publishActionEffect(job, index, effect, domain.ActionExecutionRunning, "Effect is running")
+		effectJob := job
+		effectJob.Effects = []domain.EffectType{effect}
+		err := s.executeSingleEffect(ctx, effectJob)
+		if err != nil {
+			status := domain.ActionExecutionFailed
+			if errors.Is(err, context.Canceled) {
+				status = domain.ActionExecutionCancelled
+			}
+			s.publishActionEffect(job, index, effect, status, err.Error())
+			failures = append(failures, fmt.Errorf("%s: %w", actionEffectLabel(effect), err))
+			continue
+		}
+		s.publishActionEffect(job, index, effect, domain.ActionExecutionSuccess, actionEffectSuccessDetail(effect))
+	}
+	return errors.Join(failures...)
+}
+
+func (s *Service) publishActionEffect(job domain.ExecutionJob, index int, effect domain.EffectType, status domain.ActionExecutionStatus, detail string) {
+	s.publish("action.effect.execution", domain.ActionEffectExecutionItem{
+		JobID:       job.ID,
+		EffectIndex: index,
+		Effect:      effect,
+		Label:       actionEffectLabel(effect),
+		Status:      status,
+		Target:      actionEffectTargetLabel(job, effect),
+		Detail:      detail,
+		UpdatedAt:   time.Now().UTC(),
+	})
+}
+
+func isSupportedLocalEffect(effect domain.EffectType) bool {
+	switch effect {
+	case domain.EffectAudio, domain.EffectMinecraft, domain.EffectKeystroke, domain.EffectGoal:
+		return true
+	default:
+		return false
+	}
+}
+
+func actionEffectSuccessDetail(effect domain.EffectType) string {
+	switch effect {
+	case domain.EffectAudio:
+		return "Playback requested in the app"
+	case domain.EffectMinecraft:
+		return "Minecraft command execution completed"
+	case domain.EffectKeystroke:
+		return "Keystroke simulation completed"
+	case domain.EffectGoal:
+		return "Goal update completed"
+	default:
+		return "Effect completed"
+	}
+}
+
+func (s *Service) executeSingleEffect(ctx context.Context, job domain.ExecutionJob) error {
 	for _, effect := range job.Effects {
 		switch effect {
 		case domain.EffectAudio:

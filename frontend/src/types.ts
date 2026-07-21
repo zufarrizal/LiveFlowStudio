@@ -159,7 +159,19 @@ export type ActionExecutionItem = {
   status: ActionExecutionStatus;
   target: string;
   detail: string;
+  effectTypes: EffectType[];
   createdAt: string;
+  updatedAt: string;
+};
+
+export type ActionEffectExecutionItem = {
+  jobId: string;
+  effectIndex: number;
+  effect: EffectType;
+  label: string;
+  status: ActionExecutionStatus;
+  target: string;
+  detail: string;
   updatedAt: string;
 };
 

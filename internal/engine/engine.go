@@ -2,6 +2,7 @@ package engine
 
 import (
 	"context"
+	"errors"
 	"fmt"
 	"math/rand"
 	"strconv"
@@ -27,6 +28,7 @@ type Monitor interface {
 }
 
 type EffectExecutor func(context.Context, domain.ExecutionJob) error
+type EffectObserver func(domain.ExecutionJob, int, domain.EffectType, domain.ActionExecutionStatus, string)
 type JobDispatcher func(context.Context, domain.ExecutionJob) error
 
 type Engine struct {
@@ -47,6 +49,7 @@ type Engine struct {
 	userCooldown     map[string]time.Time
 	activeGiftCombos map[string]struct{}
 	effectExecutor   EffectExecutor
+	effectObserver   EffectObserver
 	jobDispatcher    JobDispatcher
 }
 
@@ -82,6 +85,11 @@ func (e *Engine) SetEnabled(enabled bool) { e.mu.Lock(); e.enabled = enabled; e.
 func (e *Engine) SetEffectExecutor(executor EffectExecutor) {
 	e.mu.Lock()
 	e.effectExecutor = executor
+	e.mu.Unlock()
+}
+func (e *Engine) SetEffectObserver(observer EffectObserver) {
+	e.mu.Lock()
+	e.effectObserver = observer
 	e.mu.Unlock()
 }
 func (e *Engine) SetJobDispatcher(dispatcher JobDispatcher) {
@@ -450,19 +458,45 @@ func (e *Engine) executeActionOnce(ctx context.Context, action domain.Action, ev
 func (e *Engine) ExecuteJob(ctx context.Context, job domain.ExecutionJob) error {
 	e.mu.RLock()
 	executor := e.effectExecutor
+	observer := e.effectObserver
 	e.mu.RUnlock()
+	report := func(index int, effect domain.EffectType, status domain.ActionExecutionStatus, detail string) {
+		if observer != nil {
+			observer(job, index, effect, status, detail)
+		}
+	}
+	var failures []error
 	overlayEffects := domain.OverlayEffects(job.Effects)
 	if len(overlayEffects) > 0 {
+		for index, effect := range job.Effects {
+			if domain.IsOverlayEffect(effect) {
+				report(index, effect, domain.ActionExecutionRunning, "Sending effect to overlay")
+			}
+		}
 		overlayJob := job
 		overlayJob.Effects = overlayEffects
 		if err := e.overlay.Enqueue(overlayJob); err != nil {
-			return fmt.Errorf("overlay: %w", err)
+			for index, effect := range job.Effects {
+				if domain.IsOverlayEffect(effect) {
+					report(index, effect, domain.ActionExecutionFailed, err.Error())
+				}
+			}
+			failures = append(failures, fmt.Errorf("overlay: %w", err))
+		} else {
+			for index, effect := range job.Effects {
+				if domain.IsOverlayEffect(effect) {
+					report(index, effect, domain.ActionExecutionSuccess, "Effect accepted by overlay")
+				}
+			}
 		}
 	}
 	if executor != nil {
 		if err := executor(ctx, job); err != nil {
-			return err
+			failures = append(failures, err)
 		}
+	}
+	if len(failures) > 0 {
+		return errors.Join(failures...)
 	}
 	e.monitor.Add("action", "Action executed", job.Name, "success")
 	return nil

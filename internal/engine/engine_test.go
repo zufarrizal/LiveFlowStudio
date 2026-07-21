@@ -2,6 +2,7 @@ package engine
 
 import (
 	"context"
+	"errors"
 	"reflect"
 	"sync"
 	"testing"
@@ -23,13 +24,14 @@ func (f *fakeRepo) ListEventRules(context.Context) ([]domain.EventRule, error) {
 type fakeOverlay struct {
 	mu   sync.Mutex
 	jobs []domain.ExecutionJob
+	err  error
 }
 
 func (f *fakeOverlay) Enqueue(job domain.ExecutionJob) error {
 	f.mu.Lock()
 	f.jobs = append(f.jobs, job)
 	f.mu.Unlock()
-	return nil
+	return f.err
 }
 func (f *fakeOverlay) count() int { f.mu.Lock(); defer f.mu.Unlock(); return len(f.jobs) }
 func (f *fakeOverlay) first() domain.ExecutionJob {
@@ -139,6 +141,39 @@ func TestConfiguredDispatcherDefersJobExecution(t *testing.T) {
 	}
 	if executed != 1 {
 		t.Fatalf("queued job executions=%d, want 1", executed)
+	}
+}
+
+func TestExecuteJobReportsOverlayFailureAndStillRunsLocalEffects(t *testing.T) {
+	overlayErr := errors.New("overlay unavailable")
+	output := &fakeOverlay{err: overlayErr}
+	engine := New(&fakeRepo{}, output, fakeMonitor{}, nil)
+	localExecutions := 0
+	engine.SetEffectExecutor(func(context.Context, domain.ExecutionJob) error {
+		localExecutions++
+		return nil
+	})
+	var updates []domain.ActionEffectExecutionItem
+	engine.SetEffectObserver(func(job domain.ExecutionJob, index int, effect domain.EffectType, status domain.ActionExecutionStatus, detail string) {
+		updates = append(updates, domain.ActionEffectExecutionItem{JobID: job.ID, EffectIndex: index, Effect: effect, Status: status, Detail: detail})
+	})
+
+	job := domain.ExecutionJob{ID: "mixed-job", Effects: []domain.EffectType{domain.EffectAlert, domain.EffectAudio}}
+	err := engine.ExecuteJob(context.Background(), job)
+	if !errors.Is(err, overlayErr) {
+		t.Fatalf("error=%v, want overlay failure", err)
+	}
+	if localExecutions != 1 {
+		t.Fatalf("local executions=%d, want 1", localExecutions)
+	}
+	wantStatuses := []domain.ActionExecutionStatus{domain.ActionExecutionRunning, domain.ActionExecutionFailed}
+	if len(updates) != len(wantStatuses) {
+		t.Fatalf("overlay updates=%+v", updates)
+	}
+	for index, want := range wantStatuses {
+		if updates[index].EffectIndex != 0 || updates[index].Effect != domain.EffectAlert || updates[index].Status != want {
+			t.Fatalf("update %d=%+v, want status %q", index, updates[index], want)
+		}
 	}
 }
 

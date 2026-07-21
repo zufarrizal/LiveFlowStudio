@@ -244,14 +244,15 @@ func (d *actionDispatcher) report(job domain.ExecutionJob, status domain.ActionE
 		createdAt = time.Now().UTC()
 	}
 	d.observe(domain.ActionExecutionItem{
-		JobID:      job.ID,
-		ActionID:   job.ActionID,
-		ActionName: job.Name,
-		Status:     status,
-		Target:     actionExecutionTargetLabel(job),
-		Detail:     detail,
-		CreatedAt:  createdAt,
-		UpdatedAt:  time.Now().UTC(),
+		JobID:       job.ID,
+		ActionID:    job.ActionID,
+		ActionName:  job.Name,
+		Status:      status,
+		Target:      actionExecutionTargetLabel(job),
+		Detail:      detail,
+		EffectTypes: append([]domain.EffectType(nil), job.Effects...),
+		CreatedAt:   createdAt,
+		UpdatedAt:   time.Now().UTC(),
 	})
 }
 
@@ -259,19 +260,7 @@ func actionExecutionTargetLabel(job domain.ExecutionJob) string {
 	labels := make([]string, 0, len(job.Effects))
 	seen := make(map[string]struct{}, len(job.Effects))
 	for _, effect := range job.Effects {
-		label := "Local PC"
-		switch {
-		case domain.IsOverlayEffect(effect):
-			label = "Screen " + strconv.Itoa(job.Screen)
-		case effect == domain.EffectAudio:
-			label = "Local audio"
-		case effect == domain.EffectMinecraft:
-			label = "Minecraft"
-		case effect == domain.EffectKeystroke:
-			label = "Keystroke"
-		case effect == domain.EffectGoal:
-			label = "Goal"
-		}
+		label := actionEffectTargetLabel(job, effect)
 		if _, exists := seen[label]; exists {
 			continue
 		}
@@ -282,6 +271,48 @@ func actionExecutionTargetLabel(job domain.ExecutionJob) string {
 		return "Local PC"
 	}
 	return strings.Join(labels, " + ")
+}
+
+func actionEffectTargetLabel(job domain.ExecutionJob, effect domain.EffectType) string {
+	switch {
+	case domain.IsOverlayEffect(effect):
+		return "Screen " + strconv.Itoa(job.Screen)
+	case effect == domain.EffectAudio:
+		return "Local audio"
+	case effect == domain.EffectMinecraft:
+		return "Minecraft"
+	case effect == domain.EffectKeystroke:
+		return "Keystroke"
+	case effect == domain.EffectGoal:
+		return "Goal"
+	default:
+		return "Local PC"
+	}
+}
+
+func actionEffectLabel(effect domain.EffectType) string {
+	switch effect {
+	case domain.EffectAnimation:
+		return "Show Animation"
+	case domain.EffectPicture:
+		return "Show Picture / GIF"
+	case domain.EffectAudio:
+		return "Play Audio"
+	case domain.EffectVideo:
+		return "Play Video File"
+	case domain.EffectYouTube:
+		return "Play YouTube Video"
+	case domain.EffectAlert:
+		return "Show Alert"
+	case domain.EffectMinecraft:
+		return "Minecraft Command"
+	case domain.EffectKeystroke:
+		return "Simulate Keystrokes"
+	case domain.EffectGoal:
+		return "Control Custom Goal"
+	default:
+		return string(effect)
+	}
 }
 
 func (d *actionDispatcher) releaseSlot() {
