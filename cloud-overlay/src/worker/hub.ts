@@ -1,4 +1,5 @@
-import {goalMetrics, type GoalMetric, type WidgetAppearance, type WidgetEntry, type WidgetKind, type WidgetState} from '../types';
+import {parseGoalMetric, parseScreenNumber, parseWidgetKind} from '../route-validation';
+import {widgetKindValues as allWidgetKinds, type GoalMetric, type WidgetAppearance, type WidgetEntry, type WidgetKind, type WidgetState} from '../types';
 import {parseWorkerWebSocketRoute, type WorkerWebSocketRoute} from './route';
 import {decodeMediaData, parseWorkerMediaRoute, type MediaResponseMessage, type WorkerMediaRoute} from './media';
 
@@ -25,7 +26,6 @@ type PendingMediaRequest = {resolve: (response: MediaResponseMessage | null) => 
 type MediaChunk = {message: MediaResponseMessage; bytes: Uint8Array};
 
 const maximumPictureBytes = 25 * 1024 * 1024;
-const allWidgetKinds = ['chat', 'gift-feed', 'top-gifter', 'top-liker'] as const;
 
 function jsonMessage(value: unknown): string {
   return JSON.stringify(value);
@@ -33,10 +33,6 @@ function jsonMessage(value: unknown): string {
 
 function isRecord(value: unknown): value is Record<string, unknown> {
   return value != null && typeof value === 'object' && !Array.isArray(value);
-}
-
-function validScreen(value: unknown): value is number {
-  return Number.isInteger(value) && Number(value) >= 1 && Number(value) <= 8;
 }
 
 function emptyWidgetState(streamSessionId = ''): WidgetStoredState {
@@ -55,7 +51,7 @@ function emptyWidgetState(streamSessionId = ''): WidgetStoredState {
 
 function selectedWidgetKinds(value: unknown): WidgetKind[] {
   if (!Array.isArray(value)) return [];
-  return value.filter((item): item is WidgetKind => typeof item === 'string' && allWidgetKinds.includes(item as WidgetKind));
+  return value.map(parseWidgetKind).filter((item): item is WidgetKind => item != null);
 }
 
 function normalizeWidgetState(value: WidgetStoredState | undefined, streamSessionId = ''): WidgetStoredState {
@@ -265,8 +261,9 @@ export class LiveFlowUserHub implements DurableObject {
   }
 
   private async configureWidget(value: unknown): Promise<void> {
-    if (!isRecord(value) || typeof value.kind !== 'string' || !allWidgetKinds.includes(value.kind as WidgetKind)) return;
-    const kind = value.kind as WidgetKind;
+    if (!isRecord(value)) return;
+    const kind = parseWidgetKind(value.kind);
+    if (!kind) return;
     const state = normalizeWidgetState(await this.state.storage.get<WidgetStoredState>('widgets'));
     const active = value.active !== false;
     if (state.active[kind] !== active) this.clearWidgetState(kind, state);
@@ -277,8 +274,8 @@ export class LiveFlowUserHub implements DurableObject {
   }
 
   private async testWidget(value: unknown): Promise<void> {
-    if (typeof value !== 'string' || !allWidgetKinds.includes(value as WidgetKind)) return;
-    const kind = value as WidgetKind;
+    const kind = parseWidgetKind(value);
+    if (!kind) return;
     const state = normalizeWidgetState(await this.state.storage.get<WidgetStoredState>('widgets'));
     if (!state.active[kind]) return;
     const entry: WidgetEntry = {id: crypto.randomUUID(), username: 'liveflow_test', nickname: 'LiveFlow Test', avatarUrl: ''};
@@ -346,8 +343,9 @@ export class LiveFlowUserHub implements DurableObject {
   }
 
   private async updateWidgetSnapshot(value: unknown, source: PublisherMessage): Promise<void> {
-    if (!isRecord(value) || (value.kind !== 'top-gifter' && value.kind !== 'top-liker') || !Array.isArray(value.entries)) return;
-    const kind = value.kind;
+    if (!isRecord(value) || !Array.isArray(value.entries)) return;
+    const kind = parseWidgetKind(value.kind);
+    if (kind !== 'top-gifter' && kind !== 'top-liker') return;
     const state = normalizeWidgetState(await this.state.storage.get<WidgetStoredState>('widgets'));
     if (!state.active[kind]) return;
     const ranking: Record<string, WidgetEntry> = {};
@@ -390,34 +388,35 @@ export class LiveFlowUserHub implements DurableObject {
 
   private async syncGoals(goals: unknown, source: PublisherMessage): Promise<void> {
     if (!isRecord(goals)) return;
-    for (const [metric, goal] of Object.entries(goals)) {
-      if (goalMetrics.has(metric as GoalMetric) && isRecord(goal)) {
-        await this.updateGoal(metric, goal, source);
-      }
+    for (const [metricValue, goal] of Object.entries(goals)) {
+      const metric = parseGoalMetric(metricValue);
+      if (metric && isRecord(goal)) await this.updateGoal(metric, goal, source);
     }
   }
 
   private async updateGoal(metricValue: unknown, goal: unknown, source: PublisherMessage): Promise<void> {
-    if (typeof metricValue !== 'string' || !goalMetrics.has(metricValue as GoalMetric) || !isRecord(goal)) return;
-    const metric = metricValue as GoalMetric;
+    const metric = parseGoalMetric(metricValue);
+    if (!metric || !isRecord(goal)) return;
     const metadata = orderingMetadata(source);
     await this.state.storage.put(`goal:${metric}`, {goal, ...metadata} satisfies GoalStoredState);
     this.broadcast(`goal:${metric}`, {type: 'goal.state', metric, goal, ...metadata});
   }
 
   private publishScreenJob(screenValue: unknown, job: unknown, queueLimitValue: unknown, source: PublisherMessage): void {
-    if (!validScreen(screenValue) || !isRecord(job)) return;
+    const screen = parseScreenNumber(screenValue);
+    if (screen == null || !isRecord(job)) return;
     const queueLimit = typeof queueLimitValue === 'number' && Number.isFinite(queueLimitValue)
       ? Math.max(0, Math.min(1000, Math.trunc(queueLimitValue)))
       : 20;
-    this.broadcast(`screen:${screenValue}`, {
-      type: 'overlay.job', screen: screenValue, job, queueLimit, ...orderingMetadata(source),
+    this.broadcast(`screen:${screen}`, {
+      type: 'overlay.job', screen, job, queueLimit, ...orderingMetadata(source),
     });
   }
 
   private clearScreen(screenValue: unknown, source: PublisherMessage): void {
-    if (!validScreen(screenValue)) return;
-    this.broadcast(`screen:${screenValue}`, {type: 'overlay.clear', screen: screenValue, ...orderingMetadata(source)});
+    const screen = parseScreenNumber(screenValue);
+    if (screen == null) return;
+    this.broadcast(`screen:${screen}`, {type: 'overlay.clear', screen, ...orderingMetadata(source)});
   }
 
   private broadcast(tag: string, payload: unknown): void {

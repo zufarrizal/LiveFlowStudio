@@ -87,6 +87,42 @@ describe('LiveFlow Screen status', () => {
   });
 });
 
+describe('LiveFlow publisher target validation', () => {
+  it('normalizes supported targets and ignores unsupported targets', async () => {
+    const stored = new Map<string, unknown>();
+    const messages: Record<string, Array<Record<string, unknown>>> = {screen: [], goal: [], widget: []};
+    const subscriber = (target: keyof typeof messages) => ({
+      send: (message: string) => messages[target].push(JSON.parse(message) as Record<string, unknown>),
+    });
+    const publisher = {deserializeAttachment: () => ({role: 'publisher'})};
+    const sockets: Record<string, unknown[]> = {
+      'screen:3': [subscriber('screen')], 'goal:likes': [subscriber('goal')], 'widget:chat': [subscriber('widget')],
+    };
+    const state = {
+      storage: {
+        get: (key: string) => Promise.resolve(stored.get(key)),
+        put: (key: string, value: unknown) => {stored.set(key, value); return Promise.resolve();},
+      },
+      getWebSockets: (tag: string) => sockets[tag] ?? [],
+    };
+    const hub = new LiveFlowUserHub(state as unknown as DurableObjectState);
+
+    await hub.webSocketMessage(publisher as unknown as WebSocket, JSON.stringify({type: 'overlay.job', screen: '3', job: {id: 'job-1'}}));
+    await hub.webSocketMessage(publisher as unknown as WebSocket, JSON.stringify({type: 'goal.update', metric: 'LIKES', goal: {current: 4, target: 10}}));
+    await hub.webSocketMessage(publisher as unknown as WebSocket, JSON.stringify({type: 'widget.config', widget: {kind: 'CHAT', active: true}}));
+
+    expect(messages.screen.at(-1)).toMatchObject({type: 'overlay.job', screen: 3, job: {id: 'job-1'}});
+    expect(messages.goal.at(-1)).toMatchObject({type: 'goal.state', metric: 'likes'});
+    expect(messages.widget.at(-1)).toMatchObject({type: 'widget.state', kind: 'chat', active: true});
+
+    const counts = Object.fromEntries(Object.entries(messages).map(([key, value]) => [key, value.length]));
+    await hub.webSocketMessage(publisher as unknown as WebSocket, JSON.stringify({type: 'overlay.job', screen: 9, job: {id: 'job-2'}}));
+    await hub.webSocketMessage(publisher as unknown as WebSocket, JSON.stringify({type: 'goal.update', metric: 'unknown', goal: {current: 5}}));
+    await hub.webSocketMessage(publisher as unknown as WebSocket, JSON.stringify({type: 'widget.config', widget: {kind: 'unknown', active: true}}));
+    expect(Object.fromEntries(Object.entries(messages).map(([key, value]) => [key, value.length]))).toEqual(counts);
+  });
+});
+
 describe('LiveFlow gallery widgets', () => {
   it('builds chat, gift, gifter, and liker state from transient LIVE events', async () => {
     const stored = new Map<string, unknown>();

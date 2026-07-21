@@ -21,8 +21,9 @@ export type ScreenOverlayRoute = {
   topic: string;
 };
 
-export const goalMetrics = new Set(['likes', 'shares', 'follows', 'viewers', 'coins', 'points', 'subscribers', 'custom1', 'custom2', 'custom3'] as const);
-export type GoalMetric = 'likes' | 'shares' | 'follows' | 'viewers' | 'coins' | 'points' | 'subscribers' | 'custom1' | 'custom2' | 'custom3';
+export const goalMetricValues = ['likes', 'shares', 'follows', 'viewers', 'coins', 'points', 'subscribers', 'custom1', 'custom2', 'custom3'] as const;
+export type GoalMetric = typeof goalMetricValues[number];
+export const goalMetrics = new Set<GoalMetric>(goalMetricValues);
 
 export type GoalAppearance = {
   font: string;
@@ -59,8 +60,9 @@ export type GoalOverlayRoute = {
   topic: string;
 };
 
-export const widgetKinds = new Set(['chat', 'gift-feed', 'top-gifter', 'top-liker'] as const);
-export type WidgetKind = 'chat' | 'gift-feed' | 'top-gifter' | 'top-liker';
+export const widgetKindValues = ['chat', 'gift-feed', 'top-gifter', 'top-liker'] as const;
+export type WidgetKind = typeof widgetKindValues[number];
+export const widgetKinds = new Set<WidgetKind>(widgetKindValues);
 
 export type WidgetEntry = {
   id: string;
