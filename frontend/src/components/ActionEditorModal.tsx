@@ -13,7 +13,7 @@ const effects = actionEffectDefinitions.filter((effect) => productionActionEffec
 
 const blank = (): ActionItem => ({
   id: `action-${crypto.randomUUID()}`, name: '', description: '', enabled: true, effects: [],
-  screen: 1, duration: 10, pointsAdd: 0, pointsRemove: 0, volume: 100,
+  screen: 1, duration: 10, volume: 100,
   globalCooldown: 0, userCooldown: 0, fade: true, repeatGiftCombo: false,
   skipOnNext: false, effectSettings: {},
 });
@@ -66,8 +66,6 @@ export function ActionEditorModal({action, onClose, onSave}: Props) {
         <div className="settings-title">General Action Settings</div>
         <div className="settings-form">
           <label><span>Display duration</span><span className="input-suffix"><input type="number" min="1" value={form.duration} onChange={(e) => update('duration', Number(e.target.value))}/><em>sec.</em></span></label>
-          <label className="checkbox-setting"><span>Add points</span><span><input type="checkbox" checked={form.pointsAdd > 0} onChange={(e) => update('pointsAdd', e.target.checked ? 1 : 0)}/><input type="number" min="0" value={form.pointsAdd} onChange={(e) => update('pointsAdd', Number(e.target.value))}/></span></label>
-          <label className="checkbox-setting"><span>Remove points</span><span><input type="checkbox" checked={form.pointsRemove > 0} onChange={(e) => update('pointsRemove', e.target.checked ? 1 : 0)}/><input type="number" min="0" value={form.pointsRemove} onChange={(e) => update('pointsRemove', Number(e.target.value))}/></span></label>
           <label><span>Media sound volume</span><span className="range-row"><input type="range" min="0" max="100" value={form.volume} onChange={(e) => update('volume', Number(e.target.value))}/><output>{form.volume}</output></span></label>
           {usesOverlay ? <label><span>Overlay Screen</span><select value={form.screen} onChange={(e) => update('screen', Number(e.target.value))}>{Array.from({length: 8}, (_, index) => <option key={index} value={index + 1}>Screen {index + 1}</option>)}</select></label> : <div className="local-action-note">This Action runs on the local PC and is not sent to an Overlay Screen.</div>}
           <label><span>Global Cooldown</span><span className="input-suffix"><input type="number" min="0" value={form.globalCooldown} onChange={(e) => update('globalCooldown', Number(e.target.value))}/><em>seconds</em></span></label>

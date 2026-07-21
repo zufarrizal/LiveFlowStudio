@@ -17,10 +17,6 @@ type Repository interface {
 	ActionsEnabled(context.Context) (bool, error)
 	ListActions(context.Context) ([]domain.Action, error)
 	ListEventRules(context.Context) ([]domain.EventRule, error)
-	SetupSettings(context.Context) (domain.SetupSettings, error)
-	AdjustPoints(context.Context, string, int64, int64, bool) (int64, error)
-	PointBalance(context.Context, string) (int64, error)
-	PointLevel(context.Context, string) (int, error)
 }
 
 type Overlay interface {
@@ -49,15 +45,11 @@ type Engine struct {
 	globalCooldown   map[string]time.Time
 	userCooldown     map[string]time.Time
 	activeGiftCombos map[string]struct{}
-	setup            domain.SetupSettings
-	pointFractions   map[string]float64
-	chatPointAt      map[string]time.Time
 	effectExecutor   EffectExecutor
-	pointsAwarded    func(context.Context, int64)
 }
 
 func New(repo Repository, overlay Overlay, monitor Monitor, capabilities domain.CapabilitySet) *Engine {
-	return &Engine{repo: repo, overlay: overlay, monitor: monitor, capabilities: capabilities, actions: map[string]domain.Action{}, dedupe: map[string]struct{}{}, firstActivity: map[string]struct{}{}, roles: map[string]domain.UserContext{}, gifts: map[string]int64{}, globalCooldown: map[string]time.Time{}, userCooldown: map[string]time.Time{}, activeGiftCombos: map[string]struct{}{}, setup: domain.DefaultSetupSettings(), pointFractions: map[string]float64{}, chatPointAt: map[string]time.Time{}}
+	return &Engine{repo: repo, overlay: overlay, monitor: monitor, capabilities: capabilities, actions: map[string]domain.Action{}, dedupe: map[string]struct{}{}, firstActivity: map[string]struct{}{}, roles: map[string]domain.UserContext{}, gifts: map[string]int64{}, globalCooldown: map[string]time.Time{}, userCooldown: map[string]time.Time{}, activeGiftCombos: map[string]struct{}{}}
 }
 
 func (e *Engine) Refresh(ctx context.Context) error {
@@ -73,10 +65,6 @@ func (e *Engine) Refresh(ctx context.Context) error {
 	if err != nil {
 		return err
 	}
-	setup, err := e.repo.SetupSettings(ctx)
-	if err != nil {
-		return err
-	}
 	actionMap := make(map[string]domain.Action, len(actions))
 	for _, action := range actions {
 		actionMap[action.ID] = action
@@ -85,7 +73,6 @@ func (e *Engine) Refresh(ctx context.Context) error {
 	e.enabled = enabled
 	e.actions = actionMap
 	e.rules = rules
-	e.setup = setup
 	e.mu.Unlock()
 	return nil
 }
@@ -95,24 +82,6 @@ func (e *Engine) SetEffectExecutor(executor EffectExecutor) {
 	e.effectExecutor = executor
 	e.mu.Unlock()
 }
-func (e *Engine) SetPointsAwardedObserver(observer func(context.Context, int64)) {
-	e.mu.Lock()
-	e.pointsAwarded = observer
-	e.mu.Unlock()
-}
-
-func (e *Engine) observePointsAwarded(ctx context.Context, value int64) {
-	if value <= 0 {
-		return
-	}
-	e.mu.RLock()
-	observer := e.pointsAwarded
-	e.mu.RUnlock()
-	if observer != nil {
-		observer(ctx, value)
-	}
-}
-
 func (e *Engine) ResetSession() {
 	e.mu.Lock()
 	e.dedupe = map[string]struct{}{}
@@ -123,8 +92,6 @@ func (e *Engine) ResetSession() {
 	e.globalCooldown = map[string]time.Time{}
 	e.userCooldown = map[string]time.Time{}
 	e.activeGiftCombos = map[string]struct{}{}
-	e.pointFractions = map[string]float64{}
-	e.chatPointAt = map[string]time.Time{}
 	e.mu.Unlock()
 }
 
@@ -155,7 +122,6 @@ func (e *Engine) Process(ctx context.Context, event domain.NormalizedEvent) {
 	}
 	rules := append([]domain.EventRule(nil), e.rules...)
 	e.mu.Unlock()
-	e.awardActivityPoints(ctx, event, userKey)
 	matchedRules := make([]domain.EventRule, 0)
 	for _, rule := range rules {
 		if !e.ruleMatchesEvent(ctx, rule, event, isFirst) {
@@ -182,16 +148,6 @@ func (e *Engine) ruleMatchesEvent(ctx context.Context, rule domain.EventRule, ev
 	}
 	if event.User.TeamLevel < rule.TeamLevel {
 		return false
-	}
-	if rule.PointsLevel > 0 {
-		userID := event.User.ID
-		if userID == "" {
-			userID = event.User.UniqueID
-		}
-		level, err := e.repo.PointLevel(ctx, userID)
-		if err != nil || level < rule.PointsLevel {
-			return false
-		}
 	}
 	return conditionMatches(rule, event)
 }
@@ -238,58 +194,6 @@ func eventRuleHasHigherPriority(candidate, current domain.EventRule) bool {
 		return false
 	}
 	return candidate.CreatedAt.Before(current.CreatedAt)
-}
-
-func (e *Engine) awardActivityPoints(ctx context.Context, event domain.NormalizedEvent, userKey string) {
-	if userKey == "" {
-		return
-	}
-	e.mu.Lock()
-	settings := e.setup
-	user := mergeUser(e.roles[userKey], event.User)
-	rate := 0.0
-	switch event.Trigger {
-	case domain.TriggerGiftSpecific:
-		if settings.PointsPerCoinEnabled && event.GiftFinal && event.GiftCoins > 0 {
-			rate = float64(event.GiftCoins) * settings.PointsPerCoin
-		}
-	case domain.TriggerShare:
-		if settings.PointsPerShareEnabled {
-			rate = settings.PointsPerShare
-		}
-	case domain.TriggerChat:
-		if settings.PointsPerChatMinuteEnabled {
-			now := event.ReceivedAt
-			if now.IsZero() {
-				now = time.Now().UTC()
-			}
-			if last := e.chatPointAt[userKey]; last.IsZero() || now.Sub(last) >= time.Minute {
-				e.chatPointAt[userKey] = now
-				rate = settings.PointsPerChatMinute
-			}
-		}
-	}
-	if user.Subscriber && settings.SubscriberBonusPercent > 0 {
-		rate *= 1 + float64(settings.SubscriberBonusPercent)/100
-	}
-	if rate <= 0 {
-		e.mu.Unlock()
-		return
-	}
-	total := e.pointFractions[userKey] + rate
-	whole := int64(total)
-	e.pointFractions[userKey] = total - float64(whole)
-	e.mu.Unlock()
-	if whole <= 0 {
-		return
-	}
-	balance, err := e.repo.AdjustPoints(ctx, userKey, whole, 0, false)
-	if err != nil {
-		e.monitor.Add("points", "Automatic points failed", err.Error(), "warning")
-		return
-	}
-	e.monitor.Add("points", "Automatic points awarded", fmt.Sprintf("+%d %s · balance %d", whole, settings.CurrencyName, balance), "success")
-	e.observePointsAwarded(ctx, whole)
 }
 
 func (e *Engine) isDuplicateLocked(event domain.NormalizedEvent) bool {
@@ -524,12 +428,6 @@ func (e *Engine) executeActionOnce(ctx context.Context, action domain.Action, ev
 		e.userCooldown[userCooldownKey] = now.Add(time.Duration(action.UserCooldown) * time.Second)
 	}
 	e.mu.Unlock()
-	if (action.PointsAdd > 0 || action.PointsRemove > 0) && userKey != "" {
-		if _, err := e.repo.AdjustPoints(ctx, userKey, action.PointsAdd, action.PointsRemove, false); err != nil {
-			return fmt.Errorf("points: %w", err)
-		}
-		e.observePointsAwarded(ctx, action.PointsAdd)
-	}
 	job := domain.ExecutionJob{ID: uuid.NewString(), ActionID: action.ID, Name: action.Name, Screen: action.Screen, Duration: action.Duration, Volume: action.Volume, Effects: append([]domain.EffectType(nil), action.Effects...), Settings: cloneSettings(action.EffectSettings), Context: eventContext(event), CreatedAt: now.UTC()}
 	overlayEffects := domain.OverlayEffects(action.Effects)
 	if len(overlayEffects) > 0 {

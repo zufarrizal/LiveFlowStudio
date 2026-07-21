@@ -129,7 +129,7 @@ func TestServiceResetAllGoalsReturnsUpdatedSnapshot(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	if len(goals) != 10 {
+	if len(goals) != 9 {
 		t.Fatalf("unexpected goal count: %d", len(goals))
 	}
 	for _, goal := range goals {
@@ -163,7 +163,6 @@ func TestServiceProcessesSimulatedEventWithoutPersistingEvents(t *testing.T) {
 		Screen:     1,
 		Duration:   1,
 		Volume:     100,
-		PointsAdd:  10,
 		Fade:       true,
 		SkipOnNext: true,
 	})
@@ -1371,7 +1370,7 @@ func TestAuthenticatedAccountsUseSeparateSetupGoalsScreensAndCredentials(t *test
 	if err != nil {
 		t.Fatal(err)
 	}
-	settingsOne.CurrencyName = "One Coins"
+	settingsOne.OBSAddress = "127.0.0.11"
 	settingsOne.OBSPassword = "one-obs-secret"
 	settingsOne.MinecraftKey = "one-minecraft-secret"
 	if _, err := service.SaveSetupSettings(context.Background(), settingsOne); err != nil {
@@ -1392,7 +1391,7 @@ func TestAuthenticatedAccountsUseSeparateSetupGoalsScreensAndCredentials(t *test
 	if err != nil {
 		t.Fatal(err)
 	}
-	if settingsTwo.TikTokUsername != "creator_two" || settingsTwo.CurrencyName != "Points" || settingsTwo.OBSPassword != "" || settingsTwo.MinecraftKey != "" {
+	if settingsTwo.TikTokUsername != "creator_two" || settingsTwo.OBSAddress != "127.0.0.1" || settingsTwo.OBSPassword != "" || settingsTwo.MinecraftKey != "" {
 		t.Fatalf("second account inherited first Setup or credentials: %+v", settingsTwo)
 	}
 	goalsTwo, err := service.ListGoals(context.Background())
@@ -1408,7 +1407,7 @@ func TestAuthenticatedAccountsUseSeparateSetupGoalsScreensAndCredentials(t *test
 		t.Fatalf("second account inherited first Screen settings: %+v", screens)
 	}
 
-	settingsTwo.CurrencyName = "Two Stars"
+	settingsTwo.OBSAddress = "127.0.0.12"
 	settingsTwo.OBSPassword = "two-obs-secret"
 	if _, err := service.SaveSetupSettings(context.Background(), settingsTwo); err != nil {
 		t.Fatal(err)
@@ -1421,7 +1420,7 @@ func TestAuthenticatedAccountsUseSeparateSetupGoalsScreensAndCredentials(t *test
 	if err != nil {
 		t.Fatal(err)
 	}
-	if restoredOne.TikTokUsername != "creator_one" || restoredOne.CurrencyName != "One Coins" || restoredOne.OBSPassword != "one-obs-secret" || restoredOne.MinecraftKey != "one-minecraft-secret" {
+	if restoredOne.TikTokUsername != "creator_one" || restoredOne.OBSAddress != "127.0.0.11" || restoredOne.OBSPassword != "one-obs-secret" || restoredOne.MinecraftKey != "one-minecraft-secret" {
 		t.Fatalf("first account Setup or credentials were not restored: %+v", restoredOne)
 	}
 	goalsOne, err := service.ListGoals(context.Background())
@@ -1445,7 +1444,7 @@ func TestServiceExportsAndImportsConfigurationOnly(t *testing.T) {
 	})
 	ctx := context.Background()
 	settings := domain.DefaultSetupSettings()
-	settings.CurrencyName = "Stars"
+	settings.MinecraftAddress = "127.0.0.9"
 	if _, err := service.SaveSetupSettings(ctx, settings); err != nil {
 		t.Fatal(err)
 	}
@@ -1462,7 +1461,7 @@ func TestServiceExportsAndImportsConfigurationOnly(t *testing.T) {
 		t.Fatal(err)
 	}
 	text := strings.ToLower(string(data))
-	for _, forbidden := range []string{"points_balances", "normalizedevent", "eventhistory", "executionhistory"} {
+	for _, forbidden := range []string{"normalizedevent", "eventhistory", "executionhistory"} {
 		if strings.Contains(text, forbidden) {
 			t.Fatalf("export contains forbidden runtime data %q", forbidden)
 		}
@@ -1483,7 +1482,7 @@ func TestServiceExportsAndImportsConfigurationOnly(t *testing.T) {
 	}
 	actions, _ := service.ListActions(ctx)
 	loaded, _ := service.SetupSettings(ctx)
-	if result.Actions != 1 || len(actions) != 1 || loaded.CurrencyName != "Stars" {
+	if result.Actions != 1 || len(actions) != 1 || loaded.MinecraftAddress != "127.0.0.9" {
 		t.Fatalf("import mismatch: result=%+v actions=%d settings=%+v", result, len(actions), loaded)
 	}
 }
@@ -1500,7 +1499,7 @@ func TestImportSettingsAcrossAccountsPreservesTargetIdentityAndRemapsIDs(t *test
 	}
 	sourceSetup := domain.DefaultSetupSettings()
 	sourceSetup.TikTokUsername = "creator_a"
-	sourceSetup.CurrencyName = "Source Stars"
+	sourceSetup.MinecraftAddress = "127.0.0.9"
 	sourceSetup.PublicOverlayURL = "https://source.example.com"
 	if _, err := service.store.SaveSetupSettings(ctx, sourceSetup); err != nil {
 		t.Fatal(err)
@@ -1547,7 +1546,7 @@ func TestImportSettingsAcrossAccountsPreservesTargetIdentityAndRemapsIDs(t *test
 	if err != nil {
 		t.Fatal(err)
 	}
-	if loadedSetup.TikTokUsername != "creator_b" || loadedSetup.PublicOverlayURL != "https://target.example.com" || loadedSetup.CurrencyName != "Source Stars" {
+	if loadedSetup.TikTokUsername != "creator_b" || loadedSetup.PublicOverlayURL != "https://target.example.com" || loadedSetup.MinecraftAddress != "127.0.0.9" {
 		t.Fatalf("target account identity was not preserved: %+v", loadedSetup)
 	}
 	loadedActions, err := service.ListActions(ctx)

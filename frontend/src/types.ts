@@ -32,8 +32,6 @@ export type ActionItem = {
   effects: EffectType[];
   screen: number;
   duration: number;
-  pointsAdd: number;
-  pointsRemove: number;
   volume: number;
   globalCooldown: number;
   userCooldown: number;
@@ -95,7 +93,6 @@ export type EventRule = {
   allActionIds: string[];
   randomActionIds: string[];
   teamLevel?: number;
-  pointsLevel?: number;
   priority?: number;
   createdAt?: unknown;
   updatedAt?: unknown;
@@ -161,7 +158,7 @@ export type OverlayScreen = {
   url: string;
 };
 
-export type GoalMetric = 'likes' | 'shares' | 'follows' | 'viewers' | 'coins' | 'points' | 'subscribers' | 'custom1' | 'custom2' | 'custom3';
+export type GoalMetric = 'likes' | 'shares' | 'follows' | 'viewers' | 'coins' | 'subscribers' | 'custom1' | 'custom2' | 'custom3';
 export type GoalCompletion = 'keep' | 'increase' | 'double' | 'hide';
 
 export type GoalAppearance = {
@@ -272,16 +269,6 @@ export type AuthState = {
 export type SetupSettings = {
   tiktokUsername: string;
   autoConnectTikTokLive: boolean;
-  currencyName: string;
-  pointsPerCoinEnabled: boolean;
-  pointsPerCoin: number;
-  pointsPerShareEnabled: boolean;
-  pointsPerShare: number;
-  pointsPerChatMinuteEnabled: boolean;
-  pointsPerChatMinute: number;
-  subscriberBonusPercent: number;
-  levelPoints: number;
-  levelMultiplier: number;
   obsAddress: string;
   obsPort: number;
   obsPassword: string;

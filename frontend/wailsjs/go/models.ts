@@ -8,8 +8,6 @@ export namespace domain {
 	    effects: string[];
 	    screen: number;
 	    duration: number;
-	    pointsAdd: number;
-	    pointsRemove: number;
 	    volume: number;
 	    globalCooldown: number;
 	    userCooldown: number;
@@ -35,8 +33,6 @@ export namespace domain {
 	        this.effects = source["effects"];
 	        this.screen = source["screen"];
 	        this.duration = source["duration"];
-	        this.pointsAdd = source["pointsAdd"];
-	        this.pointsRemove = source["pointsRemove"];
 	        this.volume = source["volume"];
 	        this.globalCooldown = source["globalCooldown"];
 	        this.userCooldown = source["userCooldown"];
@@ -213,7 +209,6 @@ export namespace domain {
 	    allActionIds: string[];
 	    randomActionIds: string[];
 	    teamLevel: number;
-	    pointsLevel: number;
 	    priority: number;
 	    // Go type: time
 	    createdAt: any;
@@ -235,7 +230,6 @@ export namespace domain {
 	        this.allActionIds = source["allActionIds"];
 	        this.randomActionIds = source["randomActionIds"];
 	        this.teamLevel = source["teamLevel"];
-	        this.pointsLevel = source["pointsLevel"];
 	        this.priority = source["priority"];
 	        this.createdAt = this.convertValues(source["createdAt"], null);
 	        this.updatedAt = this.convertValues(source["updatedAt"], null);
@@ -597,16 +591,6 @@ export namespace domain {
 	}
 	export class SetupSettings {
 	    tiktokUsername: string;
-	    currencyName: string;
-	    pointsPerCoinEnabled: boolean;
-	    pointsPerCoin: number;
-	    pointsPerShareEnabled: boolean;
-	    pointsPerShare: number;
-	    pointsPerChatMinuteEnabled: boolean;
-	    pointsPerChatMinute: number;
-	    subscriberBonusPercent: number;
-	    levelPoints: number;
-	    levelMultiplier: number;
 	    obsAddress: string;
 	    obsPort: number;
 	    obsPassword: string;
@@ -632,16 +616,6 @@ export namespace domain {
 	    constructor(source: any = {}) {
 	        if ('string' === typeof source) source = JSON.parse(source);
 	        this.tiktokUsername = source["tiktokUsername"];
-	        this.currencyName = source["currencyName"];
-	        this.pointsPerCoinEnabled = source["pointsPerCoinEnabled"];
-	        this.pointsPerCoin = source["pointsPerCoin"];
-	        this.pointsPerShareEnabled = source["pointsPerShareEnabled"];
-	        this.pointsPerShare = source["pointsPerShare"];
-	        this.pointsPerChatMinuteEnabled = source["pointsPerChatMinuteEnabled"];
-	        this.pointsPerChatMinute = source["pointsPerChatMinute"];
-	        this.subscriberBonusPercent = source["subscriberBonusPercent"];
-	        this.levelPoints = source["levelPoints"];
-	        this.levelMultiplier = source["levelMultiplier"];
 	        this.obsAddress = source["obsAddress"];
 	        this.obsPort = source["obsPort"];
 	        this.obsPassword = source["obsPassword"];

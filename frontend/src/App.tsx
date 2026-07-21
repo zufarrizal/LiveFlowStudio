@@ -34,7 +34,7 @@ import {EventsOn} from '../wailsjs/runtime/runtime';
 const fromBackendAction = (action: domain.Action): ActionItem => ({
   id: action.id, name: action.name, description: action.description, enabled: action.enabled,
   effects: (action.effects || []) as EffectType[], screen: action.screen, duration: action.duration,
-  pointsAdd: action.pointsAdd, pointsRemove: action.pointsRemove, volume: action.volume,
+  volume: action.volume,
   globalCooldown: action.globalCooldown, userCooldown: action.userCooldown, fade: action.fade,
   repeatGiftCombo: action.repeatGiftCombo, skipOnNext: action.skipOnNext,
   effectSettings: action.effectSettings || {}, createdAt: action.createdAt, updatedAt: action.updatedAt,
@@ -49,7 +49,7 @@ const fromBackendEvent = (event: domain.EventRule): EventRule => ({
   id: event.id, active: event.active, audience: event.audience as AudienceType,
   audienceValue: event.audienceValue, trigger: event.trigger as TriggerType,
   condition: event.condition, allActionIds: event.allActionIds || [], randomActionIds: event.randomActionIds || [],
-  teamLevel: event.teamLevel, pointsLevel: event.pointsLevel, priority: event.priority,
+  teamLevel: event.teamLevel, priority: event.priority,
   createdAt: event.createdAt, updatedAt: event.updatedAt,
 });
 
@@ -508,8 +508,8 @@ function ActionsEventsPage({auditEvents, notify, tiktokCatalog}: {auditEvents: T
             <label className="grid-search"><Search size={18}/><input aria-label="Search existing actions" value={actionSearch} onChange={(e) => setActionSearch(e.target.value)} placeholder="Search existing actions..."/>{actionSearch && <button aria-label="Clear action search" onClick={() => setActionSearch('')} type="button"><X size={14}/></button>}</label>
           </div>
           <div className="data-grid action-grid">
-            <table><thead><tr><th>Active</th><th>Name</th><th>Screen</th><th>Duration (sec.)</th><th>Points +/-</th><th>Animation</th><th>Picture</th><th>Sound</th><th>Video</th><th>Description</th><th>Actions</th></tr></thead>
-              <tbody>{filteredActions.map((action) => <tr key={action.id}><td><input aria-label={`Enable ${action.name}`} type="checkbox" checked={action.enabled} onChange={(e) => void toggleAction(action, e.target.checked)}/></td><td>{action.name}</td><td>{usesOverlayScreen(action.effects) ? action.screen : 'Local PC'}</td><td>{action.duration}</td><td>{action.pointsAdd ? `+${action.pointsAdd}` : action.pointsRemove ? `-${action.pointsRemove}` : ''}</td><td>{action.effects.includes('animation') ? '✓' : ''}</td><td>{action.effects.includes('picture') ? '✓' : ''}</td><td>{action.effects.includes('audio') ? '✓' : ''}</td><td>{action.effects.some((e) => e === 'video' || e === 'youtube') ? '✓' : ''}</td><td>{action.description}</td><td><span className="row-buttons"><button className="row-play-button" aria-label={`Play ${action.name}`} disabled={!enabled || !action.enabled || Boolean(playingAction)} onClick={() => void playAction(action)} title="Play Action" type="button">{playingAction === action.id ? <LoaderCircle className="spin" size={15}/> : <Play size={15}/>}</button><button aria-label={`Edit ${action.name}`} onClick={() => setActionEditor(action)} type="button"><Pencil size={15}/></button><button aria-label={`Duplicate ${action.name}`} disabled={Boolean(duplicatingAction)} onClick={() => void duplicateAction(action)} title="Duplicate Action" type="button">{duplicatingAction === action.id ? <LoaderCircle className="spin" size={15}/> : <Copy size={15}/>}</button><button aria-label={`Delete ${action.name}`} onClick={() => void deleteAction(action)} type="button"><Trash2 size={15}/></button></span></td></tr>)}</tbody>
+            <table><thead><tr><th>Active</th><th>Name</th><th>Screen</th><th>Duration (sec.)</th><th>Animation</th><th>Picture</th><th>Sound</th><th>Video</th><th>Description</th><th>Actions</th></tr></thead>
+              <tbody>{filteredActions.map((action) => <tr key={action.id}><td><input aria-label={`Enable ${action.name}`} type="checkbox" checked={action.enabled} onChange={(e) => void toggleAction(action, e.target.checked)}/></td><td>{action.name}</td><td>{usesOverlayScreen(action.effects) ? action.screen : 'Local PC'}</td><td>{action.duration}</td><td>{action.effects.includes('animation') ? '✓' : ''}</td><td>{action.effects.includes('picture') ? '✓' : ''}</td><td>{action.effects.includes('audio') ? '✓' : ''}</td><td>{action.effects.some((e) => e === 'video' || e === 'youtube') ? '✓' : ''}</td><td>{action.description}</td><td><span className="row-buttons"><button className="row-play-button" aria-label={`Play ${action.name}`} disabled={!enabled || !action.enabled || Boolean(playingAction)} onClick={() => void playAction(action)} title="Play Action" type="button">{playingAction === action.id ? <LoaderCircle className="spin" size={15}/> : <Play size={15}/>}</button><button aria-label={`Edit ${action.name}`} onClick={() => setActionEditor(action)} type="button"><Pencil size={15}/></button><button aria-label={`Duplicate ${action.name}`} disabled={Boolean(duplicatingAction)} onClick={() => void duplicateAction(action)} title="Duplicate Action" type="button">{duplicatingAction === action.id ? <LoaderCircle className="spin" size={15}/> : <Copy size={15}/>}</button><button aria-label={`Delete ${action.name}`} onClick={() => void deleteAction(action)} type="button"><Trash2 size={15}/></button></span></td></tr>)}</tbody>
             </table>
             {!filteredActions.length && <div className="grid-empty">{loadingConfiguration ? 'Loading Actions from SQLite...' : actionSearch ? 'No matching Actions' : 'No Actions defined'}</div>}
           </div>

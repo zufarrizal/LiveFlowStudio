@@ -65,8 +65,6 @@ type Action struct {
 	Effects         []EffectType           `json:"effects"`
 	Screen          int                    `json:"screen"`
 	Duration        int                    `json:"duration"`
-	PointsAdd       int64                  `json:"pointsAdd"`
-	PointsRemove    int64                  `json:"pointsRemove"`
 	Volume          int                    `json:"volume"`
 	GlobalCooldown  int                    `json:"globalCooldown"`
 	UserCooldown    int                    `json:"userCooldown"`
@@ -114,8 +112,8 @@ func (a *Action) Validate() error {
 	if a.Volume < 0 || a.Volume > 100 {
 		return errors.New("volume must be between 0 and 100")
 	}
-	if a.PointsAdd < 0 || a.PointsRemove < 0 || a.GlobalCooldown < 0 || a.UserCooldown < 0 {
-		return errors.New("points and cooldown values cannot be negative")
+	if a.GlobalCooldown < 0 || a.UserCooldown < 0 {
+		return errors.New("cooldown values cannot be negative")
 	}
 	return nil
 }
@@ -163,7 +161,6 @@ type EventRule struct {
 	AllActionIDs    []string     `json:"allActionIds"`
 	RandomActionIDs []string     `json:"randomActionIds"`
 	TeamLevel       int          `json:"teamLevel"`
-	PointsLevel     int          `json:"pointsLevel"`
 	Priority        int          `json:"priority"`
 	CreatedAt       time.Time    `json:"createdAt"`
 	UpdatedAt       time.Time    `json:"updatedAt"`
@@ -182,7 +179,7 @@ func (r *EventRule) Validate(capabilities CapabilitySet) error {
 	if r.Audience == AudienceSpecificUser && strings.TrimSpace(r.AudienceValue) == "" {
 		return errors.New("specific user is required")
 	}
-	if r.TeamLevel < 0 || r.PointsLevel < 0 {
+	if r.TeamLevel < 0 {
 		return errors.New("level constraints cannot be negative")
 	}
 	if r.Active && !capabilities.Supports(r.Trigger) {
@@ -229,7 +226,6 @@ const (
 	GoalFollows     GoalMetric = "follows"
 	GoalViewers     GoalMetric = "viewers"
 	GoalCoins       GoalMetric = "coins"
-	GoalPoints      GoalMetric = "points"
 	GoalSubscribers GoalMetric = "subscribers"
 	GoalCustom1     GoalMetric = "custom1"
 	GoalCustom2     GoalMetric = "custom2"
@@ -238,7 +234,7 @@ const (
 
 var validGoalMetrics = map[GoalMetric]struct{}{
 	GoalLikes: {}, GoalShares: {}, GoalFollows: {}, GoalViewers: {}, GoalCoins: {},
-	GoalPoints: {}, GoalSubscribers: {}, GoalCustom1: {}, GoalCustom2: {}, GoalCustom3: {},
+	GoalSubscribers: {}, GoalCustom1: {}, GoalCustom2: {}, GoalCustom3: {},
 }
 
 func (metric GoalMetric) IsCustom() bool {
@@ -304,7 +300,6 @@ func DefaultGoalOverlays() []GoalOverlay {
 		{Metric: GoalFollows, Label: "Follows", Unit: "Follows", Title: "New Followers", Target: 100, WhenReached: GoalKeep, IncreaseBy: 100, Style: 1, Appearance: appearance},
 		{Metric: GoalViewers, Label: "Viewer Count", Unit: "Viewers", Title: "Viewer Goal", Target: 100, WhenReached: GoalKeep, IncreaseBy: 100, Style: 1, Appearance: appearance},
 		{Metric: GoalCoins, Label: "Coins Earned", Unit: "Coins", Title: "Earned Coins", Target: 500, WhenReached: GoalKeep, IncreaseBy: 500, Style: 1, Appearance: appearance},
-		{Metric: GoalPoints, Label: "Channel Points Earned", Unit: "Points", Title: "Earned Points", Target: 50, WhenReached: GoalKeep, IncreaseBy: 50, Style: 1, Appearance: appearance},
 		{Metric: GoalSubscribers, Label: "New Subscribers", Unit: "Subscribers", Title: "Sub Goal", Target: 10, WhenReached: GoalKeep, IncreaseBy: 10, Style: 1, Appearance: appearance},
 		{Metric: GoalCustom1, Label: "Custom Goal 1", Unit: "", Title: "Your Title", Target: 50, WhenReached: GoalKeep, IncreaseBy: 50, Style: 1, Appearance: appearance},
 		{Metric: GoalCustom2, Label: "Custom Goal 2", Unit: "", Title: "Your Title", Target: 50, WhenReached: GoalKeep, IncreaseBy: 50, Style: 1, Appearance: appearance},
@@ -549,35 +544,25 @@ type AuthState struct {
 }
 
 type SetupSettings struct {
-	TikTokUsername             string  `json:"tiktokUsername"`
-	AutoConnectTikTokLive      bool    `json:"autoConnectTikTokLive"`
-	CurrencyName               string  `json:"currencyName"`
-	PointsPerCoinEnabled       bool    `json:"pointsPerCoinEnabled"`
-	PointsPerCoin              float64 `json:"pointsPerCoin"`
-	PointsPerShareEnabled      bool    `json:"pointsPerShareEnabled"`
-	PointsPerShare             float64 `json:"pointsPerShare"`
-	PointsPerChatMinuteEnabled bool    `json:"pointsPerChatMinuteEnabled"`
-	PointsPerChatMinute        float64 `json:"pointsPerChatMinute"`
-	SubscriberBonusPercent     int     `json:"subscriberBonusPercent"`
-	LevelPoints                int     `json:"levelPoints"`
-	LevelMultiplier            float64 `json:"levelMultiplier"`
-	OBSAddress                 string  `json:"obsAddress"`
-	OBSPort                    int     `json:"obsPort"`
-	OBSPassword                string  `json:"obsPassword"`
-	StreamerbotAddress         string  `json:"streamerbotAddress"`
-	StreamerbotPort            int     `json:"streamerbotPort"`
-	StreamerbotEndpoint        string  `json:"streamerbotEndpoint"`
-	StreamerbotPassword        string  `json:"streamerbotPassword"`
-	MinecraftPlayer            string  `json:"minecraftPlayer"`
-	MinecraftAddress           string  `json:"minecraftAddress"`
-	MinecraftPort              int     `json:"minecraftPort"`
-	MinecraftKey               string  `json:"minecraftKey"`
-	PublicOverlayURL           string  `json:"publicOverlayURL"`
-	UseLocalizedGiftNames      bool    `json:"useLocalizedGiftNames"`
-	UseDisplayNames            bool    `json:"useDisplayNames"`
-	ProcessFirstEmoteOnly      bool    `json:"processFirstEmoteOnly"`
-	QueueKeystrokesByScreen    bool    `json:"queueKeystrokesByScreen"`
-	TikTokLanguage             string  `json:"tiktokLanguage"`
+	TikTokUsername          string `json:"tiktokUsername"`
+	AutoConnectTikTokLive   bool   `json:"autoConnectTikTokLive"`
+	OBSAddress              string `json:"obsAddress"`
+	OBSPort                 int    `json:"obsPort"`
+	OBSPassword             string `json:"obsPassword"`
+	StreamerbotAddress      string `json:"streamerbotAddress"`
+	StreamerbotPort         int    `json:"streamerbotPort"`
+	StreamerbotEndpoint     string `json:"streamerbotEndpoint"`
+	StreamerbotPassword     string `json:"streamerbotPassword"`
+	MinecraftPlayer         string `json:"minecraftPlayer"`
+	MinecraftAddress        string `json:"minecraftAddress"`
+	MinecraftPort           int    `json:"minecraftPort"`
+	MinecraftKey            string `json:"minecraftKey"`
+	PublicOverlayURL        string `json:"publicOverlayURL"`
+	UseLocalizedGiftNames   bool   `json:"useLocalizedGiftNames"`
+	UseDisplayNames         bool   `json:"useDisplayNames"`
+	ProcessFirstEmoteOnly   bool   `json:"processFirstEmoteOnly"`
+	QueueKeystrokesByScreen bool   `json:"queueKeystrokesByScreen"`
+	TikTokLanguage          string `json:"tiktokLanguage"`
 }
 
 type ConnectionTestResult struct {
@@ -626,8 +611,6 @@ type ImportResult struct {
 
 func DefaultSetupSettings() SetupSettings {
 	return SetupSettings{
-		CurrencyName: "Points", PointsPerCoinEnabled: true, PointsPerCoin: 1,
-		PointsPerShare: 3, PointsPerChatMinute: 0.5, LevelPoints: 50, LevelMultiplier: 1,
 		OBSAddress: "127.0.0.1", OBSPort: 4455, StreamerbotAddress: "127.0.0.1",
 		StreamerbotPort: 8080, StreamerbotEndpoint: "/", MinecraftPlayer: "@a",
 		MinecraftAddress: "127.0.0.1", MinecraftPort: 4567, UseLocalizedGiftNames: true,
@@ -638,7 +621,6 @@ func DefaultSetupSettings() SetupSettings {
 
 func (s *SetupSettings) Validate() error {
 	s.TikTokUsername = strings.TrimSpace(strings.TrimPrefix(strings.TrimSpace(s.TikTokUsername), "@"))
-	s.CurrencyName = strings.TrimSpace(s.CurrencyName)
 	s.OBSAddress = strings.TrimSpace(s.OBSAddress)
 	s.OBSPassword = strings.TrimSpace(s.OBSPassword)
 	s.StreamerbotAddress = strings.TrimSpace(s.StreamerbotAddress)
@@ -649,18 +631,6 @@ func (s *SetupSettings) Validate() error {
 	s.MinecraftKey = strings.TrimSpace(s.MinecraftKey)
 	s.PublicOverlayURL = strings.TrimRight(strings.TrimSpace(s.PublicOverlayURL), "/")
 	s.TikTokLanguage = strings.TrimSpace(s.TikTokLanguage)
-	if s.CurrencyName == "" || len(s.CurrencyName) > 40 {
-		return errors.New("currency name must contain 1-40 characters")
-	}
-	if s.PointsPerCoin < 0 || s.PointsPerShare < 0 || s.PointsPerChatMinute < 0 {
-		return errors.New("point rates cannot be negative")
-	}
-	if s.SubscriberBonusPercent < 0 || s.SubscriberBonusPercent > 1000 {
-		return errors.New("subscriber bonus must be between 0 and 1000 percent")
-	}
-	if s.LevelPoints <= 0 || s.LevelMultiplier < 1 {
-		return errors.New("level points must be positive and multiplier must be at least 1")
-	}
 	if s.OBSPort < 1 || s.OBSPort > 65535 || s.StreamerbotPort < 1 || s.StreamerbotPort > 65535 || s.MinecraftPort < 1 || s.MinecraftPort > 65535 {
 		return errors.New("connection ports must be between 1 and 65535")
 	}

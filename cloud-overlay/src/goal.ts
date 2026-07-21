@@ -87,7 +87,7 @@ export function demoGoal(metric: GoalMetric): GoalState {
   const labels: Record<GoalMetric, [string, string, string]> = {
     likes: ['Likes', 'Like Goal', 'Likes'], shares: ['Shares', 'Share Goal', 'Shares'],
     follows: ['Follows', 'New Followers', 'Follows'], viewers: ['Viewer Count', 'Viewer Goal', 'Viewers'],
-    coins: ['Coins Earned', 'Earned Coins', 'Coins'], points: ['Channel Points Earned', 'Earned Points', 'Points'],
+    coins: ['Coins Earned', 'Earned Coins', 'Coins'],
     subscribers: ['New Subscribers', 'Sub Goal', 'Subscribers'], custom1: ['Custom Goal 1', 'Your Title', ''],
     custom2: ['Custom Goal 2', 'Your Title', ''], custom3: ['Custom Goal 3', 'Your Title', ''],
   };

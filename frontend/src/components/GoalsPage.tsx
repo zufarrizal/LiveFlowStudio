@@ -32,7 +32,6 @@ const overlayCategories: OverlayCategory[] = [
     {label: 'Follows', anchor: 'goal-follows'},
     {label: 'Viewer Count', anchor: 'goal-viewers'},
     {label: 'Coins Earned', anchor: 'goal-coins'},
-    {label: 'Channel Points Earned', anchor: 'goal-points'},
     {label: 'New Subscribers', anchor: 'goal-subscribers'},
     {label: 'Custom Goal 1', anchor: 'goal-custom1'},
     {label: 'Custom Goal 2', anchor: 'goal-custom2'},
@@ -200,7 +199,7 @@ export function GoalsPage({notify, onLocationChange}: {notify: (title: string, d
       {activeCategory === 'gallery' ? <OverlayGallery goalURL={goals[0]?.url ?? ''} onNotify={notify}/> : <>
       <section className="goals-intro">
         <div className="goals-intro-heading"><h1>Goal Overlays</h1><button className="danger-button goal-reset-all" disabled={loading || Boolean(saving)} onClick={() => setConfirmResetAll(true)} type="button">{saving === 'reset-all' ? <LoaderCircle className="spin" size={15}/> : <RotateCcw size={15}/>} Reset All</button></div>
-        <p>Define Like, Share, Follow, Viewer, Coin, Point, Subscriber, and Custom Goals as public progress indicators.</p>
+        <p>Define Like, Share, Follow, Viewer, Coin, Subscriber, and Custom Goals as public progress indicators.</p>
         <p>Copy a Cloudflare URL into OBS Browser Source or TikTok LIVE Studio. Goal values stay in local SQLite; only transient snapshots are sent through the Cloudflare WebSocket.</p>
         {!loading && goals.length > 0 && !goals[0].url && <div className="goals-warning">Save an allowed TikTok username on Setup to generate public goal URLs.</div>}
       </section>

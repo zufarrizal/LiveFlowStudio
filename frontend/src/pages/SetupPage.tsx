@@ -1,15 +1,16 @@
 import {useEffect, useMemo, useState, type ReactNode} from 'react';
 import {
   AlertTriangle, Check, ChevronRight, CircleHelp, Download, ExternalLink, Eye,
-  EyeOff, Gamepad2, Link2, LoaderCircle, LogOut, RotateCcw, Save, Server,
+  EyeOff, Gamepad2, Link2, LoaderCircle, LogOut, Save, Server,
   Settings2, ShieldCheck, Upload, Wifi,
 } from 'lucide-react';
 import type {SetupSettings} from '../types';
 import {
   CheckTikTokUsernameAccess, ExportSettings, GetSetupSettings, ImportSettings,
-  ResetAllPoints, SaveSetupSettings, TestMinecraftConnection, TestOBSConnection,
+  SaveSetupSettings, TestMinecraftConnection, TestOBSConnection,
   TestStreamerbotConnection,
 } from '../../wailsjs/go/main/App';
+import {domain} from '../../wailsjs/go/models';
 import {hasWailsRuntime} from '../lib/wailsRuntime';
 import {productionSetupSections, productionUI} from '../productionFeatures';
 
@@ -26,9 +27,7 @@ type SetupPageProps = {
 type UsernameAccess = {state: 'unknown' | 'checking' | 'allowed' | 'denied' | 'error'; message: string};
 
 const defaults: SetupSettings = {
-  tiktokUsername: '', autoConnectTikTokLive: false, currencyName: 'Points', pointsPerCoinEnabled: true, pointsPerCoin: 1,
-  pointsPerShareEnabled: false, pointsPerShare: 3, pointsPerChatMinuteEnabled: false,
-  pointsPerChatMinute: 0.5, subscriberBonusPercent: 0, levelPoints: 50, levelMultiplier: 1,
+  tiktokUsername: '', autoConnectTikTokLive: false,
   obsAddress: '127.0.0.1', obsPort: 4455, obsPassword: '', streamerbotAddress: '127.0.0.1',
   streamerbotPort: 8080, streamerbotEndpoint: '/', streamerbotPassword: '', minecraftPlayer: '@a',
   minecraftAddress: '127.0.0.1', minecraftPort: 4567, minecraftKey: '', useLocalizedGiftNames: true,
@@ -38,9 +37,8 @@ const defaults: SetupSettings = {
 };
 
 const allSections = [
-  ['connect', 'Connect TikTok Account'], ['points', 'Points System'], ['subscriber', 'Subscriber Bonus'],
-  ['levels', 'Level Settings'], ['obs', 'OBS Connection'], ['streamerbot', 'Streamer.bot Connection'],
-  ['minecraft', 'Minecraft Connection'], ['reset', 'Reset Points'],
+  ['connect', 'Connect TikTok Account'], ['obs', 'OBS Connection'], ['streamerbot', 'Streamer.bot Connection'],
+  ['minecraft', 'Minecraft Connection'],
   ['account', 'Your Account'], ['transfer', 'Import / Export Settings'],
   ['advanced', 'Advanced Settings'], ['debug', 'Debug Options'],
 ] as const;
@@ -74,7 +72,6 @@ export function SetupPage({accountEmail, assignedUsername, live, connecting, not
   const [saving, setSaving] = useState(false);
   const [activeSection, setActiveSection] = useState('connect');
   const [testing, setTesting] = useState('');
-  const [confirmReset, setConfirmReset] = useState(false);
   const [usernameAccess, setUsernameAccess] = useState<UsernameAccess>({state: 'unknown', message: 'Save the TikTok username to verify access with Supabase.'});
   const dirty = useMemo(() => JSON.stringify(settings) !== JSON.stringify(savedSettings), [settings, savedSettings]);
   const draftUsername = settings.tiktokUsername.trim().replace(/^@+/, '').toLowerCase();
@@ -124,7 +121,7 @@ export function SetupPage({accountEmail, assignedUsername, live, connecting, not
     setSaving(true);
     try {
       if (hasWailsRuntime()) {
-        const stored = await SaveSetupSettings(settings);
+        const stored = await SaveSetupSettings(settings as unknown as domain.SetupSettings);
         const normalized = {...defaults, ...stored} as SetupSettings;
         setSettings(normalized); setSavedSettings(normalized);
         onSettingsSaved(normalized);
@@ -182,12 +179,6 @@ export function SetupPage({accountEmail, assignedUsername, live, connecting, not
     setActiveSection(id);
     document.getElementById(`setup-${id}`)?.scrollIntoView({behavior: 'smooth', block: 'start'});
   };
-  const resetPoints = async () => {
-    try {
-      if (hasWailsRuntime()) await ResetAllPoints();
-      setConfirmReset(false); notify('Points reset', 'All current point balances and levels were reset.');
-    } catch (error) {notify('Points could not be reset', String(error));}
-  };
   const importConfiguration = async () => {
     if (!hasWailsRuntime()) {notify('Desktop app required', 'Open the Wails desktop application to choose a configuration file.'); return;}
     try {
@@ -221,23 +212,15 @@ export function SetupPage({accountEmail, assignedUsername, live, connecting, not
         {loading ? <div className="setup-loading"><LoaderCircle className="spin"/>Loading configuration...</div> : <>
           <section className="setup-card" id="setup-connect"><div className="setup-connect-grid"><div className="tiktok-name-field"><label><span>Your TikTok Name <em>(Assigned by Admin)</em></span><input readOnly value={settings.tiktokUsername} placeholder="TikTok @username"/></label><div className={`username-access ${usernameChanged ? 'unknown' : usernameAccess.state}`}>{usernameChanged || usernameAccess.state === 'unknown' ? <CircleHelp size={15}/> : usernameAccess.state === 'checking' ? <LoaderCircle className="spin" size={15}/> : usernameAccess.state === 'allowed' ? <ShieldCheck size={15}/> : <AlertTriangle size={15}/>}<span>{usernameChanged ? 'The account assignment is being applied.' : usernameAccess.message}</span></div></div><button className={`secondary-button live-button ${live ? 'connected' : ''}`} disabled={connecting} onClick={toggleLive} type="button">{connecting ? <LoaderCircle className="spin" size={16}/> : <Link2 size={16}/>} {live ? 'Disconnect TikTok LIVE' : 'Connect to TikTok LIVE'}</button></div><div className="auto-live-setting"><ToggleRow checked={settings.autoConnectTikTokLive} label="Automatically connect when LIVE starts" onChange={(value) => patch('autoConnectTikTokLive', value)}><small>Uses lightweight adaptive checks while offline, stops checking after connecting, and disconnects automatically when the LIVE ends. Manual Disconnect pauses automation until you connect manually, disable and re-enable this option, or restart the app.</small></ToggleRow></div></section>
 
-          {productionSetupSections.has('points') && <section className="setup-card" id="setup-points"><h2>Points System</h2><label className="wide-field"><span>Name of your currency</span><input value={settings.currencyName} onChange={(event) => patch('currencyName', event.target.value)}/></label><div className="point-rates"><ToggleRow checked={settings.pointsPerCoinEnabled} label="Points per coin" onChange={(value) => patch('pointsPerCoinEnabled', value)}><input type="number" min="0" step="0.1" value={settings.pointsPerCoin} onChange={(event) => patch('pointsPerCoin', Number(event.target.value))}/></ToggleRow><ToggleRow checked={settings.pointsPerShareEnabled} label="Points per share" onChange={(value) => patch('pointsPerShareEnabled', value)}><input type="number" min="0" step="0.1" value={settings.pointsPerShare} onChange={(event) => patch('pointsPerShare', Number(event.target.value))}/></ToggleRow><ToggleRow checked={settings.pointsPerChatMinuteEnabled} label="Points per chat minute" onChange={(value) => patch('pointsPerChatMinuteEnabled', value)}><input type="number" min="0" step="0.1" value={settings.pointsPerChatMinute} onChange={(event) => patch('pointsPerChatMinute', Number(event.target.value))}/></ToggleRow></div></section>}
-
-          {productionSetupSections.has('subscriber') && <section className="setup-card" id="setup-subscriber"><h2>Subscriber Bonus</h2><p>If you have subscribers, you can set a points multiplier for them.</p><p>Then your subscribers will get more points for their activities.</p><label className="wide-field"><span>Subscriber Bonus Ratio</span><span className="input-suffix"><input type="number" min="0" max="1000" value={settings.subscriberBonusPercent} onChange={(event) => patch('subscriberBonusPercent', Number(event.target.value))}/><em>%</em></span></label></section>}
-
-          {productionSetupSections.has('levels') && <section className="setup-card" id="setup-levels"><h2>Level Settings</h2><p>Viewers increase their level by collecting points. The multiplier raises the required points with each level.</p><div className="two-field-grid"><label><span>Level Points</span><input type="number" min="1" value={settings.levelPoints} onChange={(event) => patch('levelPoints', Number(event.target.value))}/></label><label><span>Level Multiplier</span><input type="number" min="1" step="0.1" value={settings.levelMultiplier} onChange={(event) => patch('levelMultiplier', Number(event.target.value))}/></label></div><button className="text-button" onClick={() => notify('Level preview', `Level 2 requires approximately ${Math.round(settings.levelPoints * settings.levelMultiplier)} ${settings.currencyName}.`)} type="button">Show list of levels <ChevronRight size={14}/></button></section>}
-
           {productionUI.setupOBS && <section className="setup-card" id="setup-obs"><h2>OBS Connection</h2><p>Control OBS to switch scenes and sources automatically from your Actions.</p><p>OBS 28 or newer is required. Enable the WebSocket Server in Tools → WebSocket Server Settings.</p><ConnectionFields kind="OBS" address={settings.obsAddress} port={settings.obsPort} onAddress={(value) => patch('obsAddress', value)} onPort={(value) => patch('obsPort', value)} password={settings.obsPassword} onPassword={(value) => patch('obsPassword', value)} onTest={() => testConnection('OBS')} testing={testing === 'OBS'}/></section>}
 
           {productionUI.setupStreamerbot && <section className="setup-card" id="setup-streamerbot"><h2>Streamer.bot Connection</h2><p>Trigger Streamer.bot Actions through your LiveFlow Actions &amp; Events.</p><p>Activate the WebSocket Server in Streamer.bot under Servers/Clients.</p><ConnectionFields kind="Streamer.bot" address={settings.streamerbotAddress} port={settings.streamerbotPort} onAddress={(value) => patch('streamerbotAddress', value)} onPort={(value) => patch('streamerbotPort', value)} password={settings.streamerbotPassword} onPassword={(value) => patch('streamerbotPassword', value)} onTest={() => testConnection('Streamer.bot')} testing={testing === 'Streamer.bot'} extraField={<label><span>Endpoint</span><input value={settings.streamerbotEndpoint} onChange={(event) => patch('streamerbotEndpoint', event.target.value)} placeholder="/"/></label>}/></section>}
 
           <section className="setup-card" id="setup-minecraft"><h2>Minecraft Connection</h2><p>Control Minecraft to summon mobs or execute commands from your Actions.</p><div className="integration-note"><Gamepad2 size={22}/><span>Use either a local client mod or a compatible server plugin. Do not activate both at the same time.</span><ExternalLink size={16}/></div><ConnectionFields kind="Minecraft" address={settings.minecraftAddress} port={settings.minecraftPort} onAddress={(value) => patch('minecraftAddress', value)} onPort={(value) => patch('minecraftPort', value)} password={settings.minecraftKey} onPassword={(value) => patch('minecraftKey', value)} onTest={() => testConnection('Minecraft')} testing={testing === 'Minecraft'} extraField={<label><span>Player Name</span><input value={settings.minecraftPlayer} onChange={(event) => patch('minecraftPlayer', event.target.value)} placeholder="@a"/><small>Required for server plugins. Upper and lower case matter.</small></label>}/></section>
 
-          <section className="setup-card" id="setup-reset"><h2>Reset Points</h2><p>Reset all current points and levels. This cannot be undone.</p><button className="danger-button" onClick={() => setConfirmReset(true)} type="button"><RotateCcw size={16}/>Erase all Points and Levels</button></section>
-
           <section className="setup-card" id="setup-account"><h2>Your Account</h2><div className="account-placeholder"><ShieldCheck size={32}/><div><strong>{accountEmail}</strong><p>Your account is enabled by Admin for TikTok @{assignedUsername}. The login session is stored in Windows Credential Manager.</p></div><button className="secondary-button" onClick={() => void onLogout()} type="button"><LogOut size={16}/>Logout</button></div></section>
 
-          <section className="setup-card" id="setup-transfer"><h2>Import / Export Settings</h2><p>Move the current profile configuration between desktop installations. Event data and point balances are never included.</p><div className="button-row"><button className="secondary-button" onClick={importConfiguration} type="button"><Upload size={16}/>Import Settings from file</button><button className="secondary-button" onClick={exportConfiguration} type="button"><Download size={16}/>Export Settings</button></div></section>
+          <section className="setup-card" id="setup-transfer"><h2>Import / Export Settings</h2><p>Move the current profile configuration between desktop installations. TikTok event data is never included.</p><div className="button-row"><button className="secondary-button" onClick={importConfiguration} type="button"><Upload size={16}/>Import Settings from file</button><button className="secondary-button" onClick={exportConfiguration} type="button"><Download size={16}/>Export Settings</button></div></section>
 
           <section className="setup-card" id="setup-advanced"><h2>Advanced Settings</h2><div className="advanced-list">{productionUI.setupLocalization && <><ToggleRow checked={settings.useLocalizedGiftNames} label="Use localized gift names in overlays" onChange={(value) => patch('useLocalizedGiftNames', value)}/><ToggleRow checked={settings.useDisplayNames} label="Use display names of users in overlays (instead of @handles)" onChange={(value) => patch('useDisplayNames', value)}/><ToggleRow checked={settings.processFirstEmoteOnly} label="Process only first emote of message by Actions & Events" onChange={(value) => patch('processFirstEmoteOnly', value)}/></>}<ToggleRow checked={settings.queueKeystrokesByScreen} label="Queue keystrokes by action screen" onChange={(value) => patch('queueKeystrokesByScreen', value)}/></div>{productionUI.setupLocalization && <label className="wide-field"><span>TikTok Language</span><input value={settings.tiktokLanguage} onChange={(event) => patch('tiktokLanguage', event.target.value)} placeholder="en-US"/><small>Use a language-country code such as en-US or id-ID.</small></label>}</section>
 
@@ -248,6 +231,5 @@ export function SetupPage({accountEmail, assignedUsername, live, connecting, not
       </div>
     </div>
 
-    {confirmReset && <div className="confirm-backdrop"><div className="confirm-box"><h3>Erase all points and levels?</h3><p>This resets the current balance and level for every viewer.</p><div><button onClick={() => setConfirmReset(false)} type="button">Cancel</button><button className="danger-button compact-danger" onClick={resetPoints} type="button">Erase all</button></div></div></div>}
   </>;
 }

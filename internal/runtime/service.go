@@ -267,9 +267,6 @@ func NewWithOptions(parent context.Context, emit EmitFunc, options Options) (*Se
 	s.monitor.Add("overlay", "Local media server ready", "http://"+s.overlay.Address(), "success")
 	s.engine = engine.New(repo, s, s.monitor, tiktok.Capabilities())
 	s.engine.SetEffectExecutor(s.executeEffects)
-	s.engine.SetPointsAwardedObserver(func(ctx context.Context, value int64) {
-		s.adjustGoalFromEvent(ctx, domain.GoalPoints, "add", value, domain.NormalizedEvent{})
-	})
 	if err := s.engine.Refresh(ctx); err != nil {
 		s.overlay.Close(context.Background())
 		repo.Close()
@@ -2621,14 +2618,6 @@ func (s *Service) ImportSettings(ctx context.Context, path string) (domain.Impor
 	result.Screens = len(archive.Screens)
 	s.monitor.Add("config", "Settings imported", filepath.Base(path), "success")
 	return result, nil
-}
-
-func (s *Service) ResetAllPoints(ctx context.Context) error {
-	if err := s.store.ResetAllPoints(ctx); err != nil {
-		return err
-	}
-	s.monitor.Add("points", "Points reset", "All current point balances and levels were reset", "warning")
-	return nil
 }
 
 func (s *Service) Simulate(trigger domain.TriggerType, condition string) error {

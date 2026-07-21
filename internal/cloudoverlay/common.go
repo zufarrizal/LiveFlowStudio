@@ -38,7 +38,7 @@ func validateScreenTarget(username string, screen int) error {
 func validGoalMetric(metric domain.GoalMetric) bool {
 	switch metric {
 	case domain.GoalLikes, domain.GoalShares, domain.GoalFollows, domain.GoalViewers, domain.GoalCoins,
-		domain.GoalPoints, domain.GoalSubscribers, domain.GoalCustom1, domain.GoalCustom2, domain.GoalCustom3:
+		domain.GoalSubscribers, domain.GoalCustom1, domain.GoalCustom2, domain.GoalCustom3:
 		return true
 	default:
 		return false

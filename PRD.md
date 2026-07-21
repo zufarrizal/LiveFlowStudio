@@ -19,7 +19,7 @@ Model mental utamanya:
 TikTok LIVE event
   -> normalisasi event
   -> pencocokan Event Rule
-  -> pemeriksaan audiens, kondisi, cooldown, dan points
+  -> pemeriksaan audiens, kondisi, dan cooldown
   -> pemilihan Action
   -> eksekusi efek lokal/eksternal dan/atau antrean overlay
   -> status, log, serta acknowledgement
@@ -90,11 +90,11 @@ Keputusan berikut bersifat mengikat untuk implementasi pertama:
 |---|---|
 | Bentuk aplikasi | Native desktop app, Windows sebagai target utama. |
 | Desktop framework | **Wails v2**. Lifecycle, native window, menu, dialog, dan binding frontend dikelola Wails. |
-| Backend/runtime | **Go 1.23+**. Seluruh koneksi TikTok, rule engine, queue, timer, points, integrasi lokal, dan persistence adapter berada di Go. |
+| Backend/runtime | **Go 1.23+**. Seluruh koneksi TikTok, rule engine, queue, timer, integrasi lokal, dan persistence adapter berada di Go. |
 | Frontend | React + TypeScript + Vite di dalam Wails WebView2. Frontend hanya presentation layer dan memanggil Go bindings. |
 | TikTok connector | Snapshot Go TikPirate di `third_party/live-go` (`github.com/PirateTok/live-go`), dibungkus adapter internal dan dipin ke commit yang sudah diuji. |
 | Authentication | **Supabase Auth saja**. Tidak memakai Supabase Database, Storage, Realtime, atau Edge Functions. |
-| Local database | **SQLite lokal** sebagai persistence konfigurasi Actions, Rules, Timer, settings, dan points balance. |
+| Local database | **SQLite lokal** sebagai persistence konfigurasi Actions, Rules, Timer, dan settings. |
 | Media | File lokal di application data directory; SQLite hanya menyimpan metadata dan relative path. |
 | Runtime event bus | Go channels internal dengan bounded queues dan backpressure terukur. |
 | Event retention | **Tidak ada.** Event TikTok hanya berada di memori selama receive, normalize, match, dan execute, lalu dibuang. |
@@ -120,7 +120,7 @@ OBS/LIVE Studio browser source on 127.0.0.1
 ```
 
 - Supabase hanya menerima request autentikasi dan refresh session.
-- Tidak ada raw event, normalized event, execution result, points, Action, Event Rule, Timer, media, atau overlay status yang dikirim ke Supabase.
+- Tidak ada raw event, normalized event, execution result, Action, Event Rule, Timer, media, atau overlay status yang dikirim ke Supabase.
 - Event tidak ditulis ke SQLite, file log, analytics payload, crash report, atau storage lain.
 - Setelah Action selesai dijadwalkan/dieksekusi, object event dan context turunannya dilepas dari memori.
 - Event deduplication, first activity, top gifter, role cache, cooldown, dan gift-combo state adalah state memori per live session dan hilang ketika sesi/app berakhir.
@@ -166,7 +166,7 @@ Halaman harus menyediakan:
 - Toggle global **Enabled** untuk menghentikan/mengaktifkan engine Actions tanpa menghapus konfigurasi.
 - Tombol **Create new Action**.
 - Pencarian Actions.
-- Tabel dengan kolom: Name, Screen, Duration, Points +/-, Animation, Picture, Sound, Video, Description, serta kontrol edit/hapus.
+- Tabel dengan kolom: Name, Screen, Duration, Animation, Picture, Sound, Video, Description, serta kontrol edit/hapus.
 - Empty state ketika belum ada Action.
 - Konfirmasi sebelum penghapusan.
 - Peringatan referensi jika Action masih dipakai Event atau Timer.
@@ -180,8 +180,6 @@ Field dasar:
 | Name | Text | kosong | Wajib dan unik per workspace, 1–100 karakter. |
 | Effects | Multi-select | tidak ada | Minimal satu efek harus dipilih. |
 | Display duration | Number, detik | 10 | Harus lebih dari 0 untuk efek visual. |
-| Add points | Checkbox + number | off, 0 | Menambahkan points kepada pemicu. |
-| Remove points | Checkbox + number | off, 0 | Mengurangi points pemicu; kebijakan saldo negatif dapat dikonfigurasi. |
 
 Satu Action boleh memilih beberapa jenis efek berikut secara bersamaan:
 
@@ -265,7 +263,7 @@ Event Rule harus mendukung tepat satu trigger:
 | Subscribe | Tidak ada. |
 | Sending likes (taps) | Jumlah likes; default teramati 15. |
 | Chat (any comment) | Tidak ada. |
-| Commenting a command | Command wajib diawali `!` atau `/`; minimum TikTok team member level, default 0; minimum points-system level, default 0. Nilai 0 berarti tanpa batasan. |
+| Commenting a command | Command wajib diawali `!` atau `/`; minimum TikTok team member level, default 0. Nilai 0 berarti tanpa batasan. |
 | Sending a gift with min. coins value | Minimum coin value; default teramati 1. |
 | Sending a specific gift | Gift selector berbasis username Setup; tetap dapat dimuat dari most-recent room ketika username offline. |
 | Sending a subscriber emote | Subscriber-emote selector. |
@@ -332,12 +330,12 @@ Aturan:
 
 ### 5.3.1 Goal Overlays
 
-- Menu **Overlays > Goal Overlays** menyediakan Likes, Shares, Follows, Viewer Count, Coins Earned, Channel Points Earned, New Subscribers, dan tiga Custom Goals.
+- Menu **Overlays > Goal Overlays** menyediakan Likes, Shares, Follows, Viewer Count, Coins Earned, New Subscribers, dan tiga Custom Goals.
 - Setiap Goal memiliki target, judul, perilaku saat target tercapai, Action opsional, tujuh style, pengaturan tampilan, tombol Save, Copy URL, Test, dan Customize.
 - Perilaku saat target tercapai: pertahankan target, tambah target, gandakan target, atau sembunyikan overlay.
 - Custom Goal dapat diubah manual atau melalui effect **Control Custom Goal** pada Action. Opsi Poll Mode mereset ketiga Custom Goal ketika salah satunya tercapai.
 - Konfigurasi dan current value Goal disimpan di SQLite. Raw event TikTok tetap hanya masuk, diproses, lalu dibuang.
-- Backend Go memperbarui Goal dari event Like, Share, Follow, Subscriber, gift coin final, viewer count, serta channel points yang benar-benar diberikan.
+- Backend Go memperbarui Goal dari event Like, Share, Follow, Subscriber, gift coin final, dan viewer count.
 - URL publik berbentuk `https://liveflow-overlay.liveflowstudio.workers.dev/<username>/goal/<metric>` dan dapat dipakai sebagai Browser Source TikTok LIVE Studio atau OBS.
 - Desktop mengirim satu snapshot seluruh Goal melalui Supabase Realtime topic `goals:<username>` dengan event `goals.state`, segera setelah perubahan dan sebagai heartbeat setiap 15 detik.
 - Cloudflare Worker hanya merender metric yang terdapat pada URL. Supabase tidak menyimpan event maupun riwayat progres Goal.
@@ -369,7 +367,6 @@ Event sintetis harus melewati pipeline normal agar menguji Event Rule, Action, c
 - mengirim chatbot message ke TikTok publik,
 - menjalankan webhook produksi,
 - menjalankan keystroke/command berprivilege,
-- mengubah points permanen.
 
 UI menyediakan toggle **Allow external side effects in simulation** dengan warning dan konfirmasi eksplisit.
 
@@ -399,11 +396,10 @@ UI menyediakan toggle **Allow external side effects in simulation** dengan warni
 7. Engine mengevaluasi audience dan kondisi trigger.
 8. Engine membentuk daftar Action: seluruh `all_action_ids` + satu dari `random_action_ids`.
 9. Untuk setiap Action, engine memeriksa global enable, cooldown, dan validitas konfigurasi.
-10. Perubahan points balance dibuat sebagai transaksi atomik SQLite tanpa menyimpan payload event atau ledger event.
-11. Action menjadi Execution Job dengan snapshot konfigurasi dan event context.
-12. Efek overlay masuk queue screen; efek lokal diteruskan ke adapter terkait.
-13. Hasil efek dikirim ke in-memory live monitor tanpa menyimpan event payload.
-14. Setelah pipeline selesai, event context dibuang dari memori.
+10. Action menjadi Execution Job dengan snapshot konfigurasi dan event context.
+11. Efek overlay masuk queue screen; efek lokal diteruskan ke adapter terkait.
+12. Hasil efek dikirim ke in-memory live monitor tanpa menyimpan event payload.
+13. Setelah pipeline selesai, event context dibuang dari memori.
 
 ## 7. Aturan Bisnis
 
@@ -420,17 +416,7 @@ UI menyediakan toggle **Allow external side effects in simulation** dengan warni
 - Cooldown dicek saat Action akan dijadwalkan, bukan ketika visual mulai diputar.
 - Global cooldown memakai key `(workspace_id, action_id)`.
 - User cooldown memakai key `(workspace_id, action_id, user_id)`.
-- Action yang ditolak cooldown tidak mengubah points.
 - Simulator menampilkan alasan `global_cooldown` atau `user_cooldown`.
-
-### 7.3 Points
-
-- Add/remove points terjadi sekali per Execution Job, bukan per Effect.
-- Jika saldo negatif tidak diizinkan dan saldo tidak cukup, Action ditolak sebelum masuk queue.
-- SQLite hanya menyimpan current balance dan level per TikTok user; tidak menyimpan event, komentar, gift payload, atau ledger riwayat.
-- Deduplikasi perubahan points memakai in-memory provider `MsgID` cache selama live session.
-- Update balance dilakukan dalam satu transaksi SQLite dengan optimistic version agar event concurrent tidak lost update.
-- Karena event tidak dipersistenkan, exactly-once lintas crash tidak dijamin. Event history dari connector tetap difilter agar restart tidak mengeksekusi historical messages.
 
 ### 7.4 Gift combo
 
@@ -459,7 +445,7 @@ TikPirate/live-go membuat channel `events.Event` berbuffer 256. `connection.proc
 
 Minimal token yang didukung:
 
-`{username}`, `{nickname}`, `{comment}`, `{giftname}`, `{giftcount}`, `{coins}`, `{likes}`, `{productname}`, `{teamlevel}`, `{points}`, `{eventtype}`.
+`{username}`, `{nickname}`, `{comment}`, `{giftname}`, `{giftcount}`, `{coins}`, `{likes}`, `{productname}`, `{teamlevel}`, `{eventtype}`.
 
 - Token yang tidak tersedia menjadi string kosong dan menghasilkan warning di log.
 - Text output harus di-escape sesuai target: HTML untuk overlay, chat-safe untuk chatbot, dan shell/command-safe untuk adapter command.
@@ -479,8 +465,6 @@ Model konfigurasi berikut dipersistenkan pada SQLite lokal. `NormalizedEvent` ha
   "enabled": true,
   "effects": [],
   "display_duration_ms": 10000,
-  "points_add": 0,
-  "points_remove": 0,
   "media_volume": 100,
   "overlay_screen": 1,
   "global_cooldown_ms": 0,
@@ -577,8 +561,7 @@ Effect menggunakan tagged union:
     "id": "tiktok_user_id",
     "username": "viewer",
     "roles": ["follower"],
-    "team_level": 0,
-    "points_level": 0
+    "team_level": 0
   },
   "payload": {}
 }
@@ -592,7 +575,7 @@ Tabel yang boleh ada:
 |---|---|
 | `app_settings` | Schema version, global enabled, local server port, preferences. |
 | `tiktok_channels` | Unique ID/username dan connection preferences; tanpa raw event/cookie plaintext. |
-| `actions` | Metadata Action, duration, points, volume, screen, cooldown, flags, version. |
+| `actions` | Metadata Action, duration, volume, screen, cooldown, flags, version. |
 | `action_effects` | `action_id`, type, order, `config_json`, enabled. |
 | `event_rules` | Audience type/config, trigger type/config, active, priority, version. Nama tabel adalah konfigurasi rule, bukan event history. |
 | `event_rule_actions` | Join table dengan mode `all/random`. |
@@ -659,7 +642,7 @@ Constraint minimum:
 - **Local Overlay Server (Go)** — HTTP/WebSocket loopback untuk browser-source OBS/LIVE Studio.
 - **Integration Adapters (Go)** — OBS WebSocket, Voicemod, Streamer.bot, webhook, keystrokes, dan Minecraft.
 - **Supabase Auth Adapter (Go)** — login, refresh, logout, dan current-user identity saja.
-- **SQLite Repository Adapter (Go)** — persistence konfigurasi dan current points balance; menolak event types pada compile-time/API boundary.
+- **SQLite Repository Adapter (Go)** — persistence konfigurasi; menolak event types pada compile-time/API boundary.
 - **Local Media Store (Go)** — import, MIME validation, checksum, managed paths, dan local file serving.
 - **In-Memory Live Monitor (Go)** — bounded status/error ringkas tanpa persistence payload.
 
@@ -676,7 +659,7 @@ internal/overlay/            localhost HTTP/WebSocket server
 internal/integrations/       obs, webhook, minecraft, voicemod, streamerbot
 internal/auth/               Supabase Auth interface and adapter
 internal/persistence/        repository interfaces
-internal/persistence/sqlite/ local configuration and points balance
+internal/persistence/sqlite/ local configuration
 internal/media/              managed local media store
 internal/monitor/            bounded in-memory runtime monitor
 frontend/                    React + TypeScript + Vite
@@ -764,7 +747,7 @@ Server bind ke `127.0.0.1` dan menolak Host/Origin yang tidak diizinkan. Remote/
 8. Event masuk langsung dari TikPirate/live-go, diproses dari memory queue, lalu dibuang setelah execute.
 9. Logout menghentikan live connection, membersihkan seluruh event/queue/cooldown state dari memori, menutup SQLite, dan menghapus token dari credential vault.
 
-Supabase tidak pernah mengetahui TikTok username yang sedang di-track, konfigurasi Action, Event Rule, points, media, maupun hasil eksekusi.
+Supabase tidak pernah mengetahui TikTok username yang sedang di-track, konfigurasi Action, Event Rule, media, maupun hasil eksekusi.
 
 Gunakan OS single-instance mutex agar dua proses aplikasi pada mesin yang sama tidak membuka database user dan TikTok connection yang sama. Karena Supabase hanya Auth, pencegahan dua perangkat berbeda menjalankan channel yang sama berada di luar scope cloud dan harus dijelaskan kepada pengguna.
 
@@ -777,7 +760,7 @@ Gunakan OS single-instance mutex agar dua proses aplikasi pada mesin yang sama t
 - URL YouTube harus berasal dari host yang diizinkan.
 - Webhook hanya HTTPS pada produksi.
 - Scene/source/voice/action eksternal harus masih tersedia saat Save dan runtime.
-- Cooldown dan points tidak boleh negatif.
+- Cooldown tidak boleh negatif.
 - Overlay screen berada pada 1–8.
 - Template dibatasi panjangnya dan divalidasi tokennya.
 
@@ -788,7 +771,7 @@ Gunakan OS single-instance mutex agar dua proses aplikasi pada mesin yang sama t
 - Command harus diawali `!` atau `/`.
 - Minimum coins minimal 1.
 - Specific gift/emote/sticker membutuhkan item.
-- Team/points level minimal 0.
+- Team level minimal 0.
 - Minimal satu Action pada kelompok all atau random.
 - Referensi Action harus berada pada workspace yang sama.
 
@@ -880,7 +863,7 @@ Live Monitor in-memory harus menampilkan secara ringkas:
 
 - event diterima, cocok/tidak cocok, dan alasan;
 - Action dipilih dan hasil random selection;
-- penolakan karena cooldown, points, disabled, atau queue penuh;
+- penolakan karena cooldown, disabled, atau queue penuh;
 - panjang queue per screen dan umur job tertua;
 - latency per tahap;
 - status overlay/local companion/integration;
@@ -902,7 +885,6 @@ Metrik inti: events/minute, rule matches, executions, success rate, queue reject
 - Action tidak dapat disimpan tanpa nama dan Effect.
 - Minimal dua Effect berbeda dapat disimpan dalam satu Action dan menerima context yang sama.
 - Cooldown global dan per-user menghasilkan hasil yang berbeda dan dapat diuji.
-- Action yang mengubah points memperbarui current balance tepat sekali selama event masih berada pada dedupe cache sesi; tidak membuat ledger.
 - Preview/test tidak menghasilkan external side effects tanpa opt-in.
 
 ### Events
@@ -975,7 +957,6 @@ Metrik inti: events/minute, rule matches, executions, success rate, queue reject
 | Trigger | Happy path dan invalid condition untuk seluruh 13 trigger. |
 | Random | 0/1/banyak Action, Action disabled, distribusi dalam sampel besar. |
 | Cooldown | Global, per-user, keduanya aktif, boundary timestamp, restart service. |
-| Points | Add, remove, saldo tidak cukup, in-session dedupe, concurrent SQLite balance update, restart semantics. |
 | Gift combo | Non-combo, combo increment, duplicate repeat, combo settled. |
 | Overlay | 8 koneksi, FIFO, parallel screen, queue 0, queue 1000, overflow, reconnect saat playing. |
 | Media | Gambar, GIF, audio, video, YouTube invalid/removed, autoplay restriction. |
@@ -994,10 +975,10 @@ Metrik inti: events/minute, rule matches, executions, success rate, queue reject
 
 - Actions CRUD dan composite Effects untuk animation, picture/GIF, audio, video, YouTube, alert, TTS.
 - Events CRUD dengan capability-gated trigger; end-to-end untuk trigger yang didukung TikPirate/live-go.
-- Rule engine, cooldown, points hook, gift-combo dedupe.
+- Rule engine, cooldown, dan gift-combo dedupe.
 - Wails desktop shell, React/TypeScript UI, dan Go bindings.
 - Supabase Auth-only adapter dan OS credential-vault session storage.
-- SQLite migrations/repository untuk konfigurasi dan current points balance.
+- SQLite migrations/repository untuk konfigurasi.
 - Managed local media store, export/import konfigurasi, dan per-auth-user data isolation.
 - In-memory event pipeline, queue, dedupe, cooldown, role cache, serta Live Monitor tanpa event persistence.
 - Delapan overlay screens melalui localhost server, queue, session token, status realtime.
@@ -1050,7 +1031,7 @@ Fitur dianggap selesai ketika:
 - seluruh 18 Effect memiliki implementasi atau adapter production-ready;
 - seluruh trigger dapat dinormalisasi dari connector atau diberi status capability-gated yang jelas; tidak ada trigger palsu yang tampil aktif;
 - delapan overlay screens stabil dalam soak test minimal 4 jam;
-- duplikasi event tidak menyebabkan pengulangan points atau efek berbahaya;
+- duplikasi event tidak menyebabkan pengulangan efek berbahaya;
 - security review untuk import media, webhook, local overlay token, dan local companion selesai;
 - operator dapat memahami alasan setiap Action dieksekusi atau ditolak dari in-memory Live Monitor;
 - dokumentasi setup OBS/LIVE Studio, local companion, simulator, dan emergency stop tersedia;

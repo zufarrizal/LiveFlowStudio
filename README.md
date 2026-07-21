@@ -43,16 +43,12 @@ Fitur berikut masih disembunyikan pada rilis produksi awal. Struktur frontend, m
 - Start dashboard
 - Sounds
 - Chat
-- Points
 - Song
 - Tools
 - Agencies
 
 ### Setup dan sistem pengguna
 
-- Points System
-- Subscriber Bonus
-- Level Settings
 - OBS Connection
 - Streamer.bot Connection
 - Localized gift names
@@ -269,7 +265,7 @@ Dokumentasi implementasi overlay selengkapnya tersedia di [overlay.md](overlay.m
 |---|---|---:|
 | Login session | Windows Credential Manager | Ya |
 | Password OBS/Streamer.bot dan Minecraft ServerTap key | Windows Credential Manager | Ya |
-| Setup, Actions, Events, preset, timer, goal, widget settings, dan points | SQLite lokal | Ya |
+| Setup, Actions, Events, preset, timer, goal, dan widget settings | SQLite lokal | Ya |
 | Audio, Picture/GIF, video, dan gift icon | Folder media lokal | Ya |
 | Supabase user dan mapping TikTok username | Supabase Auth/database | Ya |
 | Audit Log event TikTok terbaru (maks. 15) | Memori aplikasi | Tidak |

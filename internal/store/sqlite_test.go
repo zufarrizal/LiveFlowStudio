@@ -40,9 +40,6 @@ func TestStoreCRUDAndNoEventPersistenceTables(t *testing.T) {
 	if err := repo.DeleteAction(ctx, action.ID); err == nil {
 		t.Fatal("expected referenced action deletion to fail")
 	}
-	if balance, err := repo.AdjustPoints(ctx, "user-1", 10, 3, false); err != nil || balance != 7 {
-		t.Fatalf("balance=%d err=%v", balance, err)
-	}
 	rows, err := repo.db.QueryContext(ctx, `SELECT name FROM sqlite_master WHERE type='table'`)
 	if err != nil {
 		t.Fatal(err)
@@ -50,7 +47,7 @@ func TestStoreCRUDAndNoEventPersistenceTables(t *testing.T) {
 	defer rows.Close()
 	allowed := map[string]bool{
 		"settings": true, "action_presets": true, "actions": true, "event_rules": true,
-		"timers": true, "overlay_screens": true, "goal_overlays": true, "points_balances": true,
+		"timers": true, "overlay_screens": true, "goal_overlays": true,
 		"account_settings": true, "account_goal_overlays": true, "account_overlay_screens": true, "account_widget_overlays": true, "account_timers": true,
 	}
 	for rows.Next() {
@@ -72,7 +69,7 @@ func TestGoalOverlaysPersistAndApplyCompletionBehavior(t *testing.T) {
 	}
 	ctx := context.Background()
 	goals, err := repo.ListGoals(ctx)
-	if err != nil || len(goals) != 10 {
+	if err != nil || len(goals) != 9 {
 		t.Fatalf("goals=%d err=%v", len(goals), err)
 	}
 	goal := goals[0]
@@ -448,7 +445,7 @@ func TestAccountScopeIsolatesSetupGoalsScreensTimersAndPresets(t *testing.T) {
 	ctx := context.Background()
 
 	legacySetup := domain.DefaultSetupSettings()
-	legacySetup.CurrencyName = "Account One Coins"
+	legacySetup.MinecraftAddress = "127.0.0.11"
 	if _, err := repo.SaveSetupSettings(ctx, legacySetup); err != nil {
 		t.Fatal(err)
 	}
@@ -470,15 +467,15 @@ func TestAccountScopeIsolatesSetupGoalsScreensTimersAndPresets(t *testing.T) {
 	if err != nil || !adopted {
 		t.Fatalf("first account did not adopt legacy workspace: adopted=%v err=%v", adopted, err)
 	}
-	assertAccountScope(t, repo, "Account One Coins", 11, 7, "account-one-action", "account-one-timer")
+	assertAccountScope(t, repo, "127.0.0.11", 11, 7, "account-one-action", "account-one-timer")
 
 	adopted, err = repo.SetAccountOwner(ctx, "supabase-user-2")
 	if err != nil || adopted {
 		t.Fatalf("second account unexpectedly adopted legacy workspace: adopted=%v err=%v", adopted, err)
 	}
-	assertAccountScope(t, repo, "Points", 0, 5, "", "")
+	assertAccountScope(t, repo, "127.0.0.1", 0, 5, "", "")
 	setupTwo := domain.DefaultSetupSettings()
-	setupTwo.CurrencyName = "Account Two Stars"
+	setupTwo.MinecraftAddress = "127.0.0.12"
 	if _, err := repo.SaveSetupSettings(ctx, setupTwo); err != nil {
 		t.Fatal(err)
 	}
@@ -495,12 +492,12 @@ func TestAccountScopeIsolatesSetupGoalsScreensTimersAndPresets(t *testing.T) {
 	if _, err := repo.SaveTimer(ctx, domain.TimerRule{ID: "account-two-timer", Active: true, Interval: 6, ActionID: actionTwo.ID}); err != nil {
 		t.Fatal(err)
 	}
-	assertAccountScope(t, repo, "Account Two Stars", 22, 9, "account-two-action", "account-two-timer")
+	assertAccountScope(t, repo, "127.0.0.12", 22, 9, "account-two-action", "account-two-timer")
 
 	if _, err := repo.SetAccountOwner(ctx, "supabase-user-1"); err != nil {
 		t.Fatal(err)
 	}
-	assertAccountScope(t, repo, "Account One Coins", 11, 7, "account-one-action", "account-one-timer")
+	assertAccountScope(t, repo, "127.0.0.11", 11, 7, "account-one-action", "account-one-timer")
 }
 
 func TestAccountScopeMigrationPreservesLegacySetupForFirstAccount(t *testing.T) {
@@ -513,7 +510,6 @@ func TestAccountScopeMigrationPreservesLegacySetupForFirstAccount(t *testing.T) 
 		t.Fatal(err)
 	}
 	legacy := domain.DefaultSetupSettings()
-	legacy.CurrencyName = "Legacy Diamonds"
 	legacy.MinecraftAddress = "127.0.0.9"
 	encoded, err := marshal(legacy)
 	if err != nil {
@@ -533,7 +529,7 @@ func TestAccountScopeMigrationPreservesLegacySetupForFirstAccount(t *testing.T) 
 	defer repo.Close()
 	ctx := context.Background()
 	local, err := repo.SetupSettings(ctx)
-	if err != nil || local.CurrencyName != "Legacy Diamonds" || local.MinecraftAddress != "127.0.0.9" {
+	if err != nil || local.MinecraftAddress != "127.0.0.9" {
 		t.Fatalf("legacy Setup was not copied into scoped storage: %+v err=%v", local, err)
 	}
 	var legacyRows int
@@ -548,23 +544,23 @@ func TestAccountScopeMigrationPreservesLegacySetupForFirstAccount(t *testing.T) 
 		t.Fatalf("legacy workspace was not adopted: adopted=%v err=%v", adopted, err)
 	}
 	first, err := repo.SetupSettings(ctx)
-	if err != nil || first.CurrencyName != "Legacy Diamonds" || first.MinecraftAddress != "127.0.0.9" {
+	if err != nil || first.MinecraftAddress != "127.0.0.9" {
 		t.Fatalf("first account lost legacy Setup: %+v err=%v", first, err)
 	}
 	if _, err := repo.SetAccountOwner(ctx, "second-auth-user"); err != nil {
 		t.Fatal(err)
 	}
 	second, err := repo.SetupSettings(ctx)
-	if err != nil || second.CurrencyName != "Points" || second.MinecraftAddress != "127.0.0.1" {
+	if err != nil || second.MinecraftAddress != "127.0.0.1" {
 		t.Fatalf("second account inherited legacy Setup: %+v err=%v", second, err)
 	}
 }
 
-func assertAccountScope(t *testing.T, repo *Store, currency string, likes int64, queueLimit int, actionID, timerID string) {
+func assertAccountScope(t *testing.T, repo *Store, minecraftAddress string, likes int64, queueLimit int, actionID, timerID string) {
 	t.Helper()
 	ctx := context.Background()
 	settings, err := repo.SetupSettings(ctx)
-	if err != nil || settings.CurrencyName != currency {
+	if err != nil || settings.MinecraftAddress != minecraftAddress {
 		t.Fatalf("unexpected scoped Setup: %+v err=%v", settings, err)
 	}
 	goal, err := repo.Goal(ctx, domain.GoalLikes)
@@ -608,8 +604,10 @@ func TestActionPresetMigrationPreservesLegacyActionsAndEvents(t *testing.T) {
 	legacyStatements := []string{
 		`CREATE TABLE actions (id TEXT PRIMARY KEY, name TEXT NOT NULL COLLATE NOCASE UNIQUE, description TEXT NOT NULL, enabled INTEGER NOT NULL, effects_json TEXT NOT NULL, screen INTEGER NOT NULL, duration INTEGER NOT NULL, points_add INTEGER NOT NULL, points_remove INTEGER NOT NULL, volume INTEGER NOT NULL, global_cooldown INTEGER NOT NULL, user_cooldown INTEGER NOT NULL, fade INTEGER NOT NULL, repeat_gift_combo INTEGER NOT NULL, skip_on_next INTEGER NOT NULL, effect_settings_json TEXT NOT NULL, created_at TEXT NOT NULL, updated_at TEXT NOT NULL)`,
 		`CREATE TABLE event_rules (id TEXT PRIMARY KEY, active INTEGER NOT NULL, audience TEXT NOT NULL, audience_value TEXT NOT NULL, trigger TEXT NOT NULL, condition_value TEXT NOT NULL, all_action_ids_json TEXT NOT NULL, random_action_ids_json TEXT NOT NULL, team_level INTEGER NOT NULL, points_level INTEGER NOT NULL, priority INTEGER NOT NULL DEFAULT 0, created_at TEXT NOT NULL, updated_at TEXT NOT NULL)`,
+		`CREATE TABLE points_balances (user_id TEXT PRIMARY KEY, balance INTEGER NOT NULL, level INTEGER NOT NULL, version INTEGER NOT NULL, updated_at TEXT NOT NULL)`,
 		`INSERT INTO actions VALUES('legacy-action','Legacy Action','',1,'["alert"]',1,5,0,0,100,0,0,1,0,0,'{"alertText":"Legacy"}','2026-01-01T00:00:00Z','2026-01-01T00:00:00Z')`,
 		`INSERT INTO event_rules VALUES('legacy-event',1,'everyone','','follow','','["legacy-action"]','[]',0,0,0,'2026-01-01T00:00:00Z','2026-01-01T00:00:00Z')`,
+		`INSERT INTO points_balances VALUES('legacy-viewer',50,2,1,'2026-01-01T00:00:00Z')`,
 	}
 	for _, statement := range legacyStatements {
 		if _, err := db.Exec(statement); err != nil {
@@ -633,6 +631,76 @@ func TestActionPresetMigrationPreservesLegacyActionsAndEvents(t *testing.T) {
 	if err != nil || len(events) != 1 || events[0].ID != "legacy-event" {
 		t.Fatalf("legacy events=%+v err=%v", events, err)
 	}
+	if has, err := repo.tableHasColumn(ctx, "actions", "points_add"); err != nil || has {
+		t.Fatalf("legacy Action points column was not removed: has=%v err=%v", has, err)
+	}
+	if has, err := repo.tableHasColumn(ctx, "event_rules", "points_level"); err != nil || has {
+		t.Fatalf("legacy Event points column was not removed: has=%v err=%v", has, err)
+	}
+	var retiredTables int
+	if err := repo.db.QueryRowContext(ctx, `SELECT COUNT(*) FROM sqlite_master WHERE type='table' AND name='points_balances'`).Scan(&retiredTables); err != nil || retiredTables != 0 {
+		t.Fatalf("retired points table still exists: count=%d err=%v", retiredTables, err)
+	}
+}
+
+func TestPointsRemovalMigrationPreservesCurrentPresetData(t *testing.T) {
+	databasePath := filepath.Join(t.TempDir(), "retired-points.db")
+	ctx := context.Background()
+	repo, err := Open(databasePath)
+	if err != nil {
+		t.Fatal(err)
+	}
+	action, err := repo.SaveAction(ctx, domain.Action{ID: "kept-action", Name: "Kept Action", Enabled: true, Effects: []domain.EffectType{domain.EffectAlert}, Screen: 1, Duration: 2, Volume: 80})
+	if err != nil {
+		t.Fatal(err)
+	}
+	if _, err := repo.SaveEventRule(ctx, domain.EventRule{ID: "kept-event", Active: true, Audience: domain.AudienceEveryone, Trigger: domain.TriggerFollow, AllActionIDs: []string{action.ID}}, domain.CapabilitySet{domain.TriggerFollow: true}); err != nil {
+		t.Fatal(err)
+	}
+	if err := repo.Close(); err != nil {
+		t.Fatal(err)
+	}
+
+	db, err := sql.Open("sqlite", databasePath)
+	if err != nil {
+		t.Fatal(err)
+	}
+	for _, statement := range []string{
+		`ALTER TABLE actions ADD COLUMN points_add INTEGER NOT NULL DEFAULT 0`,
+		`ALTER TABLE actions ADD COLUMN points_remove INTEGER NOT NULL DEFAULT 0`,
+		`ALTER TABLE event_rules ADD COLUMN points_level INTEGER NOT NULL DEFAULT 0`,
+		`CREATE TABLE points_balances (user_id TEXT PRIMARY KEY, balance INTEGER NOT NULL, level INTEGER NOT NULL, version INTEGER NOT NULL, updated_at TEXT NOT NULL)`,
+		`INSERT INTO points_balances VALUES('legacy-viewer',25,1,1,'2026-01-01T00:00:00Z')`,
+		`DELETE FROM settings WHERE key='removed_points_system_v1'`,
+	} {
+		if _, err := db.Exec(statement); err != nil {
+			db.Close()
+			t.Fatal(err)
+		}
+	}
+	if err := db.Close(); err != nil {
+		t.Fatal(err)
+	}
+
+	repo, err = Open(databasePath)
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer repo.Close()
+	actions, err := repo.ListActions(ctx)
+	if err != nil || len(actions) != 1 || actions[0].ID != action.ID {
+		t.Fatalf("Action was not preserved: actions=%+v err=%v", actions, err)
+	}
+	events, err := repo.ListEventRules(ctx)
+	if err != nil || len(events) != 1 || events[0].ID != "kept-event" {
+		t.Fatalf("Event was not preserved: events=%+v err=%v", events, err)
+	}
+	if has, _ := repo.tableHasColumn(ctx, "actions", "points_add"); has {
+		t.Fatal("retired Action column still exists")
+	}
+	if has, _ := repo.tableHasColumn(ctx, "event_rules", "points_level"); has {
+		t.Fatal("retired Event column still exists")
+	}
 }
 
 func TestSetupSettingsRequireExplicitSave(t *testing.T) {
@@ -646,11 +714,11 @@ func TestSetupSettingsRequireExplicitSave(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	if settings.CurrencyName != "Points" || settings.OBSPort != 4455 {
+	if settings.OBSAddress != "127.0.0.1" || settings.OBSPort != 4455 {
 		t.Fatalf("unexpected defaults: %+v", settings)
 	}
 	settings.TikTokUsername = "@creator"
-	settings.CurrencyName = "Stars"
+	settings.OBSAddress = "localhost"
 	saved, err := repo.SaveSetupSettings(ctx, settings)
 	if err != nil {
 		t.Fatal(err)
@@ -662,7 +730,7 @@ func TestSetupSettingsRequireExplicitSave(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	if loaded.CurrencyName != "Stars" || loaded.TikTokUsername != "creator" {
+	if loaded.OBSAddress != "localhost" || loaded.TikTokUsername != "creator" {
 		t.Fatalf("saved settings not loaded: %+v", loaded)
 	}
 }
@@ -706,34 +774,24 @@ func TestSetupSettingsRoundTripsEveryFrontendField(t *testing.T) {
 	defer repo.Close()
 	ctx := context.Background()
 	settings := domain.SetupSettings{
-		TikTokUsername:             "creator",
-		CurrencyName:               "Stars",
-		PointsPerCoinEnabled:       false,
-		PointsPerCoin:              1.5,
-		PointsPerShareEnabled:      true,
-		PointsPerShare:             2.5,
-		PointsPerChatMinuteEnabled: true,
-		PointsPerChatMinute:        0.75,
-		SubscriberBonusPercent:     25,
-		LevelPoints:                75,
-		LevelMultiplier:            1.25,
-		OBSAddress:                 "localhost",
-		OBSPort:                    4456,
-		OBSPassword:                "obs-secret",
-		StreamerbotAddress:         "127.0.0.1",
-		StreamerbotPort:            8081,
-		StreamerbotEndpoint:        "/ws",
-		StreamerbotPassword:        "streamer-secret",
-		MinecraftPlayer:            "@p",
-		MinecraftAddress:           "localhost",
-		MinecraftPort:              4568,
-		MinecraftKey:               "server-tap-secret",
-		PublicOverlayURL:           "https://overlay.example.com",
-		UseLocalizedGiftNames:      false,
-		UseDisplayNames:            false,
-		ProcessFirstEmoteOnly:      false,
-		QueueKeystrokesByScreen:    false,
-		TikTokLanguage:             "id-ID",
+		TikTokUsername:          "creator",
+		OBSAddress:              "localhost",
+		OBSPort:                 4456,
+		OBSPassword:             "obs-secret",
+		StreamerbotAddress:      "127.0.0.1",
+		StreamerbotPort:         8081,
+		StreamerbotEndpoint:     "/ws",
+		StreamerbotPassword:     "streamer-secret",
+		MinecraftPlayer:         "@p",
+		MinecraftAddress:        "localhost",
+		MinecraftPort:           4568,
+		MinecraftKey:            "server-tap-secret",
+		PublicOverlayURL:        "https://overlay.example.com",
+		UseLocalizedGiftNames:   false,
+		UseDisplayNames:         false,
+		ProcessFirstEmoteOnly:   false,
+		QueueKeystrokesByScreen: false,
+		TikTokLanguage:          "id-ID",
 	}
 	saved, err := repo.SaveSetupSettings(ctx, settings)
 	if err != nil {
@@ -745,28 +803,6 @@ func TestSetupSettingsRoundTripsEveryFrontendField(t *testing.T) {
 	}
 	if !reflect.DeepEqual(loaded, saved) {
 		t.Fatalf("setup settings round trip mismatch:\nsaved:  %+v\nloaded: %+v", saved, loaded)
-	}
-}
-
-func TestAdjustPointsRecalculatesLevel(t *testing.T) {
-	repo, err := Open(filepath.Join(t.TempDir(), "test.db"))
-	if err != nil {
-		t.Fatal(err)
-	}
-	defer repo.Close()
-	ctx := context.Background()
-	settings := domain.DefaultSetupSettings()
-	settings.LevelPoints = 10
-	settings.LevelMultiplier = 2
-	if _, err := repo.SaveSetupSettings(ctx, settings); err != nil {
-		t.Fatal(err)
-	}
-	if _, err := repo.AdjustPoints(ctx, "viewer", 31, 0, false); err != nil {
-		t.Fatal(err)
-	}
-	level, err := repo.PointLevel(ctx, "viewer")
-	if err != nil || level != 2 {
-		t.Fatalf("level=%d err=%v", level, err)
 	}
 }
 
@@ -789,9 +825,6 @@ func TestConfigArchiveRoundTripAndValidation(t *testing.T) {
 	if _, err := repo.SaveTimer(ctx, domain.TimerRule{ID: "timer", Active: true, Interval: 5, ActionID: action.ID}); err != nil {
 		t.Fatal(err)
 	}
-	if _, err := repo.AdjustPoints(ctx, "viewer", 25, 0, false); err != nil {
-		t.Fatal(err)
-	}
 	archive, err := repo.ExportConfig(ctx)
 	if err != nil {
 		t.Fatal(err)
@@ -808,13 +841,12 @@ func TestConfigArchiveRoundTripAndValidation(t *testing.T) {
 	if len(actions) != 1 {
 		t.Fatal("invalid import changed existing configuration")
 	}
-	archive.Setup.CurrencyName = "Stars"
+	archive.Setup.OBSAddress = "localhost"
 	if err := repo.ImportConfig(ctx, archive, capabilities); err != nil {
 		t.Fatal(err)
 	}
 	settings, _ := repo.SetupSettings(ctx)
-	balance, _ := repo.PointBalance(ctx, "viewer")
-	if settings.CurrencyName != "Stars" || balance != 25 {
-		t.Fatalf("round trip lost settings or point balance: settings=%+v balance=%d", settings, balance)
+	if settings.OBSAddress != "localhost" {
+		t.Fatalf("round trip lost settings: settings=%+v", settings)
 	}
 }

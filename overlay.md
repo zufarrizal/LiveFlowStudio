@@ -20,7 +20,7 @@ Goal Overlay memakai Worker yang sama dengan URL per username dan metric:
 https://liveflow-overlay.liveflowstudio.workers.dev/<username>/goal/<metric>
 ```
 
-Metric yang tersedia: `likes`, `shares`, `follows`, `viewers`, `coins`, `points`, `subscribers`, `custom1`, `custom2`, dan `custom3`.
+Metric yang tersedia: `likes`, `shares`, `follows`, `viewers`, `coins`, `subscribers`, `custom1`, `custom2`, dan `custom3`.
 
 Contoh:
 

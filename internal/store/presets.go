@@ -95,25 +95,24 @@ func (s *Store) migrateActionPresetTables(ctx context.Context) error {
 			`CREATE TABLE actions_v2 (
 				id TEXT PRIMARY KEY, preset_id TEXT NOT NULL, name TEXT NOT NULL COLLATE NOCASE, description TEXT NOT NULL,
 				enabled INTEGER NOT NULL, effects_json TEXT NOT NULL, screen INTEGER NOT NULL CHECK(screen BETWEEN 1 AND 8),
-				duration INTEGER NOT NULL CHECK(duration > 0), points_add INTEGER NOT NULL CHECK(points_add >= 0),
-				points_remove INTEGER NOT NULL CHECK(points_remove >= 0), volume INTEGER NOT NULL CHECK(volume BETWEEN 0 AND 100),
+				duration INTEGER NOT NULL CHECK(duration > 0), volume INTEGER NOT NULL CHECK(volume BETWEEN 0 AND 100),
 				global_cooldown INTEGER NOT NULL CHECK(global_cooldown >= 0), user_cooldown INTEGER NOT NULL CHECK(user_cooldown >= 0),
 				fade INTEGER NOT NULL, repeat_gift_combo INTEGER NOT NULL, skip_on_next INTEGER NOT NULL,
 				effect_settings_json TEXT NOT NULL, created_at TEXT NOT NULL, updated_at TEXT NOT NULL,
 				UNIQUE(preset_id, name), FOREIGN KEY(preset_id) REFERENCES action_presets(id) ON DELETE CASCADE
 			)`,
-			`INSERT INTO actions_v2(id,preset_id,name,description,enabled,effects_json,screen,duration,points_add,points_remove,volume,global_cooldown,user_cooldown,fade,repeat_gift_combo,skip_on_next,effect_settings_json,created_at,updated_at)
-			 SELECT id,?,name,description,enabled,effects_json,screen,duration,points_add,points_remove,volume,global_cooldown,user_cooldown,fade,repeat_gift_combo,skip_on_next,effect_settings_json,created_at,updated_at FROM actions`,
+			`INSERT INTO actions_v2(id,preset_id,name,description,enabled,effects_json,screen,duration,volume,global_cooldown,user_cooldown,fade,repeat_gift_combo,skip_on_next,effect_settings_json,created_at,updated_at)
+			 SELECT id,?,name,description,enabled,effects_json,screen,duration,volume,global_cooldown,user_cooldown,fade,repeat_gift_combo,skip_on_next,effect_settings_json,created_at,updated_at FROM actions`,
 			`CREATE TABLE event_rules_v2 (
 				id TEXT PRIMARY KEY, preset_id TEXT NOT NULL, active INTEGER NOT NULL, audience TEXT NOT NULL, audience_value TEXT NOT NULL,
 				trigger TEXT NOT NULL, condition_value TEXT NOT NULL, all_action_ids_json TEXT NOT NULL,
 				random_action_ids_json TEXT NOT NULL, team_level INTEGER NOT NULL CHECK(team_level >= 0),
-				points_level INTEGER NOT NULL CHECK(points_level >= 0), priority INTEGER NOT NULL DEFAULT 0,
+				priority INTEGER NOT NULL DEFAULT 0,
 				created_at TEXT NOT NULL, updated_at TEXT NOT NULL,
 				FOREIGN KEY(preset_id) REFERENCES action_presets(id) ON DELETE CASCADE
 			)`,
-			`INSERT INTO event_rules_v2(id,preset_id,active,audience,audience_value,trigger,condition_value,all_action_ids_json,random_action_ids_json,team_level,points_level,priority,created_at,updated_at)
-			 SELECT id,?,active,audience,audience_value,trigger,condition_value,all_action_ids_json,random_action_ids_json,team_level,points_level,priority,created_at,updated_at FROM event_rules`,
+			`INSERT INTO event_rules_v2(id,preset_id,active,audience,audience_value,trigger,condition_value,all_action_ids_json,random_action_ids_json,team_level,priority,created_at,updated_at)
+			 SELECT id,?,active,audience,audience_value,trigger,condition_value,all_action_ids_json,random_action_ids_json,team_level,priority,created_at,updated_at FROM event_rules`,
 			`DROP TABLE event_rules`,
 			`DROP TABLE actions`,
 			`ALTER TABLE actions_v2 RENAME TO actions`,

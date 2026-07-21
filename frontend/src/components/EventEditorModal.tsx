@@ -10,7 +10,7 @@ type Props = {rule?: EventRule; actions: ActionItem[]; catalogState: TikTokCatal
 
 const blank = (): EventRule => ({
   id: `event-${crypto.randomUUID()}`, active: true, audience: 'everyone', audienceValue: '',
-  trigger: 'join', condition: '', allActionIds: [], randomActionIds: [], teamLevel: 0, pointsLevel: 0,
+  trigger: 'join', condition: '', allActionIds: [], randomActionIds: [], teamLevel: 0,
 });
 export function EventEditorModal({rule, actions, catalogState, onClose, onSave}: Props) {
   const [form, setForm] = useState<EventRule>(() => rule ? {...rule, allActionIds: [...rule.allActionIds], randomActionIds: [...rule.randomActionIds]} : blank());
@@ -38,7 +38,7 @@ export function EventEditorModal({rule, actions, catalogState, onClose, onSave}:
 
   const condition = () => {
     if (form.trigger === 'likes') return <label className="event-condition"><span>Number of likes</span><input type="number" min="1" value={form.condition || '15'} onChange={(e) => update('condition', e.target.value)}/></label>;
-    if (form.trigger === 'command') return <div className="condition-stack"><label className="event-condition"><span>Command</span><input value={form.condition || '!command'} onChange={(e) => update('condition', e.target.value)}/></label><label className="event-condition"><span>Required TikTok team member level</span><input type="number" min="0" value={form.teamLevel ?? 0} onChange={(e) => update('teamLevel', Number(e.target.value))}/></label><label className="event-condition"><span>Required points system level</span><input type="number" min="0" value={form.pointsLevel ?? 0} onChange={(e) => update('pointsLevel', Number(e.target.value))}/></label></div>;
+    if (form.trigger === 'command') return <div className="condition-stack"><label className="event-condition"><span>Command</span><input value={form.condition || '!command'} onChange={(e) => update('condition', e.target.value)}/></label><label className="event-condition"><span>Required TikTok team member level</span><input type="number" min="0" value={form.teamLevel ?? 0} onChange={(e) => update('teamLevel', Number(e.target.value))}/></label></div>;
     if (form.trigger === 'gift-minimum') return <label className="event-condition"><span>Minimum coins value</span><input type="number" min="1" value={form.condition || '1'} onChange={(e) => update('condition', e.target.value)}/></label>;
     if (form.trigger === 'gift-specific') return catalogSelect('Gift', 'Select gift...', catalog.gifts, 'No gift catalog is available. Enter and save a valid username on Setup, then refresh.');
     if (form.trigger === 'subscriber-emote') return catalogSelect('Subscriber emote', 'Select subscriber emote...', catalog.subscriberEmotes, 'No subscriber emote has been observed in this LIVE session yet.');

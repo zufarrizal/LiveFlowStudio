@@ -21,7 +21,7 @@ export type ScreenOverlayRoute = {
   topic: string;
 };
 
-export const goalMetricValues = ['likes', 'shares', 'follows', 'viewers', 'coins', 'points', 'subscribers', 'custom1', 'custom2', 'custom3'] as const;
+export const goalMetricValues = ['likes', 'shares', 'follows', 'viewers', 'coins', 'subscribers', 'custom1', 'custom2', 'custom3'] as const;
 export type GoalMetric = typeof goalMetricValues[number];
 export const goalMetrics = new Set<GoalMetric>(goalMetricValues);
 

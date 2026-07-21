@@ -72,8 +72,6 @@ export function RenameActionPreset(arg1:string,arg2:string):Promise<domain.Actio
 
 export function ResetAllGoals():Promise<Array<domain.GoalOverlay>>;
 
-export function ResetAllPoints():Promise<void>;
-
 export function SaveAction(arg1:domain.Action):Promise<domain.Action>;
 
 export function SaveEventRule(arg1:domain.EventRule):Promise<domain.EventRule>;

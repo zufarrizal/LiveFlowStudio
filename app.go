@@ -509,14 +509,6 @@ func (a *App) GetTikTokProfile(username string) (domain.TikTokProfile, error) {
 	return service.TikTokProfile(a.ctx, username)
 }
 
-func (a *App) ResetAllPoints() error {
-	service, err := a.service()
-	if err != nil {
-		return err
-	}
-	return service.ResetAllPoints(a.ctx)
-}
-
 func (a *App) TestOBSConnection(address string, port int, password string) (domain.ConnectionTestResult, error) {
 	service, err := a.service()
 	if err != nil {

@@ -1,7 +1,7 @@
 import type {EffectType} from './types';
 
-// Initial production surface. Features stay in the codebase and can be exposed
-// again here after their backend execution path is complete and tested.
+// Initial production surface. Features listed here have complete and tested
+// execution paths.
 export const productionModules = new Set(['Setup', 'Overlays', 'Actions', 'Support']);
 
 export const productionActionEffects: ReadonlySet<EffectType> = new Set([
@@ -19,7 +19,6 @@ export const productionActionEffects: ReadonlySet<EffectType> = new Set([
 export const productionSetupSections = new Set([
   'connect',
   'minecraft',
-  'reset',
   'account',
   'transfer',
   'advanced',

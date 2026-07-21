@@ -1,7 +1,7 @@
 import {useEffect, useState, type ReactNode} from 'react';
 import {
   Bell, Bolt, BotMessageSquare, CalendarClock, CircleHelp, Gamepad2, Headphones, Home, Link2,
-  HeartHandshake, LayoutDashboard, LogOut, MessageSquare, Music2, Search, Settings2, UserRound, WalletCards,
+  HeartHandshake, LayoutDashboard, LogOut, MessageSquare, Music2, Search, Settings2, UserRound,
 } from 'lucide-react';
 import {productionModules, productionUI} from '../productionFeatures';
 
@@ -37,7 +37,6 @@ const allNavigationItems = [
   {label: 'Actions', icon: Bolt, color: 'violet'},
   {label: 'Sounds', icon: Headphones, color: 'teal'},
   {label: 'Chat', icon: MessageSquare, color: 'lime'},
-  {label: 'Points', icon: WalletCards, color: 'red'},
   {label: 'Song', icon: Music2, color: 'magenta'},
   {label: 'Tools', icon: Gamepad2, color: 'indigo'},
   {label: 'Agencies', icon: BotMessageSquare, color: 'orange'},

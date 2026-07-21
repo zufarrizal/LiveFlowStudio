@@ -11,36 +11,14 @@ import (
 )
 
 type fakeRepo struct {
-	enabled  bool
-	actions  []domain.Action
-	rules    []domain.EventRule
-	balances map[string]int64
-	levels   map[string]int
-	setup    domain.SetupSettings
+	enabled bool
+	actions []domain.Action
+	rules   []domain.EventRule
 }
 
 func (f *fakeRepo) ActionsEnabled(context.Context) (bool, error)               { return f.enabled, nil }
 func (f *fakeRepo) ListActions(context.Context) ([]domain.Action, error)       { return f.actions, nil }
 func (f *fakeRepo) ListEventRules(context.Context) ([]domain.EventRule, error) { return f.rules, nil }
-func (f *fakeRepo) SetupSettings(context.Context) (domain.SetupSettings, error) {
-	if f.setup.CurrencyName == "" {
-		return domain.DefaultSetupSettings(), nil
-	}
-	return f.setup, nil
-}
-func (f *fakeRepo) AdjustPoints(_ context.Context, user string, add, remove int64, _ bool) (int64, error) {
-	if f.balances == nil {
-		f.balances = map[string]int64{}
-	}
-	f.balances[user] += add - remove
-	return f.balances[user], nil
-}
-func (f *fakeRepo) PointBalance(_ context.Context, user string) (int64, error) {
-	return f.balances[user], nil
-}
-func (f *fakeRepo) PointLevel(_ context.Context, user string) (int, error) {
-	return f.levels[user], nil
-}
 
 type fakeOverlay struct {
 	mu   sync.Mutex
@@ -67,7 +45,7 @@ func (fakeMonitor) Add(string, string, string, string) {}
 func TestFollowExecutesOnceAndDropsDuplicate(t *testing.T) {
 	action := domain.Action{ID: "a1", Name: "Welcome", Enabled: true, Effects: []domain.EffectType{domain.EffectAlert}, Screen: 1, Duration: 1, Volume: 100, EffectSettings: map[string]interface{}{"alertText": "Hello {username}!", "alertColor": "#ffffff"}}
 	rule := domain.EventRule{ID: "r1", Active: true, Audience: domain.AudienceEveryone, Trigger: domain.TriggerFollow, AllActionIDs: []string{"a1"}}
-	repo := &fakeRepo{enabled: true, actions: []domain.Action{action}, rules: []domain.EventRule{rule}, levels: map[string]int{}}
+	repo := &fakeRepo{enabled: true, actions: []domain.Action{action}, rules: []domain.EventRule{rule}}
 	output := &fakeOverlay{}
 	engine := New(repo, output, fakeMonitor{}, domain.CapabilitySet{domain.TriggerFollow: true})
 	if err := engine.Refresh(context.Background()); err != nil {
@@ -90,7 +68,7 @@ func TestFollowExecutesOnceAndDropsDuplicate(t *testing.T) {
 func TestPCOnlyEffectDoesNotEnterOverlayQueue(t *testing.T) {
 	action := domain.Action{ID: "tts", Name: "Speak", Enabled: true, Effects: []domain.EffectType{domain.EffectTTS}, Screen: 1, Duration: 1, Volume: 100}
 	rule := domain.EventRule{ID: "rule", Active: true, Audience: domain.AudienceEveryone, Trigger: domain.TriggerFollow, AllActionIDs: []string{"tts"}}
-	repo := &fakeRepo{enabled: true, actions: []domain.Action{action}, rules: []domain.EventRule{rule}, levels: map[string]int{}}
+	repo := &fakeRepo{enabled: true, actions: []domain.Action{action}, rules: []domain.EventRule{rule}}
 	output := &fakeOverlay{}
 	executed := 0
 	engine := New(repo, output, fakeMonitor{}, domain.CapabilitySet{domain.TriggerFollow: true})
@@ -113,7 +91,7 @@ func TestPCOnlyEffectDoesNotEnterOverlayQueue(t *testing.T) {
 func TestAudioAndMinecraftEffectsRunOnlyOnLocalExecutor(t *testing.T) {
 	action := domain.Action{ID: "mixed", Name: "Sound and command", Enabled: true, Effects: []domain.EffectType{domain.EffectAudio, domain.EffectMinecraft}, Screen: 2, Duration: 1, Volume: 75}
 	rule := domain.EventRule{ID: "rule", Active: true, Audience: domain.AudienceEveryone, Trigger: domain.TriggerFollow, AllActionIDs: []string{"mixed"}}
-	repo := &fakeRepo{enabled: true, actions: []domain.Action{action}, rules: []domain.EventRule{rule}, levels: map[string]int{}}
+	repo := &fakeRepo{enabled: true, actions: []domain.Action{action}, rules: []domain.EventRule{rule}}
 	output := &fakeOverlay{}
 	engine := New(repo, output, fakeMonitor{}, domain.CapabilitySet{domain.TriggerFollow: true})
 	executed := 0
@@ -140,7 +118,7 @@ func TestGiftComboRepeatModesUseDeltaAndResetAtFinal(t *testing.T) {
 	repeat.Name = "Repeat"
 	repeat.RepeatGiftCombo = true
 	rule := domain.EventRule{ID: "gift", Active: true, Audience: domain.AudienceEveryone, Trigger: domain.TriggerGiftSpecific, Condition: "Rose", AllActionIDs: []string{"once", "repeat"}}
-	repo := &fakeRepo{enabled: true, actions: []domain.Action{base, repeat}, rules: []domain.EventRule{rule}, levels: map[string]int{}}
+	repo := &fakeRepo{enabled: true, actions: []domain.Action{base, repeat}, rules: []domain.EventRule{rule}}
 	output := &fakeOverlay{}
 	engine := New(repo, output, fakeMonitor{}, domain.CapabilitySet{domain.TriggerGiftSpecific: true})
 	if err := engine.Refresh(context.Background()); err != nil {
@@ -187,7 +165,7 @@ func TestGiftComboRepeatModesUseDeltaAndResetAtFinal(t *testing.T) {
 func TestRepeatGiftComboRunsOncePerNewGiftDelta(t *testing.T) {
 	action := domain.Action{ID: "repeat", Name: "Repeat", Enabled: true, Effects: []domain.EffectType{domain.EffectAlert}, Screen: 1, Duration: 1, Volume: 100, RepeatGiftCombo: true}
 	rule := domain.EventRule{ID: "gift", Active: true, Audience: domain.AudienceEveryone, Trigger: domain.TriggerGiftSpecific, Condition: "Rose", AllActionIDs: []string{action.ID}}
-	repo := &fakeRepo{enabled: true, actions: []domain.Action{action}, rules: []domain.EventRule{rule}, levels: map[string]int{}}
+	repo := &fakeRepo{enabled: true, actions: []domain.Action{action}, rules: []domain.EventRule{rule}}
 	output := &fakeOverlay{}
 	engine := New(repo, output, fakeMonitor{}, domain.CapabilitySet{domain.TriggerGiftSpecific: true})
 	if err := engine.Refresh(context.Background()); err != nil {
@@ -206,7 +184,7 @@ func TestSpecificGiftRuleSuppressesMatchingMinimumCoinRule(t *testing.T) {
 		{ID: "minimum", Active: true, Audience: domain.AudienceEveryone, Trigger: domain.TriggerGiftMinimum, Condition: "10", AllActionIDs: []string{minimumAction.ID}, Priority: 0},
 		{ID: "specific", Active: true, Audience: domain.AudienceEveryone, Trigger: domain.TriggerGiftSpecific, Condition: "Rosa", AllActionIDs: []string{specificAction.ID}, Priority: 10},
 	}
-	repo := &fakeRepo{enabled: true, actions: []domain.Action{specificAction, minimumAction}, rules: rules, levels: map[string]int{}}
+	repo := &fakeRepo{enabled: true, actions: []domain.Action{specificAction, minimumAction}, rules: rules}
 	output := &fakeOverlay{}
 	engine := New(repo, output, fakeMonitor{}, domain.CapabilitySet{domain.TriggerGiftSpecific: true, domain.TriggerGiftMinimum: true})
 	if err := engine.Refresh(context.Background()); err != nil {
@@ -228,7 +206,7 @@ func TestHighestPrioritySpecificGiftRuleWins(t *testing.T) {
 		{ID: "specific-low", Active: true, Audience: domain.AudienceEveryone, Trigger: domain.TriggerGiftSpecific, Condition: "8913", AllActionIDs: []string{low.ID}, Priority: 20},
 		{ID: "specific-high", Active: true, Audience: domain.AudienceEveryone, Trigger: domain.TriggerGiftSpecific, Condition: "Rosa", AllActionIDs: []string{high.ID}, Priority: 2},
 	}
-	repo := &fakeRepo{enabled: true, actions: []domain.Action{low, high}, rules: rules, levels: map[string]int{}}
+	repo := &fakeRepo{enabled: true, actions: []domain.Action{low, high}, rules: rules}
 	output := &fakeOverlay{}
 	engine := New(repo, output, fakeMonitor{}, domain.CapabilitySet{domain.TriggerGiftSpecific: true})
 	if err := engine.Refresh(context.Background()); err != nil {
@@ -252,7 +230,7 @@ func TestMinimumCoinRuleIsFallbackWhenNoSpecificGiftMatches(t *testing.T) {
 		{ID: "minimum-low", Active: true, Audience: domain.AudienceEveryone, Trigger: domain.TriggerGiftMinimum, Condition: "1", AllActionIDs: []string{minimumLow.ID}, Priority: 20},
 		{ID: "minimum-high", Active: true, Audience: domain.AudienceEveryone, Trigger: domain.TriggerGiftMinimum, Condition: "10", AllActionIDs: []string{minimumHigh.ID}, Priority: 2},
 	}
-	repo := &fakeRepo{enabled: true, actions: []domain.Action{specific, minimumLow, minimumHigh}, rules: rules, levels: map[string]int{}}
+	repo := &fakeRepo{enabled: true, actions: []domain.Action{specific, minimumLow, minimumHigh}, rules: rules}
 	output := &fakeOverlay{}
 	engine := New(repo, output, fakeMonitor{}, domain.CapabilitySet{domain.TriggerGiftSpecific: true, domain.TriggerGiftMinimum: true})
 	if err := engine.Refresh(context.Background()); err != nil {
@@ -270,7 +248,7 @@ func TestMinimumCoinRuleIsFallbackWhenNoSpecificGiftMatches(t *testing.T) {
 func TestRepeatGiftComboExecutesNewGiftIncludedInFinalEvent(t *testing.T) {
 	action := domain.Action{ID: "repeat", Name: "Repeat", Enabled: true, Effects: []domain.EffectType{domain.EffectAlert}, Screen: 1, Duration: 1, Volume: 100, RepeatGiftCombo: true}
 	rule := domain.EventRule{ID: "gift", Active: true, Audience: domain.AudienceEveryone, Trigger: domain.TriggerGiftSpecific, Condition: "Rose", AllActionIDs: []string{action.ID}}
-	repo := &fakeRepo{enabled: true, actions: []domain.Action{action}, rules: []domain.EventRule{rule}, levels: map[string]int{}}
+	repo := &fakeRepo{enabled: true, actions: []domain.Action{action}, rules: []domain.EventRule{rule}}
 	output := &fakeOverlay{}
 	engine := New(repo, output, fakeMonitor{}, domain.CapabilitySet{domain.TriggerGiftSpecific: true})
 	if err := engine.Refresh(context.Background()); err != nil {
@@ -285,7 +263,7 @@ func TestRepeatGiftComboExecutesNewGiftIncludedInFinalEvent(t *testing.T) {
 func TestFirstActivityOnlyMatchesOncePerUser(t *testing.T) {
 	action := domain.Action{ID: "a", Name: "First", Enabled: true, Effects: []domain.EffectType{domain.EffectAlert}, Screen: 1, Duration: 1, Volume: 100}
 	rule := domain.EventRule{ID: "r", Active: true, Audience: domain.AudienceEveryone, Trigger: domain.TriggerFirstActivity, AllActionIDs: []string{"a"}}
-	repo := &fakeRepo{enabled: true, actions: []domain.Action{action}, rules: []domain.EventRule{rule}, levels: map[string]int{}}
+	repo := &fakeRepo{enabled: true, actions: []domain.Action{action}, rules: []domain.EventRule{rule}}
 	output := &fakeOverlay{}
 	engine := New(repo, output, fakeMonitor{}, domain.CapabilitySet{domain.TriggerFirstActivity: true})
 	_ = engine.Refresh(context.Background())
@@ -293,52 +271,5 @@ func TestFirstActivityOnlyMatchesOncePerUser(t *testing.T) {
 	engine.Process(context.Background(), domain.NormalizedEvent{ProviderMessageID: 2, SessionID: "s", Trigger: domain.TriggerShare, User: domain.UserContext{ID: "u"}})
 	if output.count() != 1 {
 		t.Fatalf("expected one first-activity job, got %d", output.count())
-	}
-}
-
-func TestAutomaticPointsUsesSubscriberBonusAndFractionCarry(t *testing.T) {
-	settings := domain.DefaultSetupSettings()
-	settings.PointsPerShareEnabled = true
-	settings.PointsPerShare = 1.5
-	settings.SubscriberBonusPercent = 100
-	repo := &fakeRepo{enabled: true, balances: map[string]int64{}, levels: map[string]int{}, setup: settings}
-	engine := New(repo, &fakeOverlay{}, fakeMonitor{}, domain.CapabilitySet{domain.TriggerShare: true})
-	if err := engine.Refresh(context.Background()); err != nil {
-		t.Fatal(err)
-	}
-	event := domain.NormalizedEvent{ProviderMessageID: 1, SessionID: "s", Trigger: domain.TriggerShare, User: domain.UserContext{ID: "subscriber", Subscriber: true}}
-	engine.Process(context.Background(), event)
-	if repo.balances["subscriber"] != 3 {
-		t.Fatalf("expected subscriber to receive 3 points, got %d", repo.balances["subscriber"])
-	}
-	settings.SubscriberBonusPercent = 0
-	settings.PointsPerShare = 0.5
-	repo.setup = settings
-	if err := engine.Refresh(context.Background()); err != nil {
-		t.Fatal(err)
-	}
-	event.User = domain.UserContext{ID: "fractional"}
-	event.ProviderMessageID = 2
-	engine.Process(context.Background(), event)
-	event.ProviderMessageID = 3
-	engine.Process(context.Background(), event)
-	if repo.balances["fractional"] != 1 {
-		t.Fatalf("expected fractional carry to award one point, got %d", repo.balances["fractional"])
-	}
-}
-
-func TestPointsAwardedObserverIncludesActionPoints(t *testing.T) {
-	action := domain.Action{ID: "points", Name: "Award Points", Enabled: true, Effects: []domain.EffectType{domain.EffectTTS}, Screen: 1, Duration: 1, Volume: 100, PointsAdd: 5}
-	rule := domain.EventRule{ID: "follow-points", Active: true, Audience: domain.AudienceEveryone, Trigger: domain.TriggerFollow, AllActionIDs: []string{action.ID}}
-	repo := &fakeRepo{enabled: true, actions: []domain.Action{action}, rules: []domain.EventRule{rule}, balances: map[string]int64{}, levels: map[string]int{}}
-	engine := New(repo, &fakeOverlay{}, fakeMonitor{}, domain.CapabilitySet{domain.TriggerFollow: true})
-	var awarded int64
-	engine.SetPointsAwardedObserver(func(_ context.Context, value int64) { awarded += value })
-	if err := engine.Refresh(context.Background()); err != nil {
-		t.Fatal(err)
-	}
-	engine.Process(context.Background(), domain.NormalizedEvent{ProviderMessageID: 1, SessionID: "room", Trigger: domain.TriggerFollow, User: domain.UserContext{ID: "viewer"}})
-	if awarded != 5 {
-		t.Fatalf("points observer received %d, want 5", awarded)
 	}
 }
