@@ -79,8 +79,7 @@ try {
     }
     if ($LASTEXITCODE -gt 1) { throw "Secret scan gagal" }
 
-    go run github.com/wailsapp/wails/v2/cmd/wails@v2.13.0 build -platform windows/amd64 -nsis -installscope user -trimpath
-    if ($LASTEXITCODE -ne 0) { throw "Wails release build gagal" }
+    & (Join-Path $workspace "scripts\build-common.ps1") -Target ReleaseWails
 
     $binary = Join-Path $workspace "build\bin\LiveFlowStudio.exe"
     $generatedInstaller = Join-Path $workspace "build\bin\LiveFlowStudio-amd64-installer.exe"
