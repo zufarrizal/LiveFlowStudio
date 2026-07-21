@@ -3,6 +3,7 @@ package integrations
 import (
 	"errors"
 	"fmt"
+	"regexp"
 	"strconv"
 	"strings"
 	"unicode"
@@ -11,6 +12,8 @@ import (
 var minecraftMessageCommands = map[string]struct{}{
 	"say": {}, "me": {}, "msg": {}, "tell": {}, "w": {},
 }
+
+var minecraftTemplateVariable = regexp.MustCompile(`\{([a-zA-Z][a-zA-Z0-9_]*)\}`)
 
 func ValidateMinecraftCommandTemplate(command string) error {
 	_, err := RenderMinecraftCommands(command, map[string]string{
@@ -58,11 +61,13 @@ func RenderMinecraftCommand(command string, values map[string]string) (string, e
 	}
 	root := strings.ToLower(fields[0])
 	_, messageCommand := minecraftMessageCommands[root]
-	if strings.Contains(command, "{comment}") && !messageCommand {
-		return "", errors.New("{comment} is only allowed in say, me, msg, tell, or w commands")
-	}
 
 	replacements := map[string]string{"username": "", "nickname": "", "comment": "", "giftname": "", "giftcount": "0"}
+	for _, match := range minecraftTemplateVariable.FindAllStringSubmatch(command, -1) {
+		if _, supported := replacements[match[1]]; !supported {
+			return "", fmt.Errorf("Minecraft command contains unknown event variable %s", match[0])
+		}
+	}
 	for key := range replacements {
 		replacements[key] = values[key]
 	}
@@ -78,7 +83,11 @@ func RenderMinecraftCommand(command string, values map[string]string) (string, e
 		}
 		replacements["giftcount"] = strconv.FormatUint(parsed, 10)
 	}
-	for _, key := range []string{"nickname", "giftname", "comment"} {
+	replacements["comment"], err = safeMinecraftMessage(replacements["comment"], 256)
+	if err != nil {
+		return "", fmt.Errorf("comment: %w", err)
+	}
+	for _, key := range []string{"nickname", "giftname"} {
 		if messageCommand {
 			replacements[key], err = safeMinecraftMessage(replacements[key], 256)
 		} else {
@@ -90,9 +99,6 @@ func RenderMinecraftCommand(command string, values map[string]string) (string, e
 	}
 	for key, value := range replacements {
 		command = strings.ReplaceAll(command, "{"+key+"}", value)
-	}
-	if strings.Contains(command, "{") || strings.Contains(command, "}") {
-		return "", errors.New("Minecraft command contains an unknown or incomplete event variable")
 	}
 	return strings.TrimSpace(command), nil
 }

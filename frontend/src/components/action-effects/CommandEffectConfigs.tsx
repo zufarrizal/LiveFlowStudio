@@ -26,7 +26,7 @@ export function MinecraftEffectConfig({settings, onSettingChange}: Props) {
     <div className="minecraft-variable-help">
       <strong>Available event variables</strong>
       <div className="minecraft-variable-list">{minecraftVariables.map((variable) => <div key={variable.token}><code>{variable.token}</code><span>{variable.description}</span></div>)}</div>
-      <small>Viewer values cannot add new command lines. For safety, {'{comment}'} is only accepted in say, me, msg, tell, or w commands.</small>
+      <small>{'{comment}'} preserves spaces, Unicode, and symbols in every command. Viewer values still cannot add new command lines.</small>
     </div>
   </div>;
 }
