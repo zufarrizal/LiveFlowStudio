@@ -632,3 +632,125 @@
 .account-expired-date strong { color: #e8dfe1; font-size: 12px; }
 .account-expired-content .account-expired-help { grid-column: 1 / -1; padding-top: 2px; color: #8b8b8b; font-size: 10px; }
 .login-secondary { width: 100%; border: 1px solid #555; color: #ddd; background: #303030; }
+
+/* Shared typography follows the Actions & Events reference page. */
+.module-placeholder h1,
+.support-heading h1,
+.setup-heading h1,
+.page-intro h1,
+.overlay-gallery-intro h1,
+.goals-intro h1 {
+  margin: 0 0 var(--description-gap);
+  font-size: var(--font-page-title);
+  font-weight: var(--font-weight-regular);
+  line-height: var(--line-height-tight);
+}
+.module-placeholder p,
+.support-heading p,
+.setup-heading p,
+.page-intro p,
+.overlay-gallery-intro p,
+.goals-intro p {
+  margin: 0;
+  font-size: var(--font-body);
+  font-weight: var(--font-weight-regular);
+  line-height: var(--line-height-body);
+}
+.page-intro p + p,
+.overlay-gallery-intro p + p,
+.goals-intro p + p {
+  margin-top: 0;
+}
+.support-heading,
+.setup-heading,
+.page-intro,
+.overlay-gallery-intro,
+.goals-intro {
+  margin-bottom: 28px;
+}
+.goals-intro-heading h1 { margin-bottom: var(--description-gap); }
+
+.setup-card h2,
+.reference-section h2,
+.modal-header h2 {
+  font-size: var(--font-section-title);
+  font-weight: var(--font-weight-regular);
+  line-height: var(--line-height-tight);
+}
+.support-card h2,
+.overlay-widget-copy h2,
+.goal-card-title h2,
+.custom-goals-heading h2,
+.login-form h2,
+.login-account-state h2,
+.account-expired-content h3 {
+  font-size: var(--font-card-title);
+  font-weight: var(--font-weight-regular);
+  line-height: 1.3;
+}
+.setup-card p,
+.reference-section p,
+.support-card p,
+.overlay-widget-copy p,
+.custom-goals-heading > p,
+.login-form > div > p,
+.login-account-state > p,
+.account-expired-content p,
+.confirm-box p {
+  font-size: var(--font-body);
+  font-weight: var(--font-weight-regular);
+  line-height: var(--line-height-body);
+}
+
+.setup-connect-grid label,
+.wide-field,
+.connection-fields label,
+.two-field-grid label,
+.question-field,
+.form-question,
+.effect-option > label,
+.settings-form > label,
+.widget-customize-form > label,
+.goal-customize-form > label,
+.event-question > div:first-child,
+.radio-list label,
+.assignment-group,
+.event-active,
+.login-form label {
+  font-size: var(--font-control);
+  font-weight: var(--font-weight-regular);
+  line-height: var(--line-height-body);
+}
+.wide-field small,
+.connection-fields small,
+.preset-form p,
+.audio-save-hint,
+.sound-library-note,
+.audit-retention-note,
+.catalog-message,
+.login-form > small,
+.toast small,
+.live-authorization-error small,
+.account-expired-content .account-expired-help {
+  font-size: var(--font-caption);
+  line-height: var(--line-height-body);
+}
+.settings-save-bar,
+.data-grid table,
+.url-button,
+.simulator-catalog-status,
+.audit-user strong,
+.catalog-item-select,
+.conditional-config label,
+.minecraft-variable-help > strong,
+.local-action-note,
+.goals-subnav nav a,
+.goals-notice,
+.goals-warning,
+.goal-manual-control label,
+.event-condition {
+  font-size: var(--font-label);
+  line-height: var(--line-height-body);
+}
+.grid-empty { font-size: var(--font-body); }
+.preset-limit { font-size: var(--font-small); }
