@@ -13,6 +13,7 @@ describe('overlay payload', () => {
 
   it('rejects jobs without a supported visual effect', () => {
     expect(extractOverlayJob({id: 'job-2', screen: 1, duration: 1, effects: ['minecraft']})).toBeNull();
+    expect(extractOverlayJob({id: 'job-3', screen: 9, duration: 1, effects: ['alert']})).toBeNull();
   });
 
   it('reads and clamps the screen queue limit from the broadcast envelope', () => {
@@ -26,6 +27,7 @@ describe('overlay payload', () => {
       appearance: {font: 'Nunito', showTitle: true},
     }]}}, 'likes')).toMatchObject({metric: 'likes', current: 64, target: 100, style: 3});
     expect(extractGoalState({payload: {goals: []}}, 'likes')).toBeNull();
+    expect(extractGoalState({payload: {goals: [{metric: 'LIKES', current: 3, target: 10}]}}, 'likes')).toMatchObject({metric: 'likes', current: 3});
   });
 
   it('extracts a Goal state from the Cloudflare WebSocket envelope', () => {

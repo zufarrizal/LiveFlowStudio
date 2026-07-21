@@ -13,6 +13,8 @@ describe('cloud media renderer', () => {
   it('rejects malformed assets and non-Screen routes', () => {
     expect(localVideoURL('../movie.mp4', '/waletagensi/screen/1', 'https://example.com')).toBe('');
     expect(localVideoURL(`${'a'.repeat(64)}.mp4`, '/waletagensi/goal/likes', 'https://example.com')).toBe('');
+    expect(localVideoURL(`${'a'.repeat(64)}.mp4`, '/bad-name/screen/1', 'https://example.com')).toBe('');
+    expect(localVideoURL(`${'a'.repeat(64)}.mp4`, '/waletagensi/screen/9', 'https://example.com')).toBe('');
   });
 
   it('maps a local Picture/GIF asset to the username media relay', () => {

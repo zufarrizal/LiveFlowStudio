@@ -23,6 +23,7 @@ describe('Worker media route', () => {
     expect(parseWorkerMediaRoute(`/waletagensi/media/picture/${asset}`)).toBeNull();
     expect(parseWorkerMediaRoute(`/waletagensi/media/video/${pictureAsset}`)).toBeNull();
     expect(parseWorkerMediaRoute('/waletagensi/media/video/movie.mp4')).toBeNull();
+    expect(parseWorkerMediaRoute(`/bad-name/media/video/${asset}`)).toBeNull();
   });
 
   it('decodes a bounded base64 media chunk', () => {

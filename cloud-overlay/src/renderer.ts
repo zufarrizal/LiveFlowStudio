@@ -1,3 +1,4 @@
+import {parseOverlayRoute} from './route';
 import type {OverlayJob} from './types';
 
 const allowedMediaProtocols = new Set(['https:', 'blob:', 'data:']);
@@ -48,18 +49,22 @@ function safeMediaURL(value: string): string {
   }
 }
 
+function localMediaURL(kind: 'video' | 'picture', assetId: string, pathname: string, origin: string): string {
+  const pattern = kind === 'video'
+    ? /^[a-f0-9]{64}\.(?:mp4|webm|ogv|m4v)$/i
+    : /^[a-f0-9]{64}\.(?:png|jpg|jpeg|gif|webp)$/i;
+  if (!pattern.test(assetId)) return '';
+  const route = parseOverlayRoute(pathname);
+  if (route?.kind !== 'screen') return '';
+  return `${origin}/${encodeURIComponent(route.username)}/media/${kind}/${encodeURIComponent(assetId.toLowerCase())}`;
+}
+
 export function localVideoURL(assetId: string, pathname = location.pathname, origin = location.origin): string {
-  if (!/^[a-f0-9]{64}\.(?:mp4|webm|ogv|m4v)$/i.test(assetId)) return '';
-  const parts = pathname.split('/').filter(Boolean);
-  if (parts.length < 3 || parts[1]?.toLowerCase() !== 'screen') return '';
-  return `${origin}/${encodeURIComponent(parts[0])}/media/video/${encodeURIComponent(assetId.toLowerCase())}`;
+  return localMediaURL('video', assetId, pathname, origin);
 }
 
 export function localPictureURL(assetId: string, pathname = location.pathname, origin = location.origin): string {
-  if (!/^[a-f0-9]{64}\.(?:png|jpg|jpeg|gif|webp)$/i.test(assetId)) return '';
-  const parts = pathname.split('/').filter(Boolean);
-  if (parts.length < 3 || parts[1]?.toLowerCase() !== 'screen') return '';
-  return `${origin}/${encodeURIComponent(parts[0])}/media/picture/${encodeURIComponent(assetId.toLowerCase())}`;
+  return localMediaURL('picture', assetId, pathname, origin);
 }
 
 export function youtubeVideoID(value: string): string {

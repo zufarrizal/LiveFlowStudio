@@ -1,4 +1,5 @@
-import {goalMetrics, visualEffects, type GoalAppearance, type GoalMetric, type GoalState, type OverlayJob, type VisualEffect} from './types';
+import {parseGoalMetric, parseScreenNumber} from './route-validation';
+import {visualEffects, type GoalAppearance, type GoalMetric, type GoalState, type OverlayJob, type VisualEffect} from './types';
 
 function isRecord(value: unknown): value is Record<string, unknown> {
   return typeof value === 'object' && value !== null && !Array.isArray(value);
@@ -14,10 +15,10 @@ export function extractOverlayJob(message: unknown): OverlayJob | null {
   const outer = isRecord(message.payload) ? message.payload : message;
   const candidate = isRecord(outer.job) ? outer.job : outer;
   const id = String(candidate.id ?? '').trim();
-  const screen = Number(candidate.screen);
+  const screen = parseScreenNumber(candidate.screen);
   const duration = Math.min(300, Math.max(1, Number(candidate.duration) || 1));
   const volume = Math.min(100, Math.max(0, Number(candidate.volume) || 0));
-  if (!id || !Number.isInteger(screen) || screen < 1 || screen > 8 || !Array.isArray(candidate.effects)) return null;
+  if (!id || screen == null || !Array.isArray(candidate.effects)) return null;
   const effects = candidate.effects
     .map((effect) => String(effect))
     .filter((effect): effect is VisualEffect => visualEffects.has(effect as VisualEffect));
@@ -71,12 +72,12 @@ export function extractGoalState(message: unknown, wanted: GoalMetric): GoalStat
   const candidate = isRecord(outer.goal)
     ? outer.goal
     : Array.isArray(outer.goals)
-      ? outer.goals.find((item) => isRecord(item) && item.metric === wanted)
+      ? outer.goals.find((item) => isRecord(item) && parseGoalMetric(item.metric) === wanted)
       : null;
   if (!isRecord(candidate)) return null;
-  const metric = String(candidate.metric) as GoalMetric;
+  const metric = parseGoalMetric(candidate.metric);
   const target = Math.max(1, Math.trunc(finiteNumber(candidate.target, 1)));
-  if (!goalMetrics.has(metric)) return null;
+  if (!metric) return null;
   return {
     metric,
     label: String(candidate.label ?? metric),

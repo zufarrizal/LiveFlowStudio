@@ -1,6 +1,5 @@
-import {normalizeUsername} from '../route';
+import {parseUsername} from '../route-validation';
 
-const usernamePattern = /^[a-z0-9._]{2,24}$/;
 const videoAssetPattern = /^[a-f0-9]{64}\.(?:mp4|webm|ogv|m4v)$/;
 const pictureAssetPattern = /^[a-f0-9]{64}\.(?:png|jpg|jpeg|gif|webp)$/;
 
@@ -24,14 +23,14 @@ export function parseWorkerMediaRoute(pathname: string): WorkerMediaRoute | null
     return null;
   }
   if (parts.length !== 4 || parts[1].toLowerCase() !== 'media') return null;
-  const username = normalizeUsername(parts[0]);
+  const username = parseUsername(parts[0]);
   const kind = parts[2].toLowerCase();
   if (kind !== 'video' && kind !== 'picture') return null;
   const assetId = parts[3].toLowerCase();
   const validAsset = kind === 'video'
     ? videoAssetPattern.test(assetId)
     : kind === 'picture' && pictureAssetPattern.test(assetId);
-  if (!usernamePattern.test(username) || !validAsset) return null;
+  if (!username || !validAsset) return null;
   return {username, kind, assetId};
 }
 
