@@ -39,7 +39,7 @@ const overlayCategories: OverlayCategory[] = [
   ]},
 ];
 
-const editableGoalFields: Array<keyof GoalOverlay> = ['active', 'target', 'initialTarget', 'title', 'whenReached', 'increaseBy', 'actionId', 'style', 'appearance'];
+const editableGoalFields: Array<keyof GoalOverlay> = ['active', 'initialTarget', 'title', 'whenReached', 'increaseBy', 'actionId', 'style', 'appearance'];
 
 function changedGoalFields(goal: GoalOverlay, saved?: GoalOverlay): Set<keyof GoalOverlay> {
   if (!saved) return new Set(editableGoalFields);
@@ -235,9 +235,9 @@ function GoalCard({goal, actions, dirty, saving, onChange, onCopy, onCustomize, 
       <OverlayCardHeading title={goal.label} active={goal.active} saving={busy} saveDisabled={!dirty || !goal.title.trim()} className="goal-card-heading" onActiveChange={(active) => onChange({active})} onSave={onSave}/>
       {customControl && <div className="goal-manual-control"><label>Change Value:<input disabled={!goal.active} type="number" min="0" value={customControl.value} onChange={(event) => customControl.onValue(Number(event.target.value))}/></label><button disabled={!goal.active || saving === `adjust-${goal.metric}`} onClick={customControl.onSet} type="button">Set</button></div>}
     </div>
-    <div className="goal-config-grid goal-config-header"><span>Goal:</span><span>Title:</span><span>When reached:</span><span>Action on reaching:</span></div>
+    <div className="goal-config-grid goal-config-header"><span>Initial Goal:</span><span>Title:</span><span>When reached:</span><span>Action on reaching:</span></div>
     <div className="goal-config-grid">
-      <input aria-label={`${goal.label} target`} type="number" min="1" value={goal.target} onChange={(event) => {const target = Math.max(1, Number(event.target.value)); onChange({target, initialTarget: target});}}/>
+      <input aria-label={`${goal.label} initial target`} type="number" min="1" value={goal.initialTarget} onChange={(event) => onChange({initialTarget: Math.max(1, Number(event.target.value))})}/>
       <input aria-label={`${goal.label} title`} maxLength={100} value={goal.title} onChange={(event) => onChange({title: event.target.value})}/>
       <div className="goal-reached-control"><select value={goal.whenReached} onChange={(event) => onChange({whenReached: event.target.value as GoalOverlay['whenReached']})}><option value="keep">Keep Goal unchanged</option><option value="increase">Increase Goal</option><option value="double">Double Goal</option><option value="hide">Hide</option></select>{goal.whenReached === 'increase' && <input aria-label={`${goal.label} increase amount`} type="number" min="1" value={goal.increaseBy} onChange={(event) => onChange({increaseBy: Math.max(1, Number(event.target.value))})}/>}</div>
       <select value={goal.actionId} onChange={(event) => onChange({actionId: event.target.value})}><option value="">Select...</option>{actions.filter((action) => action.enabled).map((action) => <option key={action.id} value={action.id}>{action.name}</option>)}</select>
