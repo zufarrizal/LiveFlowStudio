@@ -273,7 +273,9 @@ func NewWithOptions(parent context.Context, emit EmitFunc, options Options) (*Se
 	s.monitor.Add("overlay", "Local media server ready", "http://"+s.overlay.Address(), "success")
 	s.engine = engine.New(repo, s, s.monitor, tiktok.Capabilities())
 	s.engine.SetEffectExecutor(s.executeEffects)
-	s.actionDispatcher = newActionDispatcher(s.ctx, defaultActionDispatchLimit, defaultActionConcurrency, s.executeDispatchedAction, s.actionExecutionTargets, s.monitor)
+	s.actionDispatcher = newActionDispatcher(s.ctx, defaultActionDispatchLimit, defaultActionConcurrency, s.executeDispatchedAction, s.actionExecutionTargets, func(item domain.ActionExecutionItem) {
+		s.publish("action.execution", item)
+	}, s.monitor)
 	s.engine.SetJobDispatcher(s.actionDispatcher.Dispatch)
 	if err := s.engine.Refresh(ctx); err != nil {
 		_ = s.actionDispatcher.Close(context.Background())

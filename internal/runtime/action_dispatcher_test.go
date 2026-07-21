@@ -2,6 +2,7 @@ package runtime
 
 import (
 	"context"
+	"errors"
 	"sync"
 	"testing"
 	"time"
@@ -27,7 +28,7 @@ func TestActionDispatcherKeepsTargetOrderWithoutBlockingOtherTargets(t *testing.
 		return nil
 	}, func(job domain.ExecutionJob) []string {
 		return []string{job.Context["target"]}
-	}, nil)
+	}, nil, nil)
 	defer func() {
 		closeCtx, closeCancel := context.WithTimeout(context.Background(), time.Second)
 		defer closeCancel()
@@ -76,7 +77,7 @@ func TestActionDispatcherQueueIsBounded(t *testing.T) {
 		started <- struct{}{}
 		<-release
 		return nil
-	}, nil, nil)
+	}, nil, nil, nil)
 	if err := dispatcher.Dispatch(ctx, domain.ExecutionJob{ID: "first"}); err != nil {
 		t.Fatal(err)
 	}
@@ -107,7 +108,7 @@ func TestActionDispatcherResetDropsPreviousSessionWork(t *testing.T) {
 			return jobCtx.Err()
 		}
 		return nil
-	}, func(domain.ExecutionJob) []string { return []string{"minecraft"} }, nil)
+	}, func(domain.ExecutionJob) []string { return []string{"minecraft"} }, nil, nil)
 	if err := dispatcher.Dispatch(ctx, domain.ExecutionJob{ID: "old-active"}); err != nil {
 		t.Fatal(err)
 	}
@@ -133,6 +134,54 @@ func TestActionDispatcherResetDropsPreviousSessionWork(t *testing.T) {
 	defer closeCancel()
 	if err := dispatcher.Close(closeCtx); err != nil {
 		t.Fatal(err)
+	}
+}
+
+func TestActionDispatcherReportsExecutionLifecycle(t *testing.T) {
+	for _, test := range []struct {
+		name       string
+		executeErr error
+		final      domain.ActionExecutionStatus
+	}{
+		{name: "success", final: domain.ActionExecutionSuccess},
+		{name: "failed", executeErr: errors.New("command failed"), final: domain.ActionExecutionFailed},
+		{name: "cancelled", executeErr: context.Canceled, final: domain.ActionExecutionCancelled},
+	} {
+		t.Run(test.name, func(t *testing.T) {
+			ctx, cancel := context.WithCancel(context.Background())
+			defer cancel()
+			updates := make(chan domain.ActionExecutionItem, 3)
+			dispatcher := newActionDispatcher(ctx, 4, 1, func(context.Context, domain.ExecutionJob) error {
+				return test.executeErr
+			}, nil, func(item domain.ActionExecutionItem) {
+				updates <- item
+			}, nil)
+
+			job := domain.ExecutionJob{ID: "job-1", ActionID: "action-1", Name: "Spawn zombie", Effects: []domain.EffectType{domain.EffectMinecraft}}
+			if err := dispatcher.Dispatch(ctx, job); err != nil {
+				t.Fatal(err)
+			}
+
+			for _, want := range []domain.ActionExecutionStatus{domain.ActionExecutionQueued, domain.ActionExecutionRunning, test.final} {
+				select {
+				case got := <-updates:
+					if got.Status != want {
+						t.Fatalf("status=%q, want %q", got.Status, want)
+					}
+					if got.JobID != job.ID || got.ActionName != job.Name || got.Target != "Minecraft" {
+						t.Fatalf("unexpected execution item: %+v", got)
+					}
+				case <-time.After(time.Second):
+					t.Fatalf("timed out waiting for %q status", want)
+				}
+			}
+
+			closeCtx, closeCancel := context.WithTimeout(context.Background(), time.Second)
+			defer closeCancel()
+			if err := dispatcher.Close(closeCtx); err != nil {
+				t.Fatal(err)
+			}
+		})
 	}
 }
 

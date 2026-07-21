@@ -20,7 +20,7 @@ import {hasWailsRuntime} from './lib/wailsRuntime';
 import {SetupPage} from './pages/SetupPage';
 import {SupportPage} from './pages/SupportPage';
 import {initialScreens, initialTimers} from './mockData';
-import type {ActionItem, ActionPreset, AudienceType, AuthState, EffectType, EventRule, OverlayScreen, SetupSettings, TikTokAuditEvent, TikTokEventCatalog, TimerRule, TriggerType} from './types';
+import type {ActionExecutionItem, ActionExecutionStatus, ActionItem, ActionPreset, AudienceType, AuthState, EffectType, EventRule, OverlayScreen, SetupSettings, TikTokAuditEvent, TikTokEventCatalog, TimerRule, TriggerType} from './types';
 import {usesOverlayScreen} from './types';
 import {productionUI} from './productionFeatures';
 import {
@@ -114,6 +114,22 @@ const auditEventTime = (value: string): string => {
   return Number.isNaN(date.getTime()) ? '--:--:--' : date.toLocaleTimeString('id-ID', {hour12: false});
 };
 
+const executionStatusLabels: Record<ActionExecutionStatus, string> = {
+  queued: 'Queued',
+  running: 'Running',
+  success: 'Success',
+  failed: 'Failed',
+  cancelled: 'Cancelled',
+};
+
+const executionStatusRank: Record<ActionExecutionStatus, number> = {
+  queued: 0,
+  running: 1,
+  success: 2,
+  failed: 2,
+  cancelled: 2,
+};
+
 const duplicateActionName = (name: string, actions: ActionItem[]): string => {
   const usedNames = new Set(actions.map((action) => action.name.trim().toLocaleLowerCase()));
   for (let copyNumber = 1; copyNumber < 10000; copyNumber += 1) {
@@ -124,7 +140,7 @@ const duplicateActionName = (name: string, actions: ActionItem[]): string => {
   return `${name.trim().slice(0, 89).trimEnd()} (Duplicate)`;
 };
 
-function ActionsEventsPage({auditEvents, notify, tiktokCatalog}: {auditEvents: TikTokAuditEvent[]; notify: (title: string, detail: string) => void; tiktokCatalog: TikTokCatalogController}) {
+function ActionsEventsPage({auditEvents, executionItems, notify, tiktokCatalog}: {auditEvents: TikTokAuditEvent[]; executionItems: ActionExecutionItem[]; notify: (title: string, detail: string) => void; tiktokCatalog: TikTokCatalogController}) {
   const [enabled, setEnabled] = useState(true);
   const [presets, setPresets] = useState<ActionPreset[]>([]);
   const [presetBusy, setPresetBusy] = useState(false);
@@ -568,6 +584,27 @@ function ActionsEventsPage({auditEvents, notify, tiktokCatalog}: {auditEvents: T
           </div>
           <p className="audit-retention-note">Only the latest 15 live events are held in memory. Audit data is never written to SQLite, Supabase, or local files.</p>
         </section>
+
+        <section className="reference-section execution-log-section">
+          <div className="audit-log-heading">
+            <div><h2>Live Execution Log</h2><p>Latest Action jobs after Event Rules are matched and processed.</p></div>
+            <span className="audit-memory-badge"><span/>Memory only · {executionItems.length} / 15</span>
+          </div>
+          <div className="data-grid execution-grid">
+            <table>
+              <thead><tr><th>Time</th><th>Action</th><th>Target</th><th>Status</th><th>Detail</th></tr></thead>
+              <tbody>{executionItems.map((item) => <tr key={item.jobId}>
+                <td><time dateTime={item.updatedAt}>{auditEventTime(item.updatedAt)}</time></td>
+                <td><span className="execution-action">{item.actionName || item.actionId || 'Action'}</span></td>
+                <td>{item.target || 'Local PC'}</td>
+                <td><span className={`execution-status ${item.status}`}><span/>{executionStatusLabels[item.status]}</span></td>
+                <td><span className="execution-detail" title={item.detail}>{item.detail || '--'}</span></td>
+              </tr>)}</tbody>
+            </table>
+            {!executionItems.length && <div className="grid-empty audit-empty">Waiting for an Event to trigger an Action...</div>}
+          </div>
+          <p className="audit-retention-note">Only the latest 15 Action jobs are held in memory. Execution data is never written to SQLite, Supabase, or local files.</p>
+        </section>
       </div>
 
       {actionEditor && <ActionEditorModal action={actionEditor === 'new' ? undefined : actionEditor} onClose={() => setActionEditor(null)} onSave={saveAction}/>} 
@@ -602,6 +639,7 @@ function App() {
   const {toasts, notify, dismiss: dismissToast} = useToasts();
   const [profile, setProfile] = useState<ShellProfile>({username: '', nickname: '', avatarUrl: ''});
   const [auditEvents, setAuditEvents] = useState<TikTokAuditEvent[]>([]);
+  const [executionItems, setExecutionItems] = useState<ActionExecutionItem[]>([]);
   const activeAudio = useRef<Set<HTMLAudioElement>>(new Set());
   const profileRequest = useRef(0);
 
@@ -642,6 +680,7 @@ function App() {
       setLive(false);
       setProfile({username: '', nickname: '', avatarUrl: ''});
       setAuditEvents([]);
+      setExecutionItems([]);
     } finally {
       setAuthLoading(false);
     }
@@ -692,7 +731,15 @@ function App() {
       if (!event || event.simulated) return;
       setAuditEvents((current) => [event, ...current].slice(0, 15));
     });
-    return cancelAudit;
+    const cancelExecution = EventsOn('action.execution', (item: ActionExecutionItem) => {
+      if (!item?.jobId || !executionStatusLabels[item.status]) return;
+      setExecutionItems((current) => {
+        const existing = current.find((entry) => entry.jobId === item.jobId);
+        if (existing && executionStatusRank[existing.status] > executionStatusRank[item.status]) return current;
+        return [item, ...current.filter((entry) => entry.jobId !== item.jobId)].slice(0, 15);
+      });
+    });
+    return () => { cancelAudit(); cancelExecution(); };
   }, [desktopRuntime]);
 
   const toggleLive = useCallback(async () => {
@@ -760,7 +807,7 @@ function App() {
   const page = module === 'Setup'
     ? <SetupPage accountEmail={authState.email} assignedUsername={authState.tiktokUsername} connecting={connecting} live={live} notify={notify} onLiveToggle={toggleLive} onLogout={logout} onSettingsSaved={(settings) => void refreshProfile(settings.tiktokUsername)}/>
     : module === 'Actions'
-      ? <ActionsEventsPage auditEvents={auditEvents} notify={notify} tiktokCatalog={tiktokCatalog}/>
+      ? <ActionsEventsPage auditEvents={auditEvents} executionItems={executionItems} notify={notify} tiktokCatalog={tiktokCatalog}/>
       : module === 'Overlays'
         ? <GoalsPage notify={notify} onLocationChange={setOverlayLocation}/>
         : module === 'Support'

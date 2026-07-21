@@ -24,6 +24,7 @@ Konfigurasi automasi disimpan secara lokal di SQLite. Event TikTok hanya diterim
 - Setup, Goals, Screens, Overlay Gallery, Timers, preset, dan credential integrasi dipisahkan berdasarkan Supabase `user_id`.
 - Event Simulator menggunakan jalur backend yang sama dengan event TikTok asli.
 - Audit Log realtime menampilkan 15 event TikTok terbaru hanya di memori, tanpa menyimpannya ke database atau file.
+- Live Execution Log menampilkan status 15 Action job terbaru (`Queued`, `Running`, `Success`, `Failed`, atau `Cancelled`) hanya di memori.
 - Repeat gift combo, cooldown global/per-user, random Action, dan multiple Actions.
 - Delapan Overlay Screen, Goal Overlay, serta Overlay Gallery realtime melalui URL HTTPS Cloudflare Workers.
 - Picture/GIF dan video tetap lokal, kemudian direlay sementara ke cloud overlay saat dibutuhkan.
@@ -101,7 +102,7 @@ flowchart LR
 4. Rule engine mencocokkan event dengan Event aktif pada preset terpilih.
 5. Action masuk ke antrean memori terbatas. Target yang sama tetap berurutan, sedangkan target berbeda dapat berjalan paralel tanpa menahan penerimaan event TikTok.
 6. Action lokal dijalankan di PC; efek visual dikirim sementara ke Cloudflare. Antrean sesi lama dibatalkan ketika room LIVE berganti atau berakhir.
-7. Payload event dan execution history dibuang setelah selesai diproses.
+7. Status 15 Action job terbaru tersedia sementara di Live Execution Log; payload event dan execution history dibuang tanpa penyimpanan persisten.
 
 ## Persyaratan pengguna
 

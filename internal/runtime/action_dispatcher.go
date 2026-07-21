@@ -6,7 +6,9 @@ import (
 	"fmt"
 	"sort"
 	"strconv"
+	"strings"
 	"sync"
+	"time"
 
 	"LiveFlowStudio/internal/domain"
 )
@@ -35,6 +37,7 @@ type actionDispatcher struct {
 	cancel        context.CancelFunc
 	execute       func(context.Context, domain.ExecutionJob) error
 	targets       func(domain.ExecutionJob) []string
+	observe       func(domain.ActionExecutionItem)
 	monitor       actionDispatchMonitor
 	queue         chan actionDispatchRequest
 	completed     chan actionDispatchCompletion
@@ -54,6 +57,7 @@ func newActionDispatcher(
 	maxConcurrent int,
 	execute func(context.Context, domain.ExecutionJob) error,
 	targets func(domain.ExecutionJob) []string,
+	observe func(domain.ActionExecutionItem),
 	monitor actionDispatchMonitor,
 ) *actionDispatcher {
 	if limit <= 0 {
@@ -65,7 +69,7 @@ func newActionDispatcher(
 	ctx, cancel := context.WithCancel(parent)
 	generationCtx, generationEnd := context.WithCancel(ctx)
 	dispatcher := &actionDispatcher{
-		ctx: ctx, cancel: cancel, execute: execute, targets: targets, monitor: monitor,
+		ctx: ctx, cancel: cancel, execute: execute, targets: targets, observe: observe, monitor: monitor,
 		queue: make(chan actionDispatchRequest, limit), completed: make(chan actionDispatchCompletion, maxConcurrent),
 		wake: make(chan struct{}, 1), slots: make(chan struct{}, limit), stopped: make(chan struct{}),
 		maxConcurrent: maxConcurrent, generationCtx: generationCtx, generationEnd: generationEnd,
@@ -85,7 +89,12 @@ func (d *actionDispatcher) Dispatch(ctx context.Context, job domain.ExecutionJob
 	select {
 	case d.slots <- struct{}{}:
 	default:
-		return fmt.Errorf("action queue is full (limit %d)", cap(d.slots))
+		err := fmt.Errorf("action queue is full (limit %d)", cap(d.slots))
+		d.report(job, domain.ActionExecutionFailed, err.Error())
+		return err
+	}
+	if job.CreatedAt.IsZero() {
+		job.CreatedAt = time.Now().UTC()
 	}
 
 	d.generationMu.RLock()
@@ -100,14 +109,17 @@ func (d *actionDispatcher) Dispatch(ctx context.Context, job domain.ExecutionJob
 		targets = []string{"action:" + job.ID}
 	}
 	request := actionDispatchRequest{ctx: generationCtx, job: job, targets: targets}
+	d.report(job, domain.ActionExecutionQueued, "Waiting for an available execution slot")
 	select {
 	case d.queue <- request:
 		return nil
 	case <-ctx.Done():
 		d.releaseSlot()
+		d.report(job, domain.ActionExecutionCancelled, "Execution was cancelled before queueing")
 		return ctx.Err()
 	case <-d.ctx.Done():
 		d.releaseSlot()
+		d.report(job, domain.ActionExecutionCancelled, "Application is shutting down")
 		return errors.New("action dispatcher is stopped")
 	}
 }
@@ -168,6 +180,7 @@ func (d *actionDispatcher) schedule(pending []actionDispatchRequest, activeTarge
 	for index, request := range pending {
 		if request.ctx.Err() != nil {
 			d.releaseSlot()
+			d.report(request.job, domain.ActionExecutionCancelled, "LIVE room changed before execution")
 			continue
 		}
 		if *activeJobs >= d.maxConcurrent {
@@ -203,14 +216,72 @@ func (d *actionDispatcher) schedule(pending []actionDispatchRequest, activeTarge
 func (d *actionDispatcher) executeRequest(request actionDispatchRequest) {
 	defer d.wg.Done()
 	defer d.releaseSlot()
+	d.report(request.job, domain.ActionExecutionRunning, "Action is running")
 	err := d.execute(request.ctx, request.job)
-	if err != nil && !errors.Is(err, context.Canceled) && d.monitor != nil {
-		d.monitor.Add("action", "Action rejected", err.Error(), "warning")
+	switch {
+	case err == nil:
+		d.report(request.job, domain.ActionExecutionSuccess, "Action completed")
+	case errors.Is(err, context.Canceled):
+		d.report(request.job, domain.ActionExecutionCancelled, "Execution was cancelled")
+	default:
+		d.report(request.job, domain.ActionExecutionFailed, err.Error())
+		if d.monitor != nil {
+			d.monitor.Add("action", "Action rejected", err.Error(), "warning")
+		}
 	}
 	select {
 	case d.completed <- actionDispatchCompletion{targets: request.targets}:
 	case <-d.ctx.Done():
 	}
+}
+
+func (d *actionDispatcher) report(job domain.ExecutionJob, status domain.ActionExecutionStatus, detail string) {
+	if d.observe == nil {
+		return
+	}
+	createdAt := job.CreatedAt
+	if createdAt.IsZero() {
+		createdAt = time.Now().UTC()
+	}
+	d.observe(domain.ActionExecutionItem{
+		JobID:      job.ID,
+		ActionID:   job.ActionID,
+		ActionName: job.Name,
+		Status:     status,
+		Target:     actionExecutionTargetLabel(job),
+		Detail:     detail,
+		CreatedAt:  createdAt,
+		UpdatedAt:  time.Now().UTC(),
+	})
+}
+
+func actionExecutionTargetLabel(job domain.ExecutionJob) string {
+	labels := make([]string, 0, len(job.Effects))
+	seen := make(map[string]struct{}, len(job.Effects))
+	for _, effect := range job.Effects {
+		label := "Local PC"
+		switch {
+		case domain.IsOverlayEffect(effect):
+			label = "Screen " + strconv.Itoa(job.Screen)
+		case effect == domain.EffectAudio:
+			label = "Local audio"
+		case effect == domain.EffectMinecraft:
+			label = "Minecraft"
+		case effect == domain.EffectKeystroke:
+			label = "Keystroke"
+		case effect == domain.EffectGoal:
+			label = "Goal"
+		}
+		if _, exists := seen[label]; exists {
+			continue
+		}
+		seen[label] = struct{}{}
+		labels = append(labels, label)
+	}
+	if len(labels) == 0 {
+		return "Local PC"
+	}
+	return strings.Join(labels, " + ")
 }
 
 func (d *actionDispatcher) releaseSlot() {

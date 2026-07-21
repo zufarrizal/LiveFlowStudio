@@ -150,6 +150,19 @@ export type TikTokAuditEvent = {
   simulated: boolean;
 };
 
+export type ActionExecutionStatus = 'queued' | 'running' | 'success' | 'failed' | 'cancelled';
+
+export type ActionExecutionItem = {
+  jobId: string;
+  actionId: string;
+  actionName: string;
+  status: ActionExecutionStatus;
+  target: string;
+  detail: string;
+  createdAt: string;
+  updatedAt: string;
+};
+
 export type OverlayScreen = {
   id: number;
   queueLimit: number;

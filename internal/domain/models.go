@@ -511,6 +511,27 @@ type ExecutionJob struct {
 	CreatedAt time.Time              `json:"createdAt"`
 }
 
+type ActionExecutionStatus string
+
+const (
+	ActionExecutionQueued    ActionExecutionStatus = "queued"
+	ActionExecutionRunning   ActionExecutionStatus = "running"
+	ActionExecutionSuccess   ActionExecutionStatus = "success"
+	ActionExecutionFailed    ActionExecutionStatus = "failed"
+	ActionExecutionCancelled ActionExecutionStatus = "cancelled"
+)
+
+type ActionExecutionItem struct {
+	JobID      string                `json:"jobId"`
+	ActionID   string                `json:"actionId"`
+	ActionName string                `json:"actionName"`
+	Status     ActionExecutionStatus `json:"status"`
+	Target     string                `json:"target"`
+	Detail     string                `json:"detail"`
+	CreatedAt  time.Time             `json:"createdAt"`
+	UpdatedAt  time.Time             `json:"updatedAt"`
+}
+
 type MonitorItem struct {
 	ID        string    `json:"id"`
 	Kind      string    `json:"kind"`
