@@ -239,6 +239,71 @@ func TestTikTokAuditEmitsOnlyLiveEventsWithoutPersistence(t *testing.T) {
 	}
 }
 
+func TestTikTokIngestContinuesWhileMinecraftActionIsRunning(t *testing.T) {
+	auditEvents := make(chan domain.NormalizedEvent, 4)
+	service := newAuthorizedTestService(t, func(topic string, data interface{}) {
+		if topic == "tiktok.audit" {
+			if event, ok := data.(domain.NormalizedEvent); ok {
+				auditEvents <- event
+			}
+		}
+	}, nil)
+	action, err := service.SaveAction(context.Background(), domain.Action{
+		Name: "Slow Minecraft", Enabled: true, Effects: []domain.EffectType{domain.EffectMinecraft},
+		Screen: 1, Duration: 1, Volume: 100, EffectSettings: map[string]interface{}{"minecraft": "say {username}"},
+	})
+	if err != nil {
+		t.Fatal(err)
+	}
+	if _, err := service.SaveEventRule(context.Background(), domain.EventRule{
+		Active: true, Audience: domain.AudienceEveryone, Trigger: domain.TriggerFollow, AllActionIDs: []string{action.ID},
+	}); err != nil {
+		t.Fatal(err)
+	}
+	started := make(chan string, 2)
+	release := make(chan struct{})
+	service.engine.SetEffectExecutor(func(ctx context.Context, job domain.ExecutionJob) error {
+		started <- job.Context["username"]
+		if job.Context["username"] == "first" {
+			select {
+			case <-release:
+			case <-ctx.Done():
+				return ctx.Err()
+			}
+		}
+		return nil
+	})
+	service.handleLifecycle(tiktok.Lifecycle{State: "connected", SessionID: "room-1", Detail: "connected"})
+	service.ingest <- domain.NormalizedEvent{ProviderMessageID: 1, SessionID: "room-1", Trigger: domain.TriggerFollow, User: domain.UserContext{ID: "first", UniqueID: "first"}}
+	if got := waitDispatchStart(t, started); got != "first" {
+		t.Fatalf("first Action user=%q", got)
+	}
+	service.ingest <- domain.NormalizedEvent{ProviderMessageID: 2, SessionID: "room-1", Trigger: domain.TriggerFollow, User: domain.UserContext{ID: "second", UniqueID: "second"}}
+
+	deadline := time.After(time.Second)
+	for {
+		select {
+		case event := <-auditEvents:
+			if event.ProviderMessageID == 2 {
+				goto secondReceived
+			}
+		case <-deadline:
+			t.Fatal("second TikTok event was blocked by the running Minecraft Action")
+		}
+	}
+
+secondReceived:
+	select {
+	case got := <-started:
+		t.Fatalf("same-target Action overtook the running command: %q", got)
+	case <-time.After(30 * time.Millisecond):
+	}
+	close(release)
+	if got := waitDispatchStart(t, started); got != "second" {
+		t.Fatalf("queued Action user=%q", got)
+	}
+}
+
 func TestSupabaseAuthAssignmentLocksSetupUsername(t *testing.T) {
 	cloud := httptest.NewServer(http.HandlerFunc(func(writer http.ResponseWriter, request *http.Request) {
 		if serveTestSupabaseAssignment(writer, request, "supabase-jwt", "user-1", "waletagensi") {
@@ -1243,10 +1308,14 @@ func TestServiceExecutesActionDirectly(t *testing.T) {
 	if err := service.ExecuteAction(context.Background(), action.ID); err != nil {
 		t.Fatal(err)
 	}
-	for _, item := range service.MonitorItems() {
-		if item.Title == "Action executed" && item.Detail == action.Name {
-			return
+	deadline := time.Now().Add(2 * time.Second)
+	for time.Now().Before(deadline) {
+		for _, item := range service.MonitorItems() {
+			if item.Title == "Action executed" && item.Detail == action.Name {
+				return
+			}
 		}
+		time.Sleep(10 * time.Millisecond)
 	}
 	t.Fatal("direct Action execution was not recorded")
 }

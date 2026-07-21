@@ -86,9 +86,10 @@ Fitur berikut masih disembunyikan pada rilis produksi awal. Struktur frontend, m
 flowchart LR
     TikTok["TikTok LIVE"] --> Connector["Go TikTok connector"]
     Connector --> Engine["In-memory rule engine"]
+    Engine --> Queue["Bounded Action dispatcher"]
     SQLite[("SQLite lokal")] --> Engine
-    Engine --> Local["Audio dan integrasi PC"]
-    Engine --> Publisher["Authenticated cloud publisher"]
+    Queue --> Local["Audio dan integrasi PC"]
+    Queue --> Publisher["Authenticated cloud publisher"]
     Publisher --> Worker["Cloudflare Worker + Durable Object"]
     Worker --> Overlay["OBS / TikTok LIVE Studio overlay"]
     Supabase["Supabase Auth + account mapping"] --> Publisher
@@ -98,8 +99,9 @@ flowchart LR
 2. Aplikasi mengambil TikTok username yang dipetakan ke akun tersebut.
 3. Connector menerima event LIVE dan menormalkannya di memori.
 4. Rule engine mencocokkan event dengan Event aktif pada preset terpilih.
-5. Action lokal dijalankan di PC; efek visual dikirim sementara ke Cloudflare.
-6. Payload event dan execution history dibuang setelah selesai diproses.
+5. Action masuk ke antrean memori terbatas. Target yang sama tetap berurutan, sedangkan target berbeda dapat berjalan paralel tanpa menahan penerimaan event TikTok.
+6. Action lokal dijalankan di PC; efek visual dikirim sementara ke Cloudflare. Antrean sesi lama dibatalkan ketika room LIVE berganti atau berakhir.
+7. Payload event dan execution history dibuang setelah selesai diproses.
 
 ## Persyaratan pengguna
 

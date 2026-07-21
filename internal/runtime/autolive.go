@@ -268,7 +268,5 @@ func (s *Service) disconnectLiveConnector() {
 	if s.timers != nil {
 		s.timers.SetLive(false)
 	}
-	if s.engine != nil {
-		s.engine.ResetSession()
-	}
+	s.resetActionSession()
 }

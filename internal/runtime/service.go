@@ -63,11 +63,15 @@ type Service struct {
 	monitor            *monitor.Monitor
 	overlay            *overlay.Server
 	engine             *engine.Engine
+	actionDispatcher   *actionDispatcher
 	tiktok             *tiktok.Adapter
 	timers             *timers.Manager
 	ingest             chan domain.NormalizedEvent
 	emit               EmitFunc
 	mu                 sync.RWMutex
+	backgroundMu       sync.Mutex
+	backgroundWG       sync.WaitGroup
+	backgroundClosing  bool
 	goalSyncMu         sync.Mutex
 	goalSynced         map[domain.GoalMetric]bool
 	goalActiveMu       sync.RWMutex
@@ -102,6 +106,7 @@ type Service struct {
 	integrationSecrets localsecrets.IntegrationCredentials
 	credentialOwner    string
 	keystrokeExecutor  func(context.Context, string, time.Duration, int) error
+	queueKeysByScreen  atomic.Bool
 	keystrokeQueues    [8]sync.Mutex
 	keystrokeSafetyMu  sync.Mutex
 	keystrokesStopped  bool
@@ -240,6 +245,7 @@ func NewWithOptions(parent context.Context, emit EmitFunc, options Options) (*Se
 		}
 	}
 	s.setupUsername = accesscontrol.NormalizeTikTokUsername(setup.TikTokUsername)
+	s.queueKeysByScreen.Store(setup.QueueKeystrokesByScreen)
 	overlayAddress := options.OverlayAddress
 	if overlayAddress == "" {
 		overlayAddress = "127.0.0.1:18080"
@@ -267,7 +273,10 @@ func NewWithOptions(parent context.Context, emit EmitFunc, options Options) (*Se
 	s.monitor.Add("overlay", "Local media server ready", "http://"+s.overlay.Address(), "success")
 	s.engine = engine.New(repo, s, s.monitor, tiktok.Capabilities())
 	s.engine.SetEffectExecutor(s.executeEffects)
+	s.actionDispatcher = newActionDispatcher(s.ctx, defaultActionDispatchLimit, defaultActionConcurrency, s.executeDispatchedAction, s.actionExecutionTargets, s.monitor)
+	s.engine.SetJobDispatcher(s.actionDispatcher.Dispatch)
 	if err := s.engine.Refresh(ctx); err != nil {
+		_ = s.actionDispatcher.Close(context.Background())
 		s.overlay.Close(context.Background())
 		repo.Close()
 		cancel()
@@ -282,8 +291,8 @@ func NewWithOptions(parent context.Context, emit EmitFunc, options Options) (*Se
 		s.Close()
 		return nil, err
 	}
-	go s.ingestLoop()
-	go s.goalBroadcastLoop()
+	s.runBackground(s.ingestLoop)
+	s.runBackground(s.goalBroadcastLoop)
 	startupUsername := strings.TrimSpace(strings.TrimPrefix(strings.TrimSpace(setup.TikTokUsername), "@"))
 	s.scheduleGiftCatalogLoad(startupUsername)
 	s.monitor.Add("system", "Backend ready", "TikPirate memory-only pipeline started", "success")
@@ -301,7 +310,7 @@ func (s *Service) newRealtimePublisher(baseURL, token string) (*cloudoverlay.Rea
 		s.monitor.Add("overlay", title, fmt.Sprintf("@%s · %s", status.Username, status.Detail), level)
 		s.publishOverlayScreenStatuses()
 	}, func(username string) {
-		go s.syncRealtimeSession(username)
+		s.runBackground(func() { s.syncRealtimeSession(username) })
 	})
 	if err != nil {
 		return nil, err
@@ -325,6 +334,29 @@ func (s *Service) publish(topic string, data interface{}) {
 		s.emit(topic, data)
 	}
 }
+
+func (s *Service) runBackground(task func()) bool {
+	s.backgroundMu.Lock()
+	if s.backgroundClosing || s.ctx.Err() != nil {
+		s.backgroundMu.Unlock()
+		return false
+	}
+	s.backgroundWG.Add(1)
+	s.backgroundMu.Unlock()
+	go func() {
+		defer s.backgroundWG.Done()
+		task()
+	}()
+	return true
+}
+
+func (s *Service) stopBackground() {
+	s.backgroundMu.Lock()
+	s.backgroundClosing = true
+	s.backgroundMu.Unlock()
+	s.backgroundWG.Wait()
+}
+
 func (s *Service) ingestLoop() {
 	for {
 		select {
@@ -336,12 +368,12 @@ func (s *Service) ingestLoop() {
 			}
 			if event.WidgetSnapshot != nil {
 				if snapshot, applied := s.applyOverlayWidgetSnapshot(*event.WidgetSnapshot); applied {
-					go s.publishRealtimeWidgetSnapshot(snapshot)
+					s.runBackground(func() { s.publishRealtimeWidgetSnapshot(snapshot) })
 				}
 			}
 			if event.Historical {
 				s.processOverlayWidgetEvent(event)
-				go s.publishRealtimeWidgetEvent(event)
+				s.runBackground(func() { s.publishRealtimeWidgetEvent(event) })
 				continue
 			}
 			if !event.Simulated {
@@ -350,7 +382,7 @@ func (s *Service) ingestLoop() {
 			s.observeCatalog(event)
 			s.processGoalEvent(event)
 			s.processOverlayWidgetEvent(event)
-			go s.publishRealtimeWidgetEvent(event)
+			s.runBackground(func() { s.publishRealtimeWidgetEvent(event) })
 			s.engine.Process(s.ctx, event)
 		}
 	}
@@ -379,6 +411,12 @@ func (s *Service) Close() error {
 	ctx, cancel := context.WithTimeout(context.Background(), 3*time.Second)
 	defer cancel()
 	var errs []error
+	if s.actionDispatcher != nil {
+		if err := s.actionDispatcher.Close(ctx); err != nil {
+			errs = append(errs, err)
+		}
+	}
+	s.stopBackground()
 	if s.cloudRealtime != nil {
 		if err := s.cloudRealtime.Close(); err != nil {
 			errs = append(errs, err)
@@ -434,7 +472,7 @@ func (s *Service) handleLifecycle(lifecycle tiktok.Lifecycle) {
 			}
 		}
 		if !sameSession {
-			s.engine.ResetSession()
+			s.resetActionSession()
 			s.resetGoalTotalSync()
 			s.resetOverlayWidgetStates()
 			s.overlay.ClearAll()
@@ -444,10 +482,10 @@ func (s *Service) handleLifecycle(lifecycle tiktok.Lifecycle) {
 			} else if err := s.store.ResetSessionGoals(s.ctx, settings.ResetCustomOnConnect); err != nil {
 				s.monitor.Add("goals", "Goal reset failed", err.Error(), "warning")
 			} else {
-				go s.broadcastGoals(false)
+				s.runBackground(func() { s.broadcastGoals(false) })
 			}
 		} else {
-			go s.broadcastGoals(false)
+			s.runBackground(func() { s.broadcastGoals(false) })
 		}
 		if err := s.store.SaveLiveSessionID(s.ctx, lifecycle.SessionID); err != nil {
 			s.monitor.Add("goals", "Goal session could not be saved", err.Error(), "warning")
@@ -466,6 +504,7 @@ func (s *Service) handleLifecycle(lifecycle tiktok.Lifecycle) {
 			s.syncRealtimeSession(username)
 		}
 	} else if lifecycle.State == "ended" {
+		s.resetActionSession()
 		s.resetGoalTotalSync()
 		s.resetOverlayWidgetStates()
 		s.overlay.ClearAll()
@@ -475,12 +514,12 @@ func (s *Service) handleLifecycle(lifecycle tiktok.Lifecycle) {
 		if err := s.store.ResetAllGoals(s.ctx); err != nil {
 			s.monitor.Add("goals", "Goal stream-end reset failed", err.Error(), "warning")
 		} else {
-			go s.broadcastGoals(true)
+			s.runBackground(func() { s.broadcastGoals(true) })
 			s.endRealtimeRoom(previousSession)
 		}
 	} else if lifecycle.State == "disconnected" || lifecycle.State == "error" {
 		s.resetGoalTotalSync()
-		go s.broadcastGoals(true)
+		s.runBackground(func() { s.broadcastGoals(true) })
 	}
 	s.timers.SetLive(live)
 	status := "neutral"
@@ -546,6 +585,15 @@ func (s *Service) refreshEngine(ctx context.Context) error {
 	return nil
 }
 
+func (s *Service) resetActionSession() {
+	if s.engine != nil {
+		s.engine.ResetSession()
+	}
+	if s.actionDispatcher != nil {
+		s.actionDispatcher.Reset()
+	}
+}
+
 func (s *Service) ListActions(ctx context.Context) ([]domain.Action, error) {
 	return s.store.ListActions(ctx)
 }
@@ -606,6 +654,9 @@ func (s *Service) scheduleGiftCatalogLoad(username string) {
 	version := s.catalogVersion
 	s.eventCatalog.Username = username
 	s.mu.Unlock()
+	// The pinned TikTok catalog resolver does not accept a context. Keep this
+	// network-only task outside shutdown tracking so closing the app never waits
+	// for its bounded HTTP timeout.
 	go s.loadGiftCatalogForUsername(username, version)
 }
 
@@ -1097,7 +1148,7 @@ func (s *Service) SaveOverlayWidget(ctx context.Context, widget domain.OverlayWi
 		s.clearOverlayWidgetState(saved.Kind)
 	}
 	s.publish("widgets.settings", saved)
-	go s.publishRealtimeWidgetSetting(saved, true)
+	s.runBackground(func() { s.publishRealtimeWidgetSetting(saved, true) })
 	username, realtime := s.goalUsername()
 	if realtime != nil && username != "" {
 		saved.URL = realtime.WidgetURL(username, saved.Kind)
@@ -1149,8 +1200,8 @@ func (s *Service) SaveGoal(ctx context.Context, goal domain.GoalOverlay) (domain
 	if current.Active != saved.Active {
 		s.resetGoalMetricSync(saved.Metric)
 	}
-	go s.broadcastGoals(true)
-	go s.publishRealtimeGoal(saved, true)
+	s.runBackground(func() { s.broadcastGoals(true) })
+	s.runBackground(func() { s.publishRealtimeGoal(saved, true) })
 	username, realtime := s.goalUsername()
 	if realtime != nil && username != "" {
 		saved.URL = realtime.GoalURL(username, saved.Metric)
@@ -1186,9 +1237,9 @@ func (s *Service) ResetAllGoals(ctx context.Context) ([]domain.GoalOverlay, erro
 	if err := s.store.ResetAllGoals(ctx); err != nil {
 		return nil, err
 	}
-	go s.broadcastGoals(true)
+	s.runBackground(func() { s.broadcastGoals(true) })
 	if username, realtime := s.goalUsername(); realtime != nil && username != "" {
-		go s.syncRealtimeGoals(username)
+		s.runBackground(func() { s.syncRealtimeGoals(username) })
 	}
 	s.monitor.Add("goals", "All goals reset", "Every Goal Overlay progress value was reset to 0", "success")
 	return s.ListGoals(ctx)
@@ -1352,8 +1403,8 @@ func (s *Service) adjustGoal(ctx context.Context, adjustment domain.GoalAdjustme
 			}
 		}
 	}
-	go s.broadcastGoals(true)
-	go s.publishRealtimeGoal(goal, true)
+	s.runBackground(func() { s.broadcastGoals(true) })
+	s.runBackground(func() { s.publishRealtimeGoal(goal, true) })
 	if reached && goal.ActionID != "" && s.engine != nil {
 		if err := s.engine.ExecuteAction(ctx, goal.ActionID, event); err != nil {
 			s.monitor.Add("goals", "Goal action failed", err.Error(), "warning")
@@ -2090,6 +2141,7 @@ func (s *Service) saveSetupSettings(ctx context.Context, settings domain.SetupSe
 	if err != nil {
 		return settings, err
 	}
+	s.queueKeysByScreen.Store(saved.QueueKeystrokesByScreen)
 	applyIntegrationCredentials(&saved, credentials)
 	return saved, nil
 }
@@ -2126,6 +2178,11 @@ func (s *Service) switchIntegrationCredentialOwner(ownerID string, adoptLocal bo
 }
 
 func (s *Service) reloadAccountScopedRuntime(ctx context.Context) error {
+	settings, err := s.store.SetupSettings(ctx)
+	if err != nil {
+		return err
+	}
+	s.queueKeysByScreen.Store(settings.QueueKeystrokesByScreen)
 	if err := s.refreshEngine(ctx); err != nil {
 		return err
 	}
@@ -2169,7 +2226,7 @@ func (s *Service) reloadAccountScopedRuntime(ctx context.Context) error {
 	if realtime != nil {
 		realtime.SetRoomID(roomID)
 	}
-	go s.broadcastGoals(true)
+	s.runBackground(func() { s.broadcastGoals(true) })
 	s.publishOverlayScreenStatuses()
 	return nil
 }
@@ -2356,7 +2413,7 @@ func (s *Service) SaveSetupSettings(ctx context.Context, settings domain.SetupSe
 		for _, screen := range s.ListOverlayScreens() {
 			s.publish("overlay.status", screen)
 		}
-		go s.broadcastGoals(true)
+		s.runBackground(func() { s.broadcastGoals(true) })
 		if saved.AutoConnectTikTokLive {
 			s.resumeAutoLiveMonitoring(0)
 		} else {
@@ -2690,6 +2747,7 @@ func (s *Service) ImportSettings(ctx context.Context, path string) (domain.Impor
 	if err := s.store.ImportConfig(ctx, archive, tiktok.Capabilities()); err != nil {
 		return result, err
 	}
+	s.queueKeysByScreen.Store(archive.Setup.QueueKeystrokesByScreen)
 	if err := s.refreshEngine(ctx); err != nil {
 		return result, err
 	}

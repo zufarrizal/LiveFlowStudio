@@ -27,6 +27,7 @@ type Monitor interface {
 }
 
 type EffectExecutor func(context.Context, domain.ExecutionJob) error
+type JobDispatcher func(context.Context, domain.ExecutionJob) error
 
 type Engine struct {
 	repo             Repository
@@ -46,6 +47,7 @@ type Engine struct {
 	userCooldown     map[string]time.Time
 	activeGiftCombos map[string]struct{}
 	effectExecutor   EffectExecutor
+	jobDispatcher    JobDispatcher
 }
 
 func New(repo Repository, overlay Overlay, monitor Monitor, capabilities domain.CapabilitySet) *Engine {
@@ -80,6 +82,11 @@ func (e *Engine) SetEnabled(enabled bool) { e.mu.Lock(); e.enabled = enabled; e.
 func (e *Engine) SetEffectExecutor(executor EffectExecutor) {
 	e.mu.Lock()
 	e.effectExecutor = executor
+	e.mu.Unlock()
+}
+func (e *Engine) SetJobDispatcher(dispatcher JobDispatcher) {
+	e.mu.Lock()
+	e.jobDispatcher = dispatcher
 	e.mu.Unlock()
 }
 func (e *Engine) ResetSession() {
@@ -402,7 +409,7 @@ func giftComboActionKey(actionID string, event domain.NormalizedEvent) string {
 
 func (e *Engine) executeActionOnce(ctx context.Context, action domain.Action, event domain.NormalizedEvent) error {
 	e.mu.RLock()
-	executor := e.effectExecutor
+	dispatcher := e.jobDispatcher
 	e.mu.RUnlock()
 	now := time.Now()
 	userKey := event.User.ID
@@ -429,7 +436,22 @@ func (e *Engine) executeActionOnce(ctx context.Context, action domain.Action, ev
 	}
 	e.mu.Unlock()
 	job := domain.ExecutionJob{ID: uuid.NewString(), ActionID: action.ID, Name: action.Name, Screen: action.Screen, Duration: action.Duration, Volume: action.Volume, Effects: append([]domain.EffectType(nil), action.Effects...), Settings: cloneSettings(action.EffectSettings), Context: eventContext(event), CreatedAt: now.UTC()}
-	overlayEffects := domain.OverlayEffects(action.Effects)
+	if dispatcher != nil {
+		if err := dispatcher(ctx, job); err != nil {
+			return fmt.Errorf("queue action %s: %w", action.Name, err)
+		}
+		return nil
+	}
+	return e.ExecuteJob(ctx, job)
+}
+
+// ExecuteJob performs a previously prepared Action job. Services may use a
+// dispatcher to keep slow integrations away from the TikTok ingest path.
+func (e *Engine) ExecuteJob(ctx context.Context, job domain.ExecutionJob) error {
+	e.mu.RLock()
+	executor := e.effectExecutor
+	e.mu.RUnlock()
+	overlayEffects := domain.OverlayEffects(job.Effects)
 	if len(overlayEffects) > 0 {
 		overlayJob := job
 		overlayJob.Effects = overlayEffects
@@ -442,7 +464,7 @@ func (e *Engine) executeActionOnce(ctx context.Context, action domain.Action, ev
 			return err
 		}
 	}
-	e.monitor.Add("action", "Action executed", action.Name, "success")
+	e.monitor.Add("action", "Action executed", job.Name, "success")
 	return nil
 }
 
@@ -454,5 +476,5 @@ func cloneSettings(source map[string]interface{}) map[string]interface{} {
 	return result
 }
 func eventContext(event domain.NormalizedEvent) map[string]string {
-	return map[string]string{"username": event.User.UniqueID, "nickname": event.User.Nickname, "comment": event.Comment, "giftname": event.GiftName, "giftcount": strconv.Itoa(event.GiftCount)}
+	return map[string]string{"username": event.User.UniqueID, "nickname": event.User.Nickname, "comment": event.Comment, "giftname": event.GiftName, "giftcount": strconv.Itoa(event.GiftCount), "_sessionId": event.SessionID}
 }

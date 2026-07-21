@@ -407,7 +407,7 @@ function ActionsEventsPage({auditEvents, notify, tiktokCatalog}: {auditEvents: T
     setPlayingAction(action.id);
     try {
       await ExecuteAction(action.id);
-      notify('Action executed', action.name);
+      notify('Action queued', action.name);
     } catch (error) {
       notify('Action execution failed', error instanceof Error ? error.message : String(error));
     } finally {

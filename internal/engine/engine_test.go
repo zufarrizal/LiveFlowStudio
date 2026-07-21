@@ -111,6 +111,37 @@ func TestAudioAndMinecraftEffectsRunOnlyOnLocalExecutor(t *testing.T) {
 	}
 }
 
+func TestConfiguredDispatcherDefersJobExecution(t *testing.T) {
+	action := domain.Action{ID: "queued", Name: "Queued", Enabled: true, Effects: []domain.EffectType{domain.EffectMinecraft}, Screen: 1, Duration: 1, Volume: 100}
+	rule := domain.EventRule{ID: "rule", Active: true, Audience: domain.AudienceEveryone, Trigger: domain.TriggerFollow, AllActionIDs: []string{action.ID}}
+	repo := &fakeRepo{enabled: true, actions: []domain.Action{action}, rules: []domain.EventRule{rule}}
+	output := &fakeOverlay{}
+	executed := 0
+	engine := New(repo, output, fakeMonitor{}, domain.CapabilitySet{domain.TriggerFollow: true})
+	engine.SetEffectExecutor(func(context.Context, domain.ExecutionJob) error {
+		executed++
+		return nil
+	})
+	var queued domain.ExecutionJob
+	engine.SetJobDispatcher(func(_ context.Context, job domain.ExecutionJob) error {
+		queued = job
+		return nil
+	})
+	if err := engine.Refresh(context.Background()); err != nil {
+		t.Fatal(err)
+	}
+	engine.Process(context.Background(), domain.NormalizedEvent{ProviderMessageID: 3, SessionID: "room", Trigger: domain.TriggerFollow, User: domain.UserContext{ID: "user"}})
+	if queued.ActionID != action.ID || executed != 0 {
+		t.Fatalf("job was not deferred: queued=%+v executed=%d", queued, executed)
+	}
+	if err := engine.ExecuteJob(context.Background(), queued); err != nil {
+		t.Fatal(err)
+	}
+	if executed != 1 {
+		t.Fatalf("queued job executions=%d, want 1", executed)
+	}
+}
+
 func TestGiftComboRepeatModesUseDeltaAndResetAtFinal(t *testing.T) {
 	base := domain.Action{ID: "once", Name: "Once", Enabled: true, Effects: []domain.EffectType{domain.EffectAlert}, Screen: 1, Duration: 1, Volume: 100}
 	repeat := base

@@ -1,0 +1,160 @@
+package runtime
+
+import (
+	"context"
+	"sync"
+	"testing"
+	"time"
+
+	"LiveFlowStudio/internal/domain"
+)
+
+func TestActionDispatcherKeepsTargetOrderWithoutBlockingOtherTargets(t *testing.T) {
+	ctx, cancel := context.WithCancel(context.Background())
+	defer cancel()
+	started := make(chan string, 3)
+	releaseFirst := make(chan struct{})
+	var mu sync.Mutex
+	order := make([]string, 0, 3)
+	dispatcher := newActionDispatcher(ctx, 8, 3, func(_ context.Context, job domain.ExecutionJob) error {
+		started <- job.ID
+		if job.ID == "first" {
+			<-releaseFirst
+		}
+		mu.Lock()
+		order = append(order, job.ID)
+		mu.Unlock()
+		return nil
+	}, func(job domain.ExecutionJob) []string {
+		return []string{job.Context["target"]}
+	}, nil)
+	defer func() {
+		closeCtx, closeCancel := context.WithTimeout(context.Background(), time.Second)
+		defer closeCancel()
+		_ = dispatcher.Close(closeCtx)
+	}()
+
+	if err := dispatcher.Dispatch(ctx, domain.ExecutionJob{ID: "first", Context: map[string]string{"target": "minecraft"}}); err != nil {
+		t.Fatal(err)
+	}
+	if got := waitDispatchStart(t, started); got != "first" {
+		t.Fatalf("first started job=%q", got)
+	}
+	for _, job := range []domain.ExecutionJob{
+		{ID: "second", Context: map[string]string{"target": "minecraft"}},
+		{ID: "other", Context: map[string]string{"target": "overlay:1"}},
+	} {
+		if err := dispatcher.Dispatch(ctx, job); err != nil {
+			t.Fatal(err)
+		}
+	}
+	if got := waitDispatchStart(t, started); got != "other" {
+		t.Fatalf("unrelated target did not bypass blocked target: got %q", got)
+	}
+	select {
+	case got := <-started:
+		t.Fatalf("same target started before predecessor completed: %s", got)
+	case <-time.After(30 * time.Millisecond):
+	}
+	close(releaseFirst)
+	if got := waitDispatchStart(t, started); got != "second" {
+		t.Fatalf("second same-target job=%q", got)
+	}
+	waitForDispatchCondition(t, time.Second, func() bool {
+		mu.Lock()
+		defer mu.Unlock()
+		return len(order) == 3
+	})
+}
+
+func TestActionDispatcherQueueIsBounded(t *testing.T) {
+	ctx, cancel := context.WithCancel(context.Background())
+	defer cancel()
+	started := make(chan struct{}, 1)
+	release := make(chan struct{})
+	dispatcher := newActionDispatcher(ctx, 1, 1, func(context.Context, domain.ExecutionJob) error {
+		started <- struct{}{}
+		<-release
+		return nil
+	}, nil, nil)
+	if err := dispatcher.Dispatch(ctx, domain.ExecutionJob{ID: "first"}); err != nil {
+		t.Fatal(err)
+	}
+	select {
+	case <-started:
+	case <-time.After(time.Second):
+		t.Fatal("first job did not start")
+	}
+	if err := dispatcher.Dispatch(ctx, domain.ExecutionJob{ID: "overflow"}); err == nil {
+		t.Fatal("queue accepted more jobs than its configured limit")
+	}
+	close(release)
+	closeCtx, closeCancel := context.WithTimeout(context.Background(), time.Second)
+	defer closeCancel()
+	if err := dispatcher.Close(closeCtx); err != nil {
+		t.Fatal(err)
+	}
+}
+
+func TestActionDispatcherResetDropsPreviousSessionWork(t *testing.T) {
+	ctx, cancel := context.WithCancel(context.Background())
+	defer cancel()
+	started := make(chan string, 3)
+	dispatcher := newActionDispatcher(ctx, 4, 1, func(jobCtx context.Context, job domain.ExecutionJob) error {
+		started <- job.ID
+		if job.ID == "old-active" {
+			<-jobCtx.Done()
+			return jobCtx.Err()
+		}
+		return nil
+	}, func(domain.ExecutionJob) []string { return []string{"minecraft"} }, nil)
+	if err := dispatcher.Dispatch(ctx, domain.ExecutionJob{ID: "old-active"}); err != nil {
+		t.Fatal(err)
+	}
+	if got := waitDispatchStart(t, started); got != "old-active" {
+		t.Fatalf("started=%q", got)
+	}
+	if err := dispatcher.Dispatch(ctx, domain.ExecutionJob{ID: "old-pending"}); err != nil {
+		t.Fatal(err)
+	}
+	dispatcher.Reset()
+	if err := dispatcher.Dispatch(ctx, domain.ExecutionJob{ID: "new-room"}); err != nil {
+		t.Fatal(err)
+	}
+	if got := waitDispatchStart(t, started); got != "new-room" {
+		t.Fatalf("previous session work was not dropped; started=%q", got)
+	}
+	select {
+	case got := <-started:
+		t.Fatalf("unexpected old queued job executed: %q", got)
+	case <-time.After(30 * time.Millisecond):
+	}
+	closeCtx, closeCancel := context.WithTimeout(context.Background(), time.Second)
+	defer closeCancel()
+	if err := dispatcher.Close(closeCtx); err != nil {
+		t.Fatal(err)
+	}
+}
+
+func waitDispatchStart(t *testing.T, started <-chan string) string {
+	t.Helper()
+	select {
+	case value := <-started:
+		return value
+	case <-time.After(time.Second):
+		t.Fatal("timed out waiting for dispatched job")
+		return ""
+	}
+}
+
+func waitForDispatchCondition(t *testing.T, timeout time.Duration, condition func() bool) {
+	t.Helper()
+	deadline := time.Now().Add(timeout)
+	for time.Now().Before(deadline) {
+		if condition() {
+			return
+		}
+		time.Sleep(time.Millisecond)
+	}
+	t.Fatal("timed out waiting for dispatcher condition")
+}
