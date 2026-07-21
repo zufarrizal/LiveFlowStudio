@@ -22,11 +22,11 @@ export function WebhookEffectConfig({settings, onSettingChange}: Props) {
 
 export function MinecraftEffectConfig({settings, onSettingChange}: Props) {
   return <div className="conditional-config stacked">
-    <label>Minecraft Command<textarea value={String(settings.minecraft ?? '')} onChange={(event) => onSettingChange('minecraft', event.target.value)} placeholder="say Welcome {username}"/></label>
+    <label>Minecraft Commands<textarea value={String(settings.minecraft ?? '')} onChange={(event) => onSettingChange('minecraft', event.target.value)} placeholder={'say Welcome {username}\ntime set day'}/><small>Enter one command per line. Commands run sequentially from top to bottom.</small></label>
     <div className="minecraft-variable-help">
       <strong>Available event variables</strong>
       <div className="minecraft-variable-list">{minecraftVariables.map((variable) => <div key={variable.token}><code>{variable.token}</code><span>{variable.description}</span></div>)}</div>
-      <small>Viewer values are validated before execution. For safety, {'{comment}'} is only accepted in say, me, msg, tell, or w commands.</small>
+      <small>Viewer values cannot add new command lines. For safety, {'{comment}'} is only accepted in say, me, msg, tell, or w commands.</small>
     </div>
   </div>;
 }

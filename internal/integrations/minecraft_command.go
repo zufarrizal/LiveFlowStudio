@@ -13,11 +13,35 @@ var minecraftMessageCommands = map[string]struct{}{
 }
 
 func ValidateMinecraftCommandTemplate(command string) error {
-	_, err := RenderMinecraftCommand(command, map[string]string{
+	_, err := RenderMinecraftCommands(command, map[string]string{
 		"username": "viewer_name", "nickname": "Viewer Name", "comment": "Hello stream",
 		"giftname": "Rose", "giftcount": "1",
 	})
 	return err
+}
+
+// RenderMinecraftCommands treats each non-empty line as an independent command.
+// Event values are still rendered and validated separately for every command so
+// a line break received from TikTok cannot inject an additional command.
+func RenderMinecraftCommands(template string, values map[string]string) ([]string, error) {
+	template = strings.ReplaceAll(template, "\r\n", "\n")
+	template = strings.ReplaceAll(template, "\r", "\n")
+	lines := strings.Split(template, "\n")
+	commands := make([]string, 0, len(lines))
+	for index, line := range lines {
+		if strings.TrimSpace(line) == "" {
+			continue
+		}
+		command, err := RenderMinecraftCommand(line, values)
+		if err != nil {
+			return nil, fmt.Errorf("line %d: %w", index+1, err)
+		}
+		commands = append(commands, command)
+	}
+	if len(commands) == 0 {
+		return nil, errors.New("Minecraft command is empty")
+	}
+	return commands, nil
 }
 
 func RenderMinecraftCommand(command string, values map[string]string) (string, error) {

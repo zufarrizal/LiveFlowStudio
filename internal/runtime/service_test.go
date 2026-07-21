@@ -976,7 +976,7 @@ func TestServiceExecutesActionDirectly(t *testing.T) {
 }
 
 func TestSimulatedGiftExecutesMinecraftCommandEndToEnd(t *testing.T) {
-	commands := make(chan string, 1)
+	commands := make(chan string, 2)
 	minecraftServer := httptest.NewServer(http.HandlerFunc(func(writer http.ResponseWriter, request *http.Request) {
 		if request.Header.Get("key") != "test-key" {
 			writer.WriteHeader(http.StatusUnauthorized)
@@ -1021,7 +1021,7 @@ func TestSimulatedGiftExecutesMinecraftCommandEndToEnd(t *testing.T) {
 	}
 	action, err := service.SaveAction(context.Background(), domain.Action{
 		Name: "Minecraft Gift", Enabled: true, Effects: []domain.EffectType{domain.EffectMinecraft},
-		EffectSettings: map[string]interface{}{"minecraft": "say Gift {giftname} from {username}"},
+		EffectSettings: map[string]interface{}{"minecraft": "say Gift {giftname} from {username}\ntime set day"},
 		Screen:         1, Duration: 1, Volume: 100,
 	})
 	if err != nil {
@@ -1038,13 +1038,16 @@ func TestSimulatedGiftExecutesMinecraftCommandEndToEnd(t *testing.T) {
 	if err := service.Simulate(domain.TriggerGiftSpecific, "777"); err != nil {
 		t.Fatal(err)
 	}
-	select {
-	case command := <-commands:
-		if command != "say Gift Test Galaxy from simulated_user" {
-			t.Fatalf("unexpected rendered Minecraft command %q", command)
+	wantCommands := []string{"say Gift Test Galaxy from simulated_user", "time set day"}
+	for index, want := range wantCommands {
+		select {
+		case command := <-commands:
+			if command != want {
+				t.Fatalf("command %d = %q, want %q", index+1, command, want)
+			}
+		case <-time.After(2 * time.Second):
+			t.Fatalf("simulated gift did not execute Minecraft command %d", index+1)
 		}
-	case <-time.After(2 * time.Second):
-		t.Fatal("simulated gift did not execute the Minecraft command")
 	}
 }
 

@@ -2314,9 +2314,9 @@ func (s *Service) executeEffects(ctx context.Context, job domain.ExecutionJob) e
 			if commandTemplate == "" || commandTemplate == "<nil>" {
 				return errors.New("Minecraft command is empty")
 			}
-			command, renderErr := integrations.RenderMinecraftCommand(commandTemplate, job.Context)
+			commands, renderErr := integrations.RenderMinecraftCommands(commandTemplate, job.Context)
 			if renderErr != nil {
-				return fmt.Errorf("render Minecraft command: %w", renderErr)
+				return fmt.Errorf("render Minecraft commands: %w", renderErr)
 			}
 			settings, err := s.SetupSettings(ctx)
 			if err != nil {
@@ -2331,10 +2331,16 @@ func (s *Service) executeEffects(ctx context.Context, job domain.ExecutionJob) e
 			if key == "" {
 				return errors.New("Minecraft ServerTap key is empty: save it in Setup or test the connection first")
 			}
-			if _, err := integrations.ExecuteMinecraftCommand(ctx, settings.MinecraftAddress, settings.MinecraftPort, key, command); err != nil {
-				return fmt.Errorf("Minecraft command failed: %w", err)
+			for index, command := range commands {
+				if _, err := integrations.ExecuteMinecraftCommand(ctx, settings.MinecraftAddress, settings.MinecraftPort, key, command); err != nil {
+					return fmt.Errorf("Minecraft command %d failed: %w", index+1, err)
+				}
 			}
-			s.monitor.Add("integration", "Minecraft command executed", job.Name, "success")
+			detail := job.Name
+			if len(commands) > 1 {
+				detail = fmt.Sprintf("%s (%d commands)", job.Name, len(commands))
+			}
+			s.monitor.Add("integration", "Minecraft command executed", detail, "success")
 		case domain.EffectKeystroke:
 			rawKeystroke := settingText(job.Settings, "keystroke")
 			normalized, normalizeErr := integrations.NormalizeKeystroke(rawKeystroke)
