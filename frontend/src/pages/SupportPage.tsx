@@ -1,6 +1,9 @@
 import {FontAwesomeIcon} from '@fortawesome/react-fontawesome';
 import {faGithub, faInstagram, faThreads} from '@fortawesome/free-brands-svg-icons';
-import {faArrowUpRightFromSquare, faEnvelope, faGlobe, faHeart, faServer, faShieldHalved} from '@fortawesome/free-solid-svg-icons';
+import {
+  faArrowUpRightFromSquare, faBookOpen, faBug, faCloudArrowUp, faCodeBranch, faEnvelope,
+  faGlobe, faHeart, faPuzzlePiece, faServer, faShieldHalved,
+} from '@fortawesome/free-solid-svg-icons';
 import {BrowserOpenURL} from '../../wailsjs/runtime/runtime';
 
 const SUPPORT_EMAIL = 'zufarrizal24@gmail.com';
@@ -64,15 +67,24 @@ export function SupportPage() {
           <div className="support-card-icon donation"><FontAwesomeIcon icon={faHeart}/></div>
           <div className="support-card-content">
             <span className="support-eyebrow">Dukung pengembangan</span>
-            <h2>Bantu LiveFlow Studio terus berkembang</h2>
-            <p>LiveFlow Studio adalah aplikasi sekali bayar tanpa biaya langganan. Namun, layanan online tetap dibutuhkan untuk menjaga keamanan data, autentikasi, dan akses pengguna.</p>
-            <div className="support-cost-list">
-              <span><FontAwesomeIcon icon={faShieldHalved}/><span><strong>Keamanan pengguna</strong><small>Autentikasi dan otorisasi akun</small></span></span>
-              <span><FontAwesomeIcon icon={faServer}/><span><strong>Layanan server</strong><small>Infrastruktur online dan pemeliharaan</small></span></span>
+            <h2>Bantu LiveFlow Studio terus tumbuh</h2>
+            <p>LiveFlow Studio tetap menjadi aplikasi sekali bayar tanpa biaya langganan. Dukungan Anda membantu pengembangan terus berjalan sekaligus menjaga layanan online yang digunakan aplikasi.</p>
+            <div className="support-donation-message">
+              <span><FontAwesomeIcon icon={faHeart}/> Sekali bayar, pengembangan berkelanjutan</span>
+              <strong>Setiap dukungan kembali menjadi waktu pengembangan, biaya layanan, dan peningkatan kualitas aplikasi.</strong>
             </div>
-            <p className="support-hint">Donasi bersifat sukarela dan tidak memengaruhi lisensi maupun akses fitur Anda.</p>
+            <div className="support-cost-list">
+              <span><FontAwesomeIcon icon={faShieldHalved}/><span><strong>Keamanan akun</strong><small>Autentikasi, otorisasi, dan perlindungan akses pengguna</small></span></span>
+              <span><FontAwesomeIcon icon={faServer}/><span><strong>Layanan online</strong><small>Supabase, Cloudflare Worker, dan pemeliharaan infrastruktur</small></span></span>
+              <span><FontAwesomeIcon icon={faCloudArrowUp}/><span><strong>Overlay tetap tersedia</strong><small>Menjaga publisher dan tampilan cloud tetap stabil saat LIVE</small></span></span>
+              <span><FontAwesomeIcon icon={faCodeBranch}/><span><strong>Adaptasi perubahan TikTok</strong><small>Menyesuaikan konektor saat sistem TikTok LIVE berubah</small></span></span>
+              <span><FontAwesomeIcon icon={faBug}/><span><strong>Perbaikan dan kompatibilitas</strong><small>Bug fix serta dukungan Windows, OBS, dan LIVE Studio</small></span></span>
+              <span><FontAwesomeIcon icon={faPuzzlePiece}/><span><strong>Fitur interaktif baru</strong><small>Action, Event, Overlay, dan integrasi game berikutnya</small></span></span>
+            </div>
+            <div className="support-transparency-note"><FontAwesomeIcon icon={faBookOpen}/><span><strong>Dukungan Anda punya dampak langsung</strong><small>Membantu pengembang menyediakan waktu untuk maintenance, dokumentasi, dan bantuan pengguna.</small></span></div>
+            <p className="support-hint donation-hint">Donasi sepenuhnya sukarela. Lisensi dan akses fitur Anda tetap sama tanpa kewajiban berdonasi.</p>
             <button className="support-button donation" onClick={() => openExternal(DONATION_URL)} type="button">
-              <FontAwesomeIcon icon={faHeart}/> Dukung via Saweria <FontAwesomeIcon icon={faArrowUpRightFromSquare}/>
+              <FontAwesomeIcon icon={faHeart}/><span><strong>Dukung via Saweria</strong><small>Bantu pengembangan LiveFlow Studio</small></span><FontAwesomeIcon icon={faArrowUpRightFromSquare}/>
             </button>
           </div>
         </section>
