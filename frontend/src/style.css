@@ -1,8 +1,8 @@
 @font-face { font-family: Nunito; src: url('./assets/fonts/nunito-v16-latin-regular.woff2') format('woff2'); font-style: normal; font-weight: 400; font-display: swap; }
 :root {
   --app-font: Nunito,"Segoe UI",sans-serif;
-  --font-page-title: 25px;
-  --font-section-title: 20px;
+  --font-page-title: 26px;
+  --font-section-title: 19px;
   --font-card-title: 17px;
   --font-body: 14px;
   --font-control: 13px;
@@ -13,22 +13,22 @@
   --font-weight-medium: 600;
   --font-weight-bold: 700;
   --line-height-tight: 1.2;
-  --line-height-body: 1.38;
+  --line-height-body: 1.5;
   --line-height-copy: 1.45;
   --description-gap: 18px;
   font-family: var(--app-font);
-  color: #e3e3e3;
-  background: #191919;
+  color: #e7eded;
+  background: #101414;
   font-synthesis: none;
   text-rendering: optimizeLegibility;
 }
 * { box-sizing: border-box; }
 html, body, #root { width: 100%; height: 100%; margin: 0; overflow: hidden; font-family: var(--app-font); }
-body { min-width: 940px; background: #191919; font-size: var(--font-body); font-weight: var(--font-weight-regular); line-height: var(--line-height-body); }
+body { min-width: 940px; background: #101414; font-size: var(--font-body); font-weight: var(--font-weight-regular); line-height: var(--line-height-body); }
 button, input, select, textarea { font: inherit; font-size: var(--font-control); line-height: var(--line-height-body); }
 button { color: inherit; }
 button:focus-visible, input:focus-visible, select:focus-visible, textarea:focus-visible { outline: 2px solid #21a4cf; outline-offset: 1px; }
 input[type="checkbox"], input[type="radio"] { accent-color: #16a9d5; }
 ::-webkit-scrollbar { width: 10px; height: 10px; }
-::-webkit-scrollbar-track { background: #212121; }
-::-webkit-scrollbar-thumb { background: #5a5a5a; border-radius: 7px; border: 2px solid #212121; }
+::-webkit-scrollbar-track { background: #171c1d; }
+::-webkit-scrollbar-thumb { background: #465051; border-radius: 7px; border: 2px solid #171c1d; }

@@ -1,0 +1,164 @@
+import {useCallback, useEffect, useMemo, useState} from 'react';
+import {FontAwesomeIcon} from '@fortawesome/react-fontawesome';
+import {
+  faBolt, faCheckCircle, faCircle, faDatabase, faGift, faLayerGroup, faLink,
+  faMessage, faPlay, faSatelliteDish, faUserPlus,
+} from '@fortawesome/free-solid-svg-icons';
+import {GetBackendStatus, ListActionPresets, ListActions, ListEventRules, ListOverlayScreens} from '../../wailsjs/go/main/App';
+import {EventsOn} from '../../wailsjs/runtime/runtime';
+import type {ActionExecutionItem, TikTokAuditEvent} from '../types';
+import {hasWailsRuntime} from '../lib/wailsRuntime';
+
+type StartSnapshot = {
+  ready: boolean;
+  actionsEnabled: boolean;
+  actionCount: number;
+  eventCount: number;
+  presetName: string;
+  overlayReady: number;
+  overlayTotal: number;
+};
+
+type StartPageProps = {
+  live: boolean;
+  connecting: boolean;
+  username: string;
+  nickname: string;
+  avatarUrl: string;
+  authorized: boolean;
+  auditEvents: TikTokAuditEvent[];
+  executionItems: ActionExecutionItem[];
+  onLiveToggle: () => void;
+};
+
+const emptySnapshot: StartSnapshot = {
+  ready: false,
+  actionsEnabled: false,
+  actionCount: 0,
+  eventCount: 0,
+  presetName: 'No active preset',
+  overlayReady: 0,
+  overlayTotal: 0,
+};
+
+const activityIcon = (event: TikTokAuditEvent) => {
+  if (event.trigger === 'gift-minimum' || event.trigger === 'gift-specific') return faGift;
+  if (event.trigger === 'follow' || event.trigger === 'join' || event.trigger === 'subscribe') return faUserPlus;
+  return faMessage;
+};
+
+const activityTitle = (event: TikTokAuditEvent) => {
+  if (event.trigger === 'gift-minimum' || event.trigger === 'gift-specific') {
+    return `${event.giftName || 'Gift'} ×${Math.max(1, event.giftCount || 1)}`;
+  }
+  if (event.trigger === 'likes') return `${Math.max(0, event.likeCount || 0).toLocaleString()} likes`;
+  if (event.trigger === 'chat' || event.trigger === 'command') return event.comment || 'Comment received';
+  if (event.trigger === 'follow') return 'New follower';
+  if (event.trigger === 'share') return 'LIVE shared';
+  if (event.trigger === 'subscribe') return 'New subscriber';
+  if (event.trigger === 'join') return 'Viewer joined';
+  return 'TikTok activity';
+};
+
+const formatTime = (value: string) => {
+  const date = new Date(value);
+  return Number.isNaN(date.getTime()) ? '--:--' : date.toLocaleTimeString('id-ID', {hour: '2-digit', minute: '2-digit', hour12: false});
+};
+
+export function StartPage({live, connecting, username, nickname, avatarUrl, authorized, auditEvents, executionItems, onLiveToggle}: StartPageProps) {
+  const [snapshot, setSnapshot] = useState<StartSnapshot>(emptySnapshot);
+  const [loading, setLoading] = useState(true);
+
+  const refresh = useCallback(async () => {
+    if (!hasWailsRuntime()) {
+      setSnapshot({...emptySnapshot, ready: true});
+      setLoading(false);
+      return;
+    }
+    try {
+      const [status, presets, actions, events, screens] = await Promise.all([
+        GetBackendStatus(), ListActionPresets(), ListActions(), ListEventRules(), ListOverlayScreens(),
+      ]);
+      const activePreset = presets.find((preset) => preset.active);
+      setSnapshot({
+        ready: status.ready,
+        actionsEnabled: status.actionsEnabled,
+        actionCount: actions.filter((action) => action.enabled).length,
+        eventCount: events.filter((event) => event.active).length,
+        presetName: activePreset?.name || 'No active preset',
+        overlayReady: screens.filter((screen) => screen.status !== 'offline' && screen.status !== 'waiting').length,
+        overlayTotal: screens.length,
+      });
+    } finally {
+      setLoading(false);
+    }
+  }, []);
+
+  useEffect(() => {
+    void refresh();
+    if (!hasWailsRuntime()) return;
+    const cancelSetup = EventsOn('setup.updated', () => void refresh());
+    const cancelLive = EventsOn('live.status', () => void refresh());
+    const cancelOverlay = EventsOn('overlay.status', () => void refresh());
+    return () => { cancelSetup(); cancelLive(); cancelOverlay(); };
+  }, [refresh]);
+
+  const initials = useMemo(() => {
+    const label = nickname || username || 'LiveFlow';
+    return label.split(/\s+/).slice(0, 2).map((part) => part[0]).join('').toUpperCase();
+  }, [nickname, username]);
+  const recentActivity = auditEvents.slice(0, 5);
+  const recentExecutions = executionItems.slice(0, 3);
+  const readiness = [
+    {label: 'Supabase account', detail: authorized ? 'Account authorized' : 'Authorization required', complete: authorized},
+    {label: 'TikTok identity', detail: username ? `Assigned to @${username}` : 'Set by Admin', complete: Boolean(username)},
+    {label: 'Action engine', detail: `${snapshot.actionCount} active Actions · ${snapshot.eventCount} active Events`, complete: snapshot.ready && snapshot.actionsEnabled},
+    {label: 'Overlay screens', detail: `${snapshot.overlayReady} of ${snapshot.overlayTotal} screens currently ready`, complete: snapshot.overlayReady > 0},
+  ];
+  const readyCount = readiness.filter((item) => item.complete).length;
+
+  return (
+    <div className="start-page">
+      <header className="modern-page-intro">
+        <span className="page-kicker">LIVE CONTROL</span>
+        <h1>Start</h1>
+        <p>Everything you need before and during a TikTok LIVE session.</p>
+        <p>Check the engine, connect to the current room, and monitor incoming viewer activity.</p>
+      </header>
+
+      <section className="start-hero modern-reveal">
+        <div className="start-identity">
+          <span className="start-avatar">{avatarUrl ? <img alt="TikTok profile" src={avatarUrl}/> : initials}</span>
+          <div><small>TIKTOK ACCOUNT</small><h2>{nickname || (username ? `@${username}` : 'Username not set')}</h2><p>{username ? `@${username}` : 'Open Setup to configure your account'}</p><span className={`start-live-state${live ? ' online' : ''}`}><FontAwesomeIcon icon={faCircle}/>{live ? 'Connected to LIVE' : 'Waiting for LIVE'}</span></div>
+        </div>
+        <div className="start-hero-copy">
+          <span><FontAwesomeIcon icon={faSatelliteDish}/></span>
+          <div><h3>{live ? 'Your LIVE session is active' : 'Ready when your stream starts'}</h3><p>{live ? 'Incoming TikTok events are being processed by the active preset.' : 'Connect manually or let Auto Connect attach when the assigned account starts streaming.'}</p></div>
+        </div>
+        <button className={`start-connect-button${live ? ' connected' : ''}`} disabled={connecting || !username} onClick={onLiveToggle} type="button"><FontAwesomeIcon icon={live ? faCircle : faLink}/>{connecting ? 'Connecting...' : live ? 'Disconnect LIVE' : 'Connect LIVE'}</button>
+      </section>
+
+      <section className="start-status-grid modern-reveal delay-one">
+        <article><span className="start-status-icon good"><FontAwesomeIcon icon={faDatabase}/></span><div><small>LOCAL DATABASE</small><strong>{loading ? 'Checking...' : snapshot.ready ? 'Ready' : 'Unavailable'}</strong><p>{snapshot.ready ? 'Configuration loaded' : 'Backend status unavailable'}</p></div></article>
+        <article><span className={`start-status-icon${snapshot.actionsEnabled ? ' good' : ''}`}><FontAwesomeIcon icon={faBolt}/></span><div><small>ACTION ENGINE</small><strong>{snapshot.actionCount} active</strong><p>{snapshot.presetName}</p></div></article>
+        <article><span className="start-status-icon overlay"><FontAwesomeIcon icon={faLayerGroup}/></span><div><small>OVERLAY SCREENS</small><strong>{snapshot.overlayReady} ready</strong><p>{snapshot.overlayTotal} screens configured</p></div></article>
+        <article><span className={`start-status-icon${live ? ' good' : ''}`}><FontAwesomeIcon icon={faSatelliteDish}/></span><div><small>LIVE SESSION</small><strong>{live ? 'Connected' : 'Offline'}</strong><p>{username ? `@${username}` : 'TikTok username not set'}</p></div></article>
+      </section>
+
+      <section className="start-columns modern-reveal delay-two">
+        <article className="start-dashboard-card">
+          <div className="start-card-heading"><div><h2>Session activity</h2><p>Latest TikTok data received in memory.</p></div><span>15 maximum</span></div>
+          <div className="start-activity-list">
+            {recentActivity.length ? recentActivity.map((event, index) => <div key={`${event.providerMessageId}-${event.receivedAt}-${index}`}><span className={`activity-icon activity-${event.trigger}`}><FontAwesomeIcon icon={activityIcon(event)}/></span><div><strong>{activityTitle(event)}</strong><small>@{event.user?.uniqueId || 'viewer'} · {event.trigger.replace('-', ' ')}</small></div><time>{formatTime(event.receivedAt)}</time></div>) : <div className="start-empty"><FontAwesomeIcon icon={faPlay}/><span><strong>No activity yet</strong><small>Events will appear after TikTok LIVE connects.</small></span></div>}
+          </div>
+        </article>
+
+        <article className="start-dashboard-card readiness-card">
+          <div className="start-card-heading"><div><h2>Setup readiness</h2><p>Core components for this session.</p></div><strong className="readiness-score">{readyCount}/{readiness.length}</strong></div>
+          <ul>{readiness.map((item) => <li className={item.complete ? 'complete' : ''} key={item.label}><FontAwesomeIcon icon={item.complete ? faCheckCircle : faCircle}/><span><strong>{item.label}</strong><small>{item.detail}</small></span></li>)}</ul>
+          {recentExecutions.length > 0 && <div className="start-last-action"><span>LAST ACTION</span><strong>{recentExecutions[0].actionName}</strong><small>{recentExecutions[0].status} · {recentExecutions[0].target || 'Local engine'}</small></div>}
+        </article>
+      </section>
+    </div>
+  );
+}

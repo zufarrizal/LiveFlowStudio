@@ -1,8 +1,9 @@
 import {useCallback, useEffect, useMemo, useRef, useState} from 'react';
 import {FontAwesomeIcon} from '@fortawesome/react-fontawesome';
-import {faFaceSmile, faGift, faUsers} from '@fortawesome/free-solid-svg-icons';
+import {faClone, faFaceSmile, faGift, faImage, faPen, faPlay, faTrashCan, faUsers, faVideo, faVolumeHigh, faWandMagicSparkles} from '@fortawesome/free-solid-svg-icons';
+import {faYoutube} from '@fortawesome/free-brands-svg-icons';
 import type {IconDefinition} from '@fortawesome/fontawesome-svg-core';
-import {Check, ChevronDown, Clipboard, Copy, LoaderCircle, Pencil, Play, Plus, RefreshCw, Save, Search, ShieldAlert, Trash2, X} from 'lucide-react';
+import {Check, ChevronDown, Clipboard, LoaderCircle, Pencil, Plus, RefreshCw, Save, Search, ShieldAlert, Trash2, X} from 'lucide-react';
 import './App.css';
 import {ActionEditorModal} from './components/ActionEditorModal';
 import {AppShell} from './components/AppShell';
@@ -19,6 +20,7 @@ import {useToasts} from './hooks/useToasts';
 import {copyToClipboard} from './lib/clipboard';
 import {hasWailsRuntime} from './lib/wailsRuntime';
 import {SetupPage} from './pages/SetupPage';
+import {StartPage} from './pages/StartPage';
 import {SupportPage} from './pages/SupportPage';
 import {initialScreens, initialTimers} from './mockData';
 import type {ActionEffectExecutionItem, ActionExecutionItem, ActionExecutionStatus, ActionItem, ActionPreset, AudienceType, AuthState, EffectType, EventRule, OverlayScreen, SetupSettings, TikTokAuditEvent, TikTokEventCatalog, TimerRule, TriggerType} from './types';
@@ -547,8 +549,8 @@ function ActionsEventsPage({auditEvents, executionItems, notify, tiktokCatalog}:
             <label className="grid-search"><Search size={18}/><input aria-label="Search existing actions" value={actionSearch} onChange={(e) => setActionSearch(e.target.value)} placeholder="Search existing actions..."/>{actionSearch && <button aria-label="Clear action search" onClick={() => setActionSearch('')} type="button"><X size={14}/></button>}</label>
           </div>
           <div className="data-grid action-grid">
-            <table><thead><tr><th>Active</th><th>Name</th><th>Screen</th><th>Duration (sec.)</th><th>Animation</th><th>Picture</th><th>Sound</th><th>Video</th><th>Description</th><th>Actions</th></tr></thead>
-              <tbody>{filteredActions.map((action) => <tr key={action.id}><td><input aria-label={`Enable ${action.name}`} type="checkbox" checked={action.enabled} onChange={(e) => void toggleAction(action, e.target.checked)}/></td><td>{action.name}</td><td>{usesOverlayScreen(action.effects) ? action.screen : 'Local PC'}</td><td>{action.duration}</td><td>{action.effects.includes('animation') ? '✓' : ''}</td><td>{action.effects.includes('picture') ? '✓' : ''}</td><td>{action.effects.includes('audio') ? '✓' : ''}</td><td>{action.effects.some((e) => e === 'video' || e === 'youtube') ? '✓' : ''}</td><td>{action.description}</td><td><span className="row-buttons"><button className="row-play-button" aria-label={`Play ${action.name}`} disabled={!enabled || !action.enabled || Boolean(playingAction)} onClick={() => void playAction(action)} title="Play Action" type="button">{playingAction === action.id ? <LoaderCircle className="spin" size={15}/> : <Play size={15}/>}</button><button aria-label={`Edit ${action.name}`} onClick={() => setActionEditor(action)} type="button"><Pencil size={15}/></button><button aria-label={`Duplicate ${action.name}`} disabled={Boolean(duplicatingAction)} onClick={() => void duplicateAction(action)} title="Duplicate Action" type="button">{duplicatingAction === action.id ? <LoaderCircle className="spin" size={15}/> : <Copy size={15}/>}</button><button aria-label={`Delete ${action.name}`} onClick={() => void deleteAction(action)} type="button"><Trash2 size={15}/></button></span></td></tr>)}</tbody>
+            <table><thead><tr><th>Active</th><th>Name</th><th>Screen</th><th>Duration</th><th className="media-column" title="Animation"><FontAwesomeIcon icon={faWandMagicSparkles}/></th><th className="media-column" title="Picture / GIF"><FontAwesomeIcon icon={faImage}/></th><th className="media-column" title="Sound"><FontAwesomeIcon icon={faVolumeHigh}/></th><th className="media-column" title="Video"><FontAwesomeIcon icon={faVideo}/></th><th className="media-column youtube-column" title="YouTube"><FontAwesomeIcon icon={faYoutube}/></th><th>Description</th><th>Actions</th></tr></thead>
+              <tbody>{filteredActions.map((action) => <tr key={action.id}><td><input aria-label={`Enable ${action.name}`} type="checkbox" checked={action.enabled} onChange={(e) => void toggleAction(action, e.target.checked)}/></td><td><strong className="action-name-cell">{action.name}</strong></td><td><span className={usesOverlayScreen(action.effects) ? 'screen-pill' : 'local-pill'}>{usesOverlayScreen(action.effects) ? `Screen ${action.screen}` : 'Local PC'}</span></td><td>{action.duration} sec</td><td className="media-column">{action.effects.includes('animation') && <FontAwesomeIcon icon={faWandMagicSparkles}/>}</td><td className="media-column">{action.effects.includes('picture') && <FontAwesomeIcon icon={faImage}/>}</td><td className="media-column">{action.effects.includes('audio') && <FontAwesomeIcon icon={faVolumeHigh}/>}</td><td className="media-column">{action.effects.includes('video') && <FontAwesomeIcon icon={faVideo}/>}</td><td className="media-column youtube-column">{action.effects.includes('youtube') && <FontAwesomeIcon icon={faYoutube}/>}</td><td title={action.description}>{action.description}</td><td><span className="row-buttons"><button className="row-play-button" aria-label={`Play ${action.name}`} disabled={!enabled || !action.enabled || Boolean(playingAction)} onClick={() => void playAction(action)} title="Play Action" type="button">{playingAction === action.id ? <LoaderCircle className="spin" size={15}/> : <FontAwesomeIcon icon={faPlay}/>}</button><button aria-label={`Edit ${action.name}`} onClick={() => setActionEditor(action)} type="button"><FontAwesomeIcon icon={faPen}/></button><button aria-label={`Duplicate ${action.name}`} disabled={Boolean(duplicatingAction)} onClick={() => void duplicateAction(action)} title="Duplicate Action" type="button">{duplicatingAction === action.id ? <LoaderCircle className="spin" size={15}/> : <FontAwesomeIcon icon={faClone}/>}</button><button aria-label={`Delete ${action.name}`} onClick={() => void deleteAction(action)} type="button"><FontAwesomeIcon icon={faTrashCan}/></button></span></td></tr>)}</tbody>
             </table>
             {!filteredActions.length && <div className="grid-empty">{loadingConfiguration ? 'Loading Actions from SQLite...' : actionSearch ? 'No matching Actions' : 'No Actions defined'}</div>}
           </div>
@@ -658,7 +660,7 @@ function App() {
   });
   const [authLoading, setAuthLoading] = useState(desktopRuntime);
   const tiktokCatalog = useTikTokCatalog(authState.authorized);
-  const [module, setModule] = useState('Setup');
+  const [module, setModule] = useState('Start');
   const [overlayLocation, setOverlayLocation] = useState('Overlay Gallery');
   const [live, setLive] = useState(false);
   const [connecting, setConnecting] = useState(false);
@@ -842,7 +844,9 @@ function App() {
   }, []);
 
   const location = module === 'Actions' ? 'Actions & Events' : module === 'Overlays' ? overlayLocation : module;
-  const page = module === 'Setup'
+  const page = module === 'Start'
+    ? <StartPage auditEvents={auditEvents} authorized={authState.authorized} avatarUrl={profile.avatarUrl} connecting={connecting} executionItems={executionItems} live={live} nickname={profile.nickname} onLiveToggle={() => void toggleLive().catch((error) => console.error('TikTok connection failed', error))} username={profile.username}/>
+    : module === 'Setup'
     ? <SetupPage accountEmail={authState.email} assignedUsername={authState.tiktokUsername} connecting={connecting} live={live} notify={notify} onLiveToggle={toggleLive} onLogout={logout} onSettingsSaved={(settings) => void refreshProfile(settings.tiktokUsername)}/>
     : module === 'Actions'
       ? <ActionsEventsPage auditEvents={auditEvents} executionItems={executionItems} notify={notify} tiktokCatalog={tiktokCatalog}/>

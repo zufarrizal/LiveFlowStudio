@@ -1,7 +1,6 @@
 import {FontAwesomeIcon} from '@fortawesome/react-fontawesome';
 import {faGithub, faInstagram, faThreads} from '@fortawesome/free-brands-svg-icons';
-import {faArrowUpRightFromSquare, faEnvelope, faGlobe} from '@fortawesome/free-solid-svg-icons';
-import {ExternalLink, HeartHandshake, Server, ShieldCheck} from 'lucide-react';
+import {faArrowUpRightFromSquare, faEnvelope, faGlobe, faHeart, faServer, faShieldHalved} from '@fortawesome/free-solid-svg-icons';
 import {BrowserOpenURL} from '../../wailsjs/runtime/runtime';
 
 const SUPPORT_EMAIL = 'zufarrizal24@gmail.com';
@@ -23,7 +22,7 @@ export function SupportPage() {
   return (
     <div className="support-page">
       <header className="support-heading">
-        <span className="support-heading-icon"><HeartHandshake size={26}/></span>
+        <span className="support-heading-icon"><FontAwesomeIcon icon={faHeart}/></span>
         <div>
           <h1>Support</h1>
           <p>Hubungi pengembang atau bantu menjaga pengembangan dan layanan LiveFlow Studio tetap berjalan.</p>
@@ -62,18 +61,18 @@ export function SupportPage() {
         </section>
 
         <section className="support-card donation-card">
-          <div className="support-card-icon donation"><HeartHandshake size={24}/></div>
+          <div className="support-card-icon donation"><FontAwesomeIcon icon={faHeart}/></div>
           <div className="support-card-content">
             <span className="support-eyebrow">Dukung pengembangan</span>
             <h2>Bantu LiveFlow Studio terus berkembang</h2>
             <p>LiveFlow Studio adalah aplikasi sekali bayar tanpa biaya langganan. Namun, layanan online tetap dibutuhkan untuk menjaga keamanan data, autentikasi, dan akses pengguna.</p>
             <div className="support-cost-list">
-              <span><ShieldCheck size={17}/><span><strong>Keamanan pengguna</strong><small>Autentikasi dan otorisasi akun</small></span></span>
-              <span><Server size={17}/><span><strong>Layanan server</strong><small>Infrastruktur online dan pemeliharaan</small></span></span>
+              <span><FontAwesomeIcon icon={faShieldHalved}/><span><strong>Keamanan pengguna</strong><small>Autentikasi dan otorisasi akun</small></span></span>
+              <span><FontAwesomeIcon icon={faServer}/><span><strong>Layanan server</strong><small>Infrastruktur online dan pemeliharaan</small></span></span>
             </div>
             <p className="support-hint">Donasi bersifat sukarela dan tidak memengaruhi lisensi maupun akses fitur Anda.</p>
             <button className="support-button donation" onClick={() => openExternal(DONATION_URL)} type="button">
-              <HeartHandshake size={17}/> Dukung via Saweria <ExternalLink size={15}/>
+              <FontAwesomeIcon icon={faHeart}/> Dukung via Saweria <FontAwesomeIcon icon={faArrowUpRightFromSquare}/>
             </button>
           </div>
         </section>
