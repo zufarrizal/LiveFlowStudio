@@ -5,6 +5,7 @@
   <meta name="viewport" content="width=device-width, initial-scale=1.0">
   <meta name="color-scheme" content="dark">
   <title>LiveFlow Event List Box Demo</title>
+  <link rel="stylesheet" href="https://cdnjs.cloudflare.com/ajax/libs/font-awesome/6.7.2/css/all.min.css">
   <link rel="stylesheet" href="styles.css">
   <script src="app.js" defer></script>
 </head>
@@ -14,8 +15,8 @@
       <div class="brand-mark" aria-hidden="true">LF</div>
       <div class="header-copy">
         <span class="prototype-badge">PROTOTYPE · BELUM TERHUBUNG BACKEND</span>
-        <h1>Event Gift List Box</h1>
-        <p>Susun ikon gift dan nama Event, lihat hasil grid, lalu unduh halaman aktif sebagai PNG.</p>
+        <h1>Event List Box</h1>
+        <p>Pilih Event tersimpan yang ingin ditampilkan pada overlay.</p>
       </div>
       <button class="ghost-button" id="resetDemo" type="button">Muat ulang contoh</button>
     </header>
@@ -24,33 +25,21 @@
       <aside class="editor-panel">
         <section class="editor-section">
           <div class="section-heading">
-            <div><span>BUAT EVENT</span><h2>Tambahkan kartu gift</h2></div>
-            <strong id="eventTotal">0 / 40</strong>
+            <div><span>EVENT TERSEDIA</span><h2>Atur Event yang tampil</h2></div>
+            <strong id="eventTotal">0 / 0</strong>
           </div>
-
-          <form id="eventForm" autocomplete="off">
-            <label class="field-label" for="eventTitle">Nama yang tampil di gambar</label>
-            <input id="eventTitle" maxlength="42" placeholder="Contoh: Spawn Creeper" type="text">
-
-            <span class="field-label">Gift pemicu</span>
-            <div class="gift-picker" id="giftPicker">
-              <button aria-expanded="false" aria-haspopup="listbox" class="gift-trigger" id="giftTrigger" type="button">
-                <img alt="" id="selectedGiftImage">
-                <span class="gift-trigger-copy"><strong id="selectedGiftName"></strong><small id="selectedGiftMeta"></small></span>
-                <span class="chevron" aria-hidden="true">⌄</span>
-              </button>
-              <div class="gift-menu" id="giftMenu" hidden>
-                <label class="gift-search"><span aria-hidden="true">⌕</span><input aria-label="Cari gift" id="giftSearch" placeholder="Cari nama, ID, atau diamond..." type="search"><button aria-label="Hapus pencarian" id="clearSearch" type="button">×</button></label>
-                <div aria-label="Daftar gift" class="gift-options" id="giftOptions" role="listbox"></div>
-              </div>
-            </div>
-
-            <button class="primary-button" id="addEvent" type="submit"><span aria-hidden="true">＋</span>Tambahkan ke List Box</button>
-          </form>
+          <label class="event-search">
+            <i class="fa-solid fa-magnifying-glass" aria-hidden="true"></i>
+            <input aria-label="Cari Event" id="eventSearch" placeholder="Cari nama atau jenis Event..." type="search">
+          </label>
+          <div class="selection-actions">
+            <button id="showAllEvents" type="button">Tampilkan semua</button>
+            <button id="hideAllEvents" type="button">Sembunyikan semua</button>
+          </div>
         </section>
 
         <section class="editor-section event-queue-section">
-          <div class="section-heading compact"><div><span>ISI DEMO</span><h2>Event yang ditampilkan</h2></div></div>
+          <div class="section-heading compact"><div><span>SUMBER: ACTIONS &amp; EVENTS</span><h2>Daftar Event tersimpan</h2></div></div>
           <div class="event-queue" id="eventQueue"></div>
         </section>
       </aside>
@@ -76,7 +65,7 @@
         <div class="stage-frame">
           <div class="stage" id="eventStage">
             <div class="event-grid" id="eventGrid"></div>
-            <div class="empty-preview" id="emptyPreview" hidden><strong>List Box masih kosong</strong><span>Tambahkan Event gift dari panel sebelah kiri.</span></div>
+            <div class="empty-preview" id="emptyPreview" hidden><strong>Belum ada Event ditampilkan</strong><span>Aktifkan Event dari panel sebelah kiri.</span></div>
           </div>
         </div>
 
@@ -88,12 +77,11 @@
 
         <div class="demo-note">
           <strong>Yang diuji dalam demo ini</strong>
-          <span>Ikon gift lokal, nama Event kustom, pencarian gift, urutan kartu, jumlah item per baris, pagination, dan ekspor PNG 1920×1080.</span>
+          <span>Event berasal dari daftar yang sudah tersimpan. Masing-masing dapat ditampilkan atau disembunyikan tanpa mengubah Event aslinya.</span>
         </div>
       </section>
     </div>
   </main>
-
   <div aria-live="polite" class="toast" id="toast" role="status"></div>
 </body>
 </html>

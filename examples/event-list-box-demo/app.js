@@ -1,368 +1,139 @@
-const gifts = [
-  {id: 'demo-5655', name: 'Rose', coins: 1, image: 'assets/gifts/1_Rose.webp'},
-  {id: 'demo-6247', name: 'Blow a kiss', coins: 1, image: 'assets/gifts/1_Blow a kiss.webp'},
-  {id: 'demo-7002', name: 'GOOOL', coins: 2, image: 'assets/gifts/2_GOOOL.webp'},
-  {id: 'demo-5487', name: 'Finger Heart', coins: 5, image: 'assets/gifts/5_Finger Heart.webp'},
-  {id: 'demo-6120', name: 'Divine Fingers', coins: 6, image: 'assets/gifts/6_Divine Fingers.webp'},
-  {id: 'demo-7781', name: 'Cheer You Up', coins: 9, image: 'assets/gifts/9_Cheer You Up.webp'},
-  {id: 'demo-7800', name: 'Banana Peel', coins: 10, image: 'assets/gifts/10_Banana Peel.webp'},
-  {id: 'demo-8913', name: 'Rosa', coins: 10, image: 'assets/gifts/10_Rosa.webp'},
-  {id: 'demo-9050', name: 'Bravo!', coins: 15, image: 'assets/gifts/15_Bravo!.webp'},
-  {id: 'demo-9104', name: 'Perfume', coins: 20, image: 'assets/gifts/20_Perfume.webp'},
-  {id: 'demo-9201', name: 'Doughnut', coins: 30, image: 'assets/gifts/30_Doughnut.webp'},
-  {id: 'demo-9360', name: 'Single Strike', coins: 70, image: 'assets/gifts/70_Single Strike.webp'},
-  {id: 'demo-9411', name: 'Batik Bucket Hat', coins: 99, image: 'assets/gifts/99_Batik Bucket Hat.webp'},
-  {id: 'demo-9500', name: 'Bouquet', coins: 100, image: 'assets/gifts/100_Bouquet.webp'},
-  {id: 'demo-9602', name: 'Balloon Crown', coins: 149, image: 'assets/gifts/149_Balloon Crown.webp'},
-  {id: 'demo-9708', name: 'Song of Harvest', coins: 150, image: 'assets/gifts/150_Song of Harvest.webp'},
-  {id: 'demo-9801', name: 'Bloom Brass', coins: 199, image: 'assets/gifts/199_Bloom Brass.webp'},
-  {id: 'demo-9810', name: 'Balloons', coins: 200, image: 'assets/gifts/200_Balloons.webp'},
-  {id: 'demo-9842', name: 'Rose Bear', coins: 214, image: 'assets/gifts/214_Rose Bear.webp'},
-  {id: 'demo-9860', name: 'Cat', coins: 222, image: 'assets/gifts/222_Cat.webp'},
-  {id: 'demo-9881', name: 'Amped Up', coins: 249, image: 'assets/gifts/249_Amped Up.webp'},
-  {id: 'demo-9890', name: 'Tiny Diny Float', coins: 250, image: 'assets/gifts/250_Tiny Diny Float.webp'},
-  {id: 'demo-9903', name: 'Triple Thunder', coins: 289, image: 'assets/gifts/289_Triple Thunder.webp'},
-  {id: 'demo-9912', name: 'Diamond ring of love', coins: 300, image: 'assets/gifts/300_Diamond ring of love.webp'},
-];
-
-const examples = [
-  ['demo-5655', 'Give 1 Diamond'], ['demo-6247', '-1 Heart'], ['demo-7002', 'Spawn Goal'],
-  ['demo-5487', 'Lucky Block'], ['demo-6120', 'Freeze Player'], ['demo-7781', 'Cheer Mode'],
-  ['demo-7800', 'Drop Banana'], ['demo-8913', 'Spawn TNT'], ['demo-9050', 'Give Iron'],
-  ['demo-9104', 'Speed Boost'], ['demo-9201', 'Random Item'], ['demo-9360', 'Lightning'],
-  ['demo-9411', 'Wear Helmet'], ['demo-9500', 'Give Diamonds'], ['demo-9602', 'Fly 10 Seconds'],
-  ['demo-9708', 'Music Party'], ['demo-9801', 'Spawn Creeper'], ['demo-9810', 'Jump Boost'],
-  ['demo-9842', 'Summon Friend'], ['demo-9860', 'Spawn Cat'],
-];
+const storedEvents = [
+  {id:'ev-01', name:'Give 1 Diamond', trigger:'Specific gift · Rose', image:'assets/gifts/1_Rose.webp'},
+  {id:'ev-02', name:'Spawn TNT', trigger:'Specific gift · Rosa', image:'assets/gifts/10_Rosa.webp'},
+  {id:'ev-03', name:'Freeze Player', trigger:'Minimum gift · 6 coins', image:'assets/gifts/6_Divine Fingers.webp'},
+  {id:'ev-04', name:'Give Diamonds', trigger:'Minimum gift · 100 coins', image:'assets/gifts/100_Bouquet.webp'},
+  {id:'ev-05', name:'Welcome Viewer', trigger:'Join', icon:'fa-user-plus', glyph:'\uf234'},
+  {id:'ev-06', name:'First Activity Bonus', trigger:'First user activity', icon:'fa-bolt', glyph:'\uf0e7'},
+  {id:'ev-07', name:'Share Reward', trigger:'Share', icon:'fa-share-nodes', glyph:'\uf1e0'},
+  {id:'ev-08', name:'Spawn Friendly Wolf', trigger:'Follow', icon:'fa-user-check', glyph:'\uf4fc'},
+  {id:'ev-09', name:'Subscriber Power Up', trigger:'Subscribe', icon:'fa-star', glyph:'\uf005'},
+  {id:'ev-10', name:'Like Milestone', trigger:'Sending likes · 100 taps', icon:'fa-heart', glyph:'\uf004'},
+  {id:'ev-11', name:'Read Chat Message', trigger:'Chat · any comment', icon:'fa-comment', glyph:'\uf075'},
+  {id:'ev-12', name:'Heal Player', trigger:'Comment command · !heal', icon:'fa-terminal', glyph:'\uf120'},
+  {id:'ev-13', name:'Weather Clear', trigger:'Comment command · !sun', icon:'fa-cloud-sun', glyph:'\uf6c4'},
+  {id:'ev-14', name:'Cheer Mode', trigger:'Specific gift · Cheer You Up', image:'assets/gifts/9_Cheer You Up.webp'},
+  {id:'ev-15', name:'Speed Boost', trigger:'Specific gift · Perfume', image:'assets/gifts/20_Perfume.webp'},
+  {id:'ev-16', name:'Random Item', trigger:'Specific gift · Doughnut', image:'assets/gifts/30_Doughnut.webp'},
+  {id:'ev-17', name:'Lightning Strike', trigger:'Specific gift · Single Strike', image:'assets/gifts/70_Single Strike.webp'},
+  {id:'ev-18', name:'Spawn Cat', trigger:'Specific gift · Cat', image:'assets/gifts/222_Cat.webp'},
+  {id:'ev-19', name:'Fan Club Welcome', trigger:'Fan club join', icon:'fa-people-group', glyph:'\ue533'},
+  {id:'ev-20', name:'Subscriber Emote Alert', trigger:'Subscriber emote', icon:'fa-face-smile', glyph:'\uf118'},
+].map((event, index) => ({...event, visible:index < 16}));
 
 const rowsPerPage = 4;
-const maxEvents = 40;
-let selectedGiftId = gifts[0].id;
 let events = [];
 let currentPage = 0;
 let toastTimer;
-
 const byId = (id) => document.getElementById(id);
 const elements = {
-  form: byId('eventForm'), title: byId('eventTitle'), total: byId('eventTotal'), picker: byId('giftPicker'),
-  trigger: byId('giftTrigger'), menu: byId('giftMenu'), search: byId('giftSearch'), clearSearch: byId('clearSearch'),
-  options: byId('giftOptions'), selectedImage: byId('selectedGiftImage'), selectedName: byId('selectedGiftName'),
-  selectedMeta: byId('selectedGiftMeta'), queue: byId('eventQueue'), grid: byId('eventGrid'), empty: byId('emptyPreview'),
-  perRow: byId('itemsPerRow'), previous: byId('previousPage'), next: byId('nextPage'), pageLabel: byId('pageLabel'),
-  pageRange: byId('pageRange'), reset: byId('resetDemo'), export: byId('exportPng'), darkExport: byId('darkExport'), toast: byId('toast'),
+  total:byId('eventTotal'), search:byId('eventSearch'), showAll:byId('showAllEvents'), hideAll:byId('hideAllEvents'),
+  queue:byId('eventQueue'), grid:byId('eventGrid'), empty:byId('emptyPreview'), perRow:byId('itemsPerRow'),
+  previous:byId('previousPage'), next:byId('nextPage'), pageLabel:byId('pageLabel'), pageRange:byId('pageRange'),
+  reset:byId('resetDemo'), export:byId('exportPng'), darkExport:byId('darkExport'), toast:byId('toast'),
 };
 
-function giftById(id) { return gifts.find((gift) => gift.id === id); }
-function normalized(value) { return String(value || '').normalize('NFKD').replace(/[\u0300-\u036f]/g, '').toLowerCase().trim(); }
+function cloneDefaults(){ return storedEvents.map((event) => ({...event})); }
+function normalized(value){ return String(value || '').normalize('NFKD').replace(/[\u0300-\u036f]/g,'').toLowerCase().trim(); }
+function visibleEvents(){ return events.filter((event) => event.visible); }
+function getColumns(){ return Number(elements.perRow.value) || 5; }
+function getPageSize(){ return getColumns() * rowsPerPage; }
+function getPageCount(){ return Math.max(1, Math.ceil(visibleEvents().length / getPageSize())); }
+function getPageEvents(){ const start=currentPage*getPageSize(); return visibleEvents().slice(start,start+getPageSize()); }
 
-function showToast(message) {
-  clearTimeout(toastTimer);
-  elements.toast.textContent = message;
-  elements.toast.classList.add('show');
-  toastTimer = setTimeout(() => elements.toast.classList.remove('show'), 3000);
+function showToast(message){
+  clearTimeout(toastTimer); elements.toast.textContent=message; elements.toast.classList.add('show');
+  toastTimer=setTimeout(() => elements.toast.classList.remove('show'),3000);
 }
 
-function setPickerOpen(open) {
-  elements.picker.classList.toggle('open', open);
-  elements.menu.hidden = !open;
-  elements.trigger.setAttribute('aria-expanded', String(open));
-  if (open) {
-    renderGiftOptions();
-    requestAnimationFrame(() => elements.search.focus());
-  } else {
-    elements.search.value = '';
-  }
+function eventVisual(event, className){
+  const frame=document.createElement('span'); frame.className=className;
+  if(event.image){ const image=document.createElement('img'); image.src=event.image; image.alt=''; frame.appendChild(image); }
+  else { const icon=document.createElement('i'); icon.className=`fa-solid ${event.icon}`; icon.setAttribute('aria-hidden','true'); frame.appendChild(icon); }
+  return frame;
 }
 
-function renderSelectedGift() {
-  const gift = giftById(selectedGiftId) || gifts[0];
-  elements.selectedImage.src = gift.image;
-  elements.selectedImage.alt = gift.name;
-  elements.selectedName.textContent = gift.name;
-  elements.selectedMeta.textContent = `${gift.coins} diamond · ID ${gift.id.replace('demo-', '')}`;
+function setVisibility(eventId, visible){
+  const event=events.find((item) => item.id===eventId); if(!event) return;
+  event.visible=visible; currentPage=Math.min(currentPage,getPageCount()-1); renderAll();
+  showToast(`${event.name} ${visible ? 'ditampilkan' : 'disembunyikan'}.`);
 }
 
-function renderGiftOptions() {
-  const query = normalized(elements.search.value);
-  const matches = gifts.filter((gift) => !query
-    || normalized(gift.name).includes(query)
-    || String(gift.coins) === query.replace(/\D/g, '')
-    || normalized(gift.id).includes(query.replace(/^id\s*/, '')));
-  elements.options.replaceChildren();
-  if (!matches.length) {
-    const empty = document.createElement('div');
-    empty.className = 'gift-empty';
-    empty.textContent = `Tidak ada gift yang cocok dengan “${elements.search.value.trim()}”`;
-    elements.options.appendChild(empty);
-    return;
-  }
-  matches.forEach((gift) => {
-    const button = document.createElement('button');
-    button.className = 'gift-option';
-    button.type = 'button';
-    button.setAttribute('role', 'option');
-    button.setAttribute('aria-selected', String(gift.id === selectedGiftId));
-    const image = document.createElement('img');
-    image.src = gift.image;
-    image.alt = '';
-    const copy = document.createElement('span');
-    copy.className = 'gift-option-copy';
-    const name = document.createElement('strong');
-    name.textContent = gift.name;
-    const id = document.createElement('small');
-    id.textContent = `ID ${gift.id.replace('demo-', '')}`;
-    const coins = document.createElement('span');
-    coins.textContent = `${gift.coins} ◆`;
-    copy.append(name, id);
-    button.append(image, copy, coins);
-    button.addEventListener('click', () => {
-      selectedGiftId = gift.id;
-      renderSelectedGift();
-      setPickerOpen(false);
-    });
-    elements.options.appendChild(button);
-  });
-}
-
-function createEvent(giftId, title) {
-  return {id: crypto.randomUUID(), giftId, title: title.trim()};
-}
-
-function loadExamples() {
-  events = examples.map(([giftId, title]) => createEvent(giftId, title));
-  currentPage = 0;
-  renderAll();
-}
-
-function removeEvent(id) {
-  events = events.filter((event) => event.id !== id);
-  const lastPage = Math.max(0, getPageCount() - 1);
-  currentPage = Math.min(currentPage, lastPage);
-  renderAll();
-}
-
-function renderQueue() {
+function renderQueue(){
+  const query=normalized(elements.search.value);
+  const matches=events.filter((event) => !query || normalized(`${event.name} ${event.trigger}`).includes(query));
   elements.queue.replaceChildren();
-  elements.total.textContent = `${events.length} / ${maxEvents}`;
-  if (!events.length) {
-    const empty = document.createElement('div');
-    empty.className = 'gift-empty';
-    empty.textContent = 'Belum ada Event dalam demo.';
-    elements.queue.appendChild(empty);
-    return;
-  }
-  events.forEach((event, index) => {
-    const gift = giftById(event.giftId);
-    const row = document.createElement('div');
-    row.className = 'queue-item';
-    const giftWrap = document.createElement('span');
-    giftWrap.className = 'queue-gift';
-    const image = document.createElement('img');
-    image.src = gift.image;
-    image.alt = '';
-    giftWrap.appendChild(image);
-    const copy = document.createElement('span');
-    copy.className = 'queue-copy';
-    const title = document.createElement('strong');
-    title.textContent = `${index + 1}. ${event.title}`;
-    const meta = document.createElement('small');
-    meta.textContent = `${gift.name} · ${gift.coins} diamond`;
-    copy.append(title, meta);
-    const remove = document.createElement('button');
-    remove.type = 'button';
-    remove.title = `Hapus ${event.title}`;
-    remove.setAttribute('aria-label', `Hapus ${event.title}`);
-    remove.textContent = '×';
-    remove.addEventListener('click', () => removeEvent(event.id));
-    row.append(giftWrap, copy, remove);
-    elements.queue.appendChild(row);
+  elements.total.textContent=`${visibleEvents().length} / ${events.length}`;
+  if(!matches.length){ const empty=document.createElement('div'); empty.className='gift-empty'; empty.textContent='Event tidak ditemukan.'; elements.queue.appendChild(empty); return; }
+  matches.forEach((event) => {
+    const row=document.createElement('label'); row.className='queue-item event-choice'; row.classList.toggle('is-hidden',!event.visible);
+    const visual=eventVisual(event,'queue-gift');
+    const copy=document.createElement('span'); copy.className='queue-copy';
+    const title=document.createElement('strong'); title.textContent=event.name;
+    const meta=document.createElement('small'); meta.textContent=event.trigger; copy.append(title,meta);
+    const toggle=document.createElement('input'); toggle.type='checkbox'; toggle.checked=event.visible; toggle.setAttribute('aria-label',`Tampilkan ${event.name}`);
+    const switchTrack=document.createElement('span'); switchTrack.className='switch-track';
+    toggle.addEventListener('change',() => setVisibility(event.id,toggle.checked));
+    row.append(visual,copy,toggle,switchTrack); elements.queue.appendChild(row);
   });
 }
 
-function getColumns() { return Number(elements.perRow.value) || 5; }
-function getPageSize() { return getColumns() * rowsPerPage; }
-function getPageCount() { return Math.max(1, Math.ceil(events.length / getPageSize())); }
-function getPageEvents() { const start = currentPage * getPageSize(); return events.slice(start, start + getPageSize()); }
-
-function renderPreview() {
-  const pageCount = getPageCount();
-  currentPage = Math.min(currentPage, pageCount - 1);
-  const pageEvents = getPageEvents();
-  const start = currentPage * getPageSize();
-  elements.grid.style.setProperty('--columns', String(getColumns()));
-  elements.grid.replaceChildren();
-  pageEvents.forEach((event, index) => {
-    const gift = giftById(event.giftId);
-    const card = document.createElement('article');
-    card.className = 'event-card';
-    card.style.animationDelay = `${index * 12}ms`;
-    card.title = `${event.title} · ${gift.name} · ${gift.coins} diamond`;
-    const frame = document.createElement('div');
-    frame.className = 'gift-frame';
-    const image = document.createElement('img');
-    image.src = gift.image;
-    image.alt = gift.name;
-    frame.appendChild(image);
-    const caption = document.createElement('div');
-    caption.className = 'event-caption';
-    caption.textContent = event.title;
-    card.append(frame, caption);
-    elements.grid.appendChild(card);
+function renderPreview(){
+  const shown=visibleEvents(); const pageCount=getPageCount(); currentPage=Math.min(currentPage,pageCount-1);
+  const pageEvents=getPageEvents(); const start=currentPage*getPageSize();
+  elements.grid.style.setProperty('--columns',String(getColumns())); elements.grid.replaceChildren();
+  pageEvents.forEach((event,index) => {
+    const card=document.createElement('article'); card.className='event-card'; card.style.animationDelay=`${index*12}ms`; card.title=`${event.name} · ${event.trigger}`;
+    card.append(eventVisual(event,'gift-frame'));
+    const caption=document.createElement('div'); caption.className='event-caption'; caption.textContent=event.name; card.append(caption); elements.grid.appendChild(card);
   });
-  elements.empty.hidden = events.length > 0;
-  elements.previous.disabled = currentPage === 0;
-  elements.next.disabled = currentPage >= pageCount - 1;
-  elements.pageLabel.textContent = `Halaman ${currentPage + 1} / ${pageCount}`;
-  elements.pageRange.textContent = pageEvents.length ? `Event ${start + 1}–${start + pageEvents.length} dari ${events.length}` : '0 Event';
+  elements.empty.hidden=shown.length>0; elements.previous.disabled=currentPage===0; elements.next.disabled=currentPage>=pageCount-1;
+  elements.pageLabel.textContent=`Halaman ${currentPage+1} / ${pageCount}`;
+  elements.pageRange.textContent=pageEvents.length ? `Event ${start+1}–${start+pageEvents.length} dari ${shown.length}` : '0 Event';
 }
 
-function renderAll() { renderQueue(); renderPreview(); }
-
-function roundedRect(ctx, x, y, width, height, radius) {
-  const r = Math.min(radius, width / 2, height / 2);
-  ctx.beginPath();
-  ctx.moveTo(x + r, y);
-  ctx.arcTo(x + width, y, x + width, y + height, r);
-  ctx.arcTo(x + width, y + height, x, y + height, r);
-  ctx.arcTo(x, y + height, x, y, r);
-  ctx.arcTo(x, y, x + width, y, r);
-  ctx.closePath();
+function renderAll(){ renderQueue(); renderPreview(); }
+function roundedRect(ctx,x,y,width,height,radius){ const r=Math.min(radius,width/2,height/2); ctx.beginPath(); ctx.moveTo(x+r,y); ctx.arcTo(x+width,y,x+width,y+height,r); ctx.arcTo(x+width,y+height,x,y+height,r); ctx.arcTo(x,y+height,x,y,r); ctx.arcTo(x,y,x+width,y,r); ctx.closePath(); }
+function loadImage(source){ return new Promise((resolve,reject) => { const image=new Image(); image.onload=()=>resolve(image); image.onerror=reject; image.src=source; }); }
+function wrapText(ctx,text,maxWidth){
+  const words=String(text).split(/\s+/).filter(Boolean); const lines=[]; let line='';
+  words.forEach((word) => { const candidate=line ? `${line} ${word}` : word; if(line && ctx.measureText(candidate).width>maxWidth && lines.length===0){ lines.push(line); line=word; } else line=candidate; });
+  if(line) lines.push(line); return lines.length>2 ? [lines[0],`${lines.slice(1).join(' ').slice(0,22)}…`] : lines;
 }
 
-function loadImage(source) {
-  return new Promise((resolve, reject) => {
-    const image = new Image();
-    image.onload = () => resolve(image);
-    image.onerror = reject;
-    image.src = source;
-  });
-}
-
-function wrapText(ctx, text, maxWidth) {
-  const words = String(text).split(/\s+/).filter(Boolean);
-  if (!words.length) return [''];
-  const lines = [];
-  let line = '';
-  words.forEach((word) => {
-    const candidate = line ? `${line} ${word}` : word;
-    if (line && ctx.measureText(candidate).width > maxWidth && lines.length === 0) {
-      lines.push(line);
-      line = word;
-    } else {
-      line = candidate;
+async function exportPage(){
+  const pageEvents=getPageEvents(); if(!pageEvents.length){ showToast('Aktifkan minimal satu Event sebelum mengunduh PNG.'); return; }
+  elements.export.disabled=true; elements.export.textContent='Membuat PNG...';
+  try{
+    await document.fonts.ready;
+    const width=1920,height=1080,canvas=document.createElement('canvas'); canvas.width=width; canvas.height=height; const ctx=canvas.getContext('2d');
+    if(elements.darkExport.checked){ ctx.fillStyle='#171b1f'; ctx.fillRect(0,0,width,height); }
+    const columns=getColumns(),padX=70,padY=55,gapX=24,gapY=22;
+    const cellWidth=(width-padX*2-gapX*(columns-1))/columns,cellHeight=(height-padY*2-gapY*(rowsPerPage-1))/rowsPerPage;
+    const fontSize=({4:34,5:30,6:26,7:23,8:20})[columns]||28,imageLimit=({4:150,5:138,6:126,7:114,8:104})[columns]||130;
+    ctx.textAlign='center'; ctx.textBaseline='middle';
+    for(let index=0;index<pageEvents.length;index+=1){
+      const event=pageEvents[index],column=index%columns,row=Math.floor(index/columns),cellX=padX+column*(cellWidth+gapX),cellY=padY+row*(cellHeight+gapY);
+      const imageSize=Math.min(cellWidth*.48,cellHeight*.57,imageLimit),imageX=cellX+(cellWidth-imageSize)/2,imageY=cellY+2;
+      roundedRect(ctx,imageX,imageY,imageSize,imageSize,20); ctx.fillStyle='rgba(15,23,30,.94)'; ctx.fill(); ctx.lineWidth=4; ctx.strokeStyle='rgba(8,15,21,.98)'; ctx.stroke();
+      if(event.image){ const source=await loadImage(event.image),inset=14,ratio=Math.min((imageSize-inset*2)/source.width,(imageSize-inset*2)/source.height); const drawWidth=source.width*ratio,drawHeight=source.height*ratio; ctx.drawImage(source,imageX+(imageSize-drawWidth)/2,imageY+(imageSize-drawHeight)/2,drawWidth,drawHeight); }
+      else { ctx.fillStyle='#38bce5'; ctx.font=`900 ${Math.round(imageSize*.45)}px "Font Awesome 6 Free"`; ctx.fillText(event.glyph,imageX+imageSize/2,imageY+imageSize/2); }
+      const captionHeight=Math.min(64,cellHeight-imageSize-24),captionY=imageY+imageSize+14;
+      roundedRect(ctx,cellX+10,captionY,cellWidth-20,captionHeight,16); ctx.fillStyle='rgba(15,23,30,.94)'; ctx.fill(); ctx.lineWidth=4; ctx.strokeStyle='rgba(8,15,21,.98)'; ctx.stroke();
+      ctx.fillStyle='#fff'; ctx.font=`900 ${fontSize}px Arial Black, Segoe UI, sans-serif`; const lines=wrapText(ctx,event.name,cellWidth-48),lineHeight=fontSize*1.02,firstY=captionY+captionHeight/2-((lines.length-1)*lineHeight)/2;
+      lines.forEach((line,lineIndex)=>ctx.fillText(line,cellX+cellWidth/2,firstY+lineIndex*lineHeight,cellWidth-48));
     }
-  });
-  if (line) lines.push(line);
-  if (lines.length > 2) return [lines[0], `${lines.slice(1).join(' ').slice(0, 22)}…`];
-  return lines;
+    const blob=await new Promise((resolve)=>canvas.toBlob(resolve,'image/png')),url=URL.createObjectURL(blob),link=document.createElement('a'); link.href=url; link.download=`liveflow-event-list-box-page-${String(currentPage+1).padStart(2,'0')}.png`; document.body.appendChild(link); link.click(); link.remove(); setTimeout(()=>URL.revokeObjectURL(url),1000); showToast(`PNG halaman ${currentPage+1} berhasil dibuat.`);
+  }catch(error){ console.error(error); showToast('PNG gagal dibuat. Jalankan demo melalui run-demo.bat.'); }
+  finally{ elements.export.disabled=false; elements.export.textContent='Unduh PNG'; }
 }
 
-async function exportPage() {
-  const pageEvents = getPageEvents();
-  if (!pageEvents.length) { showToast('Tambahkan Event sebelum mengunduh PNG.'); return; }
-  elements.export.disabled = true;
-  elements.export.textContent = 'Membuat PNG...';
-  try {
-    const width = 1920;
-    const height = 1080;
-    const canvas = document.createElement('canvas');
-    canvas.width = width;
-    canvas.height = height;
-    const ctx = canvas.getContext('2d');
-    if (elements.darkExport.checked) {
-      ctx.fillStyle = '#171b1f';
-      ctx.fillRect(0, 0, width, height);
-    }
-    const columns = getColumns();
-    const rows = rowsPerPage;
-    const padX = 70;
-    const padY = 55;
-    const gapX = 24;
-    const gapY = 22;
-    const cellWidth = (width - padX * 2 - gapX * (columns - 1)) / columns;
-    const cellHeight = (height - padY * 2 - gapY * (rows - 1)) / rows;
-    const fontSize = ({4: 34, 5: 30, 6: 26, 7: 23, 8: 20})[columns] || 28;
-    const imageLimit = ({4: 150, 5: 138, 6: 126, 7: 114, 8: 104})[columns] || 130;
-    ctx.textAlign = 'center';
-    ctx.textBaseline = 'middle';
-    for (let index = 0; index < pageEvents.length; index += 1) {
-      const event = pageEvents[index];
-      const gift = giftById(event.giftId);
-      const column = index % columns;
-      const row = Math.floor(index / columns);
-      const cellX = padX + column * (cellWidth + gapX);
-      const cellY = padY + row * (cellHeight + gapY);
-      const imageSize = Math.min(cellWidth * .48, cellHeight * .57, imageLimit);
-      const imageX = cellX + (cellWidth - imageSize) / 2;
-      const imageY = cellY + 2;
-      roundedRect(ctx, imageX, imageY, imageSize, imageSize, 20);
-      ctx.fillStyle = 'rgba(15,23,30,.94)';
-      ctx.fill();
-      ctx.lineWidth = 4;
-      ctx.strokeStyle = 'rgba(8,15,21,.98)';
-      ctx.stroke();
-      const giftImage = await loadImage(gift.image);
-      const inset = 14;
-      const ratio = Math.min((imageSize - inset * 2) / giftImage.width, (imageSize - inset * 2) / giftImage.height);
-      const drawWidth = giftImage.width * ratio;
-      const drawHeight = giftImage.height * ratio;
-      ctx.drawImage(giftImage, imageX + (imageSize - drawWidth) / 2, imageY + (imageSize - drawHeight) / 2, drawWidth, drawHeight);
-
-      const captionHeight = Math.min(64, cellHeight - imageSize - 24);
-      const captionY = imageY + imageSize + 14;
-      roundedRect(ctx, cellX + 10, captionY, cellWidth - 20, captionHeight, 16);
-      ctx.fillStyle = 'rgba(15,23,30,.94)';
-      ctx.fill();
-      ctx.lineWidth = 4;
-      ctx.strokeStyle = 'rgba(8,15,21,.98)';
-      ctx.stroke();
-      ctx.fillStyle = '#ffffff';
-      ctx.font = `900 ${fontSize}px Arial Black, Segoe UI, sans-serif`;
-      const lines = wrapText(ctx, event.title, cellWidth - 48);
-      const lineHeight = fontSize * 1.02;
-      const firstY = captionY + captionHeight / 2 - ((lines.length - 1) * lineHeight) / 2;
-      lines.forEach((line, lineIndex) => ctx.fillText(line, cellX + cellWidth / 2, firstY + lineIndex * lineHeight, cellWidth - 48));
-    }
-    const blob = await new Promise((resolve) => canvas.toBlob(resolve, 'image/png'));
-    const url = URL.createObjectURL(blob);
-    const link = document.createElement('a');
-    link.href = url;
-    link.download = `liveflow-event-list-box-page-${String(currentPage + 1).padStart(2, '0')}.png`;
-    document.body.appendChild(link);
-    link.click();
-    link.remove();
-    setTimeout(() => URL.revokeObjectURL(url), 1000);
-    showToast(`PNG halaman ${currentPage + 1} berhasil dibuat.`);
-  } catch (error) {
-    console.error(error);
-    showToast('PNG gagal dibuat. Jalankan demo melalui run-demo.bat.');
-  } finally {
-    elements.export.disabled = false;
-    elements.export.textContent = 'Unduh PNG';
-  }
-}
-
-elements.form.addEventListener('submit', (event) => {
-  event.preventDefault();
-  if (events.length >= maxEvents) { showToast(`Demo dibatasi maksimal ${maxEvents} Event.`); return; }
-  const gift = giftById(selectedGiftId);
-  const title = elements.title.value.trim() || gift.name;
-  events.push(createEvent(gift.id, title));
-  currentPage = Math.max(0, getPageCount() - 1);
-  elements.title.value = '';
-  renderAll();
-  showToast(`${title} ditambahkan ke Event List Box.`);
-});
-elements.trigger.addEventListener('click', () => setPickerOpen(elements.menu.hidden));
-elements.search.addEventListener('input', renderGiftOptions);
-elements.search.addEventListener('keydown', (event) => { if (event.key === 'Escape') setPickerOpen(false); });
-elements.clearSearch.addEventListener('click', () => { elements.search.value = ''; renderGiftOptions(); elements.search.focus(); });
-document.addEventListener('mousedown', (event) => { if (!elements.picker.contains(event.target)) setPickerOpen(false); });
-elements.perRow.addEventListener('change', () => { currentPage = 0; renderPreview(); });
-elements.previous.addEventListener('click', () => { if (currentPage > 0) { currentPage -= 1; renderPreview(); } });
-elements.next.addEventListener('click', () => { if (currentPage < getPageCount() - 1) { currentPage += 1; renderPreview(); } });
-elements.reset.addEventListener('click', () => { loadExamples(); showToast('Contoh awal dimuat kembali.'); });
-elements.export.addEventListener('click', exportPage);
-
-renderSelectedGift();
-loadExamples();
+elements.search.addEventListener('input',renderQueue);
+elements.showAll.addEventListener('click',()=>{ events.forEach((event)=>event.visible=true); currentPage=0; renderAll(); showToast('Semua Event ditampilkan.'); });
+elements.hideAll.addEventListener('click',()=>{ events.forEach((event)=>event.visible=false); currentPage=0; renderAll(); showToast('Semua Event disembunyikan.'); });
+elements.perRow.addEventListener('change',()=>{ currentPage=0; renderPreview(); });
+elements.previous.addEventListener('click',()=>{ if(currentPage>0){ currentPage-=1; renderPreview(); } });
+elements.next.addEventListener('click',()=>{ if(currentPage<getPageCount()-1){ currentPage+=1; renderPreview(); } });
+elements.reset.addEventListener('click',()=>{ events=cloneDefaults(); elements.search.value=''; currentPage=0; renderAll(); showToast('Contoh awal dimuat kembali.'); });
+elements.export.addEventListener('click',exportPage);
+events=cloneDefaults(); renderAll();
