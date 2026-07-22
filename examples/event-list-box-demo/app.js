@@ -96,9 +96,20 @@ function renderAll(){ renderQueue(); renderPreview(); }
 function roundedRect(ctx,x,y,width,height,radius){ const r=Math.min(radius,width/2,height/2); ctx.beginPath(); ctx.moveTo(x+r,y); ctx.arcTo(x+width,y,x+width,y+height,r); ctx.arcTo(x+width,y+height,x,y+height,r); ctx.arcTo(x,y+height,x,y,r); ctx.arcTo(x,y,x+width,y,r); ctx.closePath(); }
 function loadImage(source){ return new Promise((resolve,reject) => { const image=new Image(); image.onload=()=>resolve(image); image.onerror=reject; image.src=source; }); }
 function wrapText(ctx,text,maxWidth){
-  const words=String(text).split(/\s+/).filter(Boolean); const lines=[]; let line='';
-  words.forEach((word) => { const candidate=line ? `${line} ${word}` : word; if(line && ctx.measureText(candidate).width>maxWidth && lines.length===0){ lines.push(line); line=word; } else line=candidate; });
-  if(line) lines.push(line); return lines.length>2 ? [lines[0],`${lines.slice(1).join(' ').slice(0,22)}…`] : lines;
+  const words=String(text).split(/\s+/).filter(Boolean); if(!words.length) return [''];
+  const fullText=words.join(' '); if(ctx.measureText(fullText).width<=maxWidth) return [fullText];
+  let balanced=null;
+  for(let split=1;split<words.length;split+=1){
+    const first=words.slice(0,split).join(' '),second=words.slice(split).join(' ');
+    const firstWidth=ctx.measureText(first).width,secondWidth=ctx.measureText(second).width;
+    if(firstWidth<=maxWidth&&secondWidth<=maxWidth){
+      const score=Math.abs(firstWidth-secondWidth);
+      if(!balanced||score<balanced.score) balanced={lines:[first,second],score};
+    }
+  }
+  if(balanced) return balanced.lines;
+  const firstLine=words[0];
+  return [firstLine,`${words.slice(1).join(' ').slice(0,22)}…`];
 }
 
 async function exportPage(){
@@ -110,7 +121,7 @@ async function exportPage(){
     if(elements.darkExport.checked){ ctx.fillStyle='#171b1f'; ctx.fillRect(0,0,width,height); }
     const columns=getColumns(),padX=70,padY=55,gapX=24,gapY=22;
     const cellWidth=(width-padX*2-gapX*(columns-1))/columns,cellHeight=(height-padY*2-gapY*(rowsPerPage-1))/rowsPerPage;
-    const fontSize=({4:34,5:30,6:26,7:23,8:20})[columns]||28,imageLimit=({4:150,5:138,6:126,7:114,8:104})[columns]||130;
+    const fontSize=({4:36,5:34,6:28,7:26,8:23})[columns]||32,imageLimit=({4:150,5:138,6:126,7:114,8:104})[columns]||130;
     ctx.textAlign='center'; ctx.textBaseline='middle';
     for(let index=0;index<pageEvents.length;index+=1){
       const event=pageEvents[index],column=index%columns,row=Math.floor(index/columns),cellX=padX+column*(cellWidth+gapX),cellY=padY+row*(cellHeight+gapY);
@@ -118,10 +129,10 @@ async function exportPage(){
       roundedRect(ctx,imageX,imageY,imageSize,imageSize,20); ctx.fillStyle='rgba(15,23,30,.94)'; ctx.fill(); ctx.lineWidth=4; ctx.strokeStyle='rgba(8,15,21,.98)'; ctx.stroke();
       if(event.image){ const source=await loadImage(event.image),inset=14,ratio=Math.min((imageSize-inset*2)/source.width,(imageSize-inset*2)/source.height); const drawWidth=source.width*ratio,drawHeight=source.height*ratio; ctx.drawImage(source,imageX+(imageSize-drawWidth)/2,imageY+(imageSize-drawHeight)/2,drawWidth,drawHeight); }
       else { ctx.fillStyle='#38bce5'; ctx.font=`900 ${Math.round(imageSize*.45)}px "Font Awesome 6 Free"`; ctx.fillText(event.glyph,imageX+imageSize/2,imageY+imageSize/2); }
-      const captionHeight=Math.min(64,cellHeight-imageSize-24),captionY=imageY+imageSize+14;
-      roundedRect(ctx,cellX+10,captionY,cellWidth-20,captionHeight,16); ctx.fillStyle='rgba(15,23,30,.94)'; ctx.fill(); ctx.lineWidth=4; ctx.strokeStyle='rgba(8,15,21,.98)'; ctx.stroke();
-      ctx.fillStyle='#fff'; ctx.font=`400 ${fontSize}px "Luckiest Guy", "Arial Black", sans-serif`; const lines=wrapText(ctx,event.name,cellWidth-48),lineHeight=fontSize*.96,firstY=captionY+captionHeight/2-((lines.length-1)*lineHeight)/2+2;
-      lines.forEach((line,lineIndex)=>ctx.fillText(line,cellX+cellWidth/2,firstY+lineIndex*lineHeight,cellWidth-48));
+      const captionHeight=90,captionWidth=cellWidth*.9,captionX=cellX+(cellWidth-captionWidth)/2,captionY=imageY+imageSize+14;
+      roundedRect(ctx,captionX,captionY,captionWidth,captionHeight,20); ctx.fillStyle='rgba(15,23,30,.94)'; ctx.fill(); ctx.lineWidth=4; ctx.strokeStyle='rgba(8,15,21,.98)'; ctx.stroke();
+      ctx.fillStyle='#fff'; ctx.font=`400 ${fontSize}px "Luckiest Guy", "Arial Black", sans-serif`; const lines=wrapText(ctx,event.name,captionWidth-34),lineHeight=fontSize,firstY=captionY+captionHeight/2-((lines.length-1)*lineHeight)/2+2;
+      lines.forEach((line,lineIndex)=>ctx.fillText(line,cellX+cellWidth/2,firstY+lineIndex*lineHeight,captionWidth-34));
     }
     const blob=await new Promise((resolve)=>canvas.toBlob(resolve,'image/png')),url=URL.createObjectURL(blob),link=document.createElement('a'); link.href=url; link.download=`liveflow-event-list-box-page-${String(currentPage+1).padStart(2,'0')}.png`; document.body.appendChild(link); link.click(); link.remove(); setTimeout(()=>URL.revokeObjectURL(url),1000); showToast(`PNG for page ${currentPage+1} is ready.`);
   }catch(error){ console.error(error); showToast('Could not create the PNG. Run the demo through run-demo.bat.'); }
