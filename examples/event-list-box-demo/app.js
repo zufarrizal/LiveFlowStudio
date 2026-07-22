@@ -56,7 +56,7 @@ function eventVisual(event, className){
 function setVisibility(eventId, visible){
   const event=events.find((item) => item.id===eventId); if(!event) return;
   event.visible=visible; currentPage=Math.min(currentPage,getPageCount()-1); renderAll();
-  showToast(`${event.name} ${visible ? 'ditampilkan' : 'disembunyikan'}.`);
+  showToast(`${event.name} ${visible ? 'is now visible' : 'is now hidden'}.`);
 }
 
 function renderQueue(){
@@ -71,7 +71,7 @@ function renderQueue(){
     const copy=document.createElement('span'); copy.className='queue-copy';
     const title=document.createElement('strong'); title.textContent=event.name;
     const meta=document.createElement('small'); meta.textContent=event.trigger; copy.append(title,meta);
-    const toggle=document.createElement('input'); toggle.type='checkbox'; toggle.checked=event.visible; toggle.setAttribute('aria-label',`Tampilkan ${event.name}`);
+    const toggle=document.createElement('input'); toggle.type='checkbox'; toggle.checked=event.visible; toggle.setAttribute('aria-label',`Show ${event.name}`);
     const switchTrack=document.createElement('span'); switchTrack.className='switch-track';
     toggle.addEventListener('change',() => setVisibility(event.id,toggle.checked));
     row.append(visual,copy,toggle,switchTrack); elements.queue.appendChild(row);
@@ -88,8 +88,8 @@ function renderPreview(){
     const caption=document.createElement('div'); caption.className='event-caption'; caption.textContent=event.name; card.append(caption); elements.grid.appendChild(card);
   });
   elements.empty.hidden=shown.length>0; elements.previous.disabled=currentPage===0; elements.next.disabled=currentPage>=pageCount-1;
-  elements.pageLabel.textContent=`Halaman ${currentPage+1} / ${pageCount}`;
-  elements.pageRange.textContent=pageEvents.length ? `Event ${start+1}–${start+pageEvents.length} dari ${shown.length}` : '0 Event';
+  elements.pageLabel.textContent=`Page ${currentPage+1} / ${pageCount}`;
+  elements.pageRange.textContent=pageEvents.length ? `Events ${start+1}–${start+pageEvents.length} of ${shown.length}` : '0 events';
 }
 
 function renderAll(){ renderQueue(); renderPreview(); }
@@ -102,8 +102,8 @@ function wrapText(ctx,text,maxWidth){
 }
 
 async function exportPage(){
-  const pageEvents=getPageEvents(); if(!pageEvents.length){ showToast('Aktifkan minimal satu Event sebelum mengunduh PNG.'); return; }
-  elements.export.disabled=true; elements.export.textContent='Membuat PNG...';
+  const pageEvents=getPageEvents(); if(!pageEvents.length){ showToast('Enable at least one event before downloading a PNG.'); return; }
+  elements.export.disabled=true; elements.export.textContent='Creating PNG...';
   try{
     await document.fonts.ready;
     const width=1920,height=1080,canvas=document.createElement('canvas'); canvas.width=width; canvas.height=height; const ctx=canvas.getContext('2d');
@@ -123,17 +123,17 @@ async function exportPage(){
       ctx.fillStyle='#fff'; ctx.font=`900 ${fontSize}px Arial Black, Segoe UI, sans-serif`; const lines=wrapText(ctx,event.name,cellWidth-48),lineHeight=fontSize*1.02,firstY=captionY+captionHeight/2-((lines.length-1)*lineHeight)/2;
       lines.forEach((line,lineIndex)=>ctx.fillText(line,cellX+cellWidth/2,firstY+lineIndex*lineHeight,cellWidth-48));
     }
-    const blob=await new Promise((resolve)=>canvas.toBlob(resolve,'image/png')),url=URL.createObjectURL(blob),link=document.createElement('a'); link.href=url; link.download=`liveflow-event-list-box-page-${String(currentPage+1).padStart(2,'0')}.png`; document.body.appendChild(link); link.click(); link.remove(); setTimeout(()=>URL.revokeObjectURL(url),1000); showToast(`PNG halaman ${currentPage+1} berhasil dibuat.`);
-  }catch(error){ console.error(error); showToast('PNG gagal dibuat. Jalankan demo melalui run-demo.bat.'); }
-  finally{ elements.export.disabled=false; elements.export.textContent='Unduh PNG'; }
+    const blob=await new Promise((resolve)=>canvas.toBlob(resolve,'image/png')),url=URL.createObjectURL(blob),link=document.createElement('a'); link.href=url; link.download=`liveflow-event-list-box-page-${String(currentPage+1).padStart(2,'0')}.png`; document.body.appendChild(link); link.click(); link.remove(); setTimeout(()=>URL.revokeObjectURL(url),1000); showToast(`PNG for page ${currentPage+1} is ready.`);
+  }catch(error){ console.error(error); showToast('Could not create the PNG. Run the demo through run-demo.bat.'); }
+  finally{ elements.export.disabled=false; elements.export.textContent='Download PNG'; }
 }
 
 elements.search.addEventListener('input',renderQueue);
-elements.showAll.addEventListener('click',()=>{ events.forEach((event)=>event.visible=true); currentPage=0; renderAll(); showToast('Semua Event ditampilkan.'); });
-elements.hideAll.addEventListener('click',()=>{ events.forEach((event)=>event.visible=false); currentPage=0; renderAll(); showToast('Semua Event disembunyikan.'); });
+elements.showAll.addEventListener('click',()=>{ events.forEach((event)=>event.visible=true); currentPage=0; renderAll(); showToast('All events are now visible.'); });
+elements.hideAll.addEventListener('click',()=>{ events.forEach((event)=>event.visible=false); currentPage=0; renderAll(); showToast('All events are now hidden.'); });
 elements.perRow.addEventListener('change',()=>{ currentPage=0; renderPreview(); });
 elements.previous.addEventListener('click',()=>{ if(currentPage>0){ currentPage-=1; renderPreview(); } });
 elements.next.addEventListener('click',()=>{ if(currentPage<getPageCount()-1){ currentPage+=1; renderPreview(); } });
-elements.reset.addEventListener('click',()=>{ events=cloneDefaults(); elements.search.value=''; currentPage=0; renderAll(); showToast('Contoh awal dimuat kembali.'); });
+elements.reset.addEventListener('click',()=>{ events=cloneDefaults(); elements.search.value=''; currentPage=0; renderAll(); showToast('The demo has been reset.'); });
 elements.export.addEventListener('click',exportPage);
 events=cloneDefaults(); renderAll();

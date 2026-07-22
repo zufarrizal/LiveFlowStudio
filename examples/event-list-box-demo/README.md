@@ -1,25 +1,25 @@
 # Event List Box Demo
 
-Prototipe mandiri untuk menilai tampilan daftar Event sebelum fiturnya diterapkan ke LiveFlow Studio.
+A standalone prototype for reviewing the event list layout before adding it to LiveFlow Studio.
 
-## Menjalankan demo
+## Run the demo
 
-Klik dua kali `run-demo.bat`, lalu buka:
+Double-click `run-demo.bat`, then open:
 
 ```text
 http://127.0.0.1:4180
 ```
 
-Tutup jendela terminal demo untuk menghentikan server.
+Close the demo terminal window to stop the server.
 
-## Yang tersedia
+## Included features
 
-- Contoh data berasal dari Event yang sudah tersimpan, bukan daftar gift terpisah.
-- Gift memakai gambar gift lokal; Join, Follow, Chat, Share, dan Event lain memakai ikon Font Awesome.
-- Setiap Event dapat ditampilkan atau disembunyikan tanpa mengubah Event aslinya.
-- Pencarian berdasarkan nama dan jenis trigger Event.
-- Tombol tampilkan semua dan sembunyikan semua.
-- Grid empat baris dengan pilihan 4–8 item per baris dan pagination otomatis.
-- Ekspor halaman aktif menjadi PNG 1920×1080, transparan atau berlatar gelap.
+- Sample data represents existing saved events rather than a separate gift list.
+- Gift events use local gift images; Join, Follow, Chat, Share, and other events use Font Awesome icons.
+- Each event can be shown or hidden without modifying the original event.
+- Search by event name or trigger type.
+- Show-all and hide-all controls.
+- Four-row grid with 4–8 items per row and automatic pagination.
+- Export the current page as a transparent or dark-background 1920×1080 PNG.
 
-Demo ini belum membaca database, belum terhubung ke TikTok, dan tidak mengubah aplikasi utama.
+This demo does not read the database, connect to TikTok, or modify the main application.

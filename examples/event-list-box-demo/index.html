@@ -1,5 +1,5 @@
 <!doctype html>
-<html lang="id">
+<html lang="en">
 <head>
   <meta charset="UTF-8">
   <meta name="viewport" content="width=device-width, initial-scale=1.0">
@@ -14,41 +14,41 @@
     <header class="demo-header">
       <div class="brand-mark" aria-hidden="true">LF</div>
       <div class="header-copy">
-        <span class="prototype-badge">PROTOTYPE · BELUM TERHUBUNG BACKEND</span>
+        <span class="prototype-badge">PROTOTYPE · BACKEND NOT CONNECTED</span>
         <h1>Event List Box</h1>
-        <p>Pilih Event tersimpan yang ingin ditampilkan pada overlay.</p>
+        <p>Choose which saved events should appear on the overlay.</p>
       </div>
-      <button class="ghost-button" id="resetDemo" type="button">Muat ulang contoh</button>
+      <button class="ghost-button" id="resetDemo" type="button">Reset demo</button>
     </header>
 
     <div class="workspace">
       <aside class="editor-panel">
         <section class="editor-section">
           <div class="section-heading">
-            <div><span>EVENT TERSEDIA</span><h2>Atur Event yang tampil</h2></div>
+            <div><span>AVAILABLE EVENTS</span><h2>Choose visible events</h2></div>
             <strong id="eventTotal">0 / 0</strong>
           </div>
           <label class="event-search">
             <i class="fa-solid fa-magnifying-glass" aria-hidden="true"></i>
-            <input aria-label="Cari Event" id="eventSearch" placeholder="Cari nama atau jenis Event..." type="search">
+            <input aria-label="Search events" id="eventSearch" placeholder="Search by name or trigger..." type="search">
           </label>
           <div class="selection-actions">
-            <button id="showAllEvents" type="button">Tampilkan semua</button>
-            <button id="hideAllEvents" type="button">Sembunyikan semua</button>
+            <button id="showAllEvents" type="button">Show all</button>
+            <button id="hideAllEvents" type="button">Hide all</button>
           </div>
         </section>
 
         <section class="editor-section event-queue-section">
-          <div class="section-heading compact"><div><span>SUMBER: ACTIONS &amp; EVENTS</span><h2>Daftar Event tersimpan</h2></div></div>
+          <div class="section-heading compact"><div><span>SOURCE: ACTIONS &amp; EVENTS</span><h2>Saved event list</h2></div></div>
           <div class="event-queue" id="eventQueue"></div>
         </section>
       </aside>
 
       <section class="preview-panel">
         <div class="preview-toolbar">
-          <div><span class="eyebrow">LIVE PREVIEW</span><h2>Event List Box</h2><p>Empat baris per halaman, seperti konsep pada TikStream.</p></div>
+          <div><span class="eyebrow">LIVE PREVIEW</span><h2>Event List Box</h2><p>Four rows per page, based on the TikStream layout.</p></div>
           <div class="toolbar-actions">
-            <label class="compact-field">Item / baris
+            <label class="compact-field">Items / row
               <select id="itemsPerRow">
                 <option value="4">4</option>
                 <option value="5" selected>5</option>
@@ -57,27 +57,27 @@
                 <option value="8">8</option>
               </select>
             </label>
-            <label class="check-field"><input id="darkExport" type="checkbox"><span>Background gelap di PNG</span></label>
-            <button class="export-button" id="exportPng" type="button">Unduh PNG</button>
+            <label class="check-field"><input id="darkExport" type="checkbox"><span>Dark PNG background</span></label>
+            <button class="export-button" id="exportPng" type="button">Download PNG</button>
           </div>
         </div>
 
         <div class="stage-frame">
           <div class="stage" id="eventStage">
             <div class="event-grid" id="eventGrid"></div>
-            <div class="empty-preview" id="emptyPreview" hidden><strong>Belum ada Event ditampilkan</strong><span>Aktifkan Event dari panel sebelah kiri.</span></div>
+            <div class="empty-preview" id="emptyPreview" hidden><strong>No events are visible</strong><span>Enable events from the panel on the left.</span></div>
           </div>
         </div>
 
         <div class="pagination">
-          <button id="previousPage" type="button">← Sebelumnya</button>
-          <div><strong id="pageLabel">Halaman 1 / 1</strong><span id="pageRange">0 Event</span></div>
-          <button id="nextPage" type="button">Berikutnya →</button>
+          <button id="previousPage" type="button">← Previous</button>
+          <div><strong id="pageLabel">Page 1 / 1</strong><span id="pageRange">0 events</span></div>
+          <button id="nextPage" type="button">Next →</button>
         </div>
 
         <div class="demo-note">
-          <strong>Yang diuji dalam demo ini</strong>
-          <span>Event berasal dari daftar yang sudah tersimpan. Masing-masing dapat ditampilkan atau disembunyikan tanpa mengubah Event aslinya.</span>
+          <strong>What this demo covers</strong>
+          <span>Events come from the saved event list. Each event can be shown or hidden without changing the original event.</span>
         </div>
       </section>
     </div>
