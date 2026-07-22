@@ -18,6 +18,7 @@ Perubahan penting LiveFlow Studio dicatat di file ini. Repository bersifat priva
 
 ### Changed
 
+- Ikon Font Awesome pada sidebar diperbesar tanpa mengubah lebar navigasi atau susunan konten.
 - Action target yang sama tetap berurutan, sedangkan target berbeda dapat berjalan paralel tanpa menahan penerimaan event TikTok.
 - Kegagalan satu efek tidak menghentikan efek lain dalam Action yang sama. Hanya pengiriman overlay Cloudflare yang di-retry maksimal tiga kali karena job visual dideduplikasi berdasarkan ID.
 - Context sesi diteruskan sampai pengiriman overlay sehingga retry berhenti saat room LIVE berubah.
