@@ -7,10 +7,10 @@
   "frontend:dev:watcher": "npm run dev",
   "frontend:dev:serverUrl": "auto",
   "info": {
-    "companyName": "Walet Agensi",
+    "companyName": "Zufar Rizal",
     "productName": "LiveFlow Admin",
     "productVersion": "1.0.0",
-    "copyright": "Copyright (c) 2026 Walet Agensi. All rights reserved.",
+    "copyright": "Copyright (c) 2026 Zufar Rizal. All rights reserved.",
     "comments": "Local Supabase account management for LiveFlow Studio."
   },
   "author": {

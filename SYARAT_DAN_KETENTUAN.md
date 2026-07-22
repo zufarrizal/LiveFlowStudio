@@ -1,10 +1,10 @@
 # Syarat dan Ketentuan LiveFlow Studio
 
-Terakhir diperbarui: 18 Juli 2026
+Terakhir diperbarui: 22 Juli 2026
 
 ## 1. Ketergantungan pada layanan pihak ketiga
 
-LiveFlow Studio menggunakan layanan pihak ketiga untuk menyediakan sebagian fiturnya, termasuk TikTok, Supabase, Cloudflare Workers & Pages, OBS, Streamer.bot, Minecraft, MyInstants, dan Microsoft WebView2. Walet Agensi tidak mengendalikan ketersediaan, batas penggunaan, kebijakan, API, harga, maupun perubahan teknis layanan-layanan tersebut.
+LiveFlow Studio menggunakan layanan pihak ketiga untuk menyediakan sebagian fiturnya, termasuk TikTok, Supabase, Cloudflare Workers & Pages, OBS, Streamer.bot, Minecraft, MyInstants, dan Microsoft WebView2. Zufar Rizal tidak mengendalikan ketersediaan, batas penggunaan, kebijakan, API, harga, maupun perubahan teknis layanan-layanan tersebut.
 
 Gangguan, pembatasan, penangguhan, penghentian, atau perubahan pada layanan pihak ketiga dapat menyebabkan sebagian atau seluruh fitur LiveFlow Studio tidak tersedia. Ketersediaan layanan pihak ketiga tidak termasuk dalam jaminan uptime LiveFlow Studio.
 
@@ -46,8 +46,8 @@ Pemilik atau administrator layanan bertanggung jawab untuk:
 - melakukan upgrade paket apabila kapasitas, stabilitas, atau jaminan ketersediaan yang lebih tinggi dibutuhkan; dan
 - memperbarui informasi kepada pengguna apabila kebijakan layanan pihak ketiga berubah.
 
-Penggunaan paket gratis untuk kebutuhan produksi merupakan keputusan dan tanggung jawab pemilik layanan. Walet Agensi tidak menjamin bahwa paket gratis dari penyedia pihak ketiga akan tersedia selamanya, mempertahankan batas yang sama, atau sesuai untuk seluruh jumlah pengguna.
+Penggunaan paket gratis untuk kebutuhan produksi merupakan keputusan dan tanggung jawab pemilik layanan. Zufar Rizal tidak menjamin bahwa paket gratis dari penyedia pihak ketiga akan tersedia selamanya, mempertahankan batas yang sama, atau sesuai untuk seluruh jumlah pengguna.
 
 ## 5. Perubahan ketentuan
 
-Syarat dan ketentuan ini dapat diperbarui untuk mengikuti perubahan fitur LiveFlow Studio, arsitektur layanan, peraturan, atau kebijakan penyedia pihak ketiga. Versi terbaru yang disediakan bersama aplikasi atau melalui kanal resmi Walet Agensi menggantikan versi sebelumnya.
+Syarat dan ketentuan ini dapat diperbarui untuk mengikuti perubahan fitur LiveFlow Studio, arsitektur layanan, peraturan, atau kebijakan penyedia pihak ketiga. Versi terbaru yang disediakan bersama aplikasi atau melalui kanal resmi Zufar Rizal menggantikan versi sebelumnya.

@@ -46,7 +46,7 @@ Tutup aplikasi sebelum menyalin folder tersebut untuk backup. Jangan membagikan 
 - TikTok tidak connect: pastikan akun sedang LIVE dan koneksi internet aktif.
 - Overlay kosong: pastikan LiveFlow Studio berjalan dan URL Browser Source menggunakan 127.0.0.1:18080.
 - Port gagal: tutup aplikasi lain yang memakai port yang sama dan jalankan hanya satu instance LiveFlow Studio.
-- SmartScreen muncul: periksa bahwa installer berasal langsung dari Walet Agensi dan cocokkan checksum SHA-256 yang diberikan.
+- SmartScreen muncul: periksa bahwa installer berasal langsung dari Zufar Rizal dan cocokkan checksum SHA-256 yang diberikan.
 
 DUKUNGAN
 Email: zufarrizal24@gmail.com

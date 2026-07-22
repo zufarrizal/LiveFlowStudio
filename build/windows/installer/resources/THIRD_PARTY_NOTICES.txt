@@ -34,5 +34,4 @@ Permission to use, copy, modify, and/or distribute software licensed under the I
 
 THE SOFTWARE IS PROVIDED "AS IS" AND THE AUTHOR DISCLAIMS ALL WARRANTIES WITH REGARD TO THIS SOFTWARE INCLUDING ALL IMPLIED WARRANTIES OF MERCHANTABILITY AND FITNESS.
 
-Untuk teks lisensi dan copyright lengkap setiap versi dependency, lihat repository upstream yang tercantum dan metadata module yang disertakan dalam binary. Walet Agensi tidak mengklaim kepemilikan atas komponen pihak ketiga tersebut.
-
+Untuk teks lisensi dan copyright lengkap setiap versi dependency, lihat repository upstream yang tercantum dan metadata module yang disertakan dalam binary. Zufar Rizal tidak mengklaim kepemilikan atas komponen pihak ketiga tersebut.

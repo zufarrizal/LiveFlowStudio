@@ -1,15 +1,15 @@
 PERJANJIAN LISENSI PENGGUNA AKHIR (EULA)
 LIVEFLOW STUDIO 1.0.0
 
-Terakhir diperbarui: 18 Juli 2026
+Terakhir diperbarui: 22 Juli 2026
 
-Perjanjian ini dibuat antara Walet Agensi ("Pemberi Lisensi") dan pembeli atau pengguna LiveFlow Studio ("Pengguna"). Dengan memasang atau menggunakan aplikasi, Pengguna menyetujui ketentuan berikut.
+Perjanjian ini dibuat antara Zufar Rizal ("Pemberi Lisensi") dan pembeli atau pengguna LiveFlow Studio ("Pengguna"). Dengan memasang atau menggunakan aplikasi, Pengguna menyetujui ketentuan berikut.
 
 1. PEMBERIAN LISENSI
 Pemberi Lisensi memberikan lisensi terbatas, non-eksklusif, tidak dapat dipindahtangankan, dan tidak dapat disublisensikan untuk menggunakan LiveFlow Studio bagi kebutuhan pribadi atau usaha Pengguna yang sah. Kepemilikan aplikasi dan source code tidak berpindah kepada Pengguna.
 
 2. AKTIVASI
-Fitur TikTok LIVE memerlukan TikTok username yang diaktifkan oleh Admin melalui sistem Walet Agensi. Aktivasi hanya berlaku untuk username yang disetujui. Perubahan username dapat memerlukan verifikasi atau biaya administrasi sesuai ketentuan penjualan yang berlaku.
+Fitur TikTok LIVE memerlukan TikTok username yang diaktifkan oleh Admin melalui sistem LiveFlow Studio. Aktivasi hanya berlaku untuk username yang disetujui. Perubahan username dapat memerlukan verifikasi atau biaya administrasi sesuai ketentuan penjualan yang berlaku.
 
 3. LARANGAN
 Pengguna tidak boleh membagikan, menjual ulang, menyewakan, mempublikasikan, atau mendistribusikan installer maupun salinan aplikasi kepada pihak lain. Pengguna tidak boleh menghapus pemberitahuan hak cipta, melewati pemeriksaan aktivasi, atau melakukan reverse engineering kecuali sejauh yang secara tegas diizinkan oleh hukum yang berlaku.
@@ -39,6 +39,6 @@ Lisensi dapat dinonaktifkan jika Pengguna melanggar perjanjian ini, melakukan pe
 Perjanjian ini tunduk pada hukum Republik Indonesia. Ketentuan wajib perlindungan konsumen yang berlaku tetap tidak dikesampingkan.
 
 12. KONTAK
-Walet Agensi
+Zufar Rizal
 Email: zufarrizal24@gmail.com
 GitHub: https://github.com/zufarrizal

@@ -565,10 +565,10 @@ Lihat [SECURITY.md](SECURITY.md), [SYARAT_DAN_KETENTUAN.md](SYARAT_DAN_KETENTUAN
 
 ## Dukungan
 
-Untuk aktivasi akun, masalah installer, atau bantuan penggunaan, hubungi kanal resmi Walet Agensi.
+Untuk aktivasi akun, masalah installer, atau bantuan penggunaan, hubungi kanal resmi Zufar Rizal.
 
 Developer/owner contact: `zufarrizal24@gmail.com` · [GitHub](https://github.com/zufarrizal) · [Instagram](https://www.instagram.com/zufarrizal) · [Threads](https://www.threads.com/@zufarrizal) · [Website](https://zufarrizal.github.io/zufarrizal/)
 
 ---
 
-Copyright © 2026 Walet Agensi. All rights reserved.
+Copyright © 2026 Zufar Rizal. All rights reserved.
