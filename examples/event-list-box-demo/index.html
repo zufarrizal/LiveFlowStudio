@@ -1,0 +1,99 @@
+<!doctype html>
+<html lang="id">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <meta name="color-scheme" content="dark">
+  <title>LiveFlow Event List Box Demo</title>
+  <link rel="stylesheet" href="styles.css">
+  <script src="app.js" defer></script>
+</head>
+<body>
+  <main class="demo-shell">
+    <header class="demo-header">
+      <div class="brand-mark" aria-hidden="true">LF</div>
+      <div class="header-copy">
+        <span class="prototype-badge">PROTOTYPE · BELUM TERHUBUNG BACKEND</span>
+        <h1>Event Gift List Box</h1>
+        <p>Susun ikon gift dan nama Event, lihat hasil grid, lalu unduh halaman aktif sebagai PNG.</p>
+      </div>
+      <button class="ghost-button" id="resetDemo" type="button">Muat ulang contoh</button>
+    </header>
+
+    <div class="workspace">
+      <aside class="editor-panel">
+        <section class="editor-section">
+          <div class="section-heading">
+            <div><span>BUAT EVENT</span><h2>Tambahkan kartu gift</h2></div>
+            <strong id="eventTotal">0 / 40</strong>
+          </div>
+
+          <form id="eventForm" autocomplete="off">
+            <label class="field-label" for="eventTitle">Nama yang tampil di gambar</label>
+            <input id="eventTitle" maxlength="42" placeholder="Contoh: Spawn Creeper" type="text">
+
+            <span class="field-label">Gift pemicu</span>
+            <div class="gift-picker" id="giftPicker">
+              <button aria-expanded="false" aria-haspopup="listbox" class="gift-trigger" id="giftTrigger" type="button">
+                <img alt="" id="selectedGiftImage">
+                <span class="gift-trigger-copy"><strong id="selectedGiftName"></strong><small id="selectedGiftMeta"></small></span>
+                <span class="chevron" aria-hidden="true">⌄</span>
+              </button>
+              <div class="gift-menu" id="giftMenu" hidden>
+                <label class="gift-search"><span aria-hidden="true">⌕</span><input aria-label="Cari gift" id="giftSearch" placeholder="Cari nama, ID, atau diamond..." type="search"><button aria-label="Hapus pencarian" id="clearSearch" type="button">×</button></label>
+                <div aria-label="Daftar gift" class="gift-options" id="giftOptions" role="listbox"></div>
+              </div>
+            </div>
+
+            <button class="primary-button" id="addEvent" type="submit"><span aria-hidden="true">＋</span>Tambahkan ke List Box</button>
+          </form>
+        </section>
+
+        <section class="editor-section event-queue-section">
+          <div class="section-heading compact"><div><span>ISI DEMO</span><h2>Event yang ditampilkan</h2></div></div>
+          <div class="event-queue" id="eventQueue"></div>
+        </section>
+      </aside>
+
+      <section class="preview-panel">
+        <div class="preview-toolbar">
+          <div><span class="eyebrow">LIVE PREVIEW</span><h2>Event List Box</h2><p>Empat baris per halaman, seperti konsep pada TikStream.</p></div>
+          <div class="toolbar-actions">
+            <label class="compact-field">Item / baris
+              <select id="itemsPerRow">
+                <option value="4">4</option>
+                <option value="5" selected>5</option>
+                <option value="6">6</option>
+                <option value="7">7</option>
+                <option value="8">8</option>
+              </select>
+            </label>
+            <label class="check-field"><input id="darkExport" type="checkbox"><span>Background gelap di PNG</span></label>
+            <button class="export-button" id="exportPng" type="button">Unduh PNG</button>
+          </div>
+        </div>
+
+        <div class="stage-frame">
+          <div class="stage" id="eventStage">
+            <div class="event-grid" id="eventGrid"></div>
+            <div class="empty-preview" id="emptyPreview" hidden><strong>List Box masih kosong</strong><span>Tambahkan Event gift dari panel sebelah kiri.</span></div>
+          </div>
+        </div>
+
+        <div class="pagination">
+          <button id="previousPage" type="button">← Sebelumnya</button>
+          <div><strong id="pageLabel">Halaman 1 / 1</strong><span id="pageRange">0 Event</span></div>
+          <button id="nextPage" type="button">Berikutnya →</button>
+        </div>
+
+        <div class="demo-note">
+          <strong>Yang diuji dalam demo ini</strong>
+          <span>Ikon gift lokal, nama Event kustom, pencarian gift, urutan kartu, jumlah item per baris, pagination, dan ekspor PNG 1920×1080.</span>
+        </div>
+      </section>
+    </div>
+  </main>
+
+  <div aria-live="polite" class="toast" id="toast" role="status"></div>
+</body>
+</html>
