@@ -101,15 +101,18 @@ export async function createEventListBoxPNG({items, columns, darkBackground}: Ex
     ? (canvas.width - scaledCellWidth * columns) / (columns + 1)
     : 24;
   const padX = expandedLayout ? (columns < 7 ? scaledGapX : 0) : 70;
-  const padY = expandedLayout ? 8 : 55;
+  const padY = expandedLayout ? 0 : 55;
   const gapX = scaledGapX;
-  const gapY = expandedLayout ? 8 : 22;
+  const gapY = expandedLayout ? 0 : 22;
   const cellWidth = expandedLayout
     ? scaledCellWidth
     : (canvas.width - padX * 2 - gapX * (columns - 1)) / columns;
   const cellHeight = (canvas.height - padY * 2 - gapY * (rows - 1)) / rows;
   const fontSize = expandedLayout ? Math.round(32 * layoutScale) : 23;
   const imageLimit = expandedLayout ? Math.round(156 * layoutScale) : 104;
+  const rowPitch = expandedLayout ? canvas.height / rows : cellHeight + gapY;
+  const verticalInset = expandedLayout ? Math.round(8 * layoutScale) : 0;
+  const visualGap = expandedLayout ? Math.round(8 * layoutScale) : 14;
   context.textAlign = 'center';
   context.textBaseline = 'middle';
 
@@ -118,17 +121,19 @@ export async function createEventListBoxPNG({items, columns, darkBackground}: Ex
     const column = index % columns;
     const row = Math.floor(index / columns);
     const cellX = padX + column * (cellWidth + gapX);
-    const cellY = padY + row * (cellHeight + gapY);
+    const cellY = expandedLayout ? row * rowPitch : padY + row * rowPitch;
     const captionWidth = cellWidth * (expandedLayout ? 1 : .9);
     context.font = `400 ${fontSize}px "Luckiest Guy", "Arial Black", sans-serif`;
     const lines = balancedLines(context, item.title, captionWidth - 34);
-    const singleLineHeight = Math.round(60 * layoutScale);
+    const singleLineHeight = 60;
     const doubleLineHeight = Math.round(94 * layoutScale);
     const captionHeight = expandedLayout ? (lines.length > 1 ? doubleLineHeight : singleLineHeight) : 90;
-    const availableImageHeight = cellHeight + gapY - 10 - captionHeight;
+    const availableImageHeight = expandedLayout
+      ? rowPitch - verticalInset * 2 - visualGap - captionHeight
+      : cellHeight * .57;
     const imageSize = Math.min(cellWidth * (expandedLayout ? .62 : .48), expandedLayout ? availableImageHeight : cellHeight * .57, imageLimit);
     const imageX = cellX + (cellWidth - imageSize) / 2;
-    const imageY = cellY + 2;
+    const imageY = cellY + (expandedLayout ? verticalInset : 2);
     roundedRect(context, imageX, imageY, imageSize, imageSize, 20);
     context.fillStyle = 'rgba(15,23,30,.94)';
     context.fill();
@@ -159,7 +164,7 @@ export async function createEventListBoxPNG({items, columns, darkBackground}: Ex
     if (!imageDrawn) drawIcon(context, item.icon, imageX, imageY, imageSize, expandedLayout ? Math.max(10, Math.round(imageSize * .075)) : 18);
 
     const captionX = cellX + (cellWidth - captionWidth) / 2;
-    const captionY = imageY + imageSize + (expandedLayout ? 8 : 14);
+    const captionY = imageY + imageSize + visualGap;
     roundedRect(context, captionX, captionY, captionWidth, captionHeight, 20);
     context.fillStyle = 'rgba(15,23,30,.94)';
     context.fill();
