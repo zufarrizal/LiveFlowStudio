@@ -27,6 +27,18 @@ type fakeOverlay struct {
 	err  error
 }
 
+type fakeContextOverlay struct {
+	fakeOverlay
+	contextValue interface{}
+}
+
+type testContextKey string
+
+func (f *fakeContextOverlay) EnqueueContext(ctx context.Context, job domain.ExecutionJob) error {
+	f.contextValue = ctx.Value(testContextKey("execution-context"))
+	return f.Enqueue(job)
+}
+
 func (f *fakeOverlay) Enqueue(job domain.ExecutionJob) error {
 	f.mu.Lock()
 	f.jobs = append(f.jobs, job)
@@ -174,6 +186,18 @@ func TestExecuteJobReportsOverlayFailureAndStillRunsLocalEffects(t *testing.T) {
 		if updates[index].EffectIndex != 0 || updates[index].Effect != domain.EffectAlert || updates[index].Status != want {
 			t.Fatalf("update %d=%+v, want status %q", index, updates[index], want)
 		}
+	}
+}
+
+func TestExecuteJobPassesExecutionContextToOverlay(t *testing.T) {
+	output := &fakeContextOverlay{}
+	engine := New(&fakeRepo{}, output, fakeMonitor{}, nil)
+	ctx := context.WithValue(context.Background(), testContextKey("execution-context"), "room-1")
+	if err := engine.ExecuteJob(ctx, domain.ExecutionJob{ID: "overlay-job", Effects: []domain.EffectType{domain.EffectAlert}}); err != nil {
+		t.Fatal(err)
+	}
+	if output.contextValue != "room-1" {
+		t.Fatalf("overlay context value=%v", output.contextValue)
 	}
 }
 

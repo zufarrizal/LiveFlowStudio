@@ -10,6 +10,7 @@ import (
 	"sync"
 	"time"
 
+	"LiveFlowStudio/internal/apperrors"
 	"LiveFlowStudio/internal/domain"
 	"github.com/google/uuid"
 )
@@ -22,6 +23,9 @@ type Repository interface {
 
 type Overlay interface {
 	Enqueue(domain.ExecutionJob) error
+}
+type ContextOverlay interface {
+	EnqueueContext(context.Context, domain.ExecutionJob) error
 }
 type Monitor interface {
 	Add(kind, title, detail, status string)
@@ -475,10 +479,16 @@ func (e *Engine) ExecuteJob(ctx context.Context, job domain.ExecutionJob) error 
 		}
 		overlayJob := job
 		overlayJob.Effects = overlayEffects
-		if err := e.overlay.Enqueue(overlayJob); err != nil {
+		var overlayError error
+		if contextual, ok := e.overlay.(ContextOverlay); ok {
+			overlayError = contextual.EnqueueContext(ctx, overlayJob)
+		} else {
+			overlayError = e.overlay.Enqueue(overlayJob)
+		}
+		if err := overlayError; err != nil {
 			for index, effect := range job.Effects {
 				if domain.IsOverlayEffect(effect) {
-					report(index, effect, domain.ActionExecutionFailed, err.Error())
+					report(index, effect, domain.ActionExecutionFailed, apperrors.Describe(err))
 				}
 			}
 			failures = append(failures, fmt.Errorf("overlay: %w", err))

@@ -11,6 +11,7 @@ import (
 	"strings"
 	"testing"
 
+	"LiveFlowStudio/internal/apperrors"
 	"github.com/gorilla/websocket"
 )
 
@@ -111,6 +112,18 @@ func TestExecuteMinecraftCommand(t *testing.T) {
 	output, err := ExecuteMinecraftCommand(context.Background(), host, port, "secret", "/say Gift received")
 	if err != nil || output != "command accepted" {
 		t.Fatalf("Minecraft command failed: output=%q err=%v", output, err)
+	}
+}
+
+func TestExecuteMinecraftCommandClassifiesServerFailureAsTemporary(t *testing.T) {
+	server := httptest.NewServer(http.HandlerFunc(func(writer http.ResponseWriter, request *http.Request) {
+		http.Error(writer, "temporarily unavailable", http.StatusServiceUnavailable)
+	}))
+	defer server.Close()
+	host, port := serverAddress(t, server.URL)
+	_, err := ExecuteMinecraftCommand(context.Background(), host, port, "secret", "say hello")
+	if err == nil || apperrors.KindOf(err) != apperrors.Temporary {
+		t.Fatalf("error=%v, kind=%q", err, apperrors.KindOf(err))
 	}
 }
 

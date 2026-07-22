@@ -10,6 +10,7 @@ import (
 	"sync"
 	"time"
 
+	"LiveFlowStudio/internal/apperrors"
 	"LiveFlowStudio/internal/domain"
 )
 
@@ -89,7 +90,7 @@ func (d *actionDispatcher) Dispatch(ctx context.Context, job domain.ExecutionJob
 	select {
 	case d.slots <- struct{}{}:
 	default:
-		err := fmt.Errorf("action queue is full (limit %d)", cap(d.slots))
+		err := apperrors.Wrap(apperrors.Temporary, "Action queue", fmt.Errorf("limit %d reached", cap(d.slots)))
 		d.report(job, domain.ActionExecutionFailed, err.Error())
 		return err
 	}
@@ -224,9 +225,10 @@ func (d *actionDispatcher) executeRequest(request actionDispatchRequest) {
 	case errors.Is(err, context.Canceled):
 		d.report(request.job, domain.ActionExecutionCancelled, "Execution was cancelled")
 	default:
-		d.report(request.job, domain.ActionExecutionFailed, err.Error())
+		detail := apperrors.Describe(err)
+		d.report(request.job, domain.ActionExecutionFailed, detail)
 		if d.monitor != nil {
-			d.monitor.Add("action", "Action rejected", err.Error(), "warning")
+			d.monitor.Add("action", "Action rejected", detail, "warning")
 		}
 	}
 	select {

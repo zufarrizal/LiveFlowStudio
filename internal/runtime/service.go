@@ -17,6 +17,7 @@ import (
 	"time"
 
 	"LiveFlowStudio/internal/accesscontrol"
+	"LiveFlowStudio/internal/apperrors"
 	"LiveFlowStudio/internal/cloudoverlay"
 	"LiveFlowStudio/internal/domain"
 	"LiveFlowStudio/internal/engine"
@@ -1061,8 +1062,15 @@ func (s *Service) DeleteTimer(ctx context.Context, id string) error {
 }
 
 func (s *Service) Enqueue(job domain.ExecutionJob) error {
+	return s.EnqueueContext(s.ctx, job)
+}
+
+func (s *Service) EnqueueContext(ctx context.Context, job domain.ExecutionJob) error {
+	if ctx == nil {
+		ctx = s.ctx
+	}
 	if err := s.requireAuthorizedSession(); err != nil {
-		return err
+		return apperrors.Wrap(apperrors.Configuration, "overlay authorization", err)
 	}
 	s.mu.RLock()
 	realtime := s.cloudRealtime
@@ -1081,14 +1089,25 @@ func (s *Service) Enqueue(job domain.ExecutionJob) error {
 			break
 		}
 	}
-	ctx, cancel := context.WithTimeout(s.ctx, 1500*time.Millisecond)
-	err := realtime.Publish(ctx, username, job, queueLimit)
-	cancel()
+	attempts, err := retryOperational(ctx, overlayRetryDelays, func(parent context.Context) error {
+		requestCtx, cancel := context.WithTimeout(parent, 1500*time.Millisecond)
+		defer cancel()
+		publishErr := realtime.Publish(requestCtx, username, job, queueLimit)
+		if errors.Is(publishErr, cloudoverlay.ErrRealtimeUnavailable) {
+			return apperrors.Wrap(apperrors.Temporary, "Cloudflare realtime", publishErr)
+		}
+		return publishErr
+	})
 	if err != nil {
-		s.monitor.Add("overlay", "Cloudflare overlay delivery failed", err.Error(), "warning")
-		return nil
+		classified := apperrors.Wrap(apperrors.KindOf(err), fmt.Sprintf("Cloudflare overlay delivery after %d attempt(s)", attempts), err)
+		s.monitor.Add("overlay", "Cloudflare overlay delivery failed", classified.Error(), "warning")
+		return classified
 	}
-	s.monitor.Add("overlay", "Cloud overlay job sent", fmt.Sprintf("@%s · Screen %d", username, job.Screen), "success")
+	detail := fmt.Sprintf("@%s · Screen %d", username, job.Screen)
+	if attempts > 1 {
+		detail += fmt.Sprintf(" · recovered after %d attempts", attempts)
+	}
+	s.monitor.Add("overlay", "Cloud overlay job sent", detail, "success")
 	return nil
 }
 
@@ -2506,7 +2525,7 @@ func (s *Service) executeEffects(ctx context.Context, job domain.ExecutionJob) e
 			break
 		}
 		if !isSupportedLocalEffect(effect) {
-			err := fmt.Errorf("effect %q is not available in this release", effect)
+			err := apperrors.Wrap(apperrors.Configuration, "Action effect", fmt.Errorf("effect %q is not available in this release", effect))
 			s.publishActionEffect(job, index, effect, domain.ActionExecutionFailed, err.Error())
 			failures = append(failures, err)
 			continue
@@ -2521,7 +2540,7 @@ func (s *Service) executeEffects(ctx context.Context, job domain.ExecutionJob) e
 			if errors.Is(err, context.Canceled) {
 				status = domain.ActionExecutionCancelled
 			}
-			s.publishActionEffect(job, index, effect, status, err.Error())
+			s.publishActionEffect(job, index, effect, status, apperrors.Describe(err))
 			failures = append(failures, fmt.Errorf("%s: %w", actionEffectLabel(effect), err))
 			continue
 		}
@@ -2572,7 +2591,7 @@ func (s *Service) executeSingleEffect(ctx context.Context, job domain.ExecutionJ
 		switch effect {
 		case domain.EffectAudio:
 			if err := s.playAudioInApp(job); err != nil {
-				return err
+				return apperrors.Wrap(apperrors.Configuration, "local audio", err)
 			}
 		case domain.EffectMinecraft:
 			rawCommand, ok := job.Settings[string(domain.EffectMinecraft)]
@@ -2581,11 +2600,11 @@ func (s *Service) executeSingleEffect(ctx context.Context, job domain.ExecutionJ
 			}
 			commandTemplate := strings.TrimSpace(fmt.Sprint(rawCommand))
 			if commandTemplate == "" || commandTemplate == "<nil>" {
-				return errors.New("Minecraft command is empty")
+				return apperrors.Wrap(apperrors.Configuration, "Minecraft command", errors.New("command is empty"))
 			}
 			commands, renderErr := integrations.RenderMinecraftCommands(commandTemplate, job.Context)
 			if renderErr != nil {
-				return fmt.Errorf("render Minecraft commands: %w", renderErr)
+				return apperrors.Wrap(apperrors.Configuration, "render Minecraft commands", renderErr)
 			}
 			settings, err := s.SetupSettings(ctx)
 			if err != nil {
@@ -2598,7 +2617,7 @@ func (s *Service) executeSingleEffect(ctx context.Context, job domain.ExecutionJ
 				key = strings.TrimSpace(settings.MinecraftKey)
 			}
 			if key == "" {
-				return errors.New("Minecraft ServerTap key is empty: save it in Setup or test the connection first")
+				return apperrors.Wrap(apperrors.Configuration, "Minecraft ServerTap key", errors.New("save the key in Setup or test the connection first"))
 			}
 			for index, command := range commands {
 				if _, err := integrations.ExecuteMinecraftCommand(ctx, settings.MinecraftAddress, settings.MinecraftPort, key, command); err != nil {
@@ -2614,17 +2633,17 @@ func (s *Service) executeSingleEffect(ctx context.Context, job domain.ExecutionJ
 			rawKeystroke := settingText(job.Settings, "keystroke")
 			normalized, normalizeErr := integrations.NormalizeKeystroke(rawKeystroke)
 			if normalizeErr != nil {
-				return fmt.Errorf("invalid keystroke: %w", normalizeErr)
+				return apperrors.Wrap(apperrors.Configuration, "keystroke", normalizeErr)
 			}
 			holdMilliseconds := settingInt64(job.Settings, "keystrokeHoldMs", integrations.DefaultKeystrokeHoldMS)
 			holdDuration, holdErr := integrations.KeystrokeHoldDuration(holdMilliseconds)
 			if holdErr != nil {
-				return holdErr
+				return apperrors.Wrap(apperrors.Configuration, "keystroke duration", holdErr)
 			}
 			pressCountValue := settingInt64(job.Settings, "keystrokePressCount", integrations.DefaultKeystrokeRepeats)
 			pressCount, pressCountErr := integrations.KeystrokeRepeatCount(pressCountValue)
 			if pressCountErr != nil {
-				return pressCountErr
+				return apperrors.Wrap(apperrors.Configuration, "keystroke repeat count", pressCountErr)
 			}
 			setupSettings, settingsErr := s.store.SetupSettings(ctx)
 			if settingsErr != nil {
@@ -2637,7 +2656,7 @@ func (s *Service) executeSingleEffect(ctx context.Context, job domain.ExecutionJ
 					return fmt.Errorf("check foreground process: %w", processErr)
 				}
 				if !matches {
-					return fmt.Errorf("keystroke blocked: foreground process is %s, expected %s", actualProcess, expectedProcess)
+					return apperrors.Wrap(apperrors.Configuration, "keystroke foreground process", fmt.Errorf("current process is %s, expected %s", actualProcess, expectedProcess))
 				}
 				return s.runKeystroke(ctx, normalized, holdDuration, pressCount)
 			}

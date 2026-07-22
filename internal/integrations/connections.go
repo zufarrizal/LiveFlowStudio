@@ -15,6 +15,7 @@ import (
 	"strings"
 	"time"
 
+	"LiveFlowStudio/internal/apperrors"
 	"LiveFlowStudio/internal/domain"
 	"github.com/gorilla/websocket"
 )
@@ -165,18 +166,18 @@ func TestMinecraft(ctx context.Context, address string, port int, password strin
 func ExecuteMinecraftCommand(ctx context.Context, address string, port int, key, command string) (string, error) {
 	host, err := loopbackHost(address, port)
 	if err != nil {
-		return "", err
+		return "", apperrors.Wrap(apperrors.Configuration, "Minecraft connection", err)
 	}
 	command = strings.TrimSpace(strings.TrimPrefix(strings.TrimSpace(command), "/"))
 	if command == "" {
-		return "", errors.New("Minecraft command is required")
+		return "", apperrors.Wrap(apperrors.Configuration, "Minecraft command", errors.New("command is required"))
 	}
 	requestCtx, cancel := context.WithTimeout(ctx, connectionTimeout)
 	defer cancel()
 	form := url.Values{"command": []string{command}, "time": []string{"0"}}
 	request, err := http.NewRequestWithContext(requestCtx, http.MethodPost, "http://"+host+"/v1/server/exec", strings.NewReader(form.Encode()))
 	if err != nil {
-		return "", fmt.Errorf("build ServerTap command request: %w", err)
+		return "", apperrors.Wrap(apperrors.Configuration, "build ServerTap command request", err)
 	}
 	request.Header.Set("Content-Type", "application/x-www-form-urlencoded")
 	if key = strings.TrimSpace(key); key != "" {
@@ -189,17 +190,21 @@ func ExecuteMinecraftCommand(ctx context.Context, address string, port int, key,
 	}
 	defer response.Body.Close()
 	if response.StatusCode == http.StatusUnauthorized || response.StatusCode == http.StatusForbidden {
-		return "", errors.New("ServerTap command authentication failed: test the Minecraft connection with the correct key first")
+		return "", apperrors.Wrap(apperrors.Configuration, "ServerTap authentication", errors.New("test the Minecraft connection with the correct key first"))
 	}
 	if response.StatusCode == http.StatusNotFound {
-		return "", errors.New("ServerTap command endpoint was not found (/v1/server/exec returned 404)")
+		return "", apperrors.Wrap(apperrors.Configuration, "ServerTap endpoint", errors.New("/v1/server/exec returned HTTP 404"))
 	}
 	body, err := io.ReadAll(io.LimitReader(response.Body, 1<<20))
 	if err != nil {
 		return "", fmt.Errorf("read ServerTap command response: %w", err)
 	}
 	if response.StatusCode < 200 || response.StatusCode >= 300 {
-		return "", fmt.Errorf("ServerTap command returned HTTP %d: %s", response.StatusCode, strings.TrimSpace(string(body)))
+		err := fmt.Errorf("ServerTap command returned HTTP %d: %s", response.StatusCode, strings.TrimSpace(string(body)))
+		if response.StatusCode == http.StatusRequestTimeout || response.StatusCode == http.StatusTooManyRequests || response.StatusCode >= 500 {
+			return "", apperrors.Wrap(apperrors.Temporary, "Minecraft command", err)
+		}
+		return "", apperrors.Wrap(apperrors.Permanent, "Minecraft command", err)
 	}
 	return strings.TrimSpace(string(body)), nil
 }
