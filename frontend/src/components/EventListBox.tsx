@@ -22,6 +22,7 @@ type Props = {
 type DisplayItem = EventListBoxExportItem & {
   event: EventRule;
   subtitle: string;
+  coinValue: number;
   catalogItem?: TikTokCatalogItem;
 };
 
@@ -57,6 +58,15 @@ const eventSubtitle = (event: EventRule, catalogItem?: TikTokCatalogItem) => {
   return `${triggerLabels[event.trigger]}${condition ? ` · ${condition}` : ''}${event.active ? '' : ' · Disabled'}`;
 };
 
+const eventCoinValue = (event: EventRule, catalogItem?: TikTokCatalogItem) => {
+  if (event.trigger === 'gift-specific') return catalogItem?.coins ?? Number.MAX_SAFE_INTEGER;
+  if (event.trigger === 'gift-minimum') {
+    const minimumCoins = Number.parseInt(event.condition, 10);
+    return Number.isFinite(minimumCoins) ? Math.max(0, minimumCoins) : Number.MAX_SAFE_INTEGER;
+  }
+  return 0;
+};
+
 export function EventListBox({presetId, events, actions, catalog, loading, notify}: Props) {
   const [settings, setSettings] = useState<EventListBoxSettings>(() => defaultSettings(presetId));
   const [savedSettings, setSavedSettings] = useState<EventListBoxSettings>(() => defaultSettings(presetId));
@@ -77,11 +87,13 @@ export function EventListBox({presetId, events, actions, catalog, loading, notif
       event,
       title,
       subtitle: eventSubtitle(event, catalogItem),
+      coinValue: eventCoinValue(event, catalogItem),
       catalogItem,
       imageUrl: catalogItem?.imageUrl,
       icon: fallbackIcon(event),
     };
-  }).sort((left, right) => left.title.localeCompare(right.title, undefined, {numeric: true, sensitivity: 'base'})), [events, actionNames, catalog]);
+  }).sort((left, right) => left.coinValue - right.coinValue
+    || left.title.localeCompare(right.title, undefined, {numeric: true, sensitivity: 'base'})), [events, actionNames, catalog]);
 
   useEffect(() => {
     let cancelled = false;
