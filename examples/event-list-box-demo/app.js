@@ -278,10 +278,11 @@ async function exportPage() {
     const padX = 70;
     const padY = 55;
     const gapX = 24;
-    const gapY = 8;
+    const gapY = 22;
     const cellWidth = (width - padX * 2 - gapX * (columns - 1)) / columns;
     const cellHeight = (height - padY * 2 - gapY * (rows - 1)) / rows;
-    const fontSize = ({4: 38, 5: 34, 6: 29, 7: 25, 8: 22})[columns] || 30;
+    const fontSize = ({4: 34, 5: 30, 6: 26, 7: 23, 8: 20})[columns] || 28;
+    const imageLimit = ({4: 150, 5: 138, 6: 126, 7: 114, 8: 104})[columns] || 130;
     ctx.textAlign = 'center';
     ctx.textBaseline = 'middle';
     for (let index = 0; index < pageEvents.length; index += 1) {
@@ -291,7 +292,7 @@ async function exportPage() {
       const row = Math.floor(index / columns);
       const cellX = padX + column * (cellWidth + gapX);
       const cellY = padY + row * (cellHeight + gapY);
-      const imageSize = Math.min(cellWidth * .52, cellHeight * .58, 150);
+      const imageSize = Math.min(cellWidth * .48, cellHeight * .57, imageLimit);
       const imageX = cellX + (cellWidth - imageSize) / 2;
       const imageY = cellY + 2;
       roundedRect(ctx, imageX, imageY, imageSize, imageSize, 20);
@@ -307,20 +308,20 @@ async function exportPage() {
       const drawHeight = giftImage.height * ratio;
       ctx.drawImage(giftImage, imageX + (imageSize - drawWidth) / 2, imageY + (imageSize - drawHeight) / 2, drawWidth, drawHeight);
 
-      const captionHeight = Math.min(76, cellHeight - imageSize - 18);
-      const captionY = imageY + imageSize + 12;
-      roundedRect(ctx, cellX + 4, captionY, cellWidth - 8, captionHeight, 17);
+      const captionHeight = Math.min(64, cellHeight - imageSize - 24);
+      const captionY = imageY + imageSize + 14;
+      roundedRect(ctx, cellX + 10, captionY, cellWidth - 20, captionHeight, 16);
       ctx.fillStyle = 'rgba(15,23,30,.94)';
       ctx.fill();
       ctx.lineWidth = 4;
       ctx.strokeStyle = 'rgba(8,15,21,.98)';
       ctx.stroke();
       ctx.fillStyle = '#ffffff';
-      ctx.font = `900 ${fontSize}px Nunito, Segoe UI, sans-serif`;
-      const lines = wrapText(ctx, event.title, cellWidth - 34);
+      ctx.font = `900 ${fontSize}px Arial Black, Segoe UI, sans-serif`;
+      const lines = wrapText(ctx, event.title, cellWidth - 48);
       const lineHeight = fontSize * 1.02;
       const firstY = captionY + captionHeight / 2 - ((lines.length - 1) * lineHeight) / 2;
-      lines.forEach((line, lineIndex) => ctx.fillText(line, cellX + cellWidth / 2, firstY + lineIndex * lineHeight, cellWidth - 34));
+      lines.forEach((line, lineIndex) => ctx.fillText(line, cellX + cellWidth / 2, firstY + lineIndex * lineHeight, cellWidth - 48));
     }
     const blob = await new Promise((resolve) => canvas.toBlob(resolve, 'image/png'));
     const url = URL.createObjectURL(blob);
