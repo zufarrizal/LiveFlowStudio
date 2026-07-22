@@ -1,4 +1,4 @@
-import {useEffect, useMemo, useState, type CSSProperties} from 'react';
+import {useEffect, useMemo, useState} from 'react';
 import {FontAwesomeIcon} from '@fortawesome/react-fontawesome';
 import {faFaceSmile, faGift} from '@fortawesome/free-solid-svg-icons';
 import type {IconDefinition} from '@fortawesome/fontawesome-svg-core';
@@ -67,12 +67,22 @@ const eventCoinValue = (event: EventRule, catalogItem?: TikTokCatalogItem) => {
   return 0;
 };
 
+const prepareExportItems = async (items: EventListBoxExportItem[]) => {
+  if (!hasWailsRuntime()) return items;
+  const imageURLs = [...new Set(items.flatMap((item) => item.imageUrl ? [item.imageUrl] : []))];
+  const embeddedImages = imageURLs.length ? await ResolveEventListBoxImages(imageURLs) : {};
+  return items.map((item) => ({...item, imageUrl: item.imageUrl ? embeddedImages[item.imageUrl] : undefined}));
+};
+
 export function EventListBox({presetId, events, actions, catalog, loading, notify}: Props) {
   const [settings, setSettings] = useState<EventListBoxSettings>(() => defaultSettings(presetId));
   const [savedSettings, setSavedSettings] = useState<EventListBoxSettings>(() => defaultSettings(presetId));
   const [loadingSettings, setLoadingSettings] = useState(false);
   const [saving, setSaving] = useState(false);
   const [exporting, setExporting] = useState(false);
+  const [previewing, setPreviewing] = useState(false);
+  const [previewDataURL, setPreviewDataURL] = useState('');
+  const [previewError, setPreviewError] = useState('');
   const [search, setSearch] = useState('');
   const [page, setPage] = useState(0);
   const actionNames = useMemo(() => new Map(actions.map((action) => [action.id, action.name])), [actions]);
@@ -135,12 +145,40 @@ export function EventListBox({presetId, events, actions, catalog, loading, notif
   const pageSize = settings.itemsPerRow * 4;
   const pageCount = Math.max(1, Math.ceil(visibleItems.length / pageSize));
   const safePage = Math.min(page, pageCount - 1);
-  const pageItems = visibleItems.slice(safePage * pageSize, (safePage + 1) * pageSize);
+  const pageItems = useMemo(() => visibleItems.slice(safePage * pageSize, (safePage + 1) * pageSize), [visibleItems, safePage, pageSize]);
   const dirty = normalizedSettings(settings) !== normalizedSettings(savedSettings);
 
   useEffect(() => {
     if (page > pageCount - 1) setPage(Math.max(0, pageCount - 1));
   }, [page, pageCount]);
+
+  useEffect(() => {
+    let cancelled = false;
+    setPreviewDataURL('');
+    setPreviewError('');
+    if (!pageItems.length) {
+      setPreviewing(false);
+      return () => { cancelled = true; };
+    }
+    setPreviewing(true);
+    const timer = window.setTimeout(() => {
+      void prepareExportItems(pageItems)
+        .then((exportItems) => createEventListBoxPNG({items: exportItems, columns: settings.itemsPerRow, darkBackground: settings.darkBackground}))
+        .then((dataURL) => {
+          if (!cancelled) setPreviewDataURL(dataURL);
+        })
+        .catch((error) => {
+          if (!cancelled) setPreviewError(error instanceof Error ? error.message : String(error));
+        })
+        .finally(() => {
+          if (!cancelled) setPreviewing(false);
+        });
+    }, 80);
+    return () => {
+      cancelled = true;
+      window.clearTimeout(timer);
+    };
+  }, [pageItems, settings.itemsPerRow, settings.darkBackground]);
 
   const setVisible = (id: string, visible: boolean) => {
     setSettings((current) => ({
@@ -184,22 +222,15 @@ export function EventListBox({presetId, events, actions, catalog, loading, notif
   };
 
   const download = async () => {
-    if (!pageItems.length || exporting) return;
+    if (!previewDataURL || previewing || exporting) return;
     setExporting(true);
     try {
-      let exportItems: EventListBoxExportItem[] = pageItems;
       if (hasWailsRuntime()) {
-        const imageURLs = [...new Set(pageItems.flatMap((item) => item.imageUrl ? [item.imageUrl] : []))];
-        const embeddedImages = imageURLs.length ? await ResolveEventListBoxImages(imageURLs) : {};
-        exportItems = pageItems.map((item) => ({...item, imageUrl: item.imageUrl ? embeddedImages[item.imageUrl] : undefined}));
-      }
-      const dataURL = await createEventListBoxPNG({items: exportItems, columns: settings.itemsPerRow, darkBackground: settings.darkBackground});
-      if (hasWailsRuntime()) {
-        const path = await SaveEventListBoxPNG(dataURL);
+        const path = await SaveEventListBoxPNG(previewDataURL);
         if (path) notify('Event List Box downloaded', path);
       } else {
         const link = document.createElement('a');
-        link.href = dataURL;
+        link.href = previewDataURL;
         link.download = `liveflow-event-list-box-page-${String(safePage + 1).padStart(2, '0')}.png`;
         link.click();
         notify('Event List Box downloaded', `Page ${safePage + 1} was exported as a 1920 × 1080 PNG.`);
@@ -236,15 +267,14 @@ export function EventListBox({presetId, events, actions, catalog, loading, notif
           <div><strong>PNG Preview</strong><span>Four rows per page · saved only on this computer</span></div>
           <label><span>Columns</span><select value={settings.itemsPerRow} onChange={(event) => {setSettings((current) => ({...current, itemsPerRow: Number(event.target.value)})); setPage(0);}}>{[4, 5, 6, 7, 8].map((value) => <option key={value} value={value}>{value}</option>)}</select></label>
           <label className="event-list-box-background"><input checked={settings.darkBackground} onChange={(event) => setSettings((current) => ({...current, darkBackground: event.target.checked}))} type="checkbox"/>Dark background</label>
-          <button className="event-list-box-download" disabled={!pageItems.length || exporting || loadingSettings} onClick={() => void download()} type="button">{exporting ? <LoaderCircle className="spin" size={16}/> : <Download size={16}/>}Download PNG</button>
+          <button className="event-list-box-download" disabled={!previewDataURL || previewing || exporting || loadingSettings} onClick={() => void download()} type="button">{exporting || previewing ? <LoaderCircle className="spin" size={16}/> : <Download size={16}/>}Download PNG</button>
         </div>
         <div className="event-list-box-stage-frame"><div className={`event-list-box-stage${settings.darkBackground ? ' dark' : ''}`}>
-          <div className="event-list-box-grid" style={{'--event-list-columns': settings.itemsPerRow} as CSSProperties}>
-            {pageItems.map((item, index) => <article className="event-list-box-card" key={item.id} style={{animationDelay: `${index * 12}ms`}} title={`${item.title} · ${item.subtitle}`}>
-              <span className="event-list-box-card-visual">{item.catalogItem?.imageUrl ? <img alt="" src={item.catalogItem.imageUrl}/> : <FontAwesomeIcon fixedWidth icon={item.icon}/>}</span>
-              <span className="event-list-box-caption">{item.title}</span>
-            </article>)}
-          </div>
+          {previewDataURL && (
+            <img alt={`Event List Box page ${safePage + 1} export preview`} className="event-list-box-preview-image" src={previewDataURL}/>
+          )}
+          {previewing && <div className="event-list-box-preview-status"><LoaderCircle className="spin" size={22}/><span>Rendering final PNG...</span></div>}
+          {previewError && !previewing && <div className="event-list-box-preview-status error"><strong>Preview could not be rendered</strong><span>{previewError}</span></div>}
           {!pageItems.length && <div className="event-list-box-stage-empty"><strong>No visible Events</strong><span>Enable an Event from the list to include it.</span></div>}
         </div></div>
         <div className="event-list-box-pagination"><button disabled={safePage === 0} onClick={() => setPage((current) => Math.max(0, current - 1))} type="button"><ChevronLeft size={15}/>Previous</button><span><strong>Page {safePage + 1} / {pageCount}</strong><small>{pageItems.length ? `Events ${safePage * pageSize + 1}–${safePage * pageSize + pageItems.length} of ${visibleItems.length}` : '0 events'}</small></span><button disabled={safePage >= pageCount - 1} onClick={() => setPage((current) => Math.min(pageCount - 1, current + 1))} type="button">Next<ChevronRight size={15}/></button></div>
