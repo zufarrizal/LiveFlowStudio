@@ -94,14 +94,22 @@ export async function createEventListBoxPNG({items, columns, darkBackground}: Ex
     context.fillRect(0, 0, canvas.width, canvas.height);
   }
   const expandedLayout = columns <= 7;
-  const padX = expandedLayout ? 0 : 70;
+  const layoutScale = ({4: 1.2, 5: 1.14, 6: 1.08, 7: 1} as Record<number, number>)[columns] || 1;
+  const sevenColumnWidth = (canvas.width - 24 * 6) / 7;
+  const scaledCellWidth = sevenColumnWidth * layoutScale;
+  const scaledGapX = expandedLayout && columns < 7
+    ? (canvas.width - scaledCellWidth * columns) / (columns + 1)
+    : 24;
+  const padX = expandedLayout ? (columns < 7 ? scaledGapX : 0) : 70;
   const padY = expandedLayout ? 8 : 55;
-  const gapX = 24;
+  const gapX = scaledGapX;
   const gapY = expandedLayout ? 8 : 22;
-  const cellWidth = (canvas.width - padX * 2 - gapX * (columns - 1)) / columns;
+  const cellWidth = expandedLayout
+    ? scaledCellWidth
+    : (canvas.width - padX * 2 - gapX * (columns - 1)) / columns;
   const cellHeight = (canvas.height - padY * 2 - gapY * (rows - 1)) / rows;
-  const fontSize = ({4: 42, 5: 38, 6: 35, 7: 32, 8: 23} as Record<number, number>)[columns] || 32;
-  const imageLimit = ({4: 188, 5: 178, 6: 168, 7: 156, 8: 104} as Record<number, number>)[columns] || 130;
+  const fontSize = expandedLayout ? Math.round(32 * layoutScale) : 23;
+  const imageLimit = expandedLayout ? Math.round(156 * layoutScale) : 104;
   context.textAlign = 'center';
   context.textBaseline = 'middle';
 
@@ -114,8 +122,8 @@ export async function createEventListBoxPNG({items, columns, darkBackground}: Ex
     const captionWidth = cellWidth * (expandedLayout ? 1 : .9);
     context.font = `400 ${fontSize}px "Luckiest Guy", "Arial Black", sans-serif`;
     const lines = balancedLines(context, item.title, captionWidth - 34);
-    const singleLineHeight = ({4: 70, 5: 66, 6: 63, 7: 60} as Record<number, number>)[columns] || 60;
-    const doubleLineHeight = ({4: 114, 5: 106, 6: 100, 7: 94} as Record<number, number>)[columns] || 94;
+    const singleLineHeight = Math.round(60 * layoutScale);
+    const doubleLineHeight = Math.round(94 * layoutScale);
     const captionHeight = expandedLayout ? (lines.length > 1 ? doubleLineHeight : singleLineHeight) : 90;
     const availableImageHeight = cellHeight + gapY - 10 - captionHeight;
     const imageSize = Math.min(cellWidth * (expandedLayout ? .62 : .48), expandedLayout ? availableImageHeight : cellHeight * .57, imageLimit);
