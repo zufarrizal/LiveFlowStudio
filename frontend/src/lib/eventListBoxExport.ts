@@ -154,7 +154,7 @@ export async function createEventListBoxPNG({items, columns, darkBackground}: Ex
     context.strokeStyle = 'rgba(8,15,21,.98)';
     context.stroke();
     context.fillStyle = '#fff';
-    context.font = `${sevenColumnLayout ? 700 : 400} ${fontSize}px "Luckiest Guy", "Arial Black", sans-serif`;
+    context.font = `400 ${fontSize}px "Luckiest Guy", "Arial Black", sans-serif`;
     const lines = balancedLines(context, item.title, captionWidth - 34);
     const lineHeight = fontSize;
     const firstY = captionY + captionHeight / 2 - ((lines.length - 1) * lineHeight) / 2 + 2;

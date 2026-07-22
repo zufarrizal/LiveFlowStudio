@@ -71,7 +71,7 @@
 .event-list-box-grid[style*="--event-list-columns: 7"] .event-list-box-card { gap: 4px; }
 .event-list-box-grid[style*="--event-list-columns: 7"] .event-list-box-card-visual { width: min(60%,64px); padding: 3px; }
 .event-list-box-grid[style*="--event-list-columns: 7"] .event-list-box-card-visual svg { width: 82%; height: 82%; }
-.event-list-box-grid[style*="--event-list-columns: 7"] .event-list-box-caption { width: 96%; padding-inline: 5px; font-size: clamp(12px,1.15vw,17px); font-weight: 700; letter-spacing: .01em; }
+.event-list-box-grid[style*="--event-list-columns: 7"] .event-list-box-caption { width: 96%; padding-inline: 5px; font-size: clamp(12px,1.15vw,17px); letter-spacing: .01em; }
 .event-list-box-grid[style*="--event-list-columns: 8"] .event-list-box-caption { width: 96%; padding-inline: 4px; font-size: 10px; letter-spacing: 0; }
 .event-list-box-stage-empty { position: absolute; inset: 0; display: grid; place-content: center; gap: 4px; color: #9aa5a6; text-align: center; }
 .event-list-box-stage-empty strong { color: #e4eaea; font-size: var(--font-card-title); }
