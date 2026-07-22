@@ -357,6 +357,14 @@ func (a *App) SaveEventListBoxSettings(settings domain.EventListBoxSettings) (do
 	return service.SaveEventListBoxSettings(a.ctx, settings)
 }
 
+func (a *App) ResolveEventListBoxImages(sources []string) (map[string]string, error) {
+	service, err := a.service()
+	if err != nil {
+		return nil, err
+	}
+	return service.ResolveEventListBoxImages(a.ctx, sources)
+}
+
 func (a *App) SaveEventListBoxPNG(dataURL string) (string, error) {
 	const prefix = "data:image/png;base64,"
 	const maximumPNGBytes = 24 << 20

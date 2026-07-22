@@ -2,6 +2,7 @@ package runtime
 
 import (
 	"context"
+	"encoding/base64"
 	"encoding/json"
 	"errors"
 	"fmt"
@@ -1031,6 +1032,48 @@ func (s *Service) EventListBoxSettings(ctx context.Context) (domain.EventListBox
 
 func (s *Service) SaveEventListBoxSettings(ctx context.Context, settings domain.EventListBoxSettings) (domain.EventListBoxSettings, error) {
 	return s.store.SaveEventListBoxSettings(ctx, settings)
+}
+
+func (s *Service) ResolveEventListBoxImages(ctx context.Context, sources []string) (map[string]string, error) {
+	const maximumImages = 64
+	const maximumImageBytes = 10 << 20
+	if len(sources) > maximumImages {
+		return nil, fmt.Errorf("Event List Box accepts at most %d images per export", maximumImages)
+	}
+	resolved := make(map[string]string, len(sources))
+	address := s.overlay.Address()
+	mimeByExtension := map[string]string{
+		".png": "image/png", ".jpg": "image/jpeg", ".gif": "image/gif", ".webp": "image/webp",
+	}
+	for _, source := range sources {
+		if err := ctx.Err(); err != nil {
+			return nil, err
+		}
+		source = strings.TrimSpace(source)
+		parsed, err := url.Parse(source)
+		if err != nil || parsed.Scheme != "http" || parsed.Host != address || !strings.HasPrefix(parsed.Path, "/media/gift/") {
+			continue
+		}
+		name, err := url.PathUnescape(strings.TrimPrefix(parsed.Path, "/media/gift/"))
+		if err != nil || name == "" || filepath.Base(name) != name {
+			continue
+		}
+		mimeType, allowed := mimeByExtension[strings.ToLower(filepath.Ext(name))]
+		if !allowed {
+			continue
+		}
+		path := filepath.Join(s.giftDirectory, name)
+		info, err := os.Stat(path)
+		if err != nil || !info.Mode().IsRegular() || info.Size() <= 0 || info.Size() > maximumImageBytes {
+			continue
+		}
+		payload, err := os.ReadFile(path)
+		if err != nil {
+			continue
+		}
+		resolved[source] = "data:" + mimeType + ";base64," + base64.StdEncoding.EncodeToString(payload)
+	}
+	return resolved, nil
 }
 
 func (s *Service) SaveEventRule(ctx context.Context, rule domain.EventRule) (domain.EventRule, error) {

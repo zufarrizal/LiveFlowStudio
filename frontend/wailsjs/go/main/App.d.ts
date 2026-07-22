@@ -81,6 +81,8 @@ export function RenameActionPreset(arg1:string,arg2:string):Promise<domain.Actio
 
 export function ResetAllGoals():Promise<Array<domain.GoalOverlay>>;
 
+export function ResolveEventListBoxImages(arg1:Array<string>):Promise<Record<string, string>>;
+
 export function SaveAction(arg1:domain.Action):Promise<domain.Action>;
 
 export function SaveEventListBoxPNG(arg1:string):Promise<string>;

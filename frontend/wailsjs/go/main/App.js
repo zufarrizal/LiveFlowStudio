@@ -158,6 +158,10 @@ export function ResetAllGoals() {
   return window['go']['main']['App']['ResetAllGoals']();
 }
 
+export function ResolveEventListBoxImages(arg1) {
+  return window['go']['main']['App']['ResolveEventListBoxImages'](arg1);
+}
+
 export function SaveAction(arg1) {
   return window['go']['main']['App']['SaveAction'](arg1);
 }

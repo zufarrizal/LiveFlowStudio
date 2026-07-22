@@ -3,7 +3,7 @@ import {FontAwesomeIcon} from '@fortawesome/react-fontawesome';
 import {faFaceSmile, faGift} from '@fortawesome/free-solid-svg-icons';
 import type {IconDefinition} from '@fortawesome/fontawesome-svg-core';
 import {ChevronLeft, ChevronRight, Download, LoaderCircle, Save, Search, X} from 'lucide-react';
-import {GetEventListBoxSettings, SaveEventListBoxPNG, SaveEventListBoxSettings} from '../../wailsjs/go/main/App';
+import {GetEventListBoxSettings, ResolveEventListBoxImages, SaveEventListBoxPNG, SaveEventListBoxSettings} from '../../wailsjs/go/main/App';
 import {domain} from '../../wailsjs/go/models';
 import {triggerIcons, triggerLabels} from '../domain/eventDefinitions';
 import {createEventListBoxPNG, type EventListBoxExportItem} from '../lib/eventListBoxExport';
@@ -187,7 +187,13 @@ export function EventListBox({presetId, events, actions, catalog, loading, notif
     if (!pageItems.length || exporting) return;
     setExporting(true);
     try {
-      const dataURL = await createEventListBoxPNG({items: pageItems, columns: settings.itemsPerRow, darkBackground: settings.darkBackground});
+      let exportItems: EventListBoxExportItem[] = pageItems;
+      if (hasWailsRuntime()) {
+        const imageURLs = [...new Set(pageItems.flatMap((item) => item.imageUrl ? [item.imageUrl] : []))];
+        const embeddedImages = imageURLs.length ? await ResolveEventListBoxImages(imageURLs) : {};
+        exportItems = pageItems.map((item) => ({...item, imageUrl: item.imageUrl ? embeddedImages[item.imageUrl] : undefined}));
+      }
+      const dataURL = await createEventListBoxPNG({items: exportItems, columns: settings.itemsPerRow, darkBackground: settings.darkBackground});
       if (hasWailsRuntime()) {
         const path = await SaveEventListBoxPNG(dataURL);
         if (path) notify('Event List Box downloaded', path);

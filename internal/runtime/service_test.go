@@ -2,6 +2,7 @@ package runtime
 
 import (
 	"context"
+	"encoding/base64"
 	"encoding/json"
 	"net"
 	"net/http"
@@ -887,6 +888,30 @@ func TestGiftCatalogImageURLIsReplacedWithLocalMediaURL(t *testing.T) {
 	files, err := os.ReadDir(filepath.Join(directory, "media", "gifts"))
 	if err != nil || len(files) != 1 {
 		t.Fatalf("expected one local gift image, files=%v err=%v", files, err)
+	}
+}
+
+func TestResolveEventListBoxImagesReadsOnlyLocalGiftCache(t *testing.T) {
+	service := newTestService(t, nil, nil)
+	if err := os.MkdirAll(service.giftDirectory, 0o700); err != nil {
+		t.Fatal(err)
+	}
+	payload := []byte("RIFFxxxxWEBP-local-event-list-gift")
+	if err := os.WriteFile(filepath.Join(service.giftDirectory, "rose.webp"), payload, 0o600); err != nil {
+		t.Fatal(err)
+	}
+	source := "http://" + service.overlay.Address() + "/media/gift/rose.webp"
+	foreign := "http://127.0.0.1:9/media/gift/rose.webp"
+	resolved, err := service.ResolveEventListBoxImages(context.Background(), []string{source, foreign})
+	if err != nil {
+		t.Fatal(err)
+	}
+	expected := "data:image/webp;base64," + base64.StdEncoding.EncodeToString(payload)
+	if resolved[source] != expected {
+		t.Fatalf("local gift was not embedded: %q", resolved[source])
+	}
+	if _, exists := resolved[foreign]; exists {
+		t.Fatal("foreign image URL must not be read by the local resolver")
 	}
 }
 
