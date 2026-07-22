@@ -1,4 +1,4 @@
-import {useEffect, useState, type ReactNode} from 'react';
+import {useEffect, useRef, useState, type ReactNode} from 'react';
 import {FontAwesomeIcon} from '@fortawesome/react-fontawesome';
 import {
   faBell, faBolt, faCalendarDays, faCircleQuestion, faComments, faGamepad, faGear, faHandshakeAngle,
@@ -6,6 +6,7 @@ import {
   faRobot, faUser,
 } from '@fortawesome/free-solid-svg-icons';
 import {productionModules, productionUI} from '../productionFeatures';
+import {scrollContainerToTop} from '../lib/smoothScroll';
 
 type AppShellProps = {
   children: ReactNode;
@@ -51,6 +52,7 @@ export function AppShell({children, activeModule = 'Start', location = activeMod
   const activeNavigation = nav.find((item) => item.label === activeModule) || nav[0];
   const [avatarFailed, setAvatarFailed] = useState(false);
   const [now, setNow] = useState(() => Date.now());
+  const contentRef = useRef<HTMLElement>(null);
   useEffect(() => setAvatarFailed(false), [avatarUrl]);
   useEffect(() => {
     if (!expiresAt || Number.isNaN(new Date(expiresAt).getTime())) return;
@@ -58,6 +60,12 @@ export function AppShell({children, activeModule = 'Start', location = activeMod
     const timer = window.setInterval(() => setNow(Date.now()), 1000);
     return () => window.clearInterval(timer);
   }, [expiresAt]);
+  useEffect(() => scrollContainerToTop(contentRef.current), [activeModule, location]);
+
+  const navigate = (label: string) => {
+    if (label === activeModule) scrollContainerToTop(contentRef.current);
+    onNavigate?.(label);
+  };
 
   const trialExpiresAt = expiresAt ? new Date(expiresAt) : null;
   const trialCountdown = trialExpiresAt && !Number.isNaN(trialExpiresAt.getTime()) ? trialRemainingLabel(expiresAt!, now) : '';
@@ -84,14 +92,14 @@ export function AppShell({children, activeModule = 'Start', location = activeMod
 
       <aside className="module-sidebar" aria-label="Main navigation">
         {nav.map(({label, icon, color}) => (
-          <button className={`module-nav ${activeModule === label ? 'active' : ''}`} key={label} onClick={() => onNavigate?.(label)} type="button">
+          <button className={`module-nav ${activeModule === label ? 'active' : ''}`} key={label} onClick={() => navigate(label)} type="button">
             <span className={`module-icon ${color}`}><FontAwesomeIcon icon={icon}/></span>
             <span>{label}</span>
           </button>
         ))}
       </aside>
 
-      <main className="content-shell">{children}</main>
+      <main className="content-shell" ref={contentRef}>{children}</main>
     </div>
   );
 }

@@ -12,6 +12,7 @@ import {
 } from '../../wailsjs/go/main/App';
 import {domain} from '../../wailsjs/go/models';
 import {hasWailsRuntime} from '../lib/wailsRuntime';
+import {scrollElementIntoView} from '../lib/smoothScroll';
 import {productionSetupSections, productionUI} from '../productionFeatures';
 
 type SetupPageProps = {
@@ -177,7 +178,7 @@ export function SetupPage({accountEmail, assignedUsername, live, connecting, not
   };
   const scrollToSection = (id: string) => {
     setActiveSection(id);
-    document.getElementById(`setup-${id}`)?.scrollIntoView({behavior: 'smooth', block: 'start'});
+    scrollElementIntoView(`setup-${id}`);
   };
   const importConfiguration = async () => {
     if (!hasWailsRuntime()) {notify('Desktop app required', 'Open the Wails desktop application to choose a configuration file.'); return;}

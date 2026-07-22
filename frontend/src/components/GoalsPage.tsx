@@ -5,6 +5,7 @@ import {AdjustGoal, GetGoalSettings, ListActions, ListGoals, SaveGoal, SaveGoalS
 import {domain} from '../../wailsjs/go/models';
 import {useAsyncAction} from '../hooks/useAsyncAction';
 import {copyToClipboard} from '../lib/clipboard';
+import {scrollElementIntoView} from '../lib/smoothScroll';
 import type {ActionItem, GoalAppearance, GoalOverlay, GoalSettings} from '../types';
 import {Modal} from './Modal';
 import {OverlayCardHeading, OverlayColorField, OverlayModalFooter, OverlayURLControls} from './OverlayControls';
@@ -171,7 +172,7 @@ export function GoalsPage({notify, onLocationChange}: {notify: (title: string, d
                 </a>
                 {activeCategory === category.id && category.items && <ul className="goals-subnav-items">
                   {category.items.map((item) => <li key={item.anchor}>
-                    <a href={`#${item.anchor}`}><span>{item.label}</span></a>
+                    <a href={`#${item.anchor}`} onClick={(event) => {event.preventDefault(); scrollElementIntoView(item.anchor);}}><span>{item.label}</span></a>
                   </li>)}
                 </ul>}
               </li>
