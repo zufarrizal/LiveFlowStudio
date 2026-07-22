@@ -6,6 +6,10 @@ export function AdjustGoal(arg1, arg2, arg3) {
   return window['go']['main']['App']['AdjustGoal'](arg1, arg2, arg3);
 }
 
+export function CheckForUpdates() {
+  return window['go']['main']['App']['CheckForUpdates']();
+}
+
 export function CheckTikTokUsernameAccess(arg1) {
   return window['go']['main']['App']['CheckTikTokUsernameAccess'](arg1);
 }
@@ -42,12 +46,16 @@ export function DisconnectLive() {
   return window['go']['main']['App']['DisconnectLive']();
 }
 
-export function ExportSettings() {
-  return window['go']['main']['App']['ExportSettings']();
+export function DownloadLatestUpdate() {
+  return window['go']['main']['App']['DownloadLatestUpdate']();
 }
 
 export function ExecuteAction(arg1) {
   return window['go']['main']['App']['ExecuteAction'](arg1);
+}
+
+export function ExportSettings() {
+  return window['go']['main']['App']['ExportSettings']();
 }
 
 export function GetAuthState() {
@@ -80,6 +88,10 @@ export function GetTikTokProfile(arg1) {
 
 export function ImportSettings() {
   return window['go']['main']['App']['ImportSettings']();
+}
+
+export function InstallDownloadedUpdate() {
+  return window['go']['main']['App']['InstallDownloadedUpdate']();
 }
 
 export function ListActionPresets() {

@@ -11,6 +11,7 @@ import (
 	"LiveFlowStudio/internal/auth"
 	"LiveFlowStudio/internal/domain"
 	backend "LiveFlowStudio/internal/runtime"
+	"LiveFlowStudio/internal/updater"
 	wailsruntime "github.com/wailsapp/wails/v2/pkg/runtime"
 )
 
@@ -19,10 +20,11 @@ type App struct {
 	mu      sync.RWMutex
 	backend *backend.Service
 	auth    *auth.Client
+	updates *updater.Service
 	initErr error
 }
 
-func NewApp() *App { return &App{} }
+func NewApp() *App { return &App{updates: updater.New(configuredProductVersion())} }
 
 func (a *App) startup(ctx context.Context) {
 	a.ctx = ctx
@@ -120,6 +122,40 @@ func (a *App) Logout() error {
 		return err
 	}
 	return client.SignOut(a.ctx)
+}
+
+func (a *App) CheckForUpdates() (updater.Info, error) {
+	a.mu.RLock()
+	updates := a.updates
+	a.mu.RUnlock()
+	if updates == nil {
+		return updater.Info{}, errors.New("update service is not ready")
+	}
+	return updates.Check(a.ctx)
+}
+
+func (a *App) DownloadLatestUpdate() (updater.Info, error) {
+	a.mu.RLock()
+	updates := a.updates
+	a.mu.RUnlock()
+	if updates == nil {
+		return updater.Info{}, errors.New("update service is not ready")
+	}
+	return updates.DownloadLatest(a.ctx)
+}
+
+func (a *App) InstallDownloadedUpdate() error {
+	a.mu.RLock()
+	updates := a.updates
+	a.mu.RUnlock()
+	if updates == nil {
+		return errors.New("update service is not ready")
+	}
+	if err := updates.StartInstaller(); err != nil {
+		return err
+	}
+	wailsruntime.Quit(a.ctx)
+	return nil
 }
 
 func (a *App) GetBackendStatus() (domain.BackendStatus, error) {

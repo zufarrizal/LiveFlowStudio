@@ -6,6 +6,7 @@ Perubahan penting LiveFlow Studio dicatat di file ini. Repository bersifat priva
 
 ### Added
 
+- Pemeriksaan update otomatis melalui kanal GitHub Release binary-only, termasuk verifikasi SHA-256 dan konfirmasi pengguna sebelum installer dijalankan.
 - Bounded Action dispatcher dan Live Execution Log untuk 15 job terbaru, termasuk lifecycle job serta hasil setiap efek.
 - Klasifikasi error configuration, temporary, permanent, dan cancelled pada eksekusi Action.
 - Automated test end-to-end untuk alur Event Simulator, Event Rule, dispatcher, Goal effect, dan execution lifecycle.

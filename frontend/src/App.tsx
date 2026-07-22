@@ -13,6 +13,7 @@ import {GoalsPage} from './components/GoalsPage';
 import {LoginPage} from './components/LoginPage';
 import {Modal} from './components/Modal';
 import {ToastStack} from './components/ToastStack';
+import {UpdateModal} from './components/UpdateModal';
 import {audienceLabels, triggerIcons, triggerLabels} from './domain/eventDefinitions';
 import {actionEffectDefinitions} from './domain/actionEffects';
 import {useTikTokCatalog, type TikTokCatalogController} from './hooks/useTikTokCatalog';
@@ -23,12 +24,12 @@ import {SetupPage} from './pages/SetupPage';
 import {StartPage} from './pages/StartPage';
 import {SupportPage} from './pages/SupportPage';
 import {initialScreens, initialTimers} from './mockData';
-import type {ActionEffectExecutionItem, ActionExecutionItem, ActionExecutionStatus, ActionItem, ActionPreset, AudienceType, AuthState, EffectType, EventRule, OverlayScreen, SetupSettings, TikTokAuditEvent, TikTokEventCatalog, TimerRule, TriggerType} from './types';
+import type {ActionEffectExecutionItem, ActionExecutionItem, ActionExecutionStatus, ActionItem, ActionPreset, AudienceType, AuthState, EffectType, EventRule, OverlayScreen, SetupSettings, TikTokAuditEvent, TikTokEventCatalog, TimerRule, TriggerType, UpdateInfo} from './types';
 import {usesOverlayScreen} from './types';
 import {productionUI} from './productionFeatures';
 import {
-  ConnectLive, CreateActionPreset, DeleteAction, DeleteActionPreset, DeleteEventRule, DisconnectLive, GetAuthState, GetBackendStatus, GetKeystrokeSafetyStatus, GetSetupSettings,
-  ExecuteAction, GetTikTokProfile, ListActionPresets, ListActions, ListEventRules, ListOverlayScreens, Login, Logout, RenameActionPreset, SaveAction, SaveEventRule,
+  CheckForUpdates, ConnectLive, CreateActionPreset, DeleteAction, DeleteActionPreset, DeleteEventRule, DisconnectLive, DownloadLatestUpdate, GetAuthState, GetBackendStatus, GetKeystrokeSafetyStatus, GetSetupSettings,
+  ExecuteAction, GetTikTokProfile, InstallDownloadedUpdate, ListActionPresets, ListActions, ListEventRules, ListOverlayScreens, Login, Logout, RenameActionPreset, SaveAction, SaveEventRule,
   SelectActionPreset, SetActionsEnabled, SetKeystrokesStopped, SetOverlayQueueLimit, SimulateEvent,
 } from '../wailsjs/go/main/App';
 import {domain} from '../wailsjs/go/models';
@@ -635,7 +636,7 @@ function ActionsEventsPage({auditEvents, executionItems, notify, tiktokCatalog}:
         </section>
       </div>
 
-      {actionEditor && <ActionEditorModal action={actionEditor === 'new' ? undefined : actionEditor} onClose={() => setActionEditor(null)} onSave={saveAction}/>} 
+      {actionEditor && <ActionEditorModal action={actionEditor === 'new' ? undefined : actionEditor} onClose={() => setActionEditor(null)} onSave={saveAction}/>}
       {eventEditor && <EventEditorModal rule={eventEditor === 'new' ? undefined : eventEditor} actions={actions} catalogState={tiktokCatalog} onClose={() => setEventEditor(null)} onSave={saveEvent}/>}
       {presetEditor && <Modal
         className="preset-modal"
@@ -668,8 +669,12 @@ function App() {
   const [profile, setProfile] = useState<ShellProfile>({username: '', nickname: '', avatarUrl: ''});
   const [auditEvents, setAuditEvents] = useState<TikTokAuditEvent[]>([]);
   const [executionItems, setExecutionItems] = useState<ActionExecutionView[]>([]);
+  const [updateInfo, setUpdateInfo] = useState<UpdateInfo | null>(null);
+  const [updateBusy, setUpdateBusy] = useState<'download' | 'install' | null>(null);
+  const [updateError, setUpdateError] = useState('');
   const activeAudio = useRef<Set<HTMLAudioElement>>(new Set());
   const profileRequest = useRef(0);
+  const updateChecked = useRef(false);
 
   useEffect(() => {
     if (!desktopRuntime) return;
@@ -689,6 +694,21 @@ function App() {
     });
     return () => {cancelled = true; cancelAuth();};
   }, [desktopRuntime]);
+
+  useEffect(() => {
+    if (!desktopRuntime || !authState.authorized || updateChecked.current) return;
+    updateChecked.current = true;
+    let cancelled = false;
+    const timer = window.setTimeout(() => {
+      void CheckForUpdates().then((info: UpdateInfo) => {
+        if (!cancelled && info.available) setUpdateInfo(info);
+      }).catch((error) => console.warn('LiveFlow Studio update check failed', error));
+    }, 1500);
+    return () => {
+      cancelled = true;
+      window.clearTimeout(timer);
+    };
+  }, [authState.authorized, desktopRuntime]);
 
   const login = useCallback(async (email: string, password: string) => {
     setAuthLoading(true);
@@ -810,6 +830,31 @@ function App() {
     }
   }, [connecting, live, notify, profile.username]);
 
+  const downloadUpdate = useCallback(async () => {
+    setUpdateBusy('download');
+    setUpdateError('');
+    try {
+      const info = await DownloadLatestUpdate() as UpdateInfo;
+      setUpdateInfo(info);
+      notify('Update siap dipasang', `LiveFlow Studio ${info.latestVersion} sudah diunduh dan diverifikasi.`);
+    } catch (error) {
+      setUpdateError(error instanceof Error ? error.message : String(error));
+    } finally {
+      setUpdateBusy(null);
+    }
+  }, [notify]);
+
+  const installUpdate = useCallback(async () => {
+    setUpdateBusy('install');
+    setUpdateError('');
+    try {
+      await InstallDownloadedUpdate();
+    } catch (error) {
+      setUpdateError(error instanceof Error ? error.message : String(error));
+      setUpdateBusy(null);
+    }
+  }, []);
+
   useEffect(() => {
     if (!hasWailsRuntime()) return;
     const cancelAudioListener = EventsOn('local.audio.play', (payload: {url?: string; volume?: number}) => {
@@ -861,6 +906,7 @@ function App() {
   return <>
     <AppShell activeModule={module} avatarUrl={profile.avatarUrl} connecting={connecting} expiresAt={authState.expiresAt} live={live} location={location} nickname={profile.nickname} onLiveToggle={() => void toggleLive().catch((error) => console.error('TikTok connection failed', error))} onLogout={() => void logout()} onNavigate={setModule} username={profile.username}>{page}</AppShell>
     <ToastStack items={toasts} onDismiss={dismissToast}/>
+    {updateInfo?.available && <UpdateModal busy={updateBusy} error={updateError} info={updateInfo} onClose={() => setUpdateInfo(null)} onDownload={() => void downloadUpdate()} onInstall={() => void installUpdate()}/>}
   </>;
 }
 

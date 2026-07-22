@@ -1,5 +1,11 @@
 # LiveFlow Studio Release Checklist
 
+## GitHub update channel
+
+- Source repository tetap private; hanya installer, ZIP, manifest, checksum, dan release notes yang boleh masuk ke repository publik `zufarrizal/LiveFlowStudio-Releases`.
+- Setelah `build-installer.bat` berhasil, publikasikan dengan `powershell -ExecutionPolicy Bypass -File .\scripts\publish-github-release.ps1`.
+- Jangan mengganti aset release lama. Setiap update wajib memakai versi dan tag baru agar updater dapat membandingkan versi dengan aman.
+
 ## Sebelum build
 
 - Naikkan `info.productVersion` di `wails.json` mengikuti Semantic Versioning.

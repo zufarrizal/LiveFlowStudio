@@ -137,7 +137,9 @@ try {
         signed = $signingConfigured
         builtAtUtc = [DateTime]::UtcNow.ToString("o")
     }
-    $manifest | ConvertTo-Json | Set-Content -LiteralPath (Join-Path $releaseDirectory "release-manifest.json") -Encoding utf8
+    $manifestJSON = $manifest | ConvertTo-Json
+    $utf8WithoutBOM = New-Object System.Text.UTF8Encoding($false)
+    [System.IO.File]::WriteAllText((Join-Path $releaseDirectory "release-manifest.json"), $manifestJSON, $utf8WithoutBOM)
 
     $zipPath = Join-Path $releaseRoot "LiveFlowStudio-$Version-windows-x64.zip"
     if (Test-Path -LiteralPath $zipPath) { Remove-Item -LiteralPath $zipPath -Force }

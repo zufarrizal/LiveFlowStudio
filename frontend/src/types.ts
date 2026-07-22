@@ -291,6 +291,18 @@ export type AuthState = {
   expiresAt?: string;
 };
 
+export type UpdateInfo = {
+  available: boolean;
+  currentVersion: string;
+  latestVersion: string;
+  name: string;
+  notes: string;
+  publishedAt: string;
+  webUrl: string;
+  installerName: string;
+  downloaded: boolean;
+};
+
 export type SetupSettings = {
   tiktokUsername: string;
   autoConnectTikTokLive: boolean;

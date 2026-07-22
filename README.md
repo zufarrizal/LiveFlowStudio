@@ -37,6 +37,22 @@ Konfigurasi automasi disimpan secara lokal di SQLite. Event TikTok hanya diterim
 - MyInstants Sound Library dengan preview, pencarian, dan penyimpanan audio lokal.
 - Import/export konfigurasi portabel lintas akun tanpa membawa identitas atau credential akun asal.
 - Aplikasi Admin terpisah untuk registrasi, edit akun, reset password, dan pengelolaan akses.
+- Pemeriksaan update otomatis melalui repository GitHub Release publik khusus binary. Installer selalu diverifikasi dengan SHA-256 dan hanya dijalankan setelah pengguna menekan tombol pemasangan.
+
+## Update aplikasi
+
+Source code tetap berada di repository privat. Pembeli menerima installer dari kanal publik binary-only di [LiveFlowStudio-Releases](https://github.com/zufarrizal/LiveFlowStudio-Releases/releases).
+
+Setelah login berhasil, aplikasi memeriksa release stabil terbaru satu kali saat startup. Jika versi baru tersedia, pengguna dapat mengunduhnya dari modal aplikasi. Backend hanya menerima URL aset dari repository release resmi, menyimpan installer di cache lokal, memverifikasi checksum dari `release-manifest.json`, lalu meminta persetujuan sebelum membuka installer.
+
+Untuk menerbitkan versi baru:
+
+1. Naikkan `info.productVersion` di `wails.json` dan versi frontend.
+2. Tambahkan release notes di `docs/RELEASE_NOTES_<versi>.md` dengan titik diganti underscore.
+3. Jalankan `build-installer.bat`.
+4. Jalankan `powershell -ExecutionPolicy Bypass -File .\scripts\publish-github-release.ps1`.
+
+Release yang sudah dipublikasikan tidak boleh ditimpa. Gunakan nomor versi baru agar checksum dan update pelanggan tetap deterministik.
 
 ## Upcoming Features
 
