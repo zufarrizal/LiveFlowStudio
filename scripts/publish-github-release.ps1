@@ -43,8 +43,12 @@ if ($LASTEXITCODE -ne 0) { throw "GitHub CLI belum login" }
 if ($LASTEXITCODE -ne 0) { throw "Repository release tidak dapat diakses: $Repository" }
 
 $tag = "v$Version"
-& gh release view $tag --repo $Repository *> $null
-if ($LASTEXITCODE -eq 0) {
+$previousErrorPreference = $ErrorActionPreference
+$ErrorActionPreference = "Continue"
+& gh release view $tag --repo $Repository 2>$null | Out-Null
+$releaseExists = $LASTEXITCODE -eq 0
+$ErrorActionPreference = $previousErrorPreference
+if ($releaseExists) {
     throw "Release $tag sudah ada di $Repository. Naikkan versi; jangan menimpa installer yang sudah diterbitkan."
 }
 
