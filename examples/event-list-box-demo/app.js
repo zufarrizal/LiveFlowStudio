@@ -120,7 +120,7 @@ async function exportPage(){
       else { ctx.fillStyle='#38bce5'; ctx.font=`900 ${Math.round(imageSize*.45)}px "Font Awesome 6 Free"`; ctx.fillText(event.glyph,imageX+imageSize/2,imageY+imageSize/2); }
       const captionHeight=Math.min(64,cellHeight-imageSize-24),captionY=imageY+imageSize+14;
       roundedRect(ctx,cellX+10,captionY,cellWidth-20,captionHeight,16); ctx.fillStyle='rgba(15,23,30,.94)'; ctx.fill(); ctx.lineWidth=4; ctx.strokeStyle='rgba(8,15,21,.98)'; ctx.stroke();
-      ctx.fillStyle='#fff'; ctx.font=`900 ${fontSize}px Arial Black, Segoe UI, sans-serif`; const lines=wrapText(ctx,event.name,cellWidth-48),lineHeight=fontSize*1.02,firstY=captionY+captionHeight/2-((lines.length-1)*lineHeight)/2;
+      ctx.fillStyle='#fff'; ctx.font=`400 ${fontSize}px "Luckiest Guy", "Arial Black", sans-serif`; const lines=wrapText(ctx,event.name,cellWidth-48),lineHeight=fontSize*.96,firstY=captionY+captionHeight/2-((lines.length-1)*lineHeight)/2+2;
       lines.forEach((line,lineIndex)=>ctx.fillText(line,cellX+cellWidth/2,firstY+lineIndex*lineHeight,cellWidth-48));
     }
     const blob=await new Promise((resolve)=>canvas.toBlob(resolve,'image/png')),url=URL.createObjectURL(blob),link=document.createElement('a'); link.href=url; link.download=`liveflow-event-list-box-page-${String(currentPage+1).padStart(2,'0')}.png`; document.body.appendChild(link); link.click(); link.remove(); setTimeout(()=>URL.revokeObjectURL(url),1000); showToast(`PNG for page ${currentPage+1} is ready.`);
