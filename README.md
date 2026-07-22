@@ -5,6 +5,7 @@
 ![Wails](https://img.shields.io/badge/Wails-v2-CB3837)
 ![React](https://img.shields.io/badge/React-TypeScript-149ECA?logo=react&logoColor=white)
 ![Repository](https://img.shields.io/badge/Repository-Private-24292F?logo=github)
+![Version](https://img.shields.io/badge/Version-1.1.0-38C8ED)
 
 LiveFlow Studio adalah aplikasi desktop Windows untuk mengubah interaksi TikTok LIVE menjadi Action otomatis. Gift, follow, share, subscribe, komentar, dan event lain dapat menjalankan media overlay, audio lokal, perintah Minecraft, keystroke, dan Goal update.
 
@@ -15,6 +16,7 @@ Konfigurasi automasi disimpan secara lokal di SQLite. Event TikTok hanya diterim
 ## Ringkasan fitur
 
 - Login invite-only menggunakan Supabase Auth dengan sesi aman di Windows Credential Manager.
+- Dashboard Start untuk melihat kesiapan backend, Actions, Events, Overlay Screens, dan aktivitas LIVE terbaru.
 - TikTok username ditentukan oleh Admin dan dikunci untuk setiap akun.
 - Koneksi TikTok LIVE langsung melalui snapshot TikPirate `live-go` yang sudah dipin.
 - Auto-connect opsional memakai pemeriksaan status ringan dengan interval adaptif; polling berhenti sepenuhnya selama koneksi LIVE aktif dan dimulai kembali setelah LIVE berakhir.
@@ -42,7 +44,6 @@ Fitur berikut masih disembunyikan pada rilis produksi awal. Struktur frontend, m
 
 ### Modul utama
 
-- Start dashboard
 - Sounds
 - Chat
 - Song
@@ -446,11 +447,11 @@ SmartScreen ketika installer dijalankan. Jika suatu hari sertifikat code-signing
 script akan menandatangani release secara otomatis. `LIVEFLOW_SIGNING_TIMESTAMP_URL`
 bersifat opsional. Sertifikat dan password tidak boleh dimasukkan ke repository.
 
-Output versi `1.0.0`:
+Output versi `1.1.0`:
 
 ```text
-release\LiveFlowStudio-1.0.0\LiveFlowStudio-Setup-1.0.0-x64.exe
-release\LiveFlowStudio-1.0.0-windows-x64.zip
+release\LiveFlowStudio-1.1.0\LiveFlowStudio-Setup-1.1.0-x64.exe
+release\LiveFlowStudio-1.1.0-windows-x64.zip
 ```
 
 Baca [RELEASE_CHECKLIST.md](RELEASE_CHECKLIST.md) sebelum mengirim aplikasi kepada pembeli. Periksa checksum dan status `signed` pada manifest sebelum distribusi.

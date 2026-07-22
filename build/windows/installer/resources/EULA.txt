@@ -1,7 +1,7 @@
 PERJANJIAN LISENSI PENGGUNA AKHIR (EULA)
-LIVEFLOW STUDIO 1.0.0
+LIVEFLOW STUDIO 1.1.0
 
-Terakhir diperbarui: 22 Juli 2026
+Terakhir diperbarui: 23 Juli 2026
 
 Perjanjian ini dibuat antara Zufar Rizal ("Pemberi Lisensi") dan pembeli atau pengguna LiveFlow Studio ("Pengguna"). Dengan memasang atau menggunakan aplikasi, Pengguna menyetujui ketentuan berikut.
 
