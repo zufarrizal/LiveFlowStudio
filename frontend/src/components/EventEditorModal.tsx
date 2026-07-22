@@ -1,4 +1,4 @@
-import {useState} from 'react';
+import {useMemo, useState} from 'react';
 import {createPortal} from 'react-dom';
 import {audienceDefinitions, triggerDefinitions} from '../domain/eventDefinitions';
 import type {TikTokCatalogController} from '../hooks/useTikTokCatalog';
@@ -16,6 +16,7 @@ export function EventEditorModal({rule, actions, catalogState, onClose, onSave}:
   const [form, setForm] = useState<EventRule>(() => rule ? {...rule, allActionIds: [...rule.allActionIds], randomActionIds: [...rule.randomActionIds]} : blank());
   const [dirty, setDirty] = useState(false);
   const [confirmClose, setConfirmClose] = useState(false);
+  const sortedActions = useMemo(() => [...actions].sort((left, right) => left.name.localeCompare(right.name, undefined, {numeric: true, sensitivity: 'base'})), [actions]);
   const {catalog, loading: catalogLoading, error: catalogError, refresh: refreshCatalog} = catalogState;
   const update = <K extends keyof EventRule>(key: K, value: EventRule[K]) => {setDirty(true); setForm((old) => ({...old, [key]: value}));};
   const requestClose = () => dirty ? setConfirmClose(true) : onClose();
@@ -68,8 +69,8 @@ export function EventEditorModal({rule, actions, catalogState, onClose, onSave}:
           <div className="event-question assignment-question">
             <div>Which action(s) should be executed?</div>
             <div className="assignment-selects">
-              <div className="assignment-group"><span>Trigger all of these actions</span><div aria-label="Trigger all of these actions" className="assignment-options" role="group">{actions.map((action) => <label className="assignment-option" key={action.id}><input type="checkbox" checked={form.allActionIds.includes(action.id)} onChange={() => toggleActionAssignment('allActionIds', action.id)}/><span>{action.name}</span></label>)}{!actions.length && <small>No Actions defined</small>}</div></div>
-              <div className="assignment-group"><span>Trigger one of these actions (random)</span><div aria-label="Trigger one of these actions randomly" className="assignment-options" role="group">{actions.map((action) => <label className="assignment-option" key={action.id}><input type="checkbox" checked={form.randomActionIds.includes(action.id)} onChange={() => toggleActionAssignment('randomActionIds', action.id)}/><span>{action.name}</span></label>)}{!actions.length && <small>No Actions defined</small>}</div></div>
+              <div className="assignment-group"><span>Trigger all of these actions</span><div aria-label="Trigger all of these actions" className="assignment-options" role="group">{sortedActions.map((action) => <label className="assignment-option" key={action.id}><input type="checkbox" checked={form.allActionIds.includes(action.id)} onChange={() => toggleActionAssignment('allActionIds', action.id)}/><span>{action.name}</span></label>)}{!actions.length && <small>No Actions defined</small>}</div></div>
+              <div className="assignment-group"><span>Trigger one of these actions (random)</span><div aria-label="Trigger one of these actions randomly" className="assignment-options" role="group">{sortedActions.map((action) => <label className="assignment-option" key={action.id}><input type="checkbox" checked={form.randomActionIds.includes(action.id)} onChange={() => toggleActionAssignment('randomActionIds', action.id)}/><span>{action.name}</span></label>)}{!actions.length && <small>No Actions defined</small>}</div></div>
             </div>
           </div>
           <label className="event-active"><input type="checkbox" checked={form.active} onChange={(e) => update('active', e.target.checked)}/> Event active</label>
