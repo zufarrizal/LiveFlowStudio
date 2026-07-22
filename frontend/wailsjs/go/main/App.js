@@ -66,6 +66,10 @@ export function GetBackendStatus() {
   return window['go']['main']['App']['GetBackendStatus']();
 }
 
+export function GetEventListBoxSettings() {
+  return window['go']['main']['App']['GetEventListBoxSettings']();
+}
+
 export function GetGoalSettings() {
   return window['go']['main']['App']['GetGoalSettings']();
 }
@@ -156,6 +160,14 @@ export function ResetAllGoals() {
 
 export function SaveAction(arg1) {
   return window['go']['main']['App']['SaveAction'](arg1);
+}
+
+export function SaveEventListBoxPNG(arg1) {
+  return window['go']['main']['App']['SaveEventListBoxPNG'](arg1);
+}
+
+export function SaveEventListBoxSettings(arg1) {
+  return window['go']['main']['App']['SaveEventListBoxSettings'](arg1);
 }
 
 export function SaveEventRule(arg1) {

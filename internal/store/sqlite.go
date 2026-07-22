@@ -150,6 +150,9 @@ func (s *Store) migrate(ctx context.Context) error {
 	if err := s.migrateActionPresetTables(ctx); err != nil {
 		return err
 	}
+	if err := s.migrateEventListBoxSettings(ctx); err != nil {
+		return err
+	}
 	return s.migrateRemovedPointsSystem(ctx)
 }
 

@@ -98,6 +98,14 @@ export type EventRule = {
   updatedAt?: unknown;
 };
 
+export type EventListBoxSettings = {
+  presetId: string;
+  hiddenEventIds: string[];
+  itemsPerRow: number;
+  darkBackground: boolean;
+  updatedAt?: unknown;
+};
+
 export type TikTokCatalogItem = {
   id: string;
   name: string;

@@ -47,7 +47,7 @@ func TestStoreCRUDAndNoEventPersistenceTables(t *testing.T) {
 	defer rows.Close()
 	allowed := map[string]bool{
 		"settings": true, "action_presets": true, "actions": true, "event_rules": true,
-		"timers": true, "overlay_screens": true, "goal_overlays": true,
+		"timers": true, "overlay_screens": true, "goal_overlays": true, "event_list_box_settings": true,
 		"account_settings": true, "account_goal_overlays": true, "account_overlay_screens": true, "account_widget_overlays": true, "account_timers": true,
 	}
 	for rows.Next() {
@@ -58,6 +58,49 @@ func TestStoreCRUDAndNoEventPersistenceTables(t *testing.T) {
 		if !allowed[name] {
 			t.Fatalf("unexpected persistence table %q", name)
 		}
+	}
+}
+
+func TestEventListBoxSettingsPersistPerPreset(t *testing.T) {
+	ctx := context.Background()
+	repo, err := Open(filepath.Join(t.TempDir(), "event-list-box.db"))
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer repo.Close()
+	action := domain.Action{ID: "list-action", Name: "Spawn TNT", Enabled: true, Effects: []domain.EffectType{domain.EffectMinecraft}, Screen: 1, Duration: 1, Volume: 100, EffectSettings: map[string]interface{}{"minecraft": "summon tnt"}}
+	if _, err := repo.SaveAction(ctx, action); err != nil {
+		t.Fatal(err)
+	}
+	rule := domain.EventRule{ID: "list-event", Active: true, Audience: domain.AudienceEveryone, Trigger: domain.TriggerFollow, AllActionIDs: []string{action.ID}}
+	if _, err := repo.SaveEventRule(ctx, rule, domain.CapabilitySet{domain.TriggerFollow: true}); err != nil {
+		t.Fatal(err)
+	}
+	defaults, err := repo.EventListBoxSettings(ctx)
+	if err != nil || defaults.ItemsPerRow != 5 || len(defaults.HiddenEventIDs) != 0 {
+		t.Fatalf("unexpected defaults: settings=%+v err=%v", defaults, err)
+	}
+	saved, err := repo.SaveEventListBoxSettings(ctx, domain.EventListBoxSettings{HiddenEventIDs: []string{rule.ID, "missing", rule.ID}, ItemsPerRow: 7, DarkBackground: true})
+	if err != nil {
+		t.Fatal(err)
+	}
+	if len(saved.HiddenEventIDs) != 1 || saved.HiddenEventIDs[0] != rule.ID {
+		t.Fatalf("hidden IDs were not normalized: %+v", saved.HiddenEventIDs)
+	}
+	loaded, err := repo.EventListBoxSettings(ctx)
+	if err != nil || loaded.ItemsPerRow != 7 || !loaded.DarkBackground || !reflect.DeepEqual(loaded.HiddenEventIDs, []string{rule.ID}) {
+		t.Fatalf("settings did not persist: settings=%+v err=%v", loaded, err)
+	}
+	second, err := repo.CreateActionPreset(ctx, "Second")
+	if err != nil {
+		t.Fatal(err)
+	}
+	if err := repo.SelectActionPreset(ctx, second.ID); err != nil {
+		t.Fatal(err)
+	}
+	other, err := repo.EventListBoxSettings(ctx)
+	if err != nil || other.ItemsPerRow != 5 || other.DarkBackground || len(other.HiddenEventIDs) != 0 {
+		t.Fatalf("preset settings leaked: settings=%+v err=%v", other, err)
 	}
 }
 

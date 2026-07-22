@@ -1,9 +1,14 @@
 package main
 
 import (
+	"bytes"
 	"context"
+	"encoding/base64"
 	"errors"
 	"fmt"
+	"image/png"
+	"os"
+	"path/filepath"
 	"strings"
 	"sync"
 
@@ -334,6 +339,63 @@ func (a *App) ListEventRules() ([]domain.EventRule, error) {
 		return nil, err
 	}
 	return service.ListEventRules(a.ctx)
+}
+
+func (a *App) GetEventListBoxSettings() (domain.EventListBoxSettings, error) {
+	service, err := a.service()
+	if err != nil {
+		return domain.EventListBoxSettings{}, err
+	}
+	return service.EventListBoxSettings(a.ctx)
+}
+
+func (a *App) SaveEventListBoxSettings(settings domain.EventListBoxSettings) (domain.EventListBoxSettings, error) {
+	service, err := a.service()
+	if err != nil {
+		return settings, err
+	}
+	return service.SaveEventListBoxSettings(a.ctx, settings)
+}
+
+func (a *App) SaveEventListBoxPNG(dataURL string) (string, error) {
+	const prefix = "data:image/png;base64,"
+	const maximumPNGBytes = 24 << 20
+	if !strings.HasPrefix(dataURL, prefix) {
+		return "", errors.New("Event List Box export must be a PNG image")
+	}
+	encoded := strings.TrimSpace(strings.TrimPrefix(dataURL, prefix))
+	if len(encoded) > maximumPNGBytes*4/3+4 {
+		return "", errors.New("Event List Box PNG is too large")
+	}
+	payload, err := base64.StdEncoding.DecodeString(encoded)
+	if err != nil {
+		return "", fmt.Errorf("decode Event List Box PNG: %w", err)
+	}
+	if len(payload) == 0 || len(payload) > maximumPNGBytes {
+		return "", errors.New("Event List Box PNG has an invalid size")
+	}
+	configuration, err := png.DecodeConfig(bytes.NewReader(payload))
+	if err != nil {
+		return "", fmt.Errorf("validate Event List Box PNG: %w", err)
+	}
+	if configuration.Width != 1920 || configuration.Height != 1080 {
+		return "", fmt.Errorf("Event List Box PNG must be 1920x1080, got %dx%d", configuration.Width, configuration.Height)
+	}
+	path, err := wailsruntime.SaveFileDialog(a.ctx, wailsruntime.SaveDialogOptions{
+		Title:           "Save Event List Box",
+		DefaultFilename: "liveflow-event-list-box.png",
+		Filters:         []wailsruntime.FileFilter{{DisplayName: "PNG image", Pattern: "*.png"}},
+	})
+	if err != nil || path == "" {
+		return path, err
+	}
+	if !strings.EqualFold(filepath.Ext(path), ".png") {
+		path += ".png"
+	}
+	if err := os.WriteFile(path, payload, 0o600); err != nil {
+		return "", fmt.Errorf("save Event List Box PNG: %w", err)
+	}
+	return path, nil
 }
 
 func (a *App) GetTikTokEventCatalog() (domain.TikTokEventCatalog, error) {

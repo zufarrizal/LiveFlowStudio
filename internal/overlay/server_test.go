@@ -185,6 +185,9 @@ func TestGiftIconIsServedFromLocalMediaCache(t *testing.T) {
 	if !strings.Contains(response.Header.Get("Cache-Control"), "immutable") {
 		t.Fatalf("gift icon is not cacheable: %q", response.Header.Get("Cache-Control"))
 	}
+	if response.Header.Get("Access-Control-Allow-Origin") != "*" {
+		t.Fatalf("gift icon cannot be used by local canvas: %q", response.Header.Get("Access-Control-Allow-Origin"))
+	}
 
 	invalid, err := http.Get("http://" + server.Address() + "/media/gift/not-an-image.exe")
 	if err != nil {

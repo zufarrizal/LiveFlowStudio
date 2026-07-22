@@ -35,6 +35,8 @@ export function GetAuthState():Promise<domain.AuthState>;
 
 export function GetBackendStatus():Promise<domain.BackendStatus>;
 
+export function GetEventListBoxSettings():Promise<domain.EventListBoxSettings>;
+
 export function GetGoalSettings():Promise<domain.GoalSettings>;
 
 export function GetKeystrokeSafetyStatus():Promise<domain.KeystrokeSafetyStatus>;
@@ -80,6 +82,10 @@ export function RenameActionPreset(arg1:string,arg2:string):Promise<domain.Actio
 export function ResetAllGoals():Promise<Array<domain.GoalOverlay>>;
 
 export function SaveAction(arg1:domain.Action):Promise<domain.Action>;
+
+export function SaveEventListBoxPNG(arg1:string):Promise<string>;
+
+export function SaveEventListBoxSettings(arg1:domain.EventListBoxSettings):Promise<domain.EventListBoxSettings>;
 
 export function SaveEventRule(arg1:domain.EventRule):Promise<domain.EventRule>;
 

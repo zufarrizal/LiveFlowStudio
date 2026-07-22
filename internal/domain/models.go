@@ -166,6 +166,25 @@ type EventRule struct {
 	UpdatedAt       time.Time    `json:"updatedAt"`
 }
 
+type EventListBoxSettings struct {
+	PresetID       string    `json:"presetId"`
+	HiddenEventIDs []string  `json:"hiddenEventIds"`
+	ItemsPerRow    int       `json:"itemsPerRow"`
+	DarkBackground bool      `json:"darkBackground"`
+	UpdatedAt      time.Time `json:"updatedAt"`
+}
+
+func DefaultEventListBoxSettings() EventListBoxSettings {
+	return EventListBoxSettings{HiddenEventIDs: []string{}, ItemsPerRow: 5}
+}
+
+func (s *EventListBoxSettings) Validate() error {
+	if s.ItemsPerRow < 4 || s.ItemsPerRow > 8 {
+		return errors.New("Event List Box items per row must be between 4 and 8")
+	}
+	return nil
+}
+
 func (r *EventRule) Validate(capabilities CapabilitySet) error {
 	if r.ID == "" {
 		return errors.New("event rule id is required")

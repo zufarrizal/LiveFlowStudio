@@ -9,6 +9,7 @@ import {ActionEditorModal} from './components/ActionEditorModal';
 import {AppShell} from './components/AppShell';
 import {CatalogIcon, CatalogItemSelect} from './components/CatalogItemSelect';
 import {EventEditorModal} from './components/EventEditorModal';
+import {EventListBox} from './components/EventListBox';
 import {GoalsPage} from './components/GoalsPage';
 import {LoginPage} from './components/LoginPage';
 import {Modal} from './components/Modal';
@@ -562,6 +563,15 @@ function ActionsEventsPage({auditEvents, executionItems, notify, tiktokCatalog}:
           <div className="grid-toolbar"><button className="create-button" disabled={loadingConfiguration} onClick={() => setEventEditor('new')} type="button"><Plus size={20}/> New Event rule</button><label className="grid-search"><Search size={18}/><input aria-label="Find an Event rule" value={eventSearch} onChange={(e) => setEventSearch(e.target.value)} placeholder="Find a rule by audience or signal..."/>{eventSearch && <button aria-label="Clear event search" onClick={() => setEventSearch('')} type="button"><X size={14}/></button>}</label></div>
           <div className="data-grid event-grid"><table><thead><tr><th>Enabled</th><th>Audience</th><th>Matched signal</th><th>Runs</th><th>Controls</th></tr></thead><tbody>{filteredEvents.map((event) => <tr key={event.id}><td><input aria-label="Event active" type="checkbox" checked={event.active} onChange={(e) => void toggleEvent(event, e.target.checked)}/></td><td>{audienceLabels[event.audience]}{event.audienceValue ? `: ${event.audienceValue}` : ''}</td><td>{eventTrigger(event)}</td><td>{[...event.allActionIds.map(actionName), ...event.randomActionIds.map((id) => `${actionName(id)} (random)`)].join(', ')}</td><td><span className="row-buttons"><button aria-label="Edit event" onClick={() => setEventEditor(event)} type="button"><Pencil size={15}/></button><button aria-label="Delete event" onClick={() => void deleteEvent(event)} type="button"><Trash2 size={15}/></button></span></td></tr>)}</tbody></table>{!filteredEvents.length && <div className="grid-empty">{loadingConfiguration ? 'Reading Event rules from this workspace...' : eventSearch ? 'No Event rule matches this search' : 'This preset has no Event rules yet'}</div>}</div>
         </section>
+
+        <EventListBox
+          actions={actions}
+          catalog={simulatorCatalog}
+          events={events}
+          loading={loadingConfiguration || presetBusy}
+          notify={notify}
+          presetId={activePreset?.id || ''}
+        />
 
         <section className="reference-section" id="overlay-settings">
           <div className="reference-section-title"><h2>Visual Output Routing</h2><button className="save-settings-button" disabled={!overlaySettingsDirty || savingOverlaySettings || loadingConfiguration} onClick={() => void saveOverlaySettings()} type="button">{savingOverlaySettings ? <LoaderCircle className="spin" size={16}/> : <Save size={16}/>}Save settings</button></div>

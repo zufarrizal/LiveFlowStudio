@@ -1024,6 +1024,15 @@ func (s *Service) SetActionsEnabled(ctx context.Context, enabled bool) error {
 func (s *Service) ListEventRules(ctx context.Context) ([]domain.EventRule, error) {
 	return s.store.ListEventRules(ctx)
 }
+
+func (s *Service) EventListBoxSettings(ctx context.Context) (domain.EventListBoxSettings, error) {
+	return s.store.EventListBoxSettings(ctx)
+}
+
+func (s *Service) SaveEventListBoxSettings(ctx context.Context, settings domain.EventListBoxSettings) (domain.EventListBoxSettings, error) {
+	return s.store.SaveEventListBoxSettings(ctx, settings)
+}
+
 func (s *Service) SaveEventRule(ctx context.Context, rule domain.EventRule) (domain.EventRule, error) {
 	if rule.ID == "" {
 		rule.ID = uuid.NewString()

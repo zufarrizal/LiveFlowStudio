@@ -23,6 +23,7 @@ Konfigurasi automasi disimpan secara lokal di SQLite. Event TikTok hanya diterim
 - Gift catalog beserta ikon, nama, dan diamond value; daftar diurutkan dari nilai terkecil.
 - Actions & Events tersimpan di SQLite dan langsung digunakan oleh rule engine Go.
 - Maksimal 10 preset Actions & Events untuk setiap akun Supabase.
+- Event List Box membuat gambar referensi PNG 1920 × 1080 dari Event pada preset aktif, sepenuhnya lokal tanpa cloud upload.
 - Setup, Goals, Screens, Overlay Gallery, Timers, preset, dan credential integrasi dipisahkan berdasarkan Supabase `user_id`.
 - Event Simulator menggunakan jalur backend yang sama dengan event TikTok asli.
 - Audit Log realtime menampilkan 15 event TikTok terbaru hanya di memori, tanpa menyimpannya ke database atau file.
@@ -183,8 +184,11 @@ Pada halaman **Actions**:
 5. Uji melalui **Event Simulator**.
 6. Periksa **Live Execution Log** untuk melihat lifecycle Action dan hasil setiap efek dari simulator maupun event LIVE.
 7. Gunakan **Audit Log** hanya untuk melihat maksimal 15 data mentah TikTok LIVE asli terbaru; event simulator memang tidak dimasukkan ke log ini.
+8. Gunakan **Event List Box** di bawah tabel Events untuk memilih rule yang ingin ditampilkan dan mengunduh gambar PNG.
 
 Setiap akun dapat memiliki maksimal 10 preset. Action, Event, dan status Enabled dipisahkan untuk setiap preset. Preset terakhir tidak dapat dihapus.
+
+Pengaturan Event List Box juga mengikuti preset aktif. Tombol **Save settings** menyimpan daftar Event yang disembunyikan, jumlah kolom, dan pilihan background ke SQLite. Gambar yang diunduh berukuran 1920 × 1080, memuat empat baris per halaman, dan tidak dikirim ke Cloudflare, Supabase Storage, atau layanan lain.
 
 File konfigurasi dapat dipindahkan ke akun lain melalui **Export Settings** dan **Import Settings from file**. Export tidak menyertakan TikTok username, URL overlay akun, password integrasi, maupun sesi login. Saat import, identitas akun tujuan tetap dipertahankan dan ID Action, Event, serta Timer dibuat ulang beserta seluruh referensinya agar tidak bentrok dengan akun lain pada database lokal yang sama. Import mengganti konfigurasi pada preset aktif dan dibatasi maksimal 16 MB. Action Minecraft dan keystroke hasil import otomatis dinonaktifkan sampai diperiksa serta diaktifkan kembali oleh pengguna.
 
