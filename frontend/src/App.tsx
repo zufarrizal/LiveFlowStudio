@@ -504,16 +504,16 @@ function ActionsEventsPage({auditEvents, executionItems, notify, tiktokCatalog}:
       <div className="reference-page">
         <header className="page-intro">
           <h1>Actions &amp; Events</h1>
-          <p>Here you can define your custom actions and events (triggers). For example, you can show a video or animation on a certain gift.</p>
-          <p>For this you must first define the action and then the event. The <a href="#overlay-settings">My Actions Overlay</a> is only required for visual effects in OBS/LIVE Studio; audio plays directly in this app.</p>
-          <p>Build an action first, then connect it to one or more live triggers below.</p>
+          <p>Turn activity from your TikTok room into repeatable reactions for the stream. An Action describes the result; an Event decides when it runs.</p>
+          <p>Visual media travels through an <a href="#overlay-settings">Overlay Screen</a>, while audio and desktop integrations stay inside LiveFlow Studio.</p>
+          <p>Create the response, attach a matching signal, then test the full route before going LIVE.</p>
         </header>
 
         <section className="preset-panel" aria-label="Actions and Events presets">
           <div className="preset-summary">
             <span>Active preset</span>
             <strong>{activePreset?.name || (loadingConfiguration ? 'Loading...' : 'No preset')}</strong>
-            <small>{activePreset ? `${activePreset.actionCount} Actions · ${activePreset.eventCount} Events` : 'Actions and Events are grouped together'}</small>
+            <small>{activePreset ? `${activePreset.actionCount} Actions · ${activePreset.eventCount} Events` : 'Each preset keeps its own automation workspace'}</small>
           </div>
           <div className="preset-controls">
             <div className="preset-picker" ref={presetDropdownRef}>
@@ -541,47 +541,47 @@ function ActionsEventsPage({auditEvents, executionItems, notify, tiktokCatalog}:
 
         <section className="reference-section actions-section">
           <h2>Actions</h2>
-          <p>What do you want to happen? Here you can create new actions and edit the existing ones.</p>
-          <p>You can link these actions to events below.</p>
+          <p>Build the responses LiveFlow Studio can perform, from media and sound to Minecraft commands or keystrokes.</p>
+          <p>An Action can be reused by several Event rules.</p>
           <div className="grid-toolbar">
-            <button className="create-button" disabled={loadingConfiguration} onClick={() => setActionEditor('new')} type="button"><Plus size={20}/> Create new Action</button>
+            <button className="create-button" disabled={loadingConfiguration} onClick={() => setActionEditor('new')} type="button"><Plus size={20}/> New Action</button>
             <label className="enabled-check"><input type="checkbox" checked={enabled} disabled={loadingConfiguration} onChange={(e) => void toggleActionsEnabled(e.target.checked)}/><span>Enabled</span></label>
             <button className={`keystroke-stop-button${keystrokeSafety.stopped ? ' stopped' : ''}`} disabled={loadingConfiguration} onClick={() => void toggleKeystrokeEmergencyStop()} title={`Maximum ${keystrokeSafety.maxPressesPerMinute} presses per minute`} type="button"><ShieldAlert size={16}/>{keystrokeSafety.stopped ? 'Resume Keystrokes' : 'Emergency Stop'}</button>
-            <label className="grid-search"><Search size={18}/><input aria-label="Search existing actions" value={actionSearch} onChange={(e) => setActionSearch(e.target.value)} placeholder="Search existing actions..."/>{actionSearch && <button aria-label="Clear action search" onClick={() => setActionSearch('')} type="button"><X size={14}/></button>}</label>
+            <label className="grid-search"><Search size={18}/><input aria-label="Find an Action" value={actionSearch} onChange={(e) => setActionSearch(e.target.value)} placeholder="Find an Action by name..."/>{actionSearch && <button aria-label="Clear action search" onClick={() => setActionSearch('')} type="button"><X size={14}/></button>}</label>
           </div>
           <div className="data-grid action-grid">
-            <table><thead><tr><th>Active</th><th>Name</th><th>Screen</th><th>Duration</th><th className="media-column" title="Animation"><FontAwesomeIcon icon={faWandMagicSparkles}/></th><th className="media-column" title="Picture / GIF"><FontAwesomeIcon icon={faImage}/></th><th className="media-column" title="Sound"><FontAwesomeIcon icon={faVolumeHigh}/></th><th className="media-column" title="Video"><FontAwesomeIcon icon={faVideo}/></th><th className="media-column youtube-column" title="YouTube"><FontAwesomeIcon icon={faYoutube}/></th><th>Description</th><th>Actions</th></tr></thead>
+            <table><thead><tr><th>Enabled</th><th>Action name</th><th>Output</th><th>Visual time</th><th className="media-column" title="Animation"><FontAwesomeIcon icon={faWandMagicSparkles}/></th><th className="media-column" title="Picture / GIF"><FontAwesomeIcon icon={faImage}/></th><th className="media-column" title="Sound"><FontAwesomeIcon icon={faVolumeHigh}/></th><th className="media-column" title="Video"><FontAwesomeIcon icon={faVideo}/></th><th className="media-column youtube-column" title="YouTube"><FontAwesomeIcon icon={faYoutube}/></th><th>Internal note</th><th>Controls</th></tr></thead>
               <tbody>{filteredActions.map((action) => <tr key={action.id}><td><input aria-label={`Enable ${action.name}`} type="checkbox" checked={action.enabled} onChange={(e) => void toggleAction(action, e.target.checked)}/></td><td><strong className="action-name-cell">{action.name}</strong></td><td><span className={usesOverlayScreen(action.effects) ? 'screen-pill' : 'local-pill'}>{usesOverlayScreen(action.effects) ? `Screen ${action.screen}` : 'Local PC'}</span></td><td>{action.duration} sec</td><td className="media-column">{action.effects.includes('animation') && <FontAwesomeIcon icon={faWandMagicSparkles}/>}</td><td className="media-column">{action.effects.includes('picture') && <FontAwesomeIcon icon={faImage}/>}</td><td className="media-column">{action.effects.includes('audio') && <FontAwesomeIcon icon={faVolumeHigh}/>}</td><td className="media-column">{action.effects.includes('video') && <FontAwesomeIcon icon={faVideo}/>}</td><td className="media-column youtube-column">{action.effects.includes('youtube') && <FontAwesomeIcon icon={faYoutube}/>}</td><td title={action.description}>{action.description}</td><td><span className="row-buttons"><button className="row-play-button" aria-label={`Play ${action.name}`} disabled={!enabled || !action.enabled || Boolean(playingAction)} onClick={() => void playAction(action)} title="Play Action" type="button">{playingAction === action.id ? <LoaderCircle className="spin" size={15}/> : <FontAwesomeIcon icon={faPlay}/>}</button><button aria-label={`Edit ${action.name}`} onClick={() => setActionEditor(action)} type="button"><FontAwesomeIcon icon={faPen}/></button><button aria-label={`Duplicate ${action.name}`} disabled={Boolean(duplicatingAction)} onClick={() => void duplicateAction(action)} title="Duplicate Action" type="button">{duplicatingAction === action.id ? <LoaderCircle className="spin" size={15}/> : <FontAwesomeIcon icon={faClone}/>}</button><button aria-label={`Delete ${action.name}`} onClick={() => void deleteAction(action)} type="button"><FontAwesomeIcon icon={faTrashCan}/></button></span></td></tr>)}</tbody>
             </table>
-            {!filteredActions.length && <div className="grid-empty">{loadingConfiguration ? 'Loading Actions from SQLite...' : actionSearch ? 'No matching Actions' : 'No Actions defined'}</div>}
+            {!filteredActions.length && <div className="grid-empty">{loadingConfiguration ? 'Reading Actions from this workspace...' : actionSearch ? 'No Action matches that name' : 'This preset has no Actions yet'}</div>}
           </div>
         </section>
 
         <section className="reference-section">
-          <h2>Events</h2><p>Here you can define what will trigger your actions.</p>
-          <div className="grid-toolbar"><button className="create-button" disabled={loadingConfiguration} onClick={() => setEventEditor('new')} type="button"><Plus size={20}/> Create new Event</button><label className="grid-search"><Search size={18}/><input aria-label="Search existing events" value={eventSearch} onChange={(e) => setEventSearch(e.target.value)} placeholder="Search existing events..."/>{eventSearch && <button aria-label="Clear event search" onClick={() => setEventSearch('')} type="button"><X size={14}/></button>}</label></div>
-          <div className="data-grid event-grid"><table><thead><tr><th>Active</th><th>User</th><th>Trigger</th><th>Action(s)</th><th>Actions</th></tr></thead><tbody>{filteredEvents.map((event) => <tr key={event.id}><td><input aria-label="Event active" type="checkbox" checked={event.active} onChange={(e) => void toggleEvent(event, e.target.checked)}/></td><td>{audienceLabels[event.audience]}{event.audienceValue ? `: ${event.audienceValue}` : ''}</td><td>{eventTrigger(event)}</td><td>{[...event.allActionIds.map(actionName), ...event.randomActionIds.map((id) => `${actionName(id)} (random)`)].join(', ')}</td><td><span className="row-buttons"><button aria-label="Edit event" onClick={() => setEventEditor(event)} type="button"><Pencil size={15}/></button><button aria-label="Delete event" onClick={() => void deleteEvent(event)} type="button"><Trash2 size={15}/></button></span></td></tr>)}</tbody></table>{!filteredEvents.length && <div className="grid-empty">{loadingConfiguration ? 'Loading Events from SQLite...' : eventSearch ? 'No matching Events' : 'No Events defined'}</div>}</div>
+          <h2>Events</h2><p>Match incoming TikTok activity with the Actions LiveFlow Studio should run.</p>
+          <div className="grid-toolbar"><button className="create-button" disabled={loadingConfiguration} onClick={() => setEventEditor('new')} type="button"><Plus size={20}/> New Event rule</button><label className="grid-search"><Search size={18}/><input aria-label="Find an Event rule" value={eventSearch} onChange={(e) => setEventSearch(e.target.value)} placeholder="Find a rule by audience or signal..."/>{eventSearch && <button aria-label="Clear event search" onClick={() => setEventSearch('')} type="button"><X size={14}/></button>}</label></div>
+          <div className="data-grid event-grid"><table><thead><tr><th>Enabled</th><th>Audience</th><th>Matched signal</th><th>Runs</th><th>Controls</th></tr></thead><tbody>{filteredEvents.map((event) => <tr key={event.id}><td><input aria-label="Event active" type="checkbox" checked={event.active} onChange={(e) => void toggleEvent(event, e.target.checked)}/></td><td>{audienceLabels[event.audience]}{event.audienceValue ? `: ${event.audienceValue}` : ''}</td><td>{eventTrigger(event)}</td><td>{[...event.allActionIds.map(actionName), ...event.randomActionIds.map((id) => `${actionName(id)} (random)`)].join(', ')}</td><td><span className="row-buttons"><button aria-label="Edit event" onClick={() => setEventEditor(event)} type="button"><Pencil size={15}/></button><button aria-label="Delete event" onClick={() => void deleteEvent(event)} type="button"><Trash2 size={15}/></button></span></td></tr>)}</tbody></table>{!filteredEvents.length && <div className="grid-empty">{loadingConfiguration ? 'Reading Event rules from this workspace...' : eventSearch ? 'No Event rule matches this search' : 'This preset has no Event rules yet'}</div>}</div>
         </section>
 
         <section className="reference-section" id="overlay-settings">
-          <div className="reference-section-title"><h2>Overlay Screen Settings</h2><button className="save-settings-button" disabled={!overlaySettingsDirty || savingOverlaySettings || loadingConfiguration} onClick={() => void saveOverlaySettings()} type="button">{savingOverlaySettings ? <LoaderCircle className="spin" size={16}/> : <Save size={16}/>}Save settings</button></div>
-          <p>To make your actions visible in OBS or Live Studio you need to include at least one overlay screen (widget).</p>
-          <p>Only these effects are sent to Overlay Screens:</p>
-          <div className="overlay-effect-list"><span>Show Animation</span><span>Show Picture / GIF</span><span>Play Video File</span><span>Play YouTube Video</span><span>Show Alert (User + Text)</span></div>
-          <p>All other effects run locally on the PC and do not enter the Overlay queue.</p>
-          <p>Overlay uses a public HTTPS Cloudflare URL assigned to your saved TikTok username. Copy it into OBS or LIVE Studio and adjust the maximum queue size for each screen.</p>
-          <div className="data-grid overlay-table"><table><thead><tr><th>Screen Name</th><th>Screen URL (widget for OBS or Live Studio)</th><th>Max. queue length</th><th>Status</th></tr></thead><tbody>{screens.map((screen) => <tr key={screen.id}><td>Screen {screen.id}</td><td><button className="url-button" disabled={!screen.url || loadingConfiguration} onClick={() => copyUrl(screen)} title="Copy URL" type="button">{overlayUrl(screen)} <Clipboard size={13}/></button></td><td><input aria-label={`Screen ${screen.id} queue length`} type="number" min="0" max="1000" step="1" value={screen.queueLimit} onChange={(e) => updateQueue(screen.id, Number(e.target.value))}/></td><td><span className={`screen-status ${screen.status}`}>{screenStatusLabel(screen)}</span></td></tr>)}</tbody></table></div>
+          <div className="reference-section-title"><h2>Visual Output Routing</h2><button className="save-settings-button" disabled={!overlaySettingsDirty || savingOverlaySettings || loadingConfiguration} onClick={() => void saveOverlaySettings()} type="button">{savingOverlaySettings ? <LoaderCircle className="spin" size={16}/> : <Save size={16}/>}Save settings</button></div>
+          <p>Overlay Screens are dedicated visual lanes that connect LiveFlow Studio with OBS or TikTok LIVE Studio.</p>
+          <p>These visual effects are delivered to the selected screen:</p>
+          <div className="overlay-effect-list"><span>Display an Animation</span><span>Display an Image or GIF</span><span>Display a Local Video</span><span>Display a YouTube Video</span><span>Display a Viewer Alert</span></div>
+          <p>Audio, Minecraft, keystrokes, and other desktop integrations remain on this computer and never enter the visual queue.</p>
+          <p>Paste each permanent LiveFlow URL into your streaming software, then choose how many visual jobs that screen may hold.</p>
+          <div className="data-grid overlay-table"><table><thead><tr><th>Visual output</th><th>Permanent LiveFlow URL</th><th>Queue capacity</th><th>Connection state</th></tr></thead><tbody>{screens.map((screen) => <tr key={screen.id}><td>Screen {screen.id}</td><td><button className="url-button" disabled={!screen.url || loadingConfiguration} onClick={() => copyUrl(screen)} title="Copy URL" type="button">{overlayUrl(screen)} <Clipboard size={13}/></button></td><td><input aria-label={`Screen ${screen.id} queue length`} type="number" min="0" max="1000" step="1" value={screen.queueLimit} onChange={(e) => updateQueue(screen.id, Number(e.target.value))}/></td><td><span className={`screen-status ${screen.status}`}>{screenStatusLabel(screen)}</span></td></tr>)}</tbody></table></div>
         </section>
 
         {productionUI.timerRules && <section className="reference-section">
-          <h2>Timer</h2><p>You can execute your actions in adjustable time intervals.</p><p>The timer starts as soon as you are live.</p>
-          <div className="grid-toolbar"><button className="create-button" onClick={() => setTimers((old) => [...old, {id: crypto.randomUUID(), active: true, interval: 5, actionId: ''}])} type="button"><Plus size={20}/> Create new Timer</button></div>
-          <div className="data-grid timer-grid"><table><thead><tr><th/><th>Active</th><th>Interval (minutes)</th><th>Action to execute</th><th/></tr></thead><tbody>{timers.map((timer) => <tr key={timer.id}><td/><td><input aria-label="Timer active" type="checkbox" checked={timer.active} onChange={(e) => setTimers((old) => old.map((item) => item.id === timer.id ? {...item, active: e.target.checked} : item))}/></td><td><input aria-label="Timer interval" type="number" min="1" value={timer.interval} onChange={(e) => setTimers((old) => old.map((item) => item.id === timer.id ? {...item, interval: Number(e.target.value)} : item))}/></td><td><select value={timer.actionId} onChange={(e) => setTimers((old) => old.map((item) => item.id === timer.id ? {...item, actionId: e.target.value} : item))}><option value="">Select...</option>{actions.map((action) => <option key={action.id} value={action.id}>{action.name}</option>)}</select></td><td><button className="table-delete" aria-label="Delete timer" onClick={() => setTimers((old) => old.filter((item) => item.id !== timer.id))} type="button"><Trash2 size={15}/></button></td></tr>)}</tbody></table>{!timers.length && <div className="grid-empty small-empty">No Timers defined</div>}</div>
+          <h2>Timer</h2><p>Schedule an Action to repeat at a fixed interval while LiveFlow Studio is connected.</p><p>The schedule begins with the LIVE connection and stops when that room ends.</p>
+          <div className="grid-toolbar"><button className="create-button" onClick={() => setTimers((old) => [...old, {id: crypto.randomUUID(), active: true, interval: 5, actionId: ''}])} type="button"><Plus size={20}/> Add schedule</button></div>
+          <div className="data-grid timer-grid"><table><thead><tr><th/><th>Enabled</th><th>Repeat every (minutes)</th><th>Assigned Action</th><th/></tr></thead><tbody>{timers.map((timer) => <tr key={timer.id}><td/><td><input aria-label="Timer active" type="checkbox" checked={timer.active} onChange={(e) => setTimers((old) => old.map((item) => item.id === timer.id ? {...item, active: e.target.checked} : item))}/></td><td><input aria-label="Timer interval" type="number" min="1" value={timer.interval} onChange={(e) => setTimers((old) => old.map((item) => item.id === timer.id ? {...item, interval: Number(e.target.value)} : item))}/></td><td><select value={timer.actionId} onChange={(e) => setTimers((old) => old.map((item) => item.id === timer.id ? {...item, actionId: e.target.value} : item))}><option value="">Choose an Action...</option>{actions.map((action) => <option key={action.id} value={action.id}>{action.name}</option>)}</select></td><td><button className="table-delete" aria-label="Delete timer" onClick={() => setTimers((old) => old.filter((item) => item.id !== timer.id))} type="button"><Trash2 size={15}/></button></td></tr>)}</tbody></table>{!timers.length && <div className="grid-empty small-empty">No repeating schedules in this preset</div>}</div>
         </section>}
 
         <section className="reference-section simulator-section">
-          <h2>Event Simulator</h2><p>Simulated events use the same backend pipeline and active Event Rules as real TikTok events.</p>
-          <div className="simulator-row"><button disabled={!enabled || Boolean(simulating)} onClick={() => void simulate('follow', '', 'Follow')} type="button">Simulate Follow</button><button disabled={!enabled || Boolean(simulating)} onClick={() => void simulate('share', '', 'Share')} type="button">Simulate Share</button><button disabled={!enabled || Boolean(simulating)} onClick={() => void simulate('subscribe', '', 'Subscribe / Super Fan')} type="button">Simulate Subscribe / Super Fan</button><button disabled={!enabled || Boolean(simulating)} onClick={() => void simulate('likes', '15', '15 Likes')} type="button">Simulate 15 Likes</button></div>
+          <h2>Event Simulator</h2><p>Send a safe test signal through the same matcher and Action pipeline used by real TikTok activity.</p>
+          <div className="simulator-row"><button disabled={!enabled || Boolean(simulating)} onClick={() => void simulate('follow', '', 'Follow')} type="button">Test a follow</button><button disabled={!enabled || Boolean(simulating)} onClick={() => void simulate('share', '', 'Share')} type="button">Test a share</button><button disabled={!enabled || Boolean(simulating)} onClick={() => void simulate('subscribe', '', 'Subscribe / Super Fan')} type="button">Test a subscription</button><button disabled={!enabled || Boolean(simulating)} onClick={() => void simulate('likes', '15', '15 Likes')} type="button">Test 15 Likes</button></div>
           <div className="gift-row"><CatalogItemSelect ariaLabel="Select gift" value={gift} items={simulatorGifts} placeholder={catalogLoading ? 'Loading gifts from TikTok...' : 'Select gift...'} disabled={catalogLoading} onChange={setGift}/><button className="refresh-catalog-button" disabled={catalogLoading || Boolean(simulating)} onClick={() => void refreshSimulatorCatalog()} type="button"><RefreshCw className={catalogLoading ? 'spin' : ''} size={15}/> Refresh gifts</button><button disabled={!enabled || !gift || catalogLoading || Boolean(simulating)} onClick={() => {const selected = simulatorGifts.find((item) => item.id === gift); void simulate('gift-specific', gift, `${selected?.name || gift} Gift`);}} type="button">Simulate Gift</button></div>
           <div className={`simulator-catalog-status${catalogError ? ' error' : ''}`}>{catalogError || (simulatorGifts.length > 0 ? `${simulatorGifts.length} gifts loaded for @${simulatorCatalog.username || 'unknown'} (${simulatorCatalog.online ? 'LIVE' : 'offline catalog'}), sorted from the lowest diamond value.` : 'No gifts loaded. Save a valid TikTok username on Setup, then refresh.')}</div>
           {!enabled && <div className="simulator-catalog-status error">Enable Actions before running the simulator.</div>}
@@ -589,7 +589,7 @@ function ActionsEventsPage({auditEvents, executionItems, notify, tiktokCatalog}:
 
         <section className="reference-section audit-log-section">
           <div className="audit-log-heading">
-            <div><h2>Audit Log</h2><p>Latest TikTok data received by the app before Event Rules and Actions are processed.</p></div>
+            <div><h2>Audit Log</h2><p>Raw activity currently arriving from the connected TikTok room, before any rule is matched.</p></div>
             <span className="audit-memory-badge"><span/>Memory only · {auditEvents.length} / 15</span>
           </div>
           <div className="data-grid audit-grid">
@@ -608,12 +608,12 @@ function ActionsEventsPage({auditEvents, executionItems, notify, tiktokCatalog}:
             </table>
             {!auditEvents.length && <div className="grid-empty audit-empty">Waiting for new TikTok LIVE data...</div>}
           </div>
-          <p className="audit-retention-note">Only the latest 15 live events are held in memory. Audit data is never written to SQLite, Supabase, or local files.</p>
+          <p className="audit-retention-note">LiveFlow Studio keeps only 15 recent inputs in memory and never writes this activity history to SQLite, Supabase, or local files.</p>
         </section>
 
         <section className="reference-section execution-log-section">
           <div className="audit-log-heading">
-            <div><h2>Live Execution Log</h2><p>Latest Action jobs after Event Rules are matched and processed.</p></div>
+            <div><h2>Live Execution Log</h2><p>Recent jobs created after an incoming signal successfully matches an Event rule.</p></div>
             <span className="audit-memory-badge"><span/>Memory only · {executionItems.length} / 15</span>
           </div>
           <div className="data-grid execution-grid">
@@ -632,7 +632,7 @@ function ActionsEventsPage({auditEvents, executionItems, notify, tiktokCatalog}:
             </table>
             {!executionItems.length && <div className="grid-empty audit-empty">Waiting for an Event to trigger an Action...</div>}
           </div>
-          <p className="audit-retention-note">Only the latest 15 Action jobs are held in memory. Execution data is never written to SQLite, Supabase, or local files.</p>
+          <p className="audit-retention-note">Only 15 recent jobs remain visible in memory; LiveFlow Studio does not persist this execution history.</p>
         </section>
       </div>
 
@@ -646,7 +646,7 @@ function ActionsEventsPage({auditEvents, executionItems, notify, tiktokCatalog}:
       >
         <form className="preset-form" onSubmit={(event) => {event.preventDefault(); void savePreset();}}>
           <label><span>Preset name</span><input autoFocus maxLength={50} value={presetEditor.name} onChange={(event) => setPresetEditor({...presetEditor, name: event.target.value})} placeholder="Example: Minecraft Stream"/></label>
-          <p>Actions, Events, and their Enabled status are stored together in this preset.</p>
+          <p>A preset keeps its Actions, Events, and master Enabled switch in one independent workspace.</p>
         </form>
       </Modal>}
     </>

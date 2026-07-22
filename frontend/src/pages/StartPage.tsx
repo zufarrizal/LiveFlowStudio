@@ -110,10 +110,10 @@ export function StartPage({live, connecting, username, nickname, avatarUrl, auth
   const recentActivity = auditEvents.slice(0, 5);
   const recentExecutions = executionItems.slice(0, 3);
   const readiness = [
-    {label: 'Supabase account', detail: authorized ? 'Account authorized' : 'Authorization required', complete: authorized},
-    {label: 'TikTok identity', detail: username ? `Assigned to @${username}` : 'Set by Admin', complete: Boolean(username)},
-    {label: 'Action engine', detail: `${snapshot.actionCount} active Actions · ${snapshot.eventCount} active Events`, complete: snapshot.ready && snapshot.actionsEnabled},
-    {label: 'Overlay screens', detail: `${snapshot.overlayReady} of ${snapshot.overlayTotal} screens currently ready`, complete: snapshot.overlayReady > 0},
+    {label: 'Account gate', detail: authorized ? 'Admin authorization confirmed' : 'Authorization still required', complete: authorized},
+    {label: 'TikTok assignment', detail: username ? `Listening account: @${username}` : 'No account assigned yet', complete: Boolean(username)},
+    {label: 'Automation workspace', detail: `${snapshot.actionCount} enabled Actions · ${snapshot.eventCount} active Events`, complete: snapshot.ready && snapshot.actionsEnabled},
+    {label: 'Visual output', detail: `${snapshot.overlayReady} of ${snapshot.overlayTotal} screens can receive jobs`, complete: snapshot.overlayReady > 0},
   ];
   const readyCount = readiness.filter((item) => item.complete).length;
 
@@ -122,39 +122,39 @@ export function StartPage({live, connecting, username, nickname, avatarUrl, auth
       <header className="modern-page-intro">
         <span className="page-kicker">LIVE CONTROL</span>
         <h1>Start</h1>
-        <p>Everything you need before and during a TikTok LIVE session.</p>
-        <p>Check the engine, connect to the current room, and monitor incoming viewer activity.</p>
+        <p>Your control desk for turning a TikTok room into real-time game and stream reactions.</p>
+        <p>Confirm each connection path, enter the room, and watch activity move through LiveFlow Studio.</p>
       </header>
 
       <section className="start-hero modern-reveal">
         <div className="start-identity">
           <span className="start-avatar">{avatarUrl ? <img alt="TikTok profile" src={avatarUrl}/> : initials}</span>
-          <div><small>TIKTOK ACCOUNT</small><h2>{nickname || (username ? `@${username}` : 'Username not set')}</h2><p>{username ? `@${username}` : 'Open Setup to configure your account'}</p><span className={`start-live-state${live ? ' online' : ''}`}><FontAwesomeIcon icon={faCircle}/>{live ? 'Connected to LIVE' : 'Waiting for LIVE'}</span></div>
+          <div><small>TIKTOK ACCOUNT</small><h2>{nickname || (username ? `@${username}` : 'No account assigned')}</h2><p>{username ? `@${username}` : 'Admin assignment is required'}</p><span className={`start-live-state${live ? ' online' : ''}`}><FontAwesomeIcon icon={faCircle}/>{live ? 'Room link active' : 'No LIVE room connected'}</span></div>
         </div>
         <div className="start-hero-copy">
           <span><FontAwesomeIcon icon={faSatelliteDish}/></span>
-          <div><h3>{live ? 'Your LIVE session is active' : 'Ready when your stream starts'}</h3><p>{live ? 'Incoming TikTok events are being processed by the active preset.' : 'Connect manually or let Auto Connect attach when the assigned account starts streaming.'}</p></div>
+          <div><h3>{live ? 'LiveFlow is linked to the room' : 'Standing by for the next room'}</h3><p>{live ? 'Incoming activity now flows through the selected preset and its active rules.' : 'Connect on demand, or let room monitoring attach when the assigned account goes LIVE.'}</p></div>
         </div>
         <button className={`start-connect-button${live ? ' connected' : ''}`} disabled={connecting || !username} onClick={onLiveToggle} type="button"><FontAwesomeIcon icon={live ? faCircle : faLink}/>{connecting ? 'Connecting...' : live ? 'Disconnect LIVE' : 'Connect LIVE'}</button>
       </section>
 
       <section className="start-status-grid modern-reveal delay-one">
-        <article><span className="start-status-icon good"><FontAwesomeIcon icon={faDatabase}/></span><div><small>LOCAL DATABASE</small><strong>{loading ? 'Checking...' : snapshot.ready ? 'Ready' : 'Unavailable'}</strong><p>{snapshot.ready ? 'Configuration loaded' : 'Backend status unavailable'}</p></div></article>
+        <article><span className="start-status-icon good"><FontAwesomeIcon icon={faDatabase}/></span><div><small>LOCAL DATABASE</small><strong>{loading ? 'Checking...' : snapshot.ready ? 'Ready' : 'Unavailable'}</strong><p>{snapshot.ready ? 'Workspace data is available' : 'Local service did not respond'}</p></div></article>
         <article><span className={`start-status-icon${snapshot.actionsEnabled ? ' good' : ''}`}><FontAwesomeIcon icon={faBolt}/></span><div><small>ACTION ENGINE</small><strong>{snapshot.actionCount} active</strong><p>{snapshot.presetName}</p></div></article>
-        <article><span className="start-status-icon overlay"><FontAwesomeIcon icon={faLayerGroup}/></span><div><small>OVERLAY SCREENS</small><strong>{snapshot.overlayReady} ready</strong><p>{snapshot.overlayTotal} screens configured</p></div></article>
+        <article><span className="start-status-icon overlay"><FontAwesomeIcon icon={faLayerGroup}/></span><div><small>OVERLAY SCREENS</small><strong>{snapshot.overlayReady} ready</strong><p>{snapshot.overlayTotal} visual lanes available</p></div></article>
         <article><span className={`start-status-icon${live ? ' good' : ''}`}><FontAwesomeIcon icon={faSatelliteDish}/></span><div><small>LIVE SESSION</small><strong>{live ? 'Connected' : 'Offline'}</strong><p>{username ? `@${username}` : 'TikTok username not set'}</p></div></article>
       </section>
 
       <section className="start-columns modern-reveal delay-two">
         <article className="start-dashboard-card">
-          <div className="start-card-heading"><div><h2>Session activity</h2><p>Latest TikTok data received in memory.</p></div><span>15 maximum</span></div>
+          <div className="start-card-heading"><div><h2>Room activity</h2><p>A short, in-memory view of signals arriving from TikTok.</p></div><span>15 maximum</span></div>
           <div className="start-activity-list">
-            {recentActivity.length ? recentActivity.map((event, index) => <div key={`${event.providerMessageId}-${event.receivedAt}-${index}`}><span className={`activity-icon activity-${event.trigger}`}><FontAwesomeIcon icon={activityIcon(event)}/></span><div><strong>{activityTitle(event)}</strong><small>@{event.user?.uniqueId || 'viewer'} · {event.trigger.replace('-', ' ')}</small></div><time>{formatTime(event.receivedAt)}</time></div>) : <div className="start-empty"><FontAwesomeIcon icon={faPlay}/><span><strong>No activity yet</strong><small>Events will appear after TikTok LIVE connects.</small></span></div>}
+            {recentActivity.length ? recentActivity.map((event, index) => <div key={`${event.providerMessageId}-${event.receivedAt}-${index}`}><span className={`activity-icon activity-${event.trigger}`}><FontAwesomeIcon icon={activityIcon(event)}/></span><div><strong>{activityTitle(event)}</strong><small>@{event.user?.uniqueId || 'viewer'} · {event.trigger.replace('-', ' ')}</small></div><time>{formatTime(event.receivedAt)}</time></div>) : <div className="start-empty"><FontAwesomeIcon icon={faPlay}/><span><strong>The room is quiet</strong><small>Incoming viewer activity will fill this panel after a LIVE connection is established.</small></span></div>}
           </div>
         </article>
 
         <article className="start-dashboard-card readiness-card">
-          <div className="start-card-heading"><div><h2>Setup readiness</h2><p>Core components for this session.</p></div><strong className="readiness-score">{readyCount}/{readiness.length}</strong></div>
+          <div className="start-card-heading"><div><h2>Connection readiness</h2><p>The four paths LiveFlow Studio checks before running a complete interaction.</p></div><strong className="readiness-score">{readyCount}/{readiness.length}</strong></div>
           <ul>{readiness.map((item) => <li className={item.complete ? 'complete' : ''} key={item.label}><FontAwesomeIcon icon={item.complete ? faCheckCircle : faCircle}/><span><strong>{item.label}</strong><small>{item.detail}</small></span></li>)}</ul>
           {recentExecutions.length > 0 && <div className="start-last-action"><span>LAST ACTION</span><strong>{recentExecutions[0].actionName}</strong><small>{recentExecutions[0].status} · {recentExecutions[0].target || 'Local engine'}</small></div>}
         </article>

@@ -295,23 +295,23 @@ func actionEffectTargetLabel(job domain.ExecutionJob, effect domain.EffectType) 
 func actionEffectLabel(effect domain.EffectType) string {
 	switch effect {
 	case domain.EffectAnimation:
-		return "Show Animation"
+		return "Display an Animation"
 	case domain.EffectPicture:
-		return "Show Picture / GIF"
+		return "Display an Image or GIF"
 	case domain.EffectAudio:
-		return "Play Audio"
+		return "Play a Local Sound"
 	case domain.EffectVideo:
-		return "Play Video File"
+		return "Display a Local Video"
 	case domain.EffectYouTube:
-		return "Play YouTube Video"
+		return "Display a YouTube Video"
 	case domain.EffectAlert:
-		return "Show Alert"
+		return "Display a Viewer Alert"
 	case domain.EffectMinecraft:
-		return "Minecraft Command"
+		return "Run Minecraft Commands"
 	case domain.EffectKeystroke:
-		return "Simulate Keystrokes"
+		return "Press Keyboard Shortcuts"
 	case domain.EffectGoal:
-		return "Control Custom Goal"
+		return "Adjust a Custom Goal"
 	default:
 		return string(effect)
 	}

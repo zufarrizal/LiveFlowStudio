@@ -23,27 +23,27 @@ export const defaultAlertText = 'Thanks for {giftname}!';
 export const defaultAlertColor = '#dfdfdf';
 
 export const actionEffectDefinitions: ActionEffectDefinition[] = [
-  {id: 'animation', label: 'Show Animation'},
-  {id: 'picture', label: 'Show Picture / GIF', validate: (settings) => settings.pictureSourcePath || settings.pictureAsset ? [] : ['picture-source-required']},
-  {id: 'audio', label: 'Play Audio', validate: (settings) => settings.audioSourceURL || settings.audioAsset ? [] : ['audio-source-required']},
-  {id: 'video', label: 'Play Video File', validate: (settings) => settings.videoSourcePath || settings.videoAsset ? [] : ['video-source-required']},
-  {id: 'youtube', label: 'Play YouTube Video'},
+  {id: 'animation', label: 'Display an Animation'},
+  {id: 'picture', label: 'Display an Image or GIF', validate: (settings) => settings.pictureSourcePath || settings.pictureAsset ? [] : ['picture-source-required']},
+  {id: 'audio', label: 'Play a Local Sound', validate: (settings) => settings.audioSourceURL || settings.audioAsset ? [] : ['audio-source-required']},
+  {id: 'video', label: 'Display a Local Video', validate: (settings) => settings.videoSourcePath || settings.videoAsset ? [] : ['video-source-required']},
+  {id: 'youtube', label: 'Display a YouTube Video'},
   {
     id: 'alert',
-    label: 'Show Alert (User + Text)',
+    label: 'Display a Viewer Alert',
     defaults: {alertText: defaultAlertText, alertColor: defaultAlertColor},
     validate: (settings) => String(settings.alertText ?? defaultAlertText).trim() ? [] : ['alert-text-required'],
     normalizeSettings: (settings) => ({...settings, alertText: String(settings.alertText ?? defaultAlertText).trim(), alertColor: String(settings.alertColor ?? defaultAlertColor)}),
   },
-  {id: 'tts', label: 'Read Text (TTS)'},
-  {id: 'chatbot', label: 'Send Chatbot Message'},
-  {id: 'obs-scene', label: 'Switch OBS Scene'},
-  {id: 'obs-source', label: 'Activate OBS Source'},
-  {id: 'webhook', label: 'Trigger WebHook'},
-  {id: 'minecraft', label: 'Exec Minecraft Command'},
+  {id: 'tts', label: 'Speak Text Aloud'},
+  {id: 'chatbot', label: 'Post a Chatbot Message'},
+  {id: 'obs-scene', label: 'Change the OBS Scene'},
+  {id: 'obs-source', label: 'Enable an OBS Source'},
+  {id: 'webhook', label: 'Send a Webhook Request'},
+  {id: 'minecraft', label: 'Run Minecraft Commands'},
   {
     id: 'keystroke',
-    label: 'Simulate Keystrokes',
+    label: 'Press Keyboard Shortcuts',
     validate: (settings) => {
       const errors: ActionEffectValidationCode[] = [];
       const holdMs = Number(settings.keystrokeHoldMs ?? 50);
@@ -54,11 +54,11 @@ export const actionEffectDefinitions: ActionEffectDefinition[] = [
       return errors;
     },
   },
-  {id: 'third-party', label: 'Third-Party Action'},
-  {id: 'goal', label: 'Control Custom Goal'},
-  {id: 'voicemod', label: 'Set Voicemod Voice'},
-  {id: 'streamerbot', label: 'Streamer.bot Action'},
-  {id: 'timer-control', label: 'Control Timer'},
+  {id: 'third-party', label: 'Run an External Action'},
+  {id: 'goal', label: 'Adjust a Custom Goal'},
+  {id: 'voicemod', label: 'Change the Voicemod Voice'},
+  {id: 'streamerbot', label: 'Run a Streamer.bot Action'},
+  {id: 'timer-control', label: 'Change a Timer'},
 ];
 
 const definitionByID = new Map(actionEffectDefinitions.map((definition) => [definition.id, definition]));

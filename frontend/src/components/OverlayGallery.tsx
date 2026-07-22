@@ -19,10 +19,10 @@ type WidgetDefinition = {
 };
 
 const widgets: WidgetDefinition[] = [
-  {kind: 'gift-feed', title: 'Gift Feed', description: 'Lists the latest gifts received during the current TikTok LIVE session.', note: 'Reduce the Browser Source width to bring the username and gift image closer together.'},
-  {kind: 'chat', title: 'Chat', description: 'Displays chat messages from your TikTok LIVE stream.', note: 'A Browser Source width of around 400 pixels works well for a compact chat panel.'},
-  {kind: 'top-gifter', title: 'Top Gifter', description: 'Ranks viewers by the number of coins they have spent in the current stream.', note: 'The ranking resets automatically when a new LIVE session starts.'},
-  {kind: 'top-liker', title: 'Top Liker', description: 'Ranks viewers by the number of Likes they have sent in the current stream.', note: 'Like totals are accumulated per viewer for the active LIVE session.'},
+  {kind: 'gift-feed', title: 'Gift Feed', description: 'Keeps recent gifts on screen with the sender, item, quantity, and coin value.', note: 'A narrow Browser Source produces a tighter sender-and-gift layout.'},
+  {kind: 'chat', title: 'Chat', description: 'Streams recent viewer comments into a clean browser-source panel.', note: 'Start near 400 pixels wide, then resize the source to match your scene.'},
+  {kind: 'top-gifter', title: 'Top Gifter', description: 'Builds a room leaderboard from the coins contributed by each viewer.', note: 'A fresh LIVE room begins with a fresh ranking.'},
+  {kind: 'top-liker', title: 'Top Liker', description: 'Highlights the viewers contributing the most Likes in the active room.', note: 'Each viewer’s Like activity is combined for the current room only.'},
 ];
 
 const defaultSettings = (kind: OverlayWidgetKind): WidgetSettings => ({kind, active: true, textColor: '#ffffff', backgroundColor: 'rgba(15, 18, 24, 0.82)', accentColor: '#e33b6b', maxItems: 8, url: ''});
@@ -109,11 +109,11 @@ export function OverlayGallery({goalURL, onNotify}: {goalURL: string; onNotify: 
   return <>
     <section className="overlay-gallery-intro">
       <h1>Overlay Gallery</h1>
-      <p>Copy an individual widget URL into an OBS Browser Source or TikTok LIVE Studio Link Source.</p>
-      <p>The local cards mirror real LIVE data from memory, while each public widget receives the same transient updates through Cloudflare.</p>
+      <p>Give each stream element its own permanent LiveFlow URL, ready for an OBS Browser Source or TikTok LIVE Studio Link Source.</p>
+      <p>The preview and public widget share the same short-lived room snapshot; neither one stores a history of viewer activity.</p>
     </section>
     {loading && <div className="goals-loading"><LoaderCircle className="spin" size={18}/> Loading Overlay Gallery...</div>}
-    {!loading && !goalURL && !settings.chat.url && <div className="goals-warning">Save an allowed TikTok username on Setup to generate public widget URLs.</div>}
+    {!loading && !goalURL && !settings.chat.url && <div className="goals-warning">An authorized TikTok assignment is required before LiveFlow Studio can create Widget URLs.</div>}
     <div className="overlay-widget-grid">
       {widgets.map((widget) => {
         const current = settings[widget.kind];
@@ -139,17 +139,17 @@ function ProfileAvatar({entry}: {entry: OverlayWidgetEntry}) {
 }
 
 function emptyWidgetMessage(kind: OverlayWidgetKind): string {
-  if (kind === 'chat') return 'Waiting for real chat messages...';
-  if (kind === 'gift-feed') return 'Waiting for real gifts...';
-  if (kind === 'top-gifter') return 'Waiting for real gifters...';
-  return 'Waiting for real likes...';
+  if (kind === 'chat') return 'New room comments will appear here.';
+  if (kind === 'gift-feed') return 'The next received gift will start this feed.';
+  if (kind === 'top-gifter') return 'The ranking begins when a viewer sends a gift.';
+  return 'The ranking begins when viewer Likes arrive.';
 }
 
 function RealtimeWidgetPreview({kind, settings, state}: {kind: OverlayWidgetKind; settings: WidgetSettings; state: OverlayWidgetState}) {
   const style = {'--gallery-text': settings.textColor, '--gallery-background': settings.backgroundColor, '--gallery-accent': settings.accentColor} as CSSProperties;
   const entries = (state?.entries || []).slice(0, settings.maxItems);
   return <div className={`overlay-widget-preview preview-${kind}`} style={style}>
-    {!settings.active && <div className="overlay-widget-empty">Widget is non-active.</div>}
+    {!settings.active && <div className="overlay-widget-empty">This widget is currently turned off.</div>}
     {settings.active && entries.length === 0 && <div className="overlay-widget-empty">{emptyWidgetMessage(kind)}</div>}
     {settings.active && entries.map((entry, index) => <div className="overlay-widget-preview-row" key={`${entry.id}-${index}`}>
       {(kind === 'top-gifter' || kind === 'top-liker') && <b className="preview-rank">{index + 1}</b>}
@@ -168,7 +168,7 @@ function WidgetCustomizeModal({kind, settings, state, saving, onClose, onSave}: 
   const definition = widgets.find((widget) => widget.kind === kind)!;
   const patch = <K extends keyof WidgetSettings>(key: K, next: WidgetSettings[K]) => setValue((current) => ({...current, [key]: next}));
   const dirty = JSON.stringify(value) !== JSON.stringify(settings);
-  return <Modal className="widget-customize-modal" title={`${definition.title} Overlay Settings`} onClose={onClose} footer={<OverlayModalFooter dirty={dirty} saving={saving} saveLabel="Save settings" onCancel={onClose} onSave={() => void onSave(value)}/>}>
+  return <Modal className="widget-customize-modal" title={`${definition.title} Display Design`} onClose={onClose} footer={<OverlayModalFooter dirty={dirty} saving={saving} saveLabel="Save settings" onCancel={onClose} onSave={() => void onSave(value)}/>}>
     <div className="widget-customize-form">
       <OverlayColorField label="Text color" value={value.textColor} onChange={(next) => patch('textColor', next)}/>
       <OverlayColorField label="Accent color" value={value.accentColor} onChange={(next) => patch('accentColor', next)}/>

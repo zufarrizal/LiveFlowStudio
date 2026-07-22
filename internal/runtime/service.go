@@ -2687,7 +2687,7 @@ func (s *Service) executeSingleEffect(ctx context.Context, job domain.ExecutionJ
 			value := settingInt64(job.Settings, "goalValue", 1)
 			event := domain.NormalizedEvent{ReceivedAt: time.Now().UTC(), User: domain.UserContext{UniqueID: job.Context["username"], Nickname: job.Context["nickname"]}}
 			if _, _, err := s.adjustGoal(ctx, domain.GoalAdjustment{Metric: metric, Operation: operation, Value: value}, event); err != nil {
-				return fmt.Errorf("control custom goal: %w", err)
+				return fmt.Errorf("adjust custom goal: %w", err)
 			}
 		}
 	}

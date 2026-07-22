@@ -17,27 +17,27 @@ export type TriggerDefinition = {
 };
 
 export const audienceDefinitions: AudienceDefinition[] = [
-  {id: 'everyone', label: 'Everyone'},
-  {id: 'follower', label: 'Any Follower'},
-  {id: 'subscriber', label: 'Any Subscriber'},
-  {id: 'moderator', label: 'Any Moderator'},
-  {id: 'top-gifter', label: 'Top Gifter'},
-  {id: 'specific-user', label: 'A specific User'},
+  {id: 'everyone', label: 'Any viewer'},
+  {id: 'follower', label: 'Followers'},
+  {id: 'subscriber', label: 'Subscribers'},
+  {id: 'moderator', label: 'Moderators'},
+  {id: 'top-gifter', label: 'Current top gifters'},
+  {id: 'specific-user', label: 'One TikTok account'},
 ];
 
 export const triggerDefinitions: TriggerDefinition[] = [
-  {id: 'join', label: 'Join', editorLabel: 'Join', icon: faRightToBracket},
-  {id: 'first-activity', label: 'First user activity', editorLabel: 'First user activity', icon: faBolt},
-  {id: 'share', label: 'Share', editorLabel: 'Share', icon: faShareNodes},
-  {id: 'follow', label: 'Follow', editorLabel: 'Follow', icon: faUserPlus},
-  {id: 'subscribe', label: 'Subscribe', editorLabel: 'Subscribe', icon: faStar},
-  {id: 'likes', label: 'Sending likes (taps)', editorLabel: 'Sending likes (taps)', icon: faHeart},
-  {id: 'chat', label: 'Chat (any comment)', editorLabel: 'Chat (any comment)', icon: faCommentDots},
-  {id: 'command', label: 'Commenting a command', editorLabel: 'Commenting a command', icon: faTerminal},
-  {id: 'gift-minimum', label: 'Gift with min. coins value', editorLabel: 'Sending a gift with min. coins value'},
-  {id: 'gift-specific', label: 'Specific gift', editorLabel: 'Sending a specific gift'},
-  {id: 'subscriber-emote', label: 'Subscriber emote', editorLabel: 'Sending a subscriber emote'},
-  {id: 'fan-sticker', label: 'Fan club sticker', editorLabel: 'Sending a fan club sticker'},
+  {id: 'join', label: 'Viewer entered', editorLabel: 'A viewer enters the LIVE', icon: faRightToBracket},
+  {id: 'first-activity', label: 'First activity', editorLabel: 'A viewer becomes active for the first time', icon: faBolt},
+  {id: 'share', label: 'LIVE shared', editorLabel: 'A viewer shares the LIVE', icon: faShareNodes},
+  {id: 'follow', label: 'New follower', editorLabel: 'A viewer follows the account', icon: faUserPlus},
+  {id: 'subscribe', label: 'New subscriber', editorLabel: 'A viewer subscribes', icon: faStar},
+  {id: 'likes', label: 'Like threshold', editorLabel: 'A Like threshold is reached', icon: faHeart},
+  {id: 'chat', label: 'Chat message', editorLabel: 'Any chat message arrives', icon: faCommentDots},
+  {id: 'command', label: 'Chat command', editorLabel: 'A configured chat command arrives', icon: faTerminal},
+  {id: 'gift-minimum', label: 'Minimum-value gift', editorLabel: 'A gift meets the minimum coin value'},
+  {id: 'gift-specific', label: 'Selected gift', editorLabel: 'A selected gift is received'},
+  {id: 'subscriber-emote', label: 'Subscriber emote', editorLabel: 'A subscriber emote is received'},
+  {id: 'fan-sticker', label: 'Fan-club sticker', editorLabel: 'A fan-club sticker is received'},
 ];
 
 export const audienceLabels = Object.fromEntries(

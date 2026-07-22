@@ -185,9 +185,9 @@ export function GoalsPage({notify, onLocationChange}: {notify: (title: string, d
       {activeCategory === 'gallery' ? <OverlayGallery goalURL={goals[0]?.url ?? ''} onNotify={notify}/> : <>
       <section className="goals-intro">
         <div className="goals-intro-heading"><h1>Goal Overlays</h1></div>
-        <p>Define Like, Share, Follow, Viewer, Coin, Subscriber, and Custom Goals as public progress indicators.</p>
-        <p>Copy a Cloudflare URL into OBS Browser Source or TikTok LIVE Studio. Goal values stay in local SQLite; only transient snapshots are sent through the Cloudflare WebSocket.</p>
-        {!loading && goals.length > 0 && !goals[0].url && <div className="goals-warning">Save an allowed TikTok username on Setup to generate public goal URLs.</div>}
+        <p>Build on-stream milestones for Likes, Shares, Follows, viewers, coins, subscribers, or your own custom counter.</p>
+        <p>LiveFlow Studio tracks room progress locally and sends only the latest display snapshot to each permanent Cloudflare URL.</p>
+        {!loading && goals.length > 0 && !goals[0].url && <div className="goals-warning">An authorized TikTok assignment is required before LiveFlow Studio can create public Goal URLs.</div>}
       </section>
 
       {loading ? <div className="goals-loading"><LoaderCircle className="spin" size={20}/> Loading Goal Overlays...</div> : builtInGoals.map((goal) => (
@@ -196,11 +196,11 @@ export function GoalsPage({notify, onLocationChange}: {notify: (title: string, d
 
       {!loading && <section className="custom-goals-heading">
         <h2>Custom Goals</h2>
-        <p>Custom Goals can be changed manually here or controlled through the <strong>Control Custom Goal</strong> effect in Actions & Events.</p>
+        <p>Adjust these flexible counters by hand or let the <strong>Adjust a Custom Goal</strong> effect update them during a LIVE session.</p>
         <div className="goal-general-settings">
-          <h3>Settings</h3>
-          <label><input type="checkbox" checked={settings.resetCustomOnConnect} onChange={(event) => setSettings((current) => ({...current, resetCustomOnConnect: event.target.checked}))}/> Reset Custom Goals when starting a new stream</label>
-          <label><input type="checkbox" checked={settings.pollMode} onChange={(event) => setSettings((current) => ({...current, pollMode: event.target.checked}))}/> Reset all Custom Goals when one goal has been reached (Poll Mode)</label>
+          <h3>Room behavior</h3>
+          <label><input type="checkbox" checked={settings.resetCustomOnConnect} onChange={(event) => setSettings((current) => ({...current, resetCustomOnConnect: event.target.checked}))}/> Start each new LIVE room from the saved initial values</label>
+          <label><input type="checkbox" checked={settings.pollMode} onChange={(event) => setSettings((current) => ({...current, pollMode: event.target.checked}))}/> When one custom goal completes, return every custom goal to its initial value</label>
           <button className="goal-save-button" disabled={!settingsDirty || saving === 'settings'} onClick={() => void saveSettings()} type="button">{saving === 'settings' ? <LoaderCircle className="spin" size={15}/> : <Save size={15}/>} Save settings</button>
         </div>
       </section>}
@@ -234,13 +234,13 @@ function GoalCard({goal, actions, dirty, saving, onChange, onCopy, onCustomize, 
   return <section className="goal-card" id={`goal-${goal.metric}`}>
     <div className="goal-card-title">
       <OverlayCardHeading title={goal.label} active={goal.active} saving={busy} saveDisabled={!dirty || !goal.title.trim()} className="goal-card-heading" onActiveChange={(active) => onChange({active})} onSave={onSave}/>
-      {customControl && <div className="goal-manual-control"><label>Change Value:<input disabled={!goal.active} type="number" min="0" value={customControl.value} onChange={(event) => customControl.onValue(Number(event.target.value))}/></label><button disabled={!goal.active || saving === `adjust-${goal.metric}`} onClick={customControl.onSet} type="button">Set</button></div>}
+      {customControl && <div className="goal-manual-control"><label>Manual progress:<input disabled={!goal.active} type="number" min="0" value={customControl.value} onChange={(event) => customControl.onValue(Number(event.target.value))}/></label><button disabled={!goal.active || saving === `adjust-${goal.metric}`} onClick={customControl.onSet} type="button">Apply</button></div>}
     </div>
-    <div className="goal-config-grid goal-config-header"><span>Initial Goal:</span><span>Title:</span><span>When reached:</span><span>Action on reaching:</span></div>
+    <div className="goal-config-grid goal-config-header"><span>Starting target:</span><span>Overlay label:</span><span>After completion:</span><span>Completion Action:</span></div>
     <div className="goal-config-grid">
       <input aria-label={`${goal.label} initial target`} type="number" min="1" value={goal.initialTarget} onChange={(event) => onChange({initialTarget: Math.max(1, Number(event.target.value))})}/>
       <input aria-label={`${goal.label} title`} maxLength={100} value={goal.title} onChange={(event) => onChange({title: event.target.value})}/>
-      <div className="goal-reached-control"><select value={goal.whenReached} onChange={(event) => onChange({whenReached: event.target.value as GoalOverlay['whenReached']})}><option value="keep">Keep Goal unchanged</option><option value="increase">Increase Goal</option><option value="double">Double Goal</option><option value="hide">Hide</option></select>{goal.whenReached === 'increase' && <input aria-label={`${goal.label} increase amount`} type="number" min="1" value={goal.increaseBy} onChange={(event) => onChange({increaseBy: Math.max(1, Number(event.target.value))})}/>}</div>
+      <div className="goal-reached-control"><select value={goal.whenReached} onChange={(event) => onChange({whenReached: event.target.value as GoalOverlay['whenReached']})}><option value="keep">Leave the target as-is</option><option value="increase">Raise the target by</option><option value="double">Multiply the target by two</option><option value="hide">Hide the overlay</option></select>{goal.whenReached === 'increase' && <input aria-label={`${goal.label} increase amount`} type="number" min="1" value={goal.increaseBy} onChange={(event) => onChange({increaseBy: Math.max(1, Number(event.target.value))})}/>}</div>
       <select value={goal.actionId} onChange={(event) => onChange({actionId: event.target.value})}><option value="">Select...</option>{actions.filter((action) => action.enabled).map((action) => <option key={action.id} value={action.id}>{action.name}</option>)}</select>
     </div>
     <OverlayURLControls className="goal-url-row" url={goal.url} active={goal.active} testing={saving === `test-${goal.metric}`} onCopy={onCopy} onTest={onTest} onCustomize={onCustomize}/>
@@ -268,10 +268,10 @@ function GoalCustomizeModal({goal, saving, onClose, onSave}: {goal: GoalOverlay;
   const update = <K extends keyof GoalAppearance>(key: K, value: GoalAppearance[K]) => setAppearance((current) => ({...current, [key]: value}));
   const dirty = JSON.stringify(appearance) !== JSON.stringify(goal.appearance);
   const footer = <OverlayModalFooter dirty={dirty} saving={saving} saveLabel="Save appearance" onCancel={onClose} onSave={() => void onSave(appearance)}/>;
-  return <Modal title={`${goal.label} Overlay Settings`} onClose={onClose} footer={footer} className="goal-customize-modal"><div className="goal-customize-form">
-    <OverlayColorField label="Color Background" value={appearance.backgroundColor} pickerFallback="#178bbd" spanClassName="goal-color-field" onChange={(value) => update('backgroundColor', value)}/><OverlayColorField label="Percentage Color" value={appearance.percentageColor} pickerFallback="#178bbd" spanClassName="goal-color-field" onChange={(value) => update('percentageColor', value)}/><OverlayColorField label="Progress Color" value={appearance.progressColor} pickerFallback="#178bbd" spanClassName="goal-color-field" onChange={(value) => update('progressColor', value)}/><OverlayColorField label="Remaining Color" value={appearance.remainingColor} pickerFallback="#178bbd" spanClassName="goal-color-field" onChange={(value) => update('remainingColor', value)}/>
-    <label className="goal-custom-check"><span>Show Title</span><input type="checkbox" checked={appearance.showTitle} onChange={(event) => update('showTitle', event.target.checked)}/></label>
-    <label className="goal-custom-check"><span>Parallelogram Shape</span><input type="checkbox" checked={appearance.parallelogram} onChange={(event) => update('parallelogram', event.target.checked)}/></label>
+  return <Modal title={`${goal.label} Display Design`} onClose={onClose} footer={footer} className="goal-customize-modal"><div className="goal-customize-form">
+    <OverlayColorField label="Background color" value={appearance.backgroundColor} pickerFallback="#178bbd" spanClassName="goal-color-field" onChange={(value) => update('backgroundColor', value)}/><OverlayColorField label="Percentage text color" value={appearance.percentageColor} pickerFallback="#178bbd" spanClassName="goal-color-field" onChange={(value) => update('percentageColor', value)}/><OverlayColorField label="Filled progress color" value={appearance.progressColor} pickerFallback="#178bbd" spanClassName="goal-color-field" onChange={(value) => update('progressColor', value)}/><OverlayColorField label="Unfilled track color" value={appearance.remainingColor} pickerFallback="#178bbd" spanClassName="goal-color-field" onChange={(value) => update('remainingColor', value)}/>
+    <label className="goal-custom-check"><span>Display the overlay title</span><input type="checkbox" checked={appearance.showTitle} onChange={(event) => update('showTitle', event.target.checked)}/></label>
+    <label className="goal-custom-check"><span>Use a slanted progress bar</span><input type="checkbox" checked={appearance.parallelogram} onChange={(event) => update('parallelogram', event.target.checked)}/></label>
     <GoalPreview goal={{...goal, appearance}}/>
   </div></Modal>;
 }

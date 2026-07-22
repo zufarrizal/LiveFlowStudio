@@ -24,7 +24,7 @@ export function AlertEffectConfig({settings, onSettingChange, showGlobalSettings
   return <div className="conditional-config">
     <label>Alert Text<input value={String(settings.alertText ?? defaultAlertText)} onChange={(event) => onSettingChange('alertText', event.target.value)}/></label>
     <label>Text Color<input type="color" value={String(settings.alertColor ?? defaultAlertColor)} onChange={(event) => onSettingChange('alertColor', event.target.value)}/></label>
-    {showGlobalSettings && <button className="field-button" type="button">Global Overlay Settings</button>}
+    {showGlobalSettings && <button className="field-button" type="button">Shared display settings</button>}
   </div>;
 }
 
