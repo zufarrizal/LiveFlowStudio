@@ -6,6 +6,9 @@ Perubahan penting LiveFlow Studio dicatat di file ini. Repository bersifat priva
 
 ### Added
 
+- Bounded Action dispatcher dan Live Execution Log untuk 15 job terbaru, termasuk lifecycle job serta hasil setiap efek.
+- Klasifikasi error configuration, temporary, permanent, dan cancelled pada eksekusi Action.
+- Automated test end-to-end untuk alur Event Simulator, Event Rule, dispatcher, Goal effect, dan execution lifecycle.
 - Overlay Gallery dengan Gift Feed, Chat, Top Gifter, dan Top Liker realtime.
 - Setting widget per akun untuk warna, background, accent, jumlah item, status aktif, URL permanen, preview lokal, dan test Cloudflare.
 - Durable Object route dan WebSocket subscriber khusus Widget.
@@ -14,6 +17,9 @@ Perubahan penting LiveFlow Studio dicatat di file ini. Repository bersifat priva
 
 ### Changed
 
+- Action target yang sama tetap berurutan, sedangkan target berbeda dapat berjalan paralel tanpa menahan penerimaan event TikTok.
+- Kegagalan satu efek tidak menghentikan efek lain dalam Action yang sama. Hanya pengiriman overlay Cloudflare yang di-retry maksimal tiga kali karena job visual dideduplikasi berdasarkan ID.
+- Context sesi diteruskan sampai pengiriman overlay sehingga retry berhenti saat room LIVE berubah.
 - Navigasi Overlays produksi kini hanya menampilkan Overlay Gallery dan Goal Overlays; setiap kategori memiliki daftar item yang langsung menuju widget atau Goal terkait.
 - Tombol Save pada setiap Goal Overlay mengikuti pola Overlay Gallery: posisi, warna, ukuran, dan status nonaktif tetap konsisten serta hanya aktif ketika konfigurasi berubah.
 - Notifikasi Setup, koneksi TikTok LIVE, Actions & Events, Overlay Gallery, dan Goal Overlays menggunakan toast global yang konsisten dan otomatis hilang setelah 3 detik.
@@ -25,5 +31,6 @@ Perubahan penting LiveFlow Studio dicatat di file ini. Repository bersifat priva
 
 ### Security
 
+- Raw event dan execution history hanya berada di memori dan tidak disimpan ke SQLite maupun Supabase.
 - Export tidak membawa TikTok username, public overlay URL, password integrasi, atau sesi login akun asal.
 - Action Minecraft dan keystroke hasil import tetap nonaktif sampai ditinjau pengguna tujuan.

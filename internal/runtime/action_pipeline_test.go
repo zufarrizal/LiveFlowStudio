@@ -1,0 +1,110 @@
+package runtime
+
+import (
+	"context"
+	"testing"
+	"time"
+
+	"LiveFlowStudio/internal/domain"
+)
+
+func TestSimulatedEventRunsCompleteActionPipeline(t *testing.T) {
+	service := newAuthorizedTestService(t, nil, nil)
+	ctx := context.Background()
+	before := goalCurrentValue(t, service, domain.GoalCustom1)
+
+	action, err := service.SaveAction(ctx, domain.Action{
+		Name:     "Simulator Goal Action",
+		Enabled:  true,
+		Effects:  []domain.EffectType{domain.EffectGoal},
+		Screen:   1,
+		Duration: 1,
+		Volume:   100,
+		EffectSettings: map[string]interface{}{
+			"goalMetric":    string(domain.GoalCustom1),
+			"goalOperation": "add",
+			"goalValue":     float64(2),
+		},
+	})
+	if err != nil {
+		t.Fatal(err)
+	}
+	if _, err := service.SaveEventRule(ctx, domain.EventRule{
+		Active: true, Audience: domain.AudienceEveryone, Trigger: domain.TriggerFollow, AllActionIDs: []string{action.ID},
+	}); err != nil {
+		t.Fatal(err)
+	}
+
+	jobs := make(chan domain.ActionExecutionItem, 4)
+	effects := make(chan domain.ActionEffectExecutionItem, 3)
+	audits := make(chan domain.NormalizedEvent, 1)
+	service.emit = func(topic string, value interface{}) {
+		switch topic {
+		case "action.execution":
+			if item, ok := value.(domain.ActionExecutionItem); ok {
+				jobs <- item
+			}
+		case "action.effect.execution":
+			if item, ok := value.(domain.ActionEffectExecutionItem); ok {
+				effects <- item
+			}
+		case "tiktok.audit":
+			if item, ok := value.(domain.NormalizedEvent); ok {
+				audits <- item
+			}
+		}
+	}
+
+	if err := service.Simulate(domain.TriggerFollow, ""); err != nil {
+		t.Fatal(err)
+	}
+	jobID := ""
+	for _, want := range []domain.ActionExecutionStatus{domain.ActionExecutionQueued, domain.ActionExecutionRunning, domain.ActionExecutionSuccess} {
+		select {
+		case item := <-jobs:
+			if item.ActionID != action.ID || item.Status != want {
+				t.Fatalf("job update=%+v, want action=%q status=%q", item, action.ID, want)
+			}
+			if jobID == "" {
+				jobID = item.JobID
+			} else if item.JobID != jobID {
+				t.Fatalf("job lifecycle changed ID from %q to %q", jobID, item.JobID)
+			}
+		case <-time.After(2 * time.Second):
+			t.Fatalf("timed out waiting for job status %q", want)
+		}
+	}
+	for _, want := range []domain.ActionExecutionStatus{domain.ActionExecutionRunning, domain.ActionExecutionSuccess} {
+		select {
+		case item := <-effects:
+			if item.JobID != jobID || item.Effect != domain.EffectGoal || item.Status != want {
+				t.Fatalf("effect update=%+v, want job=%q status=%q", item, jobID, want)
+			}
+		case <-time.After(2 * time.Second):
+			t.Fatalf("timed out waiting for Goal effect status %q", want)
+		}
+	}
+	if got := goalCurrentValue(t, service, domain.GoalCustom1); got != before+2 {
+		t.Fatalf("custom Goal current=%d, want %d", got, before+2)
+	}
+	select {
+	case event := <-audits:
+		t.Fatalf("simulated event leaked into raw TikTok Audit Log: %+v", event)
+	case <-time.After(50 * time.Millisecond):
+	}
+}
+
+func goalCurrentValue(t *testing.T, service *Service, metric domain.GoalMetric) int64 {
+	t.Helper()
+	goals, err := service.ListGoals(context.Background())
+	if err != nil {
+		t.Fatal(err)
+	}
+	for _, goal := range goals {
+		if goal.Metric == metric {
+			return goal.Current
+		}
+	}
+	t.Fatalf("Goal %q was not found", metric)
+	return 0
+}

@@ -8,6 +8,9 @@
 - Pastikan tidak ada `service_role`, database password, cookie TikTok, atau credential test di source.
 - Jalankan seluruh test pada Windows 10/11 x64.
 - Uji Connect TikTok LIVE, gift combo, Event Simulator, OBS, Streamer.bot, Minecraft, audio lokal, media overlay, Overlay Gallery, dan uninstall.
+- Pastikan Event Simulator menghasilkan `Queued`, `Running`, dan `Success/Failed/Cancelled` di Live Execution Log tanpa masuk ke Raw Audit Log.
+- Uji Action dengan lebih dari satu efek: kegagalan satu efek harus terlihat jelas dan tidak boleh menghentikan efek lain.
+- Putuskan Cloudflare sementara untuk memastikan retry overlay dibatasi tiga kali; pastikan pergantian room membatalkan retry sesi lama.
 - Uji bahwa Specific Gift mengalahkan Minimum coin, hanya satu Event gift menang, dan priority memilih satu rule dalam kategori yang sama.
 - Export dari akun A lalu import ke akun B; pastikan username/URL/credential akun B tidak berubah dan referensi Action/Event/Timer tetap valid.
 - Uji Gift Feed, Chat, Top Gifter, dan Top Liker melalui tombol Test serta event LIVE nyata; pastikan state session direset saat LIVE baru dimulai.

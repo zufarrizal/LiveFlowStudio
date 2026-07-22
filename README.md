@@ -105,6 +105,15 @@ flowchart LR
 6. Action lokal dijalankan di PC; efek visual dikirim sementara ke Cloudflare. Gangguan sementara pada pengiriman overlay dicoba ulang maksimal tiga kali, sedangkan Minecraft command, keystroke, audio, dan Goal tidak diulang otomatis untuk mencegah efek ganda. Antrean sesi lama dibatalkan ketika room LIVE berganti atau berakhir.
 7. Status job dan hasil masing-masing efek tersedia sementara di Live Execution Log. Kegagalan satu efek tidak menghentikan efek lain dalam Action yang sama; seluruh execution history dibuang tanpa penyimpanan persisten.
 
+Jaminan pipeline yang diperiksa oleh automated test:
+
+- event LIVE hanya diterima jika `roomId` sama dengan sesi aktif;
+- event historis hanya boleh membangun snapshot widget dan tidak menjalankan Action atau mengubah Goal;
+- Event Simulator melewati rule engine, dispatcher, dan executor efek yang sama dengan event LIVE;
+- satu Action job mempertahankan urutan pada target yang sama tanpa menghentikan penerimaan event baru;
+- pergantian room membatalkan job lama yang masih aktif atau menunggu;
+- Raw Audit Log dan Live Execution Log tidak memiliki tabel penyimpanan di SQLite.
+
 ## Persyaratan pengguna
 
 - Windows 10 atau Windows 11 64-bit (x64).
@@ -155,7 +164,8 @@ Pada halaman **Actions**:
 3. Buat Event, pilih trigger, lalu hubungkan Action.
 4. Aktifkan checkbox Action, Event, dan status Enabled.
 5. Uji melalui **Event Simulator**.
-6. Periksa **Audit Log** di bawah simulator untuk melihat maksimal 15 event TikTok asli terbaru yang diterima aplikasi.
+6. Periksa **Live Execution Log** untuk melihat lifecycle Action dan hasil setiap efek dari simulator maupun event LIVE.
+7. Gunakan **Audit Log** hanya untuk melihat maksimal 15 data mentah TikTok LIVE asli terbaru; event simulator memang tidak dimasukkan ke log ini.
 
 Setiap akun dapat memiliki maksimal 10 preset. Action, Event, dan status Enabled dipisahkan untuk setiap preset. Preset terakhir tidak dapat dihapus.
 
@@ -276,7 +286,7 @@ Dokumentasi implementasi overlay selengkapnya tersedia di [overlay.md](overlay.m
 | Supabase user dan mapping TikTok username | Supabase Auth/database | Ya |
 | Audit Log event TikTok terbaru (maks. 15) | Memori aplikasi | Tidak |
 | Gift Feed, Chat, Top Gifter, dan Top Liker aktif | Memori sesi + relay Durable Object | Tidak sebagai histori |
-| Execution history | Memori proses | Tidak |
+| Live Execution Log dan hasil per efek (maks. 15 job) | Memori proses | Tidak |
 | Job visual di Cloudflare | Relay/Durable Object sementara | Tidak sebagai histori |
 | Media overlay | Komputer pengguna, direlay saat diminta | Tidak di Supabase Storage |
 
