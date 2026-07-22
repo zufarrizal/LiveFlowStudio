@@ -26,20 +26,36 @@ const roundedRect = (context: CanvasRenderingContext2D, x: number, y: number, wi
   context.closePath();
 };
 
-const loadImage = (source: string) => new Promise<HTMLImageElement>((resolve, reject) => {
+const loadImageElement = (source: string) => new Promise<HTMLImageElement>((resolve, reject) => {
   const image = new Image();
-  image.crossOrigin = 'anonymous';
   image.onload = () => resolve(image);
   image.onerror = reject;
   image.src = source;
 });
 
-const iconDataURL = (icon: IconDefinition) => {
-  const [width, height, , , paths] = icon.icon;
-  const pathElements = (Array.isArray(paths) ? paths : [paths])
-    .map((path) => `<path fill="#38bce5" d="${path}"/>`)
-    .join('');
-  return `data:image/svg+xml;charset=utf-8,${encodeURIComponent(`<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 ${width} ${height}">${pathElements}</svg>`)}`;
+const loadCanvasImage = async (source: string) => {
+  const response = await fetch(source, {cache: 'force-cache'});
+  if (!response.ok) throw new Error(`Image request returned HTTP ${response.status}`);
+  const objectURL = URL.createObjectURL(await response.blob());
+  try {
+    const image = await loadImageElement(objectURL);
+    return {image, release: () => URL.revokeObjectURL(objectURL)};
+  } catch (error) {
+    URL.revokeObjectURL(objectURL);
+    throw error;
+  }
+};
+
+const drawIcon = (context: CanvasRenderingContext2D, icon: IconDefinition, x: number, y: number, size: number) => {
+  const [width, height, , , pathData] = icon.icon;
+  const inset = 18;
+  const scale = Math.min((size - inset * 2) / width, (size - inset * 2) / height);
+  context.save();
+  context.translate(x + (size - width * scale) / 2, y + (size - height * scale) / 2);
+  context.scale(scale, scale);
+  context.fillStyle = '#38bce5';
+  (Array.isArray(pathData) ? pathData : [pathData]).forEach((path) => context.fill(new Path2D(path)));
+  context.restore();
 };
 
 const balancedLines = (context: CanvasRenderingContext2D, value: string, maximumWidth: number) => {
@@ -105,17 +121,27 @@ export async function createEventListBoxPNG({items, columns, darkBackground}: Ex
     context.strokeStyle = 'rgba(8,15,21,.98)';
     context.stroke();
 
-    let visual: HTMLImageElement;
-    try {
-      visual = await loadImage(item.imageUrl || iconDataURL(item.icon));
-    } catch {
-      visual = await loadImage(iconDataURL(item.icon));
+    let imageDrawn = false;
+    if (item.imageUrl) {
+      try {
+        const resource = await loadCanvasImage(item.imageUrl);
+        try {
+          const sourceWidth = resource.image.naturalWidth || resource.image.width;
+          const sourceHeight = resource.image.naturalHeight || resource.image.height;
+          const inset = 14;
+          const ratio = Math.min((imageSize - inset * 2) / sourceWidth, (imageSize - inset * 2) / sourceHeight);
+          const drawWidth = sourceWidth * ratio;
+          const drawHeight = sourceHeight * ratio;
+          context.drawImage(resource.image, imageX + (imageSize - drawWidth) / 2, imageY + (imageSize - drawHeight) / 2, drawWidth, drawHeight);
+          imageDrawn = true;
+        } finally {
+          resource.release();
+        }
+      } catch {
+        imageDrawn = false;
+      }
     }
-    const inset = 14;
-    const ratio = Math.min((imageSize - inset * 2) / visual.width, (imageSize - inset * 2) / visual.height);
-    const drawWidth = visual.width * ratio;
-    const drawHeight = visual.height * ratio;
-    context.drawImage(visual, imageX + (imageSize - drawWidth) / 2, imageY + (imageSize - drawHeight) / 2, drawWidth, drawHeight);
+    if (!imageDrawn) drawIcon(context, item.icon, imageX, imageY, imageSize);
 
     const captionHeight = 90;
     const captionWidth = cellWidth * .9;
