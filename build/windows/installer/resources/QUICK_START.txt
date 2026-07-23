@@ -1,4 +1,4 @@
-LIVEFLOW STUDIO 1.1.1 - PANDUAN MULAI
+LIVEFLOW STUDIO 1.1.2 - PANDUAN MULAI
 
 KEBUTUHAN
 - Windows 10 atau Windows 11 64-bit.
@@ -7,7 +7,7 @@ KEBUTUHAN
 - OBS 28+ jika menggunakan integrasi OBS.
 
 1. INSTALASI
-Jalankan LiveFlowStudio-Setup-1.1.1-x64.exe, setujui EULA, pilih folder instalasi, lalu selesaikan instalasi. Installer akan memasang Microsoft WebView2 Runtime bila belum tersedia.
+Jalankan LiveFlowStudio-Setup-1.1.2-x64.exe, setujui EULA, pilih folder instalasi, lalu selesaikan instalasi. Installer akan memasang Microsoft WebView2 Runtime bila belum tersedia.
 
 2. AKTIVASI TIKTOK USERNAME
 - Buka Setup.

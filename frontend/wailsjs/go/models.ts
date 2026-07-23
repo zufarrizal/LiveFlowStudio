@@ -500,6 +500,7 @@ export namespace domain {
 	}
 	export class OverlayWidgetEntry {
 	    id: string;
+	    userId?: string;
 	    username: string;
 	    nickname: string;
 	    avatarUrl: string;
@@ -519,6 +520,7 @@ export namespace domain {
 	    constructor(source: any = {}) {
 	        if ('string' === typeof source) source = JSON.parse(source);
 	        this.id = source["id"];
+	        this.userId = source["userId"];
 	        this.username = source["username"];
 	        this.nickname = source["nickname"];
 	        this.avatarUrl = source["avatarUrl"];

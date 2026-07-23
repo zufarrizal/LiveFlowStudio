@@ -5,7 +5,7 @@
 ![Wails](https://img.shields.io/badge/Wails-v2-CB3837)
 ![React](https://img.shields.io/badge/React-TypeScript-149ECA?logo=react&logoColor=white)
 ![Repository](https://img.shields.io/badge/Repository-Private-24292F?logo=github)
-![Version](https://img.shields.io/badge/Version-1.1.1-38C8ED)
+![Version](https://img.shields.io/badge/Version-1.1.2-38C8ED)
 
 LiveFlow Studio adalah aplikasi desktop Windows untuk mengubah interaksi TikTok LIVE menjadi Action otomatis. Gift, follow, share, subscribe, komentar, dan event lain dapat menjalankan media overlay, audio lokal, perintah Minecraft, keystroke, dan Goal update.
 
@@ -467,11 +467,11 @@ SmartScreen ketika installer dijalankan. Jika suatu hari sertifikat code-signing
 script akan menandatangani release secara otomatis. `LIVEFLOW_SIGNING_TIMESTAMP_URL`
 bersifat opsional. Sertifikat dan password tidak boleh dimasukkan ke repository.
 
-Output versi `1.1.1`:
+Output versi `1.1.2`:
 
 ```text
-release\LiveFlowStudio-1.1.1\LiveFlowStudio-Setup-1.1.1-x64.exe
-release\LiveFlowStudio-1.1.1-windows-x64.zip
+release\LiveFlowStudio-1.1.2\LiveFlowStudio-Setup-1.1.2-x64.exe
+release\LiveFlowStudio-1.1.2-windows-x64.zip
 ```
 
 Baca [RELEASE_CHECKLIST.md](RELEASE_CHECKLIST.md) sebelum mengirim aplikasi kepada pembeli. Periksa checksum dan status `signed` pada manifest sebelum distribusi.
