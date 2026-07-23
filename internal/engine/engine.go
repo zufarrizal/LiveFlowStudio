@@ -35,6 +35,25 @@ type EffectExecutor func(context.Context, domain.ExecutionJob) error
 type EffectObserver func(domain.ExecutionJob, int, domain.EffectType, domain.ActionExecutionStatus, string)
 type JobDispatcher func(context.Context, domain.ExecutionJob) error
 
+const (
+	defaultLikeThreshold           = 15
+	likeAccumulatorTTL             = time.Hour
+	likeAccumulatorCleanupInterval = 5 * time.Minute
+	maxLikeAccumulatorEntries      = 10000
+)
+
+type likeAccumulatorKey struct {
+	sessionID string
+	ruleID    string
+	viewerID  string
+}
+
+type likeAccumulatorState struct {
+	remainder int64
+	threshold int64
+	lastSeen  time.Time
+}
+
 type Engine struct {
 	repo             Repository
 	overlay          Overlay
@@ -52,13 +71,15 @@ type Engine struct {
 	globalCooldown   map[string]time.Time
 	userCooldown     map[string]time.Time
 	activeGiftCombos map[string]struct{}
+	likeAccumulators map[likeAccumulatorKey]likeAccumulatorState
+	likeLastCleanup  time.Time
 	effectExecutor   EffectExecutor
 	effectObserver   EffectObserver
 	jobDispatcher    JobDispatcher
 }
 
 func New(repo Repository, overlay Overlay, monitor Monitor, capabilities domain.CapabilitySet) *Engine {
-	return &Engine{repo: repo, overlay: overlay, monitor: monitor, capabilities: capabilities, actions: map[string]domain.Action{}, dedupe: map[string]struct{}{}, firstActivity: map[string]struct{}{}, roles: map[string]domain.UserContext{}, gifts: map[string]int64{}, globalCooldown: map[string]time.Time{}, userCooldown: map[string]time.Time{}, activeGiftCombos: map[string]struct{}{}}
+	return &Engine{repo: repo, overlay: overlay, monitor: monitor, capabilities: capabilities, actions: map[string]domain.Action{}, dedupe: map[string]struct{}{}, firstActivity: map[string]struct{}{}, roles: map[string]domain.UserContext{}, gifts: map[string]int64{}, globalCooldown: map[string]time.Time{}, userCooldown: map[string]time.Time{}, activeGiftCombos: map[string]struct{}{}, likeAccumulators: map[likeAccumulatorKey]likeAccumulatorState{}}
 }
 
 func (e *Engine) Refresh(ctx context.Context) error {
@@ -82,6 +103,17 @@ func (e *Engine) Refresh(ctx context.Context) error {
 	e.enabled = enabled
 	e.actions = actionMap
 	e.rules = rules
+	activeLikeRules := make(map[string]struct{})
+	for _, rule := range rules {
+		if rule.Active && rule.Trigger == domain.TriggerLikes {
+			activeLikeRules[rule.ID] = struct{}{}
+		}
+	}
+	for key := range e.likeAccumulators {
+		if _, ok := activeLikeRules[key.ruleID]; !ok {
+			delete(e.likeAccumulators, key)
+		}
+	}
 	e.mu.Unlock()
 	return nil
 }
@@ -111,6 +143,8 @@ func (e *Engine) ResetSession() {
 	e.globalCooldown = map[string]time.Time{}
 	e.userCooldown = map[string]time.Time{}
 	e.activeGiftCombos = map[string]struct{}{}
+	e.likeAccumulators = map[likeAccumulatorKey]likeAccumulatorState{}
+	e.likeLastCleanup = time.Time{}
 	e.mu.Unlock()
 }
 
@@ -151,11 +185,16 @@ func (e *Engine) Process(ctx context.Context, event domain.NormalizedEvent) {
 	if event.Trigger == domain.TriggerGiftSpecific {
 		matchedRules = selectWinningGiftRule(matchedRules)
 	}
-	executedActions := map[string]struct{}{}
-	for _, rule := range matchedRules {
-		e.executeRule(ctx, rule, event, executedActions)
+	triggeredRules := len(matchedRules)
+	if event.Trigger == domain.TriggerLikes {
+		triggeredRules = e.executeLikeRules(ctx, matchedRules, event)
+	} else {
+		executedActions := map[string]struct{}{}
+		for _, rule := range matchedRules {
+			e.executeRule(ctx, rule, event, executedActions)
+		}
 	}
-	e.monitor.Add("event", "Event processed", fmt.Sprintf("%s · %d rule(s)", event.Trigger, len(matchedRules)), "success")
+	e.monitor.Add("event", "Event processed", fmt.Sprintf("%s · %d rule(s)", event.Trigger, triggeredRules), "success")
 }
 
 func (e *Engine) ruleMatchesEvent(ctx context.Context, rule domain.EventRule, event domain.NormalizedEvent, isFirst bool) bool {
@@ -168,7 +207,125 @@ func (e *Engine) ruleMatchesEvent(ctx context.Context, rule domain.EventRule, ev
 	if event.User.TeamLevel < rule.TeamLevel {
 		return false
 	}
+	if rule.Trigger == domain.TriggerLikes {
+		return event.LikeCount > 0
+	}
 	return conditionMatches(rule, event)
+}
+
+func (e *Engine) executeLikeRules(ctx context.Context, rules []domain.EventRule, event domain.NormalizedEvent) int {
+	if len(rules) == 0 || event.LikeCount <= 0 {
+		return 0
+	}
+
+	now := time.Now()
+	runCounts := make([]int, len(rules))
+	maxRuns := 0
+	triggeredRules := 0
+	for index, rule := range rules {
+		runs := e.consumeViewerLikes(rule, event, now)
+		runCounts[index] = runs
+		if runs > 0 {
+			triggeredRules++
+		}
+		if runs > maxRuns {
+			maxRuns = runs
+		}
+	}
+
+	// Keep the existing same-packet Action de-duplication, while allowing one
+	// large Likes packet to cross the same threshold more than once.
+	for run := 0; run < maxRuns; run++ {
+		executedActions := map[string]struct{}{}
+		for index, rule := range rules {
+			if runCounts[index] > run {
+				e.executeRule(ctx, rule, event, executedActions)
+			}
+		}
+	}
+	return triggeredRules
+}
+
+func (e *Engine) consumeViewerLikes(rule domain.EventRule, event domain.NormalizedEvent, now time.Time) int {
+	if event.LikeCount <= 0 {
+		return 0
+	}
+	viewerID := likeViewerID(event.User)
+	if viewerID == "" {
+		return 0
+	}
+
+	threshold := int64(likeThreshold(rule))
+	key := likeAccumulatorKey{
+		sessionID: strings.TrimSpace(event.SessionID),
+		ruleID:    rule.ID,
+		viewerID:  viewerID,
+	}
+
+	e.mu.Lock()
+	defer e.mu.Unlock()
+	e.cleanupLikeAccumulatorsLocked(now)
+
+	state, exists := e.likeAccumulators[key]
+	if !exists || state.threshold != threshold {
+		if !exists && len(e.likeAccumulators) >= maxLikeAccumulatorEntries {
+			e.evictOldestLikeAccumulatorLocked()
+		}
+		state = likeAccumulatorState{threshold: threshold}
+	}
+	state.remainder += int64(event.LikeCount)
+	runs := state.remainder / threshold
+	state.remainder %= threshold
+	state.lastSeen = now
+	e.likeAccumulators[key] = state
+	return int(runs)
+}
+
+func (e *Engine) cleanupLikeAccumulatorsLocked(now time.Time) {
+	if !e.likeLastCleanup.IsZero() && now.Sub(e.likeLastCleanup) < likeAccumulatorCleanupInterval {
+		return
+	}
+	cutoff := now.Add(-likeAccumulatorTTL)
+	for key, state := range e.likeAccumulators {
+		if state.lastSeen.Before(cutoff) {
+			delete(e.likeAccumulators, key)
+		}
+	}
+	e.likeLastCleanup = now
+}
+
+func (e *Engine) evictOldestLikeAccumulatorLocked() {
+	var oldestKey likeAccumulatorKey
+	var oldestTime time.Time
+	found := false
+	for key, state := range e.likeAccumulators {
+		if !found || state.lastSeen.Before(oldestTime) {
+			oldestKey = key
+			oldestTime = state.lastSeen
+			found = true
+		}
+	}
+	if found {
+		delete(e.likeAccumulators, oldestKey)
+	}
+}
+
+func likeViewerID(user domain.UserContext) string {
+	if id := strings.TrimSpace(user.ID); id != "" {
+		return "id:" + id
+	}
+	if username := strings.TrimSpace(strings.TrimPrefix(user.UniqueID, "@")); username != "" {
+		return "username:" + strings.ToLower(username)
+	}
+	return ""
+}
+
+func likeThreshold(rule domain.EventRule) int {
+	required, _ := strconv.Atoi(strings.TrimSpace(rule.Condition))
+	if required <= 0 {
+		return defaultLikeThreshold
+	}
+	return required
 }
 
 func selectWinningGiftRule(rules []domain.EventRule) []domain.EventRule {
@@ -254,11 +411,7 @@ func triggerMatches(trigger domain.TriggerType, event domain.NormalizedEvent, is
 func conditionMatches(rule domain.EventRule, event domain.NormalizedEvent) bool {
 	switch rule.Trigger {
 	case domain.TriggerLikes:
-		required, _ := strconv.Atoi(strings.TrimSpace(rule.Condition))
-		if required <= 0 {
-			required = 15
-		}
-		return event.LikeCount >= required
+		return event.LikeCount >= likeThreshold(rule)
 	case domain.TriggerCommand:
 		command := strings.TrimSpace(rule.Condition)
 		if command == "" {

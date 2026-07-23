@@ -51,6 +51,11 @@ func (f *fakeOverlay) first() domain.ExecutionJob {
 	defer f.mu.Unlock()
 	return f.jobs[0]
 }
+func (f *fakeOverlay) last() domain.ExecutionJob {
+	f.mu.Lock()
+	defer f.mu.Unlock()
+	return f.jobs[len(f.jobs)-1]
+}
 
 type fakeMonitor struct{}
 
@@ -76,6 +81,71 @@ func TestFollowExecutesOnceAndDropsDuplicate(t *testing.T) {
 	}
 	if output.first().Settings["alertText"] != "Hello {username}!" || output.first().Context["username"] == "" {
 		t.Fatalf("simulator job lost Alert settings or user context: %+v", output.first())
+	}
+}
+
+func TestLikesAccumulateSeparatelyPerViewerID(t *testing.T) {
+	action := domain.Action{ID: "like-action", Name: "Like threshold", Enabled: true, Effects: []domain.EffectType{domain.EffectAlert}, Screen: 1, Duration: 1, Volume: 100}
+	rule := domain.EventRule{ID: "like-rule", Active: true, Audience: domain.AudienceEveryone, Trigger: domain.TriggerLikes, Condition: "15", AllActionIDs: []string{action.ID}}
+	repo := &fakeRepo{enabled: true, actions: []domain.Action{action}, rules: []domain.EventRule{rule}}
+	output := &fakeOverlay{}
+	engine := New(repo, output, fakeMonitor{}, domain.CapabilitySet{domain.TriggerLikes: true})
+	if err := engine.Refresh(context.Background()); err != nil {
+		t.Fatal(err)
+	}
+
+	engine.Process(context.Background(), domain.NormalizedEvent{ProviderMessageID: 1, SessionID: "room", Trigger: domain.TriggerLikes, LikeCount: 8, User: domain.UserContext{ID: "viewer-a", UniqueID: "alpha"}})
+	engine.Process(context.Background(), domain.NormalizedEvent{ProviderMessageID: 2, SessionID: "room", Trigger: domain.TriggerLikes, LikeCount: 7, User: domain.UserContext{ID: "viewer-b", UniqueID: "bravo"}})
+	if output.count() != 0 {
+		t.Fatalf("likes from different viewers were combined; jobs=%d", output.count())
+	}
+
+	engine.Process(context.Background(), domain.NormalizedEvent{ProviderMessageID: 3, SessionID: "room", Trigger: domain.TriggerLikes, LikeCount: 7, User: domain.UserContext{ID: "viewer-a", UniqueID: "alpha-renamed"}})
+	if output.count() != 1 {
+		t.Fatalf("viewer A should cross the threshold once; jobs=%d", output.count())
+	}
+	if got := output.last().Context["username"]; got != "alpha-renamed" {
+		t.Fatalf("Action context username=%q, want the current viewer username", got)
+	}
+
+	engine.Process(context.Background(), domain.NormalizedEvent{ProviderMessageID: 4, SessionID: "room", Trigger: domain.TriggerLikes, LikeCount: 8, User: domain.UserContext{ID: "viewer-b", UniqueID: "bravo"}})
+	if output.count() != 2 {
+		t.Fatalf("viewer B should cross its own threshold once; jobs=%d", output.count())
+	}
+}
+
+func TestLikesPreserveRemainderAndRepeatForLargePackets(t *testing.T) {
+	action := domain.Action{ID: "like-action", Name: "Like threshold", Enabled: true, Effects: []domain.EffectType{domain.EffectAlert}, Screen: 1, Duration: 1, Volume: 100}
+	rule := domain.EventRule{ID: "like-rule", Active: true, Audience: domain.AudienceEveryone, Trigger: domain.TriggerLikes, Condition: "15", AllActionIDs: []string{action.ID}}
+	repo := &fakeRepo{enabled: true, actions: []domain.Action{action}, rules: []domain.EventRule{rule}}
+	output := &fakeOverlay{}
+	engine := New(repo, output, fakeMonitor{}, domain.CapabilitySet{domain.TriggerLikes: true})
+	if err := engine.Refresh(context.Background()); err != nil {
+		t.Fatal(err)
+	}
+
+	engine.Process(context.Background(), domain.NormalizedEvent{ProviderMessageID: 1, SessionID: "room-a", Trigger: domain.TriggerLikes, LikeCount: 35, User: domain.UserContext{ID: "viewer"}})
+	if output.count() != 2 {
+		t.Fatalf("35 likes with threshold 15 should run twice; jobs=%d", output.count())
+	}
+	engine.Process(context.Background(), domain.NormalizedEvent{ProviderMessageID: 2, SessionID: "room-a", Trigger: domain.TriggerLikes, LikeCount: 10, User: domain.UserContext{ID: "viewer"}})
+	if output.count() != 3 {
+		t.Fatalf("the 5-like remainder plus 10 likes should run once; jobs=%d", output.count())
+	}
+
+	engine.Process(context.Background(), domain.NormalizedEvent{ProviderMessageID: 3, SessionID: "room-b", Trigger: domain.TriggerLikes, LikeCount: 5, User: domain.UserContext{ID: "viewer"}})
+	if output.count() != 3 {
+		t.Fatalf("a different room must not inherit the old remainder; jobs=%d", output.count())
+	}
+	engine.Process(context.Background(), domain.NormalizedEvent{ProviderMessageID: 4, SessionID: "room-b", Trigger: domain.TriggerLikes, LikeCount: 10, User: domain.UserContext{ID: "viewer"}})
+	if output.count() != 4 {
+		t.Fatalf("room-b should cross its own threshold; jobs=%d", output.count())
+	}
+
+	engine.ResetSession()
+	engine.Process(context.Background(), domain.NormalizedEvent{ProviderMessageID: 5, SessionID: "room-b", Trigger: domain.TriggerLikes, LikeCount: 5, User: domain.UserContext{ID: "viewer"}})
+	if output.count() != 4 {
+		t.Fatalf("session reset must clear the viewer remainder; jobs=%d", output.count())
 	}
 }
 
