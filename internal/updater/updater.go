@@ -76,6 +76,8 @@ type releaseManifest struct {
 
 type Service struct {
 	mu             sync.Mutex
+	cleanupMu      sync.Mutex
+	cleanupDone    bool
 	currentVersion string
 	apiURL         string
 	client         *http.Client
@@ -279,6 +281,66 @@ func (s *Service) StartInstaller() error {
 	if err := exec.Command(state.downloadPath).Start(); err != nil {
 		return fmt.Errorf("start update installer: %w", err)
 	}
+	return nil
+}
+
+// CleanupAfterSuccessfulLogin removes installers left by an older application
+// version. A marker outside the update cache ensures each installed version
+// performs this check only once, and only after authorization has succeeded.
+func (s *Service) CleanupAfterSuccessfulLogin() error {
+	s.cleanupMu.Lock()
+	defer s.cleanupMu.Unlock()
+	if s.cleanupDone {
+		return nil
+	}
+
+	version := normalizeVersion(s.currentVersion)
+	if _, err := parseVersion(version); err != nil {
+		return fmt.Errorf("clean update cache: %w", err)
+	}
+	markerPath := filepath.Join(filepath.Dir(s.cacheRoot), "update-cleanup-version")
+	if marker, err := os.ReadFile(markerPath); err == nil && strings.TrimSpace(string(marker)) == version {
+		s.cleanupDone = true
+		return nil
+	} else if err != nil && !errors.Is(err, os.ErrNotExist) {
+		return fmt.Errorf("read update cleanup marker: %w", err)
+	}
+
+	entries, err := os.ReadDir(s.cacheRoot)
+	if err != nil && !errors.Is(err, os.ErrNotExist) {
+		return fmt.Errorf("read update cache: %w", err)
+	}
+	for _, entry := range entries {
+		child := filepath.Join(s.cacheRoot, entry.Name())
+		relative, relativeErr := filepath.Rel(s.cacheRoot, child)
+		if relativeErr != nil || relative == "." || strings.HasPrefix(relative, ".."+string(filepath.Separator)) || relative == ".." {
+			return errors.New("refusing to remove an update path outside the cache directory")
+		}
+		if err := os.RemoveAll(child); err != nil {
+			return fmt.Errorf("remove old update %q: %w", entry.Name(), err)
+		}
+	}
+
+	if err := os.MkdirAll(filepath.Dir(markerPath), 0o700); err != nil {
+		return fmt.Errorf("create update cleanup marker directory: %w", err)
+	}
+	temporaryMarker := markerPath + ".tmp"
+	_ = os.Remove(temporaryMarker)
+	defer os.Remove(temporaryMarker)
+	if err := os.WriteFile(temporaryMarker, []byte(version+"\n"), 0o600); err != nil {
+		return fmt.Errorf("write update cleanup marker: %w", err)
+	}
+	if err := os.Remove(markerPath); err != nil && !errors.Is(err, os.ErrNotExist) {
+		return fmt.Errorf("replace update cleanup marker: %w", err)
+	}
+	if err := os.Rename(temporaryMarker, markerPath); err != nil {
+		return fmt.Errorf("finish update cleanup marker: %w", err)
+	}
+
+	s.mu.Lock()
+	s.latest.info.Downloaded = false
+	s.mu.Unlock()
+	s.cleanupDone = true
 	return nil
 }
 

@@ -44,7 +44,9 @@ Konfigurasi automasi disimpan secara lokal di SQLite. Event TikTok hanya diterim
 
 Source code tetap berada di repository privat. Pembeli menerima installer dari kanal publik binary-only di [LiveFlowStudio-Releases](https://github.com/zufarrizal/LiveFlowStudio-Releases/releases).
 
-Setelah login berhasil, aplikasi memeriksa release stabil terbaru satu kali saat startup. Jika versi baru tersedia, pengguna dapat mengunduhnya dari modal aplikasi. Backend hanya menerima URL aset dari repository release resmi, menyimpan installer di cache lokal, memverifikasi checksum dari `release-manifest.json`, lalu meminta persetujuan sebelum membuka installer.
+Setelah login berhasil, aplikasi memeriksa release stabil terbaru saat startup dan secara berkala setiap enam jam. Jika versi baru tersedia, pengguna dapat mengunduhnya dari modal aplikasi. Backend hanya menerima URL aset dari repository release resmi, menyimpan installer di cache lokal, memverifikasi checksum dari `release-manifest.json`, lalu meminta persetujuan sebelum membuka installer.
+
+Pada login pertama yang berhasil setelah versi baru dipasang, aplikasi menghapus seluruh installer lama di cache update dan mencatat versi yang sudah dibersihkan. Versi aplikasi yang sama tidak memeriksa folder itu lagi. Cleanup baru dijalankan kembali setelah versi aplikasi berikutnya terpasang; jika penghapusan gagal, aplikasi tidak menulis marker dan akan mencoba lagi setelah login berhasil berikutnya.
 
 Untuk menerbitkan versi baru:
 

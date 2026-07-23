@@ -7,6 +7,7 @@ import (
 	"errors"
 	"fmt"
 	"image/png"
+	"log"
 	"os"
 	"path/filepath"
 	"strings"
@@ -47,6 +48,8 @@ func (a *App) startup(ctx context.Context) {
 					if configureErr := service.ConfigureCloudAuth(ctx, update.AccessToken, state.UserID, state.TikTokUsername); configureErr != nil {
 						state.Authorized = false
 						state.Message = "Account is valid, but the application could not be configured: " + configureErr.Error()
+					} else if cleanupErr := a.updates.CleanupAfterSuccessfulLogin(); cleanupErr != nil {
+						log.Printf("LiveFlow Studio update cleanup will retry after the next successful login: %v", cleanupErr)
 					}
 				} else {
 					service.ClearCloudAuth(ctx)
