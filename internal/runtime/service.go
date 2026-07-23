@@ -1791,9 +1791,10 @@ func (s *Service) processOverlayWidgetEvent(event domain.NormalizedEvent) {
 			s.widgetRankings[kind][userKey] = entry
 			s.widgetEntries[kind] = rankedOverlayWidgetEntries(s.widgetRankings[kind], 20)
 		case domain.WidgetTopLiker:
-			current := s.widgetRankings[kind][userKey]
+			likerKey := overlayWidgetViewerKey(event.User)
+			current := s.widgetRankings[kind][likerKey]
 			entry.Value = current.Value + int64(max(0, event.LikeCount))
-			s.widgetRankings[kind][userKey] = entry
+			s.widgetRankings[kind][likerKey] = entry
 			s.widgetEntries[kind] = rankedOverlayWidgetEntries(s.widgetRankings[kind], 20)
 		}
 		updated = append(updated, domain.OverlayWidgetState{Kind: kind, Active: true, Entries: append([]domain.OverlayWidgetEntry(nil), s.widgetEntries[kind]...)})
@@ -1826,6 +1827,17 @@ func overlayWidgetEntry(event domain.NormalizedEvent) (domain.OverlayWidgetEntry
 	}
 	entry := domain.OverlayWidgetEntry{ID: id, Username: username, Nickname: nickname, AvatarURL: strings.TrimSpace(event.User.AvatarURL), ReceivedAt: receivedAt}
 	return entry, strings.ToLower(username)
+}
+
+func overlayWidgetViewerKey(user domain.UserContext) string {
+	if id := strings.TrimSpace(user.ID); id != "" {
+		return "id:" + id
+	}
+	username := strings.TrimSpace(strings.TrimPrefix(user.UniqueID, "@"))
+	if username == "" {
+		return "viewer:unknown"
+	}
+	return "username:" + strings.ToLower(username)
 }
 
 func prependOverlayWidgetEntry(entries []domain.OverlayWidgetEntry, entry domain.OverlayWidgetEntry, limit int) []domain.OverlayWidgetEntry {

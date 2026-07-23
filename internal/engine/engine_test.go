@@ -99,10 +99,16 @@ func TestLikesAccumulateSeparatelyPerViewerID(t *testing.T) {
 	if output.count() != 0 {
 		t.Fatalf("likes from different viewers were combined; jobs=%d", output.count())
 	}
+	key := likeAccumulatorKey{sessionID: "room", ruleID: rule.ID, viewerID: "id:viewer-a"}
+	engine.mu.Lock()
+	state := engine.likeAccumulators[key]
+	state.lastSeen = time.Now().Add(-2 * time.Hour)
+	engine.likeAccumulators[key] = state
+	engine.mu.Unlock()
 
 	engine.Process(context.Background(), domain.NormalizedEvent{ProviderMessageID: 3, SessionID: "room", Trigger: domain.TriggerLikes, LikeCount: 7, User: domain.UserContext{ID: "viewer-a", UniqueID: "alpha-renamed"}})
 	if output.count() != 1 {
-		t.Fatalf("viewer A should cross the threshold once; jobs=%d", output.count())
+		t.Fatalf("viewer A should keep its room-scoped remainder and cross the threshold once; jobs=%d", output.count())
 	}
 	if got := output.last().Context["username"]; got != "alpha-renamed" {
 		t.Fatalf("Action context username=%q, want the current viewer username", got)
@@ -146,6 +152,77 @@ func TestLikesPreserveRemainderAndRepeatForLargePackets(t *testing.T) {
 	engine.Process(context.Background(), domain.NormalizedEvent{ProviderMessageID: 5, SessionID: "room-b", Trigger: domain.TriggerLikes, LikeCount: 5, User: domain.UserContext{ID: "viewer"}})
 	if output.count() != 4 {
 		t.Fatalf("session reset must clear the viewer remainder; jobs=%d", output.count())
+	}
+}
+
+func TestLikesLimitAbnormalSinglePacketBurst(t *testing.T) {
+	action := domain.Action{ID: "like-action", Name: "Like threshold", Enabled: true, Effects: []domain.EffectType{domain.EffectAlert}, Screen: 1, Duration: 1, Volume: 100}
+	rule := domain.EventRule{ID: "like-rule", Active: true, Audience: domain.AudienceEveryone, Trigger: domain.TriggerLikes, Condition: "1", AllActionIDs: []string{action.ID}}
+	repo := &fakeRepo{enabled: true, actions: []domain.Action{action}, rules: []domain.EventRule{rule}}
+	output := &fakeOverlay{}
+	engine := New(repo, output, fakeMonitor{}, domain.CapabilitySet{domain.TriggerLikes: true})
+	if err := engine.Refresh(context.Background()); err != nil {
+		t.Fatal(err)
+	}
+
+	engine.Process(context.Background(), domain.NormalizedEvent{ProviderMessageID: 1, SessionID: "room", Trigger: domain.TriggerLikes, LikeCount: 10_000, User: domain.UserContext{ID: "viewer"}})
+	if output.count() != maxLikeRuleExecutionsPerPacket {
+		t.Fatalf("abnormal Likes packet produced %d jobs, want capped %d", output.count(), maxLikeRuleExecutionsPerPacket)
+	}
+}
+
+func TestDistinctMatchingRulesMayRunTheSameAction(t *testing.T) {
+	action := domain.Action{ID: "shared-action", Name: "Shared", Enabled: true, Effects: []domain.EffectType{domain.EffectAlert}, Screen: 1, Duration: 1, Volume: 100}
+	rules := []domain.EventRule{
+		{ID: "rule-a", Active: true, Audience: domain.AudienceEveryone, Trigger: domain.TriggerFollow, AllActionIDs: []string{action.ID}},
+		{ID: "rule-b", Active: true, Audience: domain.AudienceEveryone, Trigger: domain.TriggerFollow, AllActionIDs: []string{action.ID}},
+	}
+	repo := &fakeRepo{enabled: true, actions: []domain.Action{action}, rules: rules}
+	output := &fakeOverlay{}
+	engine := New(repo, output, fakeMonitor{}, domain.CapabilitySet{domain.TriggerFollow: true})
+	if err := engine.Refresh(context.Background()); err != nil {
+		t.Fatal(err)
+	}
+
+	engine.Process(context.Background(), domain.NormalizedEvent{ProviderMessageID: 1, SessionID: "room", Trigger: domain.TriggerFollow, User: domain.UserContext{ID: "viewer"}})
+	if output.count() != 2 {
+		t.Fatalf("two distinct matching Events should each run their Action; jobs=%d", output.count())
+	}
+}
+
+func TestFailedActionReleasesItsCooldownReservation(t *testing.T) {
+	action := domain.Action{ID: "cooldown-action", Name: "Cooldown", Enabled: true, Effects: []domain.EffectType{domain.EffectMinecraft}, Screen: 1, Duration: 1, Volume: 100, GlobalCooldown: 60, UserCooldown: 60}
+	repo := &fakeRepo{enabled: true, actions: []domain.Action{action}}
+	engine := New(repo, &fakeOverlay{}, fakeMonitor{}, nil)
+	if err := engine.Refresh(context.Background()); err != nil {
+		t.Fatal(err)
+	}
+
+	attempts := 0
+	var accepted domain.ExecutionJob
+	engine.SetJobDispatcher(func(_ context.Context, job domain.ExecutionJob) error {
+		attempts++
+		if attempts == 1 {
+			return errors.New("queue full")
+		}
+		accepted = job
+		return nil
+	})
+	event := domain.NormalizedEvent{SessionID: "room", Trigger: domain.TriggerFollow, User: domain.UserContext{ID: "viewer"}}
+
+	if err := engine.ExecuteAction(context.Background(), action.ID, event); err == nil {
+		t.Fatal("expected first queue attempt to fail")
+	}
+	if err := engine.ExecuteAction(context.Background(), action.ID, event); err != nil {
+		t.Fatalf("queue rejection incorrectly consumed cooldown: %v", err)
+	}
+	engine.CompleteAction(accepted.ID, errors.New("Minecraft failed"))
+	if err := engine.ExecuteAction(context.Background(), action.ID, event); err != nil {
+		t.Fatalf("failed asynchronous Action incorrectly consumed cooldown: %v", err)
+	}
+	engine.CompleteAction(accepted.ID, nil)
+	if err := engine.ExecuteAction(context.Background(), action.ID, event); err == nil {
+		t.Fatal("successful Action should retain its cooldown")
 	}
 }
 

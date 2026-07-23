@@ -37,9 +37,8 @@ type JobDispatcher func(context.Context, domain.ExecutionJob) error
 
 const (
 	defaultLikeThreshold           = 15
-	likeAccumulatorTTL             = time.Hour
-	likeAccumulatorCleanupInterval = 5 * time.Minute
 	maxLikeAccumulatorEntries      = 10000
+	maxLikeRuleExecutionsPerPacket = 100
 )
 
 type likeAccumulatorKey struct {
@@ -52,6 +51,13 @@ type likeAccumulatorState struct {
 	remainder int64
 	threshold int64
 	lastSeen  time.Time
+}
+
+type cooldownReservation struct {
+	actionID    string
+	userKey     string
+	globalUntil time.Time
+	userUntil   time.Time
 }
 
 type Engine struct {
@@ -72,14 +78,14 @@ type Engine struct {
 	userCooldown     map[string]time.Time
 	activeGiftCombos map[string]struct{}
 	likeAccumulators map[likeAccumulatorKey]likeAccumulatorState
-	likeLastCleanup  time.Time
+	cooldownJobs     map[string]cooldownReservation
 	effectExecutor   EffectExecutor
 	effectObserver   EffectObserver
 	jobDispatcher    JobDispatcher
 }
 
 func New(repo Repository, overlay Overlay, monitor Monitor, capabilities domain.CapabilitySet) *Engine {
-	return &Engine{repo: repo, overlay: overlay, monitor: monitor, capabilities: capabilities, actions: map[string]domain.Action{}, dedupe: map[string]struct{}{}, firstActivity: map[string]struct{}{}, roles: map[string]domain.UserContext{}, gifts: map[string]int64{}, globalCooldown: map[string]time.Time{}, userCooldown: map[string]time.Time{}, activeGiftCombos: map[string]struct{}{}, likeAccumulators: map[likeAccumulatorKey]likeAccumulatorState{}}
+	return &Engine{repo: repo, overlay: overlay, monitor: monitor, capabilities: capabilities, actions: map[string]domain.Action{}, dedupe: map[string]struct{}{}, firstActivity: map[string]struct{}{}, roles: map[string]domain.UserContext{}, gifts: map[string]int64{}, globalCooldown: map[string]time.Time{}, userCooldown: map[string]time.Time{}, activeGiftCombos: map[string]struct{}{}, likeAccumulators: map[likeAccumulatorKey]likeAccumulatorState{}, cooldownJobs: map[string]cooldownReservation{}}
 }
 
 func (e *Engine) Refresh(ctx context.Context) error {
@@ -144,7 +150,7 @@ func (e *Engine) ResetSession() {
 	e.userCooldown = map[string]time.Time{}
 	e.activeGiftCombos = map[string]struct{}{}
 	e.likeAccumulators = map[likeAccumulatorKey]likeAccumulatorState{}
-	e.likeLastCleanup = time.Time{}
+	e.cooldownJobs = map[string]cooldownReservation{}
 	e.mu.Unlock()
 }
 
@@ -189,9 +195,8 @@ func (e *Engine) Process(ctx context.Context, event domain.NormalizedEvent) {
 	if event.Trigger == domain.TriggerLikes {
 		triggeredRules = e.executeLikeRules(ctx, matchedRules, event)
 	} else {
-		executedActions := map[string]struct{}{}
 		for _, rule := range matchedRules {
-			e.executeRule(ctx, rule, event, executedActions)
+			e.executeRule(ctx, rule, event, map[string]struct{}{})
 		}
 	}
 	e.monitor.Add("event", "Event processed", fmt.Sprintf("%s · %d rule(s)", event.Trigger, triggeredRules), "success")
@@ -222,9 +227,11 @@ func (e *Engine) executeLikeRules(ctx context.Context, rules []domain.EventRule,
 	runCounts := make([]int, len(rules))
 	maxRuns := 0
 	triggeredRules := 0
+	burstLimited := false
 	for index, rule := range rules {
-		runs := e.consumeViewerLikes(rule, event, now)
+		runs, limited := e.consumeViewerLikes(rule, event, now)
 		runCounts[index] = runs
+		burstLimited = burstLimited || limited
 		if runs > 0 {
 			triggeredRules++
 		}
@@ -233,26 +240,35 @@ func (e *Engine) executeLikeRules(ctx context.Context, rules []domain.EventRule,
 		}
 	}
 
-	// Keep the existing same-packet Action de-duplication, while allowing one
-	// large Likes packet to cross the same threshold more than once.
+	executions := 0
 	for run := 0; run < maxRuns; run++ {
-		executedActions := map[string]struct{}{}
 		for index, rule := range rules {
 			if runCounts[index] > run {
-				e.executeRule(ctx, rule, event, executedActions)
+				if executions >= maxLikeRuleExecutionsPerPacket {
+					burstLimited = true
+					break
+				}
+				e.executeRule(ctx, rule, event, map[string]struct{}{})
+				executions++
 			}
 		}
+		if executions >= maxLikeRuleExecutionsPerPacket {
+			break
+		}
+	}
+	if burstLimited {
+		e.monitor.Add("event", "Likes burst limited", fmt.Sprintf("Maximum %d Event executions were accepted from one Likes packet", maxLikeRuleExecutionsPerPacket), "warning")
 	}
 	return triggeredRules
 }
 
-func (e *Engine) consumeViewerLikes(rule domain.EventRule, event domain.NormalizedEvent, now time.Time) int {
+func (e *Engine) consumeViewerLikes(rule domain.EventRule, event domain.NormalizedEvent, now time.Time) (int, bool) {
 	if event.LikeCount <= 0 {
-		return 0
+		return 0, false
 	}
 	viewerID := likeViewerID(event.User)
 	if viewerID == "" {
-		return 0
+		return 0, false
 	}
 
 	threshold := int64(likeThreshold(rule))
@@ -264,7 +280,6 @@ func (e *Engine) consumeViewerLikes(rule domain.EventRule, event domain.Normaliz
 
 	e.mu.Lock()
 	defer e.mu.Unlock()
-	e.cleanupLikeAccumulatorsLocked(now)
 
 	state, exists := e.likeAccumulators[key]
 	if !exists || state.threshold != threshold {
@@ -278,20 +293,10 @@ func (e *Engine) consumeViewerLikes(rule domain.EventRule, event domain.Normaliz
 	state.remainder %= threshold
 	state.lastSeen = now
 	e.likeAccumulators[key] = state
-	return int(runs)
-}
-
-func (e *Engine) cleanupLikeAccumulatorsLocked(now time.Time) {
-	if !e.likeLastCleanup.IsZero() && now.Sub(e.likeLastCleanup) < likeAccumulatorCleanupInterval {
-		return
+	if runs > maxLikeRuleExecutionsPerPacket {
+		return maxLikeRuleExecutionsPerPacket, true
 	}
-	cutoff := now.Add(-likeAccumulatorTTL)
-	for key, state := range e.likeAccumulators {
-		if state.lastSeen.Before(cutoff) {
-			delete(e.likeAccumulators, key)
-		}
-	}
-	e.likeLastCleanup = now
+	return int(runs), false
 }
 
 func (e *Engine) evictOldestLikeAccumulatorLocked() {
@@ -577,6 +582,7 @@ func (e *Engine) executeActionOnce(ctx context.Context, action domain.Action, ev
 	dispatcher := e.jobDispatcher
 	e.mu.RUnlock()
 	now := time.Now()
+	jobID := uuid.NewString()
 	userKey := event.User.ID
 	if userKey == "" {
 		userKey = event.User.UniqueID
@@ -593,21 +599,52 @@ func (e *Engine) executeActionOnce(ctx context.Context, action domain.Action, ev
 			return fmt.Errorf("%s is on user cooldown", action.Name)
 		}
 	}
+	reservation := cooldownReservation{actionID: action.ID, userKey: userKey}
 	if action.GlobalCooldown > 0 {
-		e.globalCooldown[action.ID] = now.Add(time.Duration(action.GlobalCooldown) * time.Second)
+		reservation.globalUntil = now.Add(time.Duration(action.GlobalCooldown) * time.Second)
+		e.globalCooldown[action.ID] = reservation.globalUntil
 	}
 	if userKey != "" && action.UserCooldown > 0 {
-		e.userCooldown[userCooldownKey] = now.Add(time.Duration(action.UserCooldown) * time.Second)
+		reservation.userUntil = now.Add(time.Duration(action.UserCooldown) * time.Second)
+		e.userCooldown[userCooldownKey] = reservation.userUntil
+	}
+	if !reservation.globalUntil.IsZero() || !reservation.userUntil.IsZero() {
+		e.cooldownJobs[jobID] = reservation
 	}
 	e.mu.Unlock()
-	job := domain.ExecutionJob{ID: uuid.NewString(), ActionID: action.ID, Name: action.Name, Screen: action.Screen, Duration: action.Duration, Volume: action.Volume, Effects: append([]domain.EffectType(nil), action.Effects...), Settings: cloneSettings(action.EffectSettings), Context: eventContext(event), CreatedAt: now.UTC()}
+	job := domain.ExecutionJob{ID: jobID, ActionID: action.ID, Name: action.Name, Screen: action.Screen, Duration: action.Duration, Volume: action.Volume, Effects: append([]domain.EffectType(nil), action.Effects...), Settings: cloneSettings(action.EffectSettings), Context: eventContext(event), CreatedAt: now.UTC()}
 	if dispatcher != nil {
 		if err := dispatcher(ctx, job); err != nil {
+			e.CompleteAction(job.ID, err)
 			return fmt.Errorf("queue action %s: %w", action.Name, err)
 		}
 		return nil
 	}
-	return e.ExecuteJob(ctx, job)
+	err := e.ExecuteJob(ctx, job)
+	e.CompleteAction(job.ID, err)
+	return err
+}
+
+// CompleteAction finalizes a cooldown reservation. Successful Actions retain
+// their cooldown; rejected or failed Actions release only their own reservation.
+func (e *Engine) CompleteAction(jobID string, executionErr error) {
+	e.mu.Lock()
+	defer e.mu.Unlock()
+	reservation, exists := e.cooldownJobs[jobID]
+	if !exists {
+		return
+	}
+	delete(e.cooldownJobs, jobID)
+	if executionErr == nil {
+		return
+	}
+	if !reservation.globalUntil.IsZero() && e.globalCooldown[reservation.actionID].Equal(reservation.globalUntil) {
+		delete(e.globalCooldown, reservation.actionID)
+	}
+	userCooldownKey := reservation.actionID + ":" + reservation.userKey
+	if reservation.userKey != "" && !reservation.userUntil.IsZero() && e.userCooldown[userCooldownKey].Equal(reservation.userUntil) {
+		delete(e.userCooldown, userCooldownKey)
+	}
 }
 
 // ExecuteJob performs a previously prepared Action job. Services may use a

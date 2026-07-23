@@ -2,6 +2,7 @@ package domain
 
 import (
 	"reflect"
+	"strings"
 	"testing"
 )
 
@@ -14,5 +15,37 @@ func TestOverlayEffectsContainsOnlyWidgetMedia(t *testing.T) {
 	want := []EffectType{EffectAnimation, EffectPicture, EffectVideo, EffectYouTube, EffectAlert}
 	if got := OverlayEffects(all); !reflect.DeepEqual(got, want) {
 		t.Fatalf("overlay effects = %v, want %v", got, want)
+	}
+}
+
+func TestEventRuleValidateRejectsInvalidNumericConditions(t *testing.T) {
+	tests := []struct {
+		name      string
+		trigger   TriggerType
+		condition string
+		want      string
+	}{
+		{name: "Likes text", trigger: TriggerLikes, condition: "many", want: "Likes threshold"},
+		{name: "Likes zero", trigger: TriggerLikes, condition: "0", want: "Likes threshold"},
+		{name: "minimum coins text", trigger: TriggerGiftMinimum, condition: "ten", want: "minimum coin value"},
+		{name: "minimum coins negative", trigger: TriggerGiftMinimum, condition: "-10", want: "minimum coin value"},
+	}
+	for _, test := range tests {
+		t.Run(test.name, func(t *testing.T) {
+			rule := EventRule{ID: "rule", Active: true, Audience: AudienceEveryone, Trigger: test.trigger, Condition: test.condition}
+			err := rule.Validate(CapabilitySet{test.trigger: true})
+			if err == nil || !strings.Contains(err.Error(), test.want) {
+				t.Fatalf("Validate() error=%v, want text %q", err, test.want)
+			}
+		})
+	}
+}
+
+func TestEventRuleValidateKeepsCompatibleNumericDefaults(t *testing.T) {
+	for _, trigger := range []TriggerType{TriggerLikes, TriggerGiftMinimum} {
+		rule := EventRule{ID: "rule", Active: true, Audience: AudienceEveryone, Trigger: trigger}
+		if err := rule.Validate(CapabilitySet{trigger: true}); err != nil {
+			t.Fatalf("blank %s condition should retain its compatible default: %v", trigger, err)
+		}
 	}
 }

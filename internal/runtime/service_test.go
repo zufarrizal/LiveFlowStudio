@@ -755,7 +755,10 @@ func TestOverlayGalleryMirrorsRealtimeEventsWithProfilePhotos(t *testing.T) {
 	service.processOverlayWidgetEvent(domain.NormalizedEvent{ProviderMessageID: 1, Trigger: domain.TriggerChat, Comment: "Halo LIVE!", User: user})
 	service.processOverlayWidgetEvent(domain.NormalizedEvent{ProviderMessageID: 2, Trigger: domain.TriggerGiftSpecific, GiftFinal: true, GiftName: "Rose", GiftCount: 2, GiftCoins: 20, GiftImageURL: "https://example.com/rose.png", User: user})
 	service.processOverlayWidgetEvent(domain.NormalizedEvent{ProviderMessageID: 3, Trigger: domain.TriggerLikes, LikeCount: 35, User: user})
-	service.processOverlayWidgetEvent(domain.NormalizedEvent{ProviderMessageID: 4, Trigger: domain.TriggerLikes, LikeCount: 15, User: user})
+	renamedUser := user
+	renamedUser.UniqueID = "naya_renamed"
+	renamedUser.Nickname = "Naya Renamed"
+	service.processOverlayWidgetEvent(domain.NormalizedEvent{ProviderMessageID: 4, Trigger: domain.TriggerLikes, LikeCount: 15, User: renamedUser})
 
 	states := make(map[domain.OverlayWidgetKind]domain.OverlayWidgetState)
 	for _, state := range service.ListOverlayWidgetStates() {
@@ -774,7 +777,7 @@ func TestOverlayGalleryMirrorsRealtimeEventsWithProfilePhotos(t *testing.T) {
 		t.Fatalf("top gifter did not accumulate the real user: %+v", gifters)
 	}
 	likers := states[domain.WidgetTopLiker].Entries
-	if len(likers) != 1 || likers[0].Value != 50 || likers[0].AvatarURL != user.AvatarURL {
+	if len(likers) != 1 || likers[0].Value != 50 || likers[0].Username != renamedUser.UniqueID || likers[0].AvatarURL != user.AvatarURL {
 		t.Fatalf("top liker did not accumulate the real user: %+v", likers)
 	}
 

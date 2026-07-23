@@ -360,7 +360,10 @@ func (s *Service) actionExecutionTargets(job domain.ExecutionJob) []string {
 	return targets
 }
 
-func (s *Service) executeDispatchedAction(ctx context.Context, job domain.ExecutionJob) error {
+func (s *Service) executeDispatchedAction(ctx context.Context, job domain.ExecutionJob) (executionErr error) {
+	defer func() {
+		s.engine.CompleteAction(job.ID, executionErr)
+	}()
 	sourceSession := job.Context["_sessionId"]
 	if sourceSession != "" && sourceSession != "simulator" && sourceSession != "action-preview" {
 		s.mu.RLock()

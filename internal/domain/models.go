@@ -4,6 +4,7 @@ import (
 	"errors"
 	"fmt"
 	"net/url"
+	"strconv"
 	"strings"
 	"time"
 )
@@ -200,6 +201,23 @@ func (r *EventRule) Validate(capabilities CapabilitySet) error {
 	}
 	if r.TeamLevel < 0 {
 		return errors.New("level constraints cannot be negative")
+	}
+	condition := strings.TrimSpace(r.Condition)
+	switch r.Trigger {
+	case TriggerLikes:
+		if condition != "" {
+			value, err := strconv.Atoi(condition)
+			if err != nil || value <= 0 {
+				return errors.New("Likes threshold must be a positive whole number")
+			}
+		}
+	case TriggerGiftMinimum:
+		if condition != "" {
+			value, err := strconv.ParseInt(condition, 10, 64)
+			if err != nil || value <= 0 {
+				return errors.New("minimum coin value must be a positive whole number")
+			}
+		}
 	}
 	if r.Active && !capabilities.Supports(r.Trigger) {
 		return fmt.Errorf("trigger %q is not supported by the connector", r.Trigger)
