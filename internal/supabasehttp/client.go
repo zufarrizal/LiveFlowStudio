@@ -10,6 +10,15 @@ import (
 	"strings"
 )
 
+type HTTPError struct {
+	StatusCode int
+	Detail     string
+}
+
+func (e *HTTPError) Error() string {
+	return fmt.Sprintf("Supabase returned HTTP %d: %s", e.StatusCode, e.Detail)
+}
+
 const defaultMaxResponseBytes int64 = 256 << 10
 
 // Options contains the policy that differs between LiveFlow's Supabase
@@ -81,7 +90,7 @@ func DoJSON(ctx context.Context, client *http.Client, method, endpoint string, p
 		return err
 	}
 	if response.StatusCode < http.StatusOK || response.StatusCode >= http.StatusMultipleChoices {
-		return fmt.Errorf("Supabase returned HTTP %d: %s", response.StatusCode, errorDetail(responseBody, options.ErrorFields))
+		return &HTTPError{StatusCode: response.StatusCode, Detail: errorDetail(responseBody, options.ErrorFields)}
 	}
 	if output != nil && len(bytes.TrimSpace(responseBody)) > 0 {
 		if err := json.Unmarshal(responseBody, output); err != nil {

@@ -478,6 +478,21 @@ func TestGoalProgressTracksNormalizedLiveEvents(t *testing.T) {
 	}
 }
 
+func TestLiveLikeGoalPacketsAreCoalescedWithoutLosingTotals(t *testing.T) {
+	service := newTestService(t, nil, nil)
+	service.queueLikeGoal(domain.NormalizedEvent{Trigger: domain.TriggerLikes, SessionID: "room-1", LikeCount: 4})
+	service.queueLikeGoal(domain.NormalizedEvent{Trigger: domain.TriggerLikes, SessionID: "room-1", LikeCount: 5, LikeTotal: 100})
+	service.queueLikeGoal(domain.NormalizedEvent{Trigger: domain.TriggerLikes, SessionID: "room-1", LikeCount: 3})
+	service.flushLikeGoal()
+	goal, err := service.store.Goal(context.Background(), domain.GoalLikes)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if goal.Current != 103 {
+		t.Fatalf("coalesced Like Goal current=%d, want 103", goal.Current)
+	}
+}
+
 func TestRoomSnapshotSynchronizesEveryAvailableActiveGoal(t *testing.T) {
 	service := newTestService(t, nil, nil)
 	service.processGoalEvent(domain.NormalizedEvent{

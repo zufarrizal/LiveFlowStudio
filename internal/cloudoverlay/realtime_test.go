@@ -138,6 +138,44 @@ func TestRealtimePublisherSendsFullGoalSync(t *testing.T) {
 	}
 }
 
+func TestRealtimePublisherTryMethodsPreserveEnqueueOrder(t *testing.T) {
+	messages := make(chan map[string]interface{}, 2)
+	server := newRealtimeTestServer(t, messages)
+	defer server.Close()
+	publisher, err := NewRealtimePublisher(context.Background(), server.URL, "publisher-secret", nil, nil)
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer publisher.Close()
+	publisher.SetRoomID("room-ordered")
+	publisher.SetUsername("waletagensi")
+	deadline := time.Now().Add(3 * time.Second)
+	for !publisher.Connected() && time.Now().Before(deadline) {
+		time.Sleep(5 * time.Millisecond)
+	}
+	if !publisher.Connected() {
+		t.Fatal("publisher did not connect")
+	}
+	first := domain.DefaultGoalOverlays()[0]
+	first.Current = 10
+	second := first
+	second.Current = 20
+	if err := publisher.TryPublishGoal("waletagensi", first); err != nil {
+		t.Fatal(err)
+	}
+	if err := publisher.TryPublishGoal("waletagensi", second); err != nil {
+		t.Fatal(err)
+	}
+	firstMessage := receiveRealtimeMessage(t, messages)
+	secondMessage := receiveRealtimeMessage(t, messages)
+	firstGoal := firstMessage["goal"].(map[string]interface{})
+	secondGoal := secondMessage["goal"].(map[string]interface{})
+	if firstGoal["current"] != float64(10) || secondGoal["current"] != float64(20) ||
+		firstMessage["sequence"].(float64) >= secondMessage["sequence"].(float64) {
+		t.Fatalf("try-published goals were reordered: first=%+v second=%+v", firstMessage, secondMessage)
+	}
+}
+
 func TestRealtimePublisherBuildsShortWidgetURL(t *testing.T) {
 	publisher, err := NewRealtimePublisher(context.Background(), "https://liveflow-overlay.liveflowstudio.workers.dev", "publisher-secret", nil, nil)
 	if err != nil {

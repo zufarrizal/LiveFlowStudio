@@ -762,6 +762,11 @@ func (s *Store) ImportConfig(ctx context.Context, archive domain.ConfigArchive, 
 		if err := action.Validate(); err != nil {
 			return fmt.Errorf("action %d: %w", index+1, err)
 		}
+		for _, effect := range action.Effects {
+			if !domain.IsProductionEffect(effect) {
+				return fmt.Errorf("action %q uses effect %q which is not available in this release", action.Name, effect)
+			}
+		}
 		nameKey := strings.ToLower(action.Name)
 		if _, exists := actionIDs[action.ID]; exists {
 			return fmt.Errorf("duplicate action id %q", action.ID)

@@ -248,6 +248,7 @@ export type OverlayWidgetSettings = {
 
 export type OverlayWidgetEntry = {
   id: string;
+  userId?: string;
   username: string;
   nickname: string;
   avatarUrl: string;

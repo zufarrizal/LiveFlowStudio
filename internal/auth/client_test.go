@@ -206,6 +206,40 @@ func TestClientRevalidateAppliesAdminUsernameReassignment(t *testing.T) {
 	}
 }
 
+func TestClientKeepsLastVerifiedAuthorizationDuringTemporarySupabaseFailure(t *testing.T) {
+	available := true
+	server := httptest.NewTLSServer(http.HandlerFunc(func(writer http.ResponseWriter, request *http.Request) {
+		switch request.URL.Path {
+		case "/auth/v1/token":
+			_ = json.NewEncoder(writer).Encode(map[string]interface{}{
+				"access_token": "access", "refresh_token": "refresh", "expires_in": 3600,
+				"user": map[string]interface{}{"id": "user-grace", "email": "grace@example.com"},
+			})
+		case "/rest/v1/rpc/get_my_liveflow_access":
+			if !available {
+				http.Error(writer, "temporary outage", http.StatusServiceUnavailable)
+				return
+			}
+			_ = json.NewEncoder(writer).Encode(accountAccess{TikTokUsername: "waletagensi", Active: true})
+		default:
+			http.NotFound(writer, request)
+		}
+	}))
+	defer server.Close()
+
+	client, _ := New(server.URL, "publishable-test", NewMemoryVault())
+	client.httpClient = server.Client()
+	state, err := client.SignIn(context.Background(), "grace@example.com", "password")
+	if err != nil || !state.Authorized {
+		t.Fatalf("initial authorization failed: state=%+v err=%v", state, err)
+	}
+	available = false
+	state, err = client.Revalidate(context.Background())
+	if err != nil || !state.Authorized || state.TikTokUsername != "waletagensi" {
+		t.Fatalf("temporary outage revoked a verified account: state=%+v err=%v", state, err)
+	}
+}
+
 func TestClientReportsExpiredTrialAtLogin(t *testing.T) {
 	expiredAt := time.Now().UTC().Add(-time.Hour).Truncate(time.Second)
 	server := httptest.NewTLSServer(http.HandlerFunc(func(writer http.ResponseWriter, request *http.Request) {

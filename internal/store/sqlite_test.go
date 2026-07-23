@@ -884,6 +884,12 @@ func TestConfigArchiveRoundTripAndValidation(t *testing.T) {
 	if len(actions) != 1 {
 		t.Fatal("invalid import changed existing configuration")
 	}
+	unsupported := archive
+	unsupported.Actions = append([]domain.Action(nil), archive.Actions...)
+	unsupported.Actions[0].Effects = []domain.EffectType{domain.EffectWebhook}
+	if err := repo.ImportConfig(ctx, unsupported, capabilities); err == nil {
+		t.Fatal("expected unavailable action effect to reject import")
+	}
 	archive.Setup.OBSAddress = "localhost"
 	if err := repo.ImportConfig(ctx, archive, capabilities); err != nil {
 		t.Fatal(err)

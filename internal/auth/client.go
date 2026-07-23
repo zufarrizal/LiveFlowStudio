@@ -49,12 +49,15 @@ type Client struct {
 	vault          SessionVault
 	onChange       func(SessionUpdate)
 
-	opMu    sync.Mutex
-	mu      sync.RWMutex
-	session *session
-	state   domain.AuthState
-	cancel  context.CancelFunc
+	opMu           sync.Mutex
+	mu             sync.RWMutex
+	session        *session
+	state          domain.AuthState
+	lastVerifiedAt time.Time
+	cancel         context.CancelFunc
 }
+
+const authorizationGracePeriod = 15 * time.Minute
 
 func New(projectURL, publishableKey string, vault SessionVault) (*Client, error) {
 	projectURL = strings.TrimRight(strings.TrimSpace(projectURL), "/")
@@ -217,6 +220,9 @@ func (c *Client) refreshAndResolve(ctx context.Context, onlyIfNeeded bool) (doma
 			if err := c.request(ctx, http.MethodPost, "/auth/v1/token?grant_type=refresh_token", "", map[string]string{
 				"refresh_token": current.RefreshToken,
 			}, &refreshed); err != nil {
+				if current.ExpiresAt > time.Now().Unix() && isTransientSupabaseError(err) {
+					return c.CachedState(), nil
+				}
 				_ = c.vault.Delete()
 				return c.setState(nil, domain.AuthState{Message: "Your session expired. Please sign in again."}), nil
 			}
@@ -238,9 +244,21 @@ func (c *Client) resolveState(ctx context.Context, current *session) (domain.Aut
 		TikTokUsername: normalizeUsername(access.TikTokUsername), Expired: access.Expired, ExpiresAt: access.ExpiresAt,
 	}
 	if err != nil {
+		c.mu.RLock()
+		cached := c.state
+		lastVerifiedAt := c.lastVerifiedAt
+		c.mu.RUnlock()
+		if isTransientSupabaseError(err) && cached.Authorized && cached.UserID == current.User.ID &&
+			!lastVerifiedAt.IsZero() && time.Since(lastVerifiedAt) <= authorizationGracePeriod {
+			cached.Message = "Account access is temporarily using the last verified authorization."
+			return c.setState(current, cached), nil
+		}
 		state.Message = "Signed in, but account access could not be verified: " + err.Error()
 		return c.setState(current, state), nil
 	}
+	c.mu.Lock()
+	c.lastVerifiedAt = time.Now().UTC()
+	c.mu.Unlock()
 	state.Authorized = access.Active && !access.Expired && state.TikTokUsername != ""
 	if state.Authorized {
 		if state.ExpiresAt != nil {
@@ -254,6 +272,20 @@ func (c *Client) resolveState(ctx context.Context, current *session) (domain.Aut
 		state.Message = "This account does not have an active TikTok username assigned by Admin."
 	}
 	return c.setState(current, state), nil
+}
+
+func isTransientSupabaseError(err error) bool {
+	if err == nil {
+		return false
+	}
+	if errors.Is(err, context.Canceled) || errors.Is(err, context.DeadlineExceeded) {
+		return true
+	}
+	var httpErr *supabasehttp.HTTPError
+	if errors.As(err, &httpErr) {
+		return httpErr.StatusCode == http.StatusTooManyRequests || httpErr.StatusCode >= http.StatusInternalServerError
+	}
+	return strings.Contains(err.Error(), "contact Supabase Auth:")
 }
 
 func (c *Client) liveFlowAccess(ctx context.Context, current *session) (accountAccess, error) {

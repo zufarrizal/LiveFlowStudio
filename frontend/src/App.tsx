@@ -684,7 +684,8 @@ function App() {
   const [updateError, setUpdateError] = useState('');
   const activeAudio = useRef<Set<HTMLAudioElement>>(new Set());
   const profileRequest = useRef(0);
-  const updateChecked = useRef(false);
+  const updateCheckInFlight = useRef(false);
+  const lastPromptedUpdate = useRef('');
 
   useEffect(() => {
     if (!desktopRuntime) return;
@@ -706,17 +707,29 @@ function App() {
   }, [desktopRuntime]);
 
   useEffect(() => {
-    if (!desktopRuntime || !authState.authorized || updateChecked.current) return;
-    updateChecked.current = true;
+    if (!desktopRuntime || !authState.authorized) return;
     let cancelled = false;
-    const timer = window.setTimeout(() => {
-      void CheckForUpdates().then((info: UpdateInfo) => {
-        if (!cancelled && info.available) setUpdateInfo(info);
-      }).catch((error) => console.warn('LiveFlow Studio update check failed', error));
-    }, 1500);
+    const check = async () => {
+      if (cancelled || updateCheckInFlight.current) return;
+      updateCheckInFlight.current = true;
+      try {
+        const info = await CheckForUpdates() as UpdateInfo;
+        if (!cancelled && info.available && info.latestVersion !== lastPromptedUpdate.current) {
+          lastPromptedUpdate.current = info.latestVersion;
+          setUpdateInfo(info);
+        }
+      } catch (error) {
+        console.warn('LiveFlow Studio update check failed', error);
+      } finally {
+        updateCheckInFlight.current = false;
+      }
+    };
+    const timer = window.setTimeout(() => void check(), 1500);
+    const interval = window.setInterval(() => void check(), 6 * 60 * 60 * 1000);
     return () => {
       cancelled = true;
       window.clearTimeout(timer);
+      window.clearInterval(interval);
     };
   }, [authState.authorized, desktopRuntime]);
 

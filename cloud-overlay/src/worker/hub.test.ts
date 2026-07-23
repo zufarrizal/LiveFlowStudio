@@ -238,7 +238,7 @@ describe('LiveFlow gallery widgets', () => {
     const sendEvent = (widgets: string[], event: Record<string, unknown>) => hub.webSocketMessage(publisher as unknown as WebSocket, JSON.stringify({
       type: 'widget.event', roomId: 'stream-1', sessionId: 'publisher-1', sequence: messages.chat.length + 2,
       widgets,
-      event: {providerMessageId: crypto.randomUUID(), sessionId: 'stream-1', receivedAt: '2026-07-20T10:00:00Z', user: {uniqueId: 'naya', nickname: 'Naya'}, ...event},
+      event: {providerMessageId: crypto.randomUUID(), sessionId: 'stream-1', receivedAt: '2026-07-20T10:00:00Z', user: {id: 'user-1', uniqueId: 'naya', nickname: 'Naya'}, ...event},
     }));
 
     await sendEvent(['chat'], {trigger: 'chat', comment: 'Halo LIVE!'});
@@ -246,12 +246,13 @@ describe('LiveFlow gallery widgets', () => {
     await sendEvent(['gift-feed', 'top-gifter'], {trigger: 'gift-specific', giftFinal: true, giftName: 'Rose', giftCount: 2, giftCoins: 20});
     expect([messages.chat.length, messages.gift.length, messages.gifter.length, messages.liker.length]).toEqual([1, 1, 1, 0]);
     await sendEvent(['top-liker'], {trigger: 'likes', likeCount: 35});
-    expect([messages.chat.length, messages.gift.length, messages.gifter.length, messages.liker.length]).toEqual([1, 1, 1, 1]);
+    await sendEvent(['top-liker'], {trigger: 'likes', likeCount: 5, user: {id: 'user-1', uniqueId: 'naya-renamed', nickname: 'Naya'}});
+    expect([messages.chat.length, messages.gift.length, messages.gifter.length, messages.liker.length]).toEqual([1, 1, 1, 2]);
 
     expect(messages.chat.at(-1)?.entries).toEqual([expect.objectContaining({username: 'naya', text: 'Halo LIVE!'})]);
     expect(messages.gift.at(-1)?.entries).toEqual([expect.objectContaining({giftName: 'Rose', giftCount: 2, giftCoins: 20})]);
     expect(messages.gifter.at(-1)?.entries).toEqual([expect.objectContaining({username: 'naya', value: 20})]);
-    expect(messages.liker.at(-1)?.entries).toEqual([expect.objectContaining({username: 'naya', value: 35})]);
+    expect(messages.liker.at(-1)?.entries).toEqual([expect.objectContaining({userId: 'user-1', username: 'naya-renamed', value: 40})]);
   });
 
   it('does not store or broadcast events for a non-active widget', async () => {

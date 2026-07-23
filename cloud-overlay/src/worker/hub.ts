@@ -375,12 +375,15 @@ export class LiveFlowUserHub implements DurableObject {
     if (widgets.length === 0) return;
 
     const user = eventValue.user;
+    const userId = cleanText(user.id, 120);
     const username = cleanText(user.uniqueId, 80) || 'viewer';
     const nickname = cleanText(user.nickname, 100) || username;
     const avatarUrl = cleanText(user.avatarUrl, 1000);
     const id = `${cleanText(eventValue.providerMessageId, 80) || crypto.randomUUID()}`;
     const receivedAt = cleanText(eventValue.receivedAt, 50);
-    const base = {id, username, nickname, avatarUrl, receivedAt};
+    const base = {id, userId, username, nickname, avatarUrl, receivedAt};
+    const viewerKey = userId ? `id:${userId}` : `username:${username.toLowerCase()}`;
+    const legacyKey = username.toLowerCase();
 
     if (widgets.includes('chat') && (trigger === 'chat' || trigger === 'command') && cleanText(eventValue.comment)) {
       state.chats = [{...base, text: cleanText(eventValue.comment, 300)}, ...state.chats].slice(0, 40);
@@ -391,13 +394,15 @@ export class LiveFlowUserHub implements DurableObject {
       if (widgets.includes('gift-feed')) state.gifts = [{...base, giftName: cleanText(eventValue.giftName, 100) || 'Gift', giftCount, giftCoins,
         giftImageUrl: cleanText(eventValue.giftImageUrl, 1000)}, ...state.gifts].slice(0, 30);
       if (widgets.includes('top-gifter')) {
-        const current = state.gifters[username];
-        state.gifters[username] = {...base, value: (current?.value ?? 0) + giftCoins};
+        const current = state.gifters[viewerKey] ?? state.gifters[legacyKey];
+        if (viewerKey !== legacyKey) delete state.gifters[legacyKey];
+        state.gifters[viewerKey] = {...base, value: (current?.value ?? 0) + giftCoins};
       }
     }
     if (widgets.includes('top-liker') && trigger === 'likes') {
-      const current = state.likers[username];
-      state.likers[username] = {...base, value: (current?.value ?? 0) + finitePositive(eventValue.likeCount)};
+      const current = state.likers[viewerKey] ?? state.likers[legacyKey];
+      if (viewerKey !== legacyKey) delete state.likers[legacyKey];
+      state.likers[viewerKey] = {...base, value: (current?.value ?? 0) + finitePositive(eventValue.likeCount)};
     }
 
     await this.state.storage.put('widgets', state);
@@ -417,10 +422,12 @@ export class LiveFlowUserHub implements DurableObject {
     for (const raw of value.entries.slice(0, 20)) {
       if (!isRecord(raw)) continue;
       const username = cleanText(raw.username, 80);
+      const userId = cleanText(raw.userId, 120);
       const total = finitePositive(raw.value);
       if (!username || total <= 0) continue;
-      ranking[username.toLowerCase()] = {
+      ranking[userId ? `id:${userId}` : `username:${username.toLowerCase()}`] = {
         id: cleanText(raw.id, 120) || crypto.randomUUID(),
+        userId,
         username,
         nickname: cleanText(raw.nickname, 100) || username,
         avatarUrl: cleanText(raw.avatarUrl, 1000),

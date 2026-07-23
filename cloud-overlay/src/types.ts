@@ -66,6 +66,7 @@ export const widgetKinds = new Set<WidgetKind>(widgetKindValues);
 
 export type WidgetEntry = {
   id: string;
+  userId?: string;
   username: string;
   nickname: string;
   avatarUrl?: string;

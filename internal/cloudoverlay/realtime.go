@@ -17,7 +17,10 @@ import (
 	"github.com/gorilla/websocket"
 )
 
-var ErrRealtimeUnavailable = errors.New("Cloudflare realtime publisher is unavailable")
+var (
+	ErrRealtimeUnavailable = errors.New("Cloudflare realtime publisher is unavailable")
+	ErrRealtimeQueueFull   = errors.New("Cloudflare realtime publisher queue is full")
+)
 
 const publisherReauthorizationInterval = 4 * time.Minute
 
@@ -248,6 +251,13 @@ func (p *RealtimePublisher) PublishGoal(ctx context.Context, username string, go
 	return p.publish(ctx, username, map[string]interface{}{"type": "goal.update", "metric": goal.Metric, "goal": goal})
 }
 
+func (p *RealtimePublisher) TryPublishGoal(username string, goal domain.GoalOverlay) error {
+	if !validGoalMetric(goal.Metric) {
+		return fmt.Errorf("unsupported cloud goal metric %q", goal.Metric)
+	}
+	return p.tryPublish(username, map[string]interface{}{"type": "goal.update", "metric": goal.Metric, "goal": goal})
+}
+
 func (p *RealtimePublisher) PublishWidgetEvent(ctx context.Context, username string, event domain.NormalizedEvent, widgets []domain.OverlayWidgetKind) error {
 	if len(widgets) == 0 {
 		return nil
@@ -255,8 +265,19 @@ func (p *RealtimePublisher) PublishWidgetEvent(ctx context.Context, username str
 	return p.publish(ctx, username, map[string]interface{}{"type": "widget.event", "event": event, "widgets": widgets})
 }
 
+func (p *RealtimePublisher) TryPublishWidgetEvent(username string, event domain.NormalizedEvent, widgets []domain.OverlayWidgetKind) error {
+	if len(widgets) == 0 {
+		return nil
+	}
+	return p.tryPublish(username, map[string]interface{}{"type": "widget.event", "event": event, "widgets": widgets})
+}
+
 func (p *RealtimePublisher) PublishWidgetSnapshot(ctx context.Context, username string, snapshot domain.OverlayWidgetState) error {
 	return p.publish(ctx, username, map[string]interface{}{"type": "widget.snapshot", "snapshot": snapshot})
+}
+
+func (p *RealtimePublisher) TryPublishWidgetSnapshot(username string, snapshot domain.OverlayWidgetState) error {
+	return p.tryPublish(username, map[string]interface{}{"type": "widget.snapshot", "snapshot": snapshot})
 }
 
 func (p *RealtimePublisher) PublishWidgetSettings(ctx context.Context, username string, widgets []domain.OverlayWidgetSettings) error {
@@ -316,6 +337,33 @@ func (p *RealtimePublisher) publish(ctx context.Context, username string, payloa
 		return ctx.Err()
 	case <-p.ctx.Done():
 		return ErrRealtimeUnavailable
+	}
+}
+
+func (p *RealtimePublisher) tryPublish(username string, payload map[string]interface{}) error {
+	username = NormalizeUsername(username)
+	if username == "" {
+		return errors.New("TikTok username is required for Cloudflare realtime")
+	}
+	p.SetUsername(username)
+	p.mu.RLock()
+	roomID := p.roomID
+	connected := p.connected
+	p.mu.RUnlock()
+	if !connected {
+		return ErrRealtimeUnavailable
+	}
+	request := realtimeRequest{
+		ctx: p.ctx, username: username, roomID: roomID, payload: payload,
+		result: make(chan error, 1),
+	}
+	select {
+	case p.requests <- request:
+		return nil
+	case <-p.ctx.Done():
+		return ErrRealtimeUnavailable
+	default:
+		return ErrRealtimeQueueFull
 	}
 }
 

@@ -19,28 +19,33 @@ type Monitor interface {
 }
 
 type Manager struct {
-	repo     Repository
-	executor Executor
-	monitor  Monitor
-	ctx      context.Context
-	cancel   context.CancelFunc
-	mu       sync.Mutex
-	live     bool
-	rules    []domain.TimerRule
-	workers  map[string]context.CancelFunc
+	repo       Repository
+	executor   Executor
+	monitor    Monitor
+	ctx        context.Context
+	cancel     context.CancelFunc
+	mu         sync.Mutex
+	live       bool
+	rules      []domain.TimerRule
+	workers    map[string]context.CancelFunc
+	nextFire   map[string]time.Time
+	remaining  map[string]time.Duration
+	generation uint64
+	unit       time.Duration
 }
 
 func New(repo Repository, executor Executor, monitor Monitor) *Manager {
 	ctx, cancel := context.WithCancel(context.Background())
-	return &Manager{repo: repo, executor: executor, monitor: monitor, ctx: ctx, cancel: cancel, workers: map[string]context.CancelFunc{}}
+	return &Manager{
+		repo: repo, executor: executor, monitor: monitor, ctx: ctx, cancel: cancel,
+		workers: map[string]context.CancelFunc{}, nextFire: map[string]time.Time{},
+		remaining: map[string]time.Duration{}, unit: time.Minute,
+	}
 }
 func (m *Manager) Close() {
 	m.cancel()
 	m.mu.Lock()
-	for _, cancel := range m.workers {
-		cancel()
-	}
-	m.workers = map[string]context.CancelFunc{}
+	m.stopWorkersLocked()
 	m.mu.Unlock()
 }
 
@@ -51,41 +56,118 @@ func (m *Manager) Reload(ctx context.Context) error {
 	}
 	m.mu.Lock()
 	m.rules = rules
+	m.removeStaleSchedulesLocked()
 	m.restartLocked()
 	m.mu.Unlock()
 	return nil
 }
-func (m *Manager) SetLive(live bool) { m.mu.Lock(); m.live = live; m.restartLocked(); m.mu.Unlock() }
-func (m *Manager) restartLocked() {
-	for _, cancel := range m.workers {
-		cancel()
+func (m *Manager) SetLive(live bool) {
+	m.mu.Lock()
+	defer m.mu.Unlock()
+	if m.live == live {
+		return
 	}
-	m.workers = map[string]context.CancelFunc{}
+	if !live {
+		now := time.Now()
+		for id, next := range m.nextFire {
+			m.remaining[id] = maxDuration(0, next.Sub(now))
+		}
+		m.nextFire = map[string]time.Time{}
+	}
+	m.live = live
+	m.restartLocked()
+}
+
+func (m *Manager) restartLocked() {
+	m.stopWorkersLocked()
 	if !m.live {
 		return
 	}
+	m.generation++
+	generation := m.generation
+	now := time.Now()
 	for _, rule := range m.rules {
 		if !rule.Active {
 			continue
 		}
+		interval := time.Duration(rule.Interval) * m.unit
+		delay := interval
+		if remaining, ok := m.remaining[rule.ID]; ok {
+			delay = minDuration(remaining, interval)
+			delete(m.remaining, rule.ID)
+		} else if next, ok := m.nextFire[rule.ID]; ok {
+			delay = minDuration(maxDuration(0, next.Sub(now)), interval)
+		}
+		m.nextFire[rule.ID] = now.Add(delay)
 		workerCtx, cancel := context.WithCancel(m.ctx)
 		m.workers[rule.ID] = cancel
-		go m.run(workerCtx, rule)
+		go m.run(workerCtx, rule, generation, delay, interval)
 	}
 }
-func (m *Manager) run(ctx context.Context, rule domain.TimerRule) {
-	ticker := time.NewTicker(time.Duration(rule.Interval) * time.Minute)
-	defer ticker.Stop()
+
+func (m *Manager) stopWorkersLocked() {
+	for _, cancel := range m.workers {
+		cancel()
+	}
+	m.workers = map[string]context.CancelFunc{}
+}
+
+func (m *Manager) removeStaleSchedulesLocked() {
+	active := make(map[string]bool, len(m.rules))
+	for _, rule := range m.rules {
+		if rule.Active {
+			active[rule.ID] = true
+		}
+	}
+	for id := range m.nextFire {
+		if !active[id] {
+			delete(m.nextFire, id)
+		}
+	}
+	for id := range m.remaining {
+		if !active[id] {
+			delete(m.remaining, id)
+		}
+	}
+}
+
+func (m *Manager) run(ctx context.Context, rule domain.TimerRule, generation uint64, firstDelay, interval time.Duration) {
+	timer := time.NewTimer(firstDelay)
+	defer timer.Stop()
 	for {
 		select {
 		case <-ctx.Done():
 			return
-		case <-ticker.C:
+		case <-timer.C:
 			if err := m.executor.ExecuteAction(ctx, rule.ActionID, domain.NormalizedEvent{Trigger: "timer", ReceivedAt: time.Now().UTC()}); err != nil {
-				m.monitor.Add("timer", "Timer action failed", err.Error(), "warning")
+				if ctx.Err() == nil {
+					m.monitor.Add("timer", "Timer action failed", err.Error(), "warning")
+				}
 			} else {
 				m.monitor.Add("timer", "Timer action executed", rule.ActionID, "success")
 			}
+			m.mu.Lock()
+			if !m.live || m.generation != generation {
+				m.mu.Unlock()
+				return
+			}
+			m.nextFire[rule.ID] = time.Now().Add(interval)
+			m.mu.Unlock()
+			timer.Reset(interval)
 		}
 	}
+}
+
+func minDuration(left, right time.Duration) time.Duration {
+	if left < right {
+		return left
+	}
+	return right
+}
+
+func maxDuration(left, right time.Duration) time.Duration {
+	if left > right {
+		return left
+	}
+	return right
 }

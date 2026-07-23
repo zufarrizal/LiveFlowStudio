@@ -48,6 +48,11 @@ func IsOverlayEffect(effect EffectType) bool {
 	}
 }
 
+func IsProductionEffect(effect EffectType) bool {
+	return IsOverlayEffect(effect) || effect == EffectAudio || effect == EffectMinecraft ||
+		effect == EffectKeystroke || effect == EffectGoal
+}
+
 func OverlayEffects(effects []EffectType) []EffectType {
 	result := make([]EffectType, 0, len(effects))
 	for _, effect := range effects {
@@ -411,6 +416,7 @@ type OverlayWidgetSettings struct {
 
 type OverlayWidgetEntry struct {
 	ID           string    `json:"id"`
+	UserID       string    `json:"userId,omitempty"`
 	Username     string    `json:"username"`
 	Nickname     string    `json:"nickname"`
 	AvatarURL    string    `json:"avatarUrl"`
