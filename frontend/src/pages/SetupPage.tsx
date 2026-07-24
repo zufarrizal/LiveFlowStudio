@@ -1,6 +1,6 @@
 import {useEffect, useMemo, useState, type ReactNode} from 'react';
 import {
-  AlertTriangle, Check, ChevronRight, CircleHelp, Download, ExternalLink, Eye,
+  AlertTriangle, Check, CircleHelp, Download, ExternalLink, Eye,
   EyeOff, Gamepad2, Link2, LoaderCircle, LogOut, Save, Server,
   Settings2, ShieldCheck, Upload, Wifi,
 } from 'lucide-react';
@@ -14,6 +14,7 @@ import {domain} from '../../wailsjs/go/models';
 import {hasWailsRuntime} from '../lib/wailsRuntime';
 import {scrollElementIntoView} from '../lib/smoothScroll';
 import {productionSetupSections, productionUI} from '../productionFeatures';
+import {SectionSidebar, type SectionSidebarItem} from '../components/SectionSidebar';
 
 type SetupPageProps = {
   accountEmail: string;
@@ -45,6 +46,7 @@ const allSections = [
 ] as const;
 
 const sections = allSections.filter(([id]) => productionSetupSections.has(id));
+const setupNavigationItems: SectionSidebarItem[] = sections.map(([id, label]) => ({id, label}));
 
 function ToggleRow({checked, label, onChange, children}: {checked: boolean; label: string; onChange: (checked: boolean) => void; children?: ReactNode}) {
   return <div className="setup-toggle-row"><label className="setup-check"><input type="checkbox" checked={checked} onChange={(event) => onChange(event.target.checked)}/><span><Check size={15}/></span><strong>{label}</strong></label>{children}</div>;
@@ -201,10 +203,13 @@ export function SetupPage({accountEmail, assignedUsername, live, connecting, not
 
   return <>
     <div className="setup-layout">
-      <aside className="setup-subnav">
-        <button className="setup-subnav-title" type="button"><Settings2 size={16}/><span>Setup</span><ChevronRight size={16}/></button>
-        <nav>{sections.map(([id, label]) => <button className={activeSection === id ? 'active' : ''} key={id} onClick={() => scrollToSection(id)} type="button">{label}</button>)}</nav>
-      </aside>
+      <SectionSidebar
+        activeItemId={activeSection}
+        icon={<Settings2 size={16}/>}
+        items={setupNavigationItems}
+        onItemSelect={(item) => scrollToSection(item.id)}
+        title="Setup"
+      />
 
       <div className="setup-content">
         {productionUI.setupDesktopBanner && <div className="desktop-banner">Run LiveFlow Studio on Windows for direct access to local media, game integrations, and desktop controls.</div>}

@@ -186,6 +186,12 @@
 .setup-subnav nav button { min-height: 32px; padding: 4px 8px; border: 0; border-radius: 4px; color: #e1e1e1; background: transparent; text-align: left; cursor: pointer; font-size: var(--font-label); }
 .setup-subnav nav button:hover, .setup-subnav nav button.active { color: white; background: #353535; }
 .setup-subnav nav button.active { color: #fb7198; }
+.section-sidebar-group { display: flex; flex-direction: column; }
+.setup-subnav nav .section-sidebar-item.expandable { display: grid; grid-template-columns: minmax(0,1fr) 18px; align-items: center; gap: 8px; }
+.section-sidebar-item > span { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.section-sidebar-item > svg { transition: transform 160ms ease; }
+.section-sidebar-item > svg.expanded { transform: rotate(90deg); }
+.section-sidebar-children { margin: 2px 0 5px 6px; padding: 2px 0 3px 10px; display: flex; flex-direction: column; border-left: 1px solid #505050; }
 .setup-content { width: min(1050px, calc(100vw - 350px)); padding: 17px 24px 70px; }
 .desktop-banner { width: 88%; min-height: 35px; margin-bottom: 22px; padding: 8px 15px; border: 1px solid #823258; border-radius: 8px; color: #d7d7d7; background: linear-gradient(90deg,#54153e,#183a7e); text-align: center; font-size: 13px; }
 .desktop-banner strong { color: #35abd5; }
@@ -531,16 +537,6 @@
 .overlay-effect-list span { padding: 5px 9px; border: 1px solid #47555b; border-radius: 3px; color: #c9e7f1; background: #29343a; font-size: 10px; }
 
 .goals-layout { min-height: 100%; display: grid; grid-template-columns: 258px minmax(0,1fr); background: #191919; }
-.goals-subnav nav { margin: 0; padding: 0; gap: 4px; border-left: 0; }
-.goals-subnav-list { margin: 0; padding: 0; display: flex; flex-direction: column; gap: 4px; list-style: none; }
-.goals-subnav nav li { margin: 0; padding: 0; }
-.goals-subnav nav a { min-height: 38px; padding: 0 10px; display: grid; grid-template-columns: minmax(0,1fr) auto; align-items: center; gap: 8px; border-radius: 4px; color: #e1e1e1; text-decoration: none; font-size: var(--font-label); }
-.goals-subnav nav a:hover { color: white; background: #353535; }
-.goals-subnav nav a.active { color: white; background: linear-gradient(90deg,#dc315f,#df3965); }
-.goals-subnav nav a > span:first-child { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
-.goals-subnav-meta { min-width: 18px; display: flex; align-items: center; justify-content: flex-end; gap: 5px; }
-.goals-subnav-items { margin: 5px 0 2px 6px; padding: 2px 0 6px 15px; display: flex; flex-direction: column; border-left: 1px solid #505050; list-style: none; }
-.goals-subnav nav .goals-subnav-items a { min-height: 31px; padding: 3px 8px; }
 .goals-page { width: min(1100px, calc(100% - 48px)); margin: 24px auto 60px; color: #d7d7d7; }
 .overlay-gallery-intro { margin-bottom: 24px; }
 .overlay-gallery-intro h1 { margin: 0 0 12px; color: #56bfea; font-size: var(--font-page-title); font-weight: 400; }
@@ -846,7 +842,6 @@
 .conditional-config label,
 .minecraft-variable-help > strong,
 .local-action-note,
-.goals-subnav nav a,
 .goals-notice,
 .goals-warning,
 .goal-manual-control label,
@@ -1002,10 +997,6 @@
 .settings-save-bar { border-color: #3b4647; border-radius: 10px; background: #202627; }
 .save-settings-button { border-color: #2aa7c8; background: linear-gradient(180deg,#188faf,#116f89); box-shadow: 0 6px 15px rgb(24 143 175 / 14%); }
 
-.goals-subnav nav { padding: 14px 10px; background: linear-gradient(180deg,#1c2223,#171c1d); }
-.goals-subnav nav a { min-height: 40px; border-radius: 8px; color: #aeb8b9; }
-.goals-subnav nav a:hover { background: #252d2e; }
-.goals-subnav nav a.active { color: #ddf8ff; border: 1px solid #345965; background: linear-gradient(90deg,rgb(56 200 237 / 14%),rgb(56 200 237 / 3%)); }
 .goals-page { width: min(1120px,calc(100% - 48px)); margin-top: 26px; }
 .overlay-widget-grid { gap: 16px; }
 .overlay-widget-card { border-radius: 11px; }
