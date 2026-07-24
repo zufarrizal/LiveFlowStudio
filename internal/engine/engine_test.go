@@ -84,6 +84,46 @@ func TestFollowExecutesOnceAndDropsDuplicate(t *testing.T) {
 	}
 }
 
+func TestFollowExecutesOncePerViewerPerLiveRoom(t *testing.T) {
+	action := domain.Action{ID: "follow-action", Name: "Follow", Enabled: true, Effects: []domain.EffectType{domain.EffectAlert}, Screen: 1, Duration: 1, Volume: 100}
+	rule := domain.EventRule{ID: "follow-rule", Active: true, Audience: domain.AudienceEveryone, Trigger: domain.TriggerFollow, AllActionIDs: []string{action.ID}}
+	repo := &fakeRepo{enabled: true, actions: []domain.Action{action}, rules: []domain.EventRule{rule}}
+	output := &fakeOverlay{}
+	engine := New(repo, output, fakeMonitor{}, domain.CapabilitySet{domain.TriggerFollow: true})
+	if err := engine.Refresh(context.Background()); err != nil {
+		t.Fatal(err)
+	}
+
+	engine.Process(context.Background(), domain.NormalizedEvent{ProviderMessageID: 1, SessionID: "room-a", Trigger: domain.TriggerFollow, User: domain.UserContext{ID: "viewer-1", UniqueID: "viewer"}})
+	engine.Process(context.Background(), domain.NormalizedEvent{ProviderMessageID: 2, SessionID: "room-a", Trigger: domain.TriggerFollow, User: domain.UserContext{ID: "viewer-1", UniqueID: "viewer"}})
+	if output.count() != 1 {
+		t.Fatalf("unfollow and follow again in the same room must execute once; jobs=%d", output.count())
+	}
+
+	engine.Process(context.Background(), domain.NormalizedEvent{ProviderMessageID: 3, SessionID: "room-b", Trigger: domain.TriggerFollow, User: domain.UserContext{ID: "viewer-1", UniqueID: "viewer"}})
+	if output.count() != 2 {
+		t.Fatalf("the same viewer may trigger Follow again in a new room; jobs=%d", output.count())
+	}
+}
+
+func TestSimulatedFollowCanRunRepeatedly(t *testing.T) {
+	action := domain.Action{ID: "follow-action", Name: "Follow", Enabled: true, Effects: []domain.EffectType{domain.EffectAlert}, Screen: 1, Duration: 1, Volume: 100}
+	rule := domain.EventRule{ID: "follow-rule", Active: true, Audience: domain.AudienceEveryone, Trigger: domain.TriggerFollow, AllActionIDs: []string{action.ID}}
+	repo := &fakeRepo{enabled: true, actions: []domain.Action{action}, rules: []domain.EventRule{rule}}
+	output := &fakeOverlay{}
+	engine := New(repo, output, fakeMonitor{}, domain.CapabilitySet{domain.TriggerFollow: true})
+	if err := engine.Refresh(context.Background()); err != nil {
+		t.Fatal(err)
+	}
+
+	event := domain.NormalizedEvent{Simulated: true, SessionID: "simulator", Trigger: domain.TriggerFollow, User: domain.UserContext{ID: "simulated-user", UniqueID: "simulated_user"}}
+	engine.Process(context.Background(), event)
+	engine.Process(context.Background(), event)
+	if output.count() != 2 {
+		t.Fatalf("Event Simulator must remain repeatable; jobs=%d", output.count())
+	}
+}
+
 func TestSaweriaCombinedSourcesExecuteOncePerIncomingEvent(t *testing.T) {
 	action := domain.Action{ID: "saweria", Name: "Saweria", Enabled: true, Effects: []domain.EffectType{domain.EffectAlert}, Screen: 1, Duration: 1, Volume: 100}
 	legacyAction := domain.Action{ID: "legacy-media", Name: "Legacy Media", Enabled: true, Effects: []domain.EffectType{domain.EffectAlert}, Screen: 1, Duration: 1, Volume: 100}

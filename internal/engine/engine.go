@@ -71,6 +71,7 @@ type Engine struct {
 	rules            []domain.EventRule
 	dedupe           map[string]struct{}
 	dedupeOrder      []string
+	followedViewers  map[string]struct{}
 	firstActivity    map[string]struct{}
 	roles            map[string]domain.UserContext
 	gifts            map[string]int64
@@ -85,7 +86,7 @@ type Engine struct {
 }
 
 func New(repo Repository, overlay Overlay, monitor Monitor, capabilities domain.CapabilitySet) *Engine {
-	return &Engine{repo: repo, overlay: overlay, monitor: monitor, capabilities: capabilities, actions: map[string]domain.Action{}, dedupe: map[string]struct{}{}, firstActivity: map[string]struct{}{}, roles: map[string]domain.UserContext{}, gifts: map[string]int64{}, globalCooldown: map[string]time.Time{}, userCooldown: map[string]time.Time{}, activeGiftCombos: map[string]struct{}{}, likeAccumulators: map[likeAccumulatorKey]likeAccumulatorState{}, cooldownJobs: map[string]cooldownReservation{}}
+	return &Engine{repo: repo, overlay: overlay, monitor: monitor, capabilities: capabilities, actions: map[string]domain.Action{}, dedupe: map[string]struct{}{}, followedViewers: map[string]struct{}{}, firstActivity: map[string]struct{}{}, roles: map[string]domain.UserContext{}, gifts: map[string]int64{}, globalCooldown: map[string]time.Time{}, userCooldown: map[string]time.Time{}, activeGiftCombos: map[string]struct{}{}, likeAccumulators: map[likeAccumulatorKey]likeAccumulatorState{}, cooldownJobs: map[string]cooldownReservation{}}
 }
 
 func (e *Engine) Refresh(ctx context.Context) error {
@@ -143,6 +144,7 @@ func (e *Engine) ResetSession() {
 	e.mu.Lock()
 	e.dedupe = map[string]struct{}{}
 	e.dedupeOrder = nil
+	e.followedViewers = map[string]struct{}{}
 	e.firstActivity = map[string]struct{}{}
 	e.roles = map[string]domain.UserContext{}
 	e.gifts = map[string]int64{}
@@ -164,6 +166,14 @@ func (e *Engine) Process(ctx context.Context, event domain.NormalizedEvent) {
 		e.mu.Unlock()
 		e.monitor.Add("event", "Duplicate ignored", string(event.Trigger), "neutral")
 		return
+	}
+	if followKey := followViewerKey(event); followKey != "" {
+		if _, followed := e.followedViewers[followKey]; followed {
+			e.mu.Unlock()
+			e.monitor.Add("event", "Repeated follow ignored", event.User.UniqueID, "neutral")
+			return
+		}
+		e.followedViewers[followKey] = struct{}{}
 	}
 	userKey := event.User.ID
 	if userKey == "" {
@@ -202,6 +212,25 @@ func (e *Engine) Process(ctx context.Context, event domain.NormalizedEvent) {
 		}
 	}
 	e.monitor.Add("event", "Event processed", fmt.Sprintf("%s · %d rule(s)", event.Trigger, triggeredRules), "success")
+}
+
+func followViewerKey(event domain.NormalizedEvent) string {
+	if event.Simulated || event.Trigger != domain.TriggerFollow {
+		return ""
+	}
+	sessionID := strings.TrimSpace(event.SessionID)
+	if sessionID == "" {
+		return ""
+	}
+	userID := strings.TrimSpace(event.User.ID)
+	if userID != "" {
+		return sessionID + ":follow:id:" + userID
+	}
+	username := strings.ToLower(strings.TrimSpace(event.User.UniqueID))
+	if username == "" {
+		return ""
+	}
+	return sessionID + ":follow:username:" + username
 }
 
 func (e *Engine) ruleMatchesEvent(ctx context.Context, rule domain.EventRule, event domain.NormalizedEvent, isFirst bool) bool {
