@@ -18,6 +18,7 @@ export const productionActionEffects: ReadonlySet<EffectType> = new Set([
 
 export const productionSetupSections = new Set([
   'connect',
+  'saweria',
   'minecraft',
   'account',
   'transfer',

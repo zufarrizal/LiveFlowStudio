@@ -138,24 +138,26 @@ const (
 type TriggerType string
 
 const (
-	TriggerJoin            TriggerType = "join"
-	TriggerFirstActivity   TriggerType = "first-activity"
-	TriggerShare           TriggerType = "share"
-	TriggerFollow          TriggerType = "follow"
-	TriggerSubscribe       TriggerType = "subscribe"
-	TriggerLikes           TriggerType = "likes"
-	TriggerChat            TriggerType = "chat"
-	TriggerCommand         TriggerType = "command"
-	TriggerGiftMinimum     TriggerType = "gift-minimum"
-	TriggerGiftSpecific    TriggerType = "gift-specific"
-	TriggerSubscriberEmote TriggerType = "subscriber-emote"
-	TriggerFanSticker      TriggerType = "fan-sticker"
-	TriggerShopPurchase    TriggerType = "shop-purchase"
-	TriggerViewerCount     TriggerType = "viewer-count"
+	TriggerJoin              TriggerType = "join"
+	TriggerFirstActivity     TriggerType = "first-activity"
+	TriggerShare             TriggerType = "share"
+	TriggerFollow            TriggerType = "follow"
+	TriggerSubscribe         TriggerType = "subscribe"
+	TriggerLikes             TriggerType = "likes"
+	TriggerChat              TriggerType = "chat"
+	TriggerCommand           TriggerType = "command"
+	TriggerGiftMinimum       TriggerType = "gift-minimum"
+	TriggerGiftSpecific      TriggerType = "gift-specific"
+	TriggerSubscriberEmote   TriggerType = "subscriber-emote"
+	TriggerFanSticker        TriggerType = "fan-sticker"
+	TriggerShopPurchase      TriggerType = "shop-purchase"
+	TriggerViewerCount       TriggerType = "viewer-count"
+	TriggerSaweriaDonation   TriggerType = "saweria-donation"
+	TriggerSaweriaMediaShare TriggerType = "saweria-mediashare"
 )
 
 var validAudiences = map[AudienceType]struct{}{AudienceEveryone: {}, AudienceFollower: {}, AudienceSubscriber: {}, AudienceModerator: {}, AudienceTopGifter: {}, AudienceSpecificUser: {}}
-var validTriggers = map[TriggerType]struct{}{TriggerJoin: {}, TriggerFirstActivity: {}, TriggerShare: {}, TriggerFollow: {}, TriggerSubscribe: {}, TriggerLikes: {}, TriggerChat: {}, TriggerCommand: {}, TriggerGiftMinimum: {}, TriggerGiftSpecific: {}, TriggerSubscriberEmote: {}, TriggerFanSticker: {}, TriggerShopPurchase: {}}
+var validTriggers = map[TriggerType]struct{}{TriggerJoin: {}, TriggerFirstActivity: {}, TriggerShare: {}, TriggerFollow: {}, TriggerSubscribe: {}, TriggerLikes: {}, TriggerChat: {}, TriggerCommand: {}, TriggerGiftMinimum: {}, TriggerGiftSpecific: {}, TriggerSubscriberEmote: {}, TriggerFanSticker: {}, TriggerShopPurchase: {}, TriggerSaweriaDonation: {}, TriggerSaweriaMediaShare: {}}
 
 type EventRule struct {
 	ID              string       `json:"id"`
@@ -223,9 +225,39 @@ func (r *EventRule) Validate(capabilities CapabilitySet) error {
 				return errors.New("minimum coin value must be a positive whole number")
 			}
 		}
+	case TriggerSaweriaDonation, TriggerSaweriaMediaShare:
+		if err := validateSaweriaCondition(condition); err != nil {
+			return err
+		}
 	}
 	if r.Active && !capabilities.Supports(r.Trigger) {
 		return fmt.Errorf("trigger %q is not supported by the connector", r.Trigger)
+	}
+	return nil
+}
+
+func validateSaweriaCondition(condition string) error {
+	if condition == "" || strings.EqualFold(condition, "any") {
+		return nil
+	}
+	parts := strings.Split(condition, ":")
+	if len(parts) < 2 || (parts[0] != "minimum" && parts[0] != "exact" && parts[0] != "range") {
+		return errors.New("Saweria amount condition must be any, minimum, exact, or range")
+	}
+	minimum, err := strconv.ParseInt(parts[1], 10, 64)
+	if err != nil || minimum < 0 {
+		return errors.New("Saweria amount must be a non-negative whole number")
+	}
+	if parts[0] == "range" {
+		if len(parts) != 3 {
+			return errors.New("Saweria amount range requires minimum and maximum values")
+		}
+		maximum, err := strconv.ParseInt(parts[2], 10, 64)
+		if err != nil || maximum < minimum {
+			return errors.New("Saweria maximum amount must be greater than or equal to the minimum")
+		}
+	} else if len(parts) != 2 {
+		return errors.New("invalid Saweria amount condition")
 	}
 	return nil
 }
@@ -485,6 +517,7 @@ type UserContext struct {
 // NormalizedEvent is transient by design. It must never be passed to a repository.
 type NormalizedEvent struct {
 	ProviderMessageID int64               `json:"providerMessageId"`
+	ProviderEventID   string              `json:"providerEventId"`
 	SessionID         string              `json:"sessionId"`
 	ReceivedAt        time.Time           `json:"receivedAt"`
 	Trigger           TriggerType         `json:"trigger"`
@@ -505,6 +538,11 @@ type NormalizedEvent struct {
 	EmoteID           string              `json:"emoteId"`
 	EmoteImageURL     string              `json:"emoteImageUrl"`
 	ProductName       string              `json:"productName"`
+	SaweriaAmount     int64               `json:"saweriaAmount"`
+	SaweriaCurrency   string              `json:"saweriaCurrency"`
+	MediaType         string              `json:"mediaType"`
+	MediaTitle        string              `json:"mediaTitle"`
+	MediaURL          string              `json:"mediaUrl"`
 	Simulated         bool                `json:"simulated"`
 	Historical        bool                `json:"historical"`
 	WidgetSnapshot    *OverlayWidgetState `json:"widgetSnapshot,omitempty"`
@@ -597,15 +635,24 @@ type MonitorItem struct {
 }
 
 type BackendStatus struct {
-	Ready           bool          `json:"ready"`
-	DatabasePath    string        `json:"databasePath"`
-	OverlayAddress  string        `json:"overlayAddress"`
-	Live            bool          `json:"live"`
-	LiveUsername    string        `json:"liveUsername"`
-	SessionID       string        `json:"sessionId"`
-	ActionsEnabled  bool          `json:"actionsEnabled"`
-	Capabilities    CapabilitySet `json:"capabilities"`
-	IngestQueueSize int           `json:"ingestQueueSize"`
+	Ready           bool                    `json:"ready"`
+	DatabasePath    string                  `json:"databasePath"`
+	OverlayAddress  string                  `json:"overlayAddress"`
+	Live            bool                    `json:"live"`
+	LiveUsername    string                  `json:"liveUsername"`
+	SessionID       string                  `json:"sessionId"`
+	ActionsEnabled  bool                    `json:"actionsEnabled"`
+	Capabilities    CapabilitySet           `json:"capabilities"`
+	IngestQueueSize int                     `json:"ingestQueueSize"`
+	Saweria         SaweriaConnectionStatus `json:"saweria"`
+}
+
+type SaweriaConnectionStatus struct {
+	Configured bool      `json:"configured"`
+	Connected  bool      `json:"connected"`
+	State      string    `json:"state"`
+	Detail     string    `json:"detail"`
+	UpdatedAt  time.Time `json:"updatedAt"`
 }
 
 type AuthState struct {
@@ -622,6 +669,7 @@ type AuthState struct {
 type SetupSettings struct {
 	TikTokUsername          string `json:"tiktokUsername"`
 	AutoConnectTikTokLive   bool   `json:"autoConnectTikTokLive"`
+	SaweriaStreamKey        string `json:"saweriaStreamKey"`
 	OBSAddress              string `json:"obsAddress"`
 	OBSPort                 int    `json:"obsPort"`
 	OBSPassword             string `json:"obsPassword"`
@@ -697,6 +745,7 @@ func DefaultSetupSettings() SetupSettings {
 
 func (s *SetupSettings) Validate() error {
 	s.TikTokUsername = strings.TrimSpace(strings.TrimPrefix(strings.TrimSpace(s.TikTokUsername), "@"))
+	s.SaweriaStreamKey = strings.TrimSpace(s.SaweriaStreamKey)
 	s.OBSAddress = strings.TrimSpace(s.OBSAddress)
 	s.OBSPassword = strings.TrimSpace(s.OBSPassword)
 	s.StreamerbotAddress = strings.TrimSpace(s.StreamerbotAddress)
@@ -707,6 +756,9 @@ func (s *SetupSettings) Validate() error {
 	s.MinecraftKey = strings.TrimSpace(s.MinecraftKey)
 	s.PublicOverlayURL = strings.TrimRight(strings.TrimSpace(s.PublicOverlayURL), "/")
 	s.TikTokLanguage = strings.TrimSpace(s.TikTokLanguage)
+	if len(s.SaweriaStreamKey) > 4096 {
+		return errors.New("Saweria stream key is too long")
+	}
 	if s.OBSPort < 1 || s.OBSPort > 65535 || s.StreamerbotPort < 1 || s.StreamerbotPort > 65535 || s.MinecraftPort < 1 || s.MinecraftPort > 65535 {
 		return errors.New("connection ports must be between 1 and 65535")
 	}

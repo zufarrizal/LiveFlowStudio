@@ -1,6 +1,6 @@
 import {useCallback, useEffect, useMemo, useRef, useState} from 'react';
 import {FontAwesomeIcon} from '@fortawesome/react-fontawesome';
-import {faClone, faFaceSmile, faGift, faImage, faPen, faPlay, faTrashCan, faUsers, faVideo, faVolumeHigh, faWandMagicSparkles} from '@fortawesome/free-solid-svg-icons';
+import {faClone, faFaceSmile, faGift, faImage, faMoneyBillWave, faPen, faPhotoFilm, faPlay, faTrashCan, faUsers, faVideo, faVolumeHigh, faWandMagicSparkles} from '@fortawesome/free-solid-svg-icons';
 import {faYoutube} from '@fortawesome/free-brands-svg-icons';
 import type {IconDefinition} from '@fortawesome/fontawesome-svg-core';
 import {Check, ChevronDown, Clipboard, LoaderCircle, Pencil, Plus, RefreshCw, Save, Search, ShieldAlert, Trash2, X} from 'lucide-react';
@@ -86,6 +86,8 @@ const auditTriggerIcons: Partial<Record<TikTokAuditEvent['trigger'], IconDefinit
   'subscriber-emote': faFaceSmile,
   'fan-sticker': faFaceSmile,
   'viewer-count': faUsers,
+  'saweria-donation': faMoneyBillWave,
+  'saweria-mediashare': faPhotoFilm,
 };
 
 const queueLimitsByScreen = (screens: OverlayScreen[]) => Object.fromEntries(screens.map((screen) => [screen.id, screen.queueLimit])) as Record<number, number>;
@@ -106,17 +108,28 @@ const auditEventDetail = (event: TikTokAuditEvent): string => {
     case 'viewer-count': return `${Math.max(0, event.viewerCount || 0).toLocaleString()} viewers`;
     case 'subscriber-emote': return event.emoteId ? `Subscriber emote ${event.emoteId}` : 'Subscriber emote received';
     case 'fan-sticker': return event.emoteId ? `Fan club sticker ${event.emoteId}` : 'Fan club sticker received';
+    case 'saweria-donation': return `${event.saweriaCurrency || 'IDR'} ${Math.max(0, event.saweriaAmount || 0).toLocaleString('id-ID')} · ${event.comment || 'No message'}`;
+    case 'saweria-mediashare': return `${event.saweriaCurrency || 'IDR'} ${Math.max(0, event.saweriaAmount || 0).toLocaleString('id-ID')} · ${event.mediaType || 'media'}${event.mediaTitle ? ` · ${event.mediaTitle}` : ''}`;
     case 'join': return 'Entered the LIVE';
     case 'follow': return 'Started following';
     case 'share': return 'Shared the LIVE';
     case 'subscribe': return 'Subscription received';
-    default: return 'TikTok activity received';
+    default: return 'Live activity received';
   }
 };
 
 const auditEventTime = (value: string): string => {
   const date = new Date(value);
   return Number.isNaN(date.getTime()) ? '--:--:--' : date.toLocaleTimeString('id-ID', {hour12: false});
+};
+
+const formatSaweriaCondition = (condition: string): string => {
+  const [mode, minimum = '0', maximum = '0'] = condition.split(':');
+  const format = (value: string) => `Rp${Math.max(0, Number(value) || 0).toLocaleString('id-ID')}`;
+  if (!condition || mode === 'any') return 'Any amount';
+  if (mode === 'exact') return `Exactly ${format(minimum)}`;
+  if (mode === 'range') return `${format(minimum)}–${format(maximum)}`;
+  return `At least ${format(minimum)}`;
 };
 
 const executionStatusLabels: Record<ActionExecutionStatus, string> = {
@@ -188,6 +201,7 @@ function ActionsEventsPage({auditEvents, executionItems, notify, tiktokCatalog}:
   const [playingAction, setPlayingAction] = useState('');
   const [eventEditor, setEventEditor] = useState<EventRule | 'new' | null>(null);
   const [gift, setGift] = useState('');
+  const [saweriaAmount, setSaweriaAmount] = useState(10000);
   const {catalog: simulatorCatalog, loading: catalogLoading, error: catalogError, refresh: refreshSimulatorCatalog} = tiktokCatalog;
   const [simulating, setSimulating] = useState('');
   const [keystrokeSafety, setKeystrokeSafety] = useState({stopped: false, active: 0, maxPressesPerMinute: 120});
@@ -228,6 +242,10 @@ function ActionsEventsPage({auditEvents, executionItems, notify, tiktokCatalog}:
       return Number.isFinite(minimum) ? Math.max(0, minimum) : Number.MAX_SAFE_INTEGER;
     }
     if (event.trigger === 'gift-specific') return giftForCondition(event.condition)?.coins ?? Number.MAX_SAFE_INTEGER;
+    if (event.trigger === 'saweria-donation' || event.trigger === 'saweria-mediashare') {
+      const amount = Number.parseInt(event.condition.split(':')[1] || '0', 10);
+      return Number.isFinite(amount) ? Math.max(0, amount) : Number.MAX_SAFE_INTEGER;
+    }
     return 0;
   };
   const filteredEvents = useMemo(() => events.filter((event) => {
@@ -244,8 +262,9 @@ function ActionsEventsPage({auditEvents, executionItems, notify, tiktokCatalog}:
       return <span className="event-trigger-content event-gift-trigger"><CatalogIcon item={selectedGift}/><span>{selectedGift?.name || (catalogLoading ? 'Loading gift...' : event.condition || 'Unknown gift')}</span></span>;
     }
     const icon = triggerIcons[event.trigger];
-    if (!icon) return <>{triggerLabels[event.trigger]}{event.condition ? `: ${event.condition}` : ''}</>;
-    return <span className="event-trigger-content"><span className={`event-trigger-fa event-trigger-fa-${event.trigger}`}><FontAwesomeIcon fixedWidth icon={icon}/></span><span>{triggerLabels[event.trigger]}{event.condition ? `: ${event.condition}` : ''}</span></span>;
+    const conditionLabel = event.trigger === 'saweria-donation' || event.trigger === 'saweria-mediashare' ? formatSaweriaCondition(event.condition) : event.condition;
+    if (!icon) return <>{triggerLabels[event.trigger]}{conditionLabel ? `: ${conditionLabel}` : ''}</>;
+    return <span className="event-trigger-content"><span className={`event-trigger-fa event-trigger-fa-${event.trigger}`}><FontAwesomeIcon fixedWidth icon={icon}/></span><span>{triggerLabels[event.trigger]}{conditionLabel ? `: ${conditionLabel}` : ''}</span></span>;
   };
 
   useEffect(() => {
@@ -505,7 +524,7 @@ function ActionsEventsPage({auditEvents, executionItems, notify, tiktokCatalog}:
       <div className="reference-page">
         <header className="page-intro">
           <h1>Actions &amp; Events</h1>
-          <p>Turn activity from your TikTok room into repeatable reactions for the stream. An Action describes the result; an Event decides when it runs.</p>
+          <p>Turn TikTok LIVE and Saweria activity into repeatable reactions for the stream. An Action describes the result; an Event decides when it runs.</p>
           <p>Visual media travels through an <a href="#overlay-settings">Overlay Screen</a>, while audio and desktop integrations stay inside LiveFlow Studio.</p>
           <p>Create the response, attach a matching signal, then test the full route before going LIVE.</p>
         </header>
@@ -559,7 +578,7 @@ function ActionsEventsPage({auditEvents, executionItems, notify, tiktokCatalog}:
         </section>
 
         <section className="reference-section">
-          <h2>Events</h2><p>Match incoming TikTok activity with the Actions LiveFlow Studio should run.</p>
+          <h2>Events</h2><p>Match incoming TikTok LIVE or Saweria activity with the Actions LiveFlow Studio should run.</p>
           <div className="grid-toolbar"><button className="create-button" disabled={loadingConfiguration} onClick={() => setEventEditor('new')} type="button"><Plus size={20}/> New Event rule</button><label className="grid-search"><Search size={18}/><input aria-label="Find an Event rule" value={eventSearch} onChange={(e) => setEventSearch(e.target.value)} placeholder="Find a rule by audience or signal..."/>{eventSearch && <button aria-label="Clear event search" onClick={() => setEventSearch('')} type="button"><X size={14}/></button>}</label></div>
           <div className="data-grid event-grid"><table><thead><tr><th>Enabled</th><th>Audience</th><th>Matched signal</th><th>Runs</th><th>Controls</th></tr></thead><tbody>{filteredEvents.map((event) => <tr key={event.id}><td><input aria-label="Event active" type="checkbox" checked={event.active} onChange={(e) => void toggleEvent(event, e.target.checked)}/></td><td>{audienceLabels[event.audience]}{event.audienceValue ? `: ${event.audienceValue}` : ''}</td><td>{eventTrigger(event)}</td><td>{[...event.allActionIds.map(actionName), ...event.randomActionIds.map((id) => `${actionName(id)} (random)`)].join(', ')}</td><td><span className="row-buttons"><button aria-label="Edit event" onClick={() => setEventEditor(event)} type="button"><Pencil size={15}/></button><button aria-label="Delete event" onClick={() => void deleteEvent(event)} type="button"><Trash2 size={15}/></button></span></td></tr>)}</tbody></table>{!filteredEvents.length && <div className="grid-empty">{loadingConfiguration ? 'Reading Event rules from this workspace...' : eventSearch ? 'No Event rule matches this search' : 'This preset has no Event rules yet'}</div>}</div>
         </section>
@@ -590,16 +609,17 @@ function ActionsEventsPage({auditEvents, executionItems, notify, tiktokCatalog}:
         </section>}
 
         <section className="reference-section simulator-section">
-          <h2>Event Simulator</h2><p>Send a safe test signal through the same matcher and Action pipeline used by real TikTok activity.</p>
+          <h2>Event Simulator</h2><p>Send a safe test signal through the same matcher and Action pipeline used by real TikTok LIVE or Saweria activity.</p>
           <div className="simulator-row"><button disabled={!enabled || Boolean(simulating)} onClick={() => void simulate('follow', '', 'Follow')} type="button">Test a follow</button><button disabled={!enabled || Boolean(simulating)} onClick={() => void simulate('share', '', 'Share')} type="button">Test a share</button><button disabled={!enabled || Boolean(simulating)} onClick={() => void simulate('subscribe', '', 'Subscribe / Super Fan')} type="button">Test a subscription</button><button disabled={!enabled || Boolean(simulating)} onClick={() => void simulate('likes', '15', '15 Likes')} type="button">Test 15 Likes</button></div>
           <div className="gift-row"><CatalogItemSelect ariaLabel="Select gift" value={gift} items={simulatorGifts} placeholder={catalogLoading ? 'Loading gifts from TikTok...' : 'Select gift...'} disabled={catalogLoading} onChange={setGift}/><button className="refresh-catalog-button" disabled={catalogLoading || Boolean(simulating)} onClick={() => void refreshSimulatorCatalog()} type="button"><RefreshCw className={catalogLoading ? 'spin' : ''} size={15}/> Refresh gifts</button><button disabled={!enabled || !gift || catalogLoading || Boolean(simulating)} onClick={() => {const selected = simulatorGifts.find((item) => item.id === gift); void simulate('gift-specific', gift, `${selected?.name || gift} Gift`);}} type="button">Simulate Gift</button></div>
+          <div className="saweria-simulator-row"><label><span>Saweria amount (IDR)</span><input type="number" min="0" step="1000" value={saweriaAmount} onChange={(event) => setSaweriaAmount(Math.max(0, Number(event.target.value) || 0))}/></label><button disabled={!enabled || Boolean(simulating)} onClick={() => void simulate('saweria-donation', String(saweriaAmount), `Saweria Rp${saweriaAmount.toLocaleString('id-ID')}`)} type="button"><FontAwesomeIcon icon={faMoneyBillWave}/> Test Donation</button><button disabled={!enabled || Boolean(simulating)} onClick={() => void simulate('saweria-mediashare', String(saweriaAmount), `MediaShare Rp${saweriaAmount.toLocaleString('id-ID')}`)} type="button"><FontAwesomeIcon icon={faPhotoFilm}/> Test MediaShare</button></div>
           <div className={`simulator-catalog-status${catalogError ? ' error' : ''}`}>{catalogError || (simulatorGifts.length > 0 ? `${simulatorGifts.length} gifts loaded for @${simulatorCatalog.username || 'unknown'} (${simulatorCatalog.online ? 'LIVE' : 'offline catalog'}), sorted from the lowest diamond value.` : 'No gifts loaded. Save a valid TikTok username on Setup, then refresh.')}</div>
           {!enabled && <div className="simulator-catalog-status error">Enable Actions before running the simulator.</div>}
         </section>
 
         <section className="reference-section audit-log-section">
           <div className="audit-log-heading">
-            <div><h2>Audit Log</h2><p>Raw activity currently arriving from the connected TikTok room, before any rule is matched.</p></div>
+            <div><h2>Audit Log</h2><p>Raw activity currently arriving from TikTok LIVE and Saweria, before any rule is matched.</p></div>
             <span className="audit-memory-badge"><span/>Memory only · {auditEvents.length} / 15</span>
           </div>
           <div className="data-grid audit-grid">
@@ -607,8 +627,9 @@ function ActionsEventsPage({auditEvents, executionItems, notify, tiktokCatalog}:
               <thead><tr><th>Time</th><th>Event</th><th>User</th><th>Data received</th></tr></thead>
               <tbody>{auditEvents.map((event, index) => {
                 const icon = auditTriggerIcons[event.trigger];
-                const username = event.user?.uniqueId ? `@${event.user.uniqueId}` : event.user?.nickname || 'TikTok LIVE';
-                return <tr key={`${event.sessionId}:${event.providerMessageId}:${event.receivedAt}:${index}`} title={event.providerMessageId ? `TikTok message ID: ${event.providerMessageId}` : undefined}>
+                const saweriaEvent = event.trigger === 'saweria-donation' || event.trigger === 'saweria-mediashare';
+                const username = event.user?.uniqueId ? `${saweriaEvent ? '' : '@'}${event.user.uniqueId}` : event.user?.nickname || (saweriaEvent ? 'Saweria' : 'TikTok LIVE');
+                return <tr key={`${event.sessionId}:${event.providerEventId || event.providerMessageId}:${event.receivedAt}:${index}`} title={event.providerEventId ? `Provider event ID: ${event.providerEventId}` : event.providerMessageId ? `TikTok message ID: ${event.providerMessageId}` : undefined}>
                   <td><time dateTime={event.receivedAt}>{auditEventTime(event.receivedAt)}</time></td>
                   <td><span className="audit-event-type">{icon && <FontAwesomeIcon fixedWidth icon={icon}/>}<span>{auditTriggerLabels[event.trigger] || event.trigger}</span></span></td>
                   <td><span className="audit-user"><strong>{username}</strong>{event.user?.nickname && event.user.nickname !== event.user.uniqueId && <small>{event.user.nickname}</small>}</span></td>
@@ -616,7 +637,7 @@ function ActionsEventsPage({auditEvents, executionItems, notify, tiktokCatalog}:
                 </tr>;
               })}</tbody>
             </table>
-            {!auditEvents.length && <div className="grid-empty audit-empty">Waiting for new TikTok LIVE data...</div>}
+            {!auditEvents.length && <div className="grid-empty audit-empty">Waiting for new TikTok LIVE or Saweria data...</div>}
           </div>
           <p className="audit-retention-note">LiveFlow Studio keeps only 15 recent inputs in memory and never writes this activity history to SQLite, Supabase, or local files.</p>
         </section>
@@ -798,7 +819,7 @@ function App() {
 
   useEffect(() => {
     if (!desktopRuntime) return;
-    const cancelAudit = EventsOn('tiktok.audit', (event: TikTokAuditEvent) => {
+    const cancelAudit = EventsOn('activity.audit', (event: TikTokAuditEvent) => {
       if (!event || event.simulated) return;
       setAuditEvents((current) => [event, ...current].slice(0, 15));
     });

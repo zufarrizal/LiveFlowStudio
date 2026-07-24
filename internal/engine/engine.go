@@ -190,6 +190,8 @@ func (e *Engine) Process(ctx context.Context, event domain.NormalizedEvent) {
 	}
 	if event.Trigger == domain.TriggerGiftSpecific {
 		matchedRules = selectWinningGiftRule(matchedRules)
+	} else if event.Trigger == domain.TriggerSaweriaDonation || event.Trigger == domain.TriggerSaweriaMediaShare {
+		matchedRules = selectWinningSaweriaRule(matchedRules)
 	}
 	triggeredRules := len(matchedRules)
 	if event.Trigger == domain.TriggerLikes {
@@ -367,6 +369,39 @@ func selectWinningGiftRule(rules []domain.EventRule) []domain.EventRule {
 	return selected
 }
 
+func selectWinningSaweriaRule(rules []domain.EventRule) []domain.EventRule {
+	winner := -1
+	for index := range rules {
+		if rules[index].Trigger != domain.TriggerSaweriaMediaShare {
+			continue
+		}
+		if winner == -1 || eventRuleHasHigherPriority(rules[index], rules[winner]) {
+			winner = index
+		}
+	}
+	if winner == -1 {
+		for index := range rules {
+			if rules[index].Trigger != domain.TriggerSaweriaDonation {
+				continue
+			}
+			if winner == -1 || eventRuleHasHigherPriority(rules[index], rules[winner]) {
+				winner = index
+			}
+		}
+	}
+	selected := make([]domain.EventRule, 0, len(rules))
+	for index, rule := range rules {
+		if rule.Trigger == domain.TriggerSaweriaDonation || rule.Trigger == domain.TriggerSaweriaMediaShare {
+			if index == winner {
+				selected = append(selected, rule)
+			}
+			continue
+		}
+		selected = append(selected, rule)
+	}
+	return selected
+}
+
 func eventRuleHasHigherPriority(candidate, current domain.EventRule) bool {
 	if candidate.Priority != current.Priority {
 		return candidate.Priority < current.Priority
@@ -379,7 +414,9 @@ func eventRuleHasHigherPriority(candidate, current domain.EventRule) bool {
 
 func (e *Engine) isDuplicateLocked(event domain.NormalizedEvent) bool {
 	key := ""
-	if event.ProviderMessageID != 0 {
+	if strings.TrimSpace(event.ProviderEventID) != "" {
+		key = event.SessionID + ":event:" + strings.TrimSpace(event.ProviderEventID)
+	} else if event.ProviderMessageID != 0 {
 		key = event.SessionID + ":" + strconv.FormatInt(event.ProviderMessageID, 10)
 	} else if event.GiftGroupID != 0 {
 		key = fmt.Sprintf("%s:gift:%d:%d:%d", event.SessionID, event.GiftGroupID, event.GiftCount, event.GiftCoins)
@@ -406,6 +443,10 @@ func triggerMatches(trigger domain.TriggerType, event domain.NormalizedEvent, is
 		return isFirst
 	case domain.TriggerGiftMinimum, domain.TriggerGiftSpecific:
 		return event.Trigger == domain.TriggerGiftSpecific
+	case domain.TriggerSaweriaDonation:
+		return event.Trigger == domain.TriggerSaweriaDonation || event.Trigger == domain.TriggerSaweriaMediaShare
+	case domain.TriggerSaweriaMediaShare:
+		return event.Trigger == domain.TriggerSaweriaMediaShare
 	case domain.TriggerCommand:
 		return event.Trigger == domain.TriggerChat
 	default:
@@ -437,8 +478,39 @@ func conditionMatches(rule domain.EventRule, event domain.NormalizedEvent) bool 
 		return rule.Condition == "" || strings.EqualFold(rule.Condition, event.EmoteID)
 	case domain.TriggerShopPurchase:
 		return rule.Condition == "" || strings.Contains(strings.ToLower(event.ProductName), strings.ToLower(rule.Condition))
+	case domain.TriggerSaweriaDonation, domain.TriggerSaweriaMediaShare:
+		return saweriaAmountMatches(rule.Condition, event.SaweriaAmount)
 	default:
 		return true
+	}
+}
+
+func saweriaAmountMatches(condition string, amount int64) bool {
+	condition = strings.TrimSpace(strings.ToLower(condition))
+	if condition == "" || condition == "any" {
+		return true
+	}
+	parts := strings.Split(condition, ":")
+	if len(parts) < 2 {
+		return false
+	}
+	minimum, err := strconv.ParseInt(parts[1], 10, 64)
+	if err != nil {
+		return false
+	}
+	switch parts[0] {
+	case "minimum":
+		return amount >= minimum
+	case "exact":
+		return amount == minimum
+	case "range":
+		if len(parts) != 3 {
+			return false
+		}
+		maximum, err := strconv.ParseInt(parts[2], 10, 64)
+		return err == nil && amount >= minimum && amount <= maximum
+	default:
+		return false
 	}
 }
 
@@ -710,5 +782,11 @@ func cloneSettings(source map[string]interface{}) map[string]interface{} {
 	return result
 }
 func eventContext(event domain.NormalizedEvent) map[string]string {
-	return map[string]string{"username": event.User.UniqueID, "nickname": event.User.Nickname, "comment": event.Comment, "giftname": event.GiftName, "giftcount": strconv.Itoa(event.GiftCount), "_sessionId": event.SessionID}
+	return map[string]string{
+		"username": event.User.UniqueID, "nickname": event.User.Nickname, "comment": event.Comment,
+		"giftname": event.GiftName, "giftcount": strconv.Itoa(event.GiftCount),
+		"amount": strconv.FormatInt(event.SaweriaAmount, 10), "currency": event.SaweriaCurrency,
+		"mediatype": event.MediaType, "mediatitle": event.MediaTitle, "mediaurl": event.MediaURL,
+		"_sessionId": event.SessionID,
+	}
 }

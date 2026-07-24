@@ -49,3 +49,18 @@ func TestEventRuleValidateKeepsCompatibleNumericDefaults(t *testing.T) {
 		}
 	}
 }
+
+func TestEventRuleValidateSaweriaAmountConditions(t *testing.T) {
+	for _, condition := range []string{"any", "minimum:10000", "exact:25000", "range:10000:50000"} {
+		rule := EventRule{ID: "rule", Active: true, Audience: AudienceEveryone, Trigger: TriggerSaweriaDonation, Condition: condition}
+		if err := rule.Validate(CapabilitySet{TriggerSaweriaDonation: true}); err != nil {
+			t.Fatalf("condition %q rejected: %v", condition, err)
+		}
+	}
+	for _, condition := range []string{"minimum:-1", "range:50000:10000", "unknown:1"} {
+		rule := EventRule{ID: "rule", Active: true, Audience: AudienceEveryone, Trigger: TriggerSaweriaMediaShare, Condition: condition}
+		if err := rule.Validate(CapabilitySet{TriggerSaweriaMediaShare: true}); err == nil {
+			t.Fatalf("condition %q should be rejected", condition)
+		}
+	}
+}

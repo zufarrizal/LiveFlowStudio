@@ -1,6 +1,6 @@
 import type {IconDefinition} from '@fortawesome/fontawesome-svg-core';
 import {
-  faBolt, faCommentDots, faHeart, faRightToBracket, faShareNodes, faStar, faTerminal, faUserPlus,
+  faBolt, faCommentDots, faHeart, faMoneyBillWave, faPhotoFilm, faRightToBracket, faShareNodes, faStar, faTerminal, faUserPlus,
 } from '@fortawesome/free-solid-svg-icons';
 import type {AudienceType, TriggerType} from '../types';
 
@@ -22,7 +22,7 @@ export const audienceDefinitions: AudienceDefinition[] = [
   {id: 'subscriber', label: 'Subscribers'},
   {id: 'moderator', label: 'Moderators'},
   {id: 'top-gifter', label: 'Current top gifters'},
-  {id: 'specific-user', label: 'One TikTok account'},
+  {id: 'specific-user', label: 'One username'},
 ];
 
 export const triggerDefinitions: TriggerDefinition[] = [
@@ -38,6 +38,8 @@ export const triggerDefinitions: TriggerDefinition[] = [
   {id: 'gift-specific', label: 'Selected gift', editorLabel: 'A selected gift is received'},
   {id: 'subscriber-emote', label: 'Subscriber emote', editorLabel: 'A subscriber emote is received'},
   {id: 'fan-sticker', label: 'Fan-club sticker', editorLabel: 'A fan-club sticker is received'},
+  {id: 'saweria-donation', label: 'Saweria donation', editorLabel: 'A Saweria donation matches an amount', icon: faMoneyBillWave},
+  {id: 'saweria-mediashare', label: 'Saweria MediaShare', editorLabel: 'A Saweria MediaShare matches an amount', icon: faPhotoFilm},
 ];
 
 export const audienceLabels = Object.fromEntries(

@@ -2,7 +2,7 @@ import {useCallback, useEffect, useMemo, useState} from 'react';
 import {FontAwesomeIcon} from '@fortawesome/react-fontawesome';
 import {
   faBolt, faCheckCircle, faCircle, faDatabase, faGift, faLayerGroup, faLink,
-  faMessage, faPlay, faSatelliteDish, faUserPlus,
+  faMessage, faMoneyBillWave, faPhotoFilm, faPlay, faSatelliteDish, faUserPlus,
 } from '@fortawesome/free-solid-svg-icons';
 import {GetBackendStatus, ListActionPresets, ListActions, ListEventRules, ListOverlayScreens} from '../../wailsjs/go/main/App';
 import {EventsOn} from '../../wailsjs/runtime/runtime';
@@ -44,6 +44,8 @@ const emptySnapshot: StartSnapshot = {
 const activityIcon = (event: TikTokAuditEvent) => {
   if (event.trigger === 'gift-minimum' || event.trigger === 'gift-specific') return faGift;
   if (event.trigger === 'follow' || event.trigger === 'join' || event.trigger === 'subscribe') return faUserPlus;
+  if (event.trigger === 'saweria-donation') return faMoneyBillWave;
+  if (event.trigger === 'saweria-mediashare') return faPhotoFilm;
   return faMessage;
 };
 
@@ -57,7 +59,9 @@ const activityTitle = (event: TikTokAuditEvent) => {
   if (event.trigger === 'share') return 'LIVE shared';
   if (event.trigger === 'subscribe') return 'New subscriber';
   if (event.trigger === 'join') return 'Viewer joined';
-  return 'TikTok activity';
+  if (event.trigger === 'saweria-donation') return `Saweria ${event.saweriaCurrency || 'IDR'} ${Math.max(0, event.saweriaAmount || 0).toLocaleString('id-ID')}`;
+  if (event.trigger === 'saweria-mediashare') return `MediaShare ${event.mediaTitle || event.mediaType || ''}`.trim();
+  return 'Live activity';
 };
 
 const formatTime = (value: string) => {
@@ -122,7 +126,7 @@ export function StartPage({live, connecting, username, nickname, avatarUrl, auth
       <header className="modern-page-intro">
         <span className="page-kicker">LIVE CONTROL</span>
         <h1>Start</h1>
-        <p>Your control desk for turning a TikTok room into real-time game and stream reactions.</p>
+        <p>Your control desk for turning TikTok LIVE and Saweria activity into real-time game and stream reactions.</p>
         <p>Confirm each connection path, enter the room, and watch activity move through LiveFlow Studio.</p>
       </header>
 
@@ -149,7 +153,7 @@ export function StartPage({live, connecting, username, nickname, avatarUrl, auth
         <article className="start-dashboard-card">
           <div className="start-card-heading"><div><h2>Room activity</h2><p>A short, in-memory view of signals arriving from TikTok.</p></div><span>15 maximum</span></div>
           <div className="start-activity-list">
-            {recentActivity.length ? recentActivity.map((event, index) => <div key={`${event.providerMessageId}-${event.receivedAt}-${index}`}><span className={`activity-icon activity-${event.trigger}`}><FontAwesomeIcon icon={activityIcon(event)}/></span><div><strong>{activityTitle(event)}</strong><small>@{event.user?.uniqueId || 'viewer'} · {event.trigger.replace('-', ' ')}</small></div><time>{formatTime(event.receivedAt)}</time></div>) : <div className="start-empty"><FontAwesomeIcon icon={faPlay}/><span><strong>The room is quiet</strong><small>Incoming viewer activity will fill this panel after a LIVE connection is established.</small></span></div>}
+            {recentActivity.length ? recentActivity.map((event, index) => {const isSaweria = event.trigger === 'saweria-donation' || event.trigger === 'saweria-mediashare'; return <div key={`${event.providerEventId || event.providerMessageId}-${event.receivedAt}-${index}`}><span className={`activity-icon activity-${event.trigger}`}><FontAwesomeIcon icon={activityIcon(event)}/></span><div><strong>{activityTitle(event)}</strong><small>{isSaweria ? '' : '@'}{event.user?.uniqueId || (isSaweria ? 'Saweria supporter' : 'viewer')} · {event.trigger.replace('-', ' ')}</small></div><time>{formatTime(event.receivedAt)}</time></div>;}) : <div className="start-empty"><FontAwesomeIcon icon={faPlay}/><span><strong>The room is quiet</strong><small>Incoming TikTok LIVE or Saweria activity will fill this panel automatically.</small></span></div>}
           </div>
         </article>
 

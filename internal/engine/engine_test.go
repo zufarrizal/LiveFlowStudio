@@ -84,6 +84,32 @@ func TestFollowExecutesOnceAndDropsDuplicate(t *testing.T) {
 	}
 }
 
+func TestSaweriaMediaShareWinsOverDonationFallbackAndDeduplicates(t *testing.T) {
+	actions := []domain.Action{
+		{ID: "donation", Name: "Donation", Enabled: true, Effects: []domain.EffectType{domain.EffectAlert}, Screen: 1, Duration: 1, Volume: 100},
+		{ID: "media", Name: "Media", Enabled: true, Effects: []domain.EffectType{domain.EffectAlert}, Screen: 1, Duration: 1, Volume: 100},
+	}
+	rules := []domain.EventRule{
+		{ID: "fallback", Active: true, Audience: domain.AudienceEveryone, Trigger: domain.TriggerSaweriaDonation, Condition: "minimum:10000", AllActionIDs: []string{"donation"}},
+		{ID: "specific", Active: true, Audience: domain.AudienceEveryone, Trigger: domain.TriggerSaweriaMediaShare, Condition: "minimum:10000", AllActionIDs: []string{"media"}},
+	}
+	repo := &fakeRepo{enabled: true, actions: actions, rules: rules}
+	output := &fakeOverlay{}
+	engine := New(repo, output, fakeMonitor{}, domain.CapabilitySet{domain.TriggerSaweriaDonation: true, domain.TriggerSaweriaMediaShare: true})
+	if err := engine.Refresh(context.Background()); err != nil {
+		t.Fatal(err)
+	}
+	event := domain.NormalizedEvent{ProviderEventID: "saweria-1", SessionID: "saweria:test", Trigger: domain.TriggerSaweriaMediaShare, SaweriaAmount: 10000, User: domain.UserContext{ID: "donator"}}
+	engine.Process(context.Background(), event)
+	engine.Process(context.Background(), event)
+	if output.count() != 1 {
+		t.Fatalf("expected one deduplicated Action, got %d", output.count())
+	}
+	if output.first().ActionID != "media" {
+		t.Fatalf("expected MediaShare Action, got %q", output.first().ActionID)
+	}
+}
+
 func TestLikesAccumulateSeparatelyPerViewerID(t *testing.T) {
 	action := domain.Action{ID: "like-action", Name: "Like threshold", Enabled: true, Effects: []domain.EffectType{domain.EffectAlert}, Screen: 1, Duration: 1, Volume: 100}
 	rule := domain.EventRule{ID: "like-rule", Active: true, Audience: domain.AudienceEveryone, Trigger: domain.TriggerLikes, Condition: "15", AllActionIDs: []string{action.ID}}

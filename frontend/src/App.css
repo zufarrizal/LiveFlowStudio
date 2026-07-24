@@ -222,6 +222,19 @@
 .two-field-grid { width: min(100%,700px); margin: 23px 0 13px; display: grid; grid-template-columns: 1fr 1fr; gap: 18px; }
 .text-button { padding: 5px 0; display: inline-flex; align-items: center; gap: 4px; border: 0; color: #29a6cf; background: transparent; cursor: pointer; font-size: var(--font-control); }
 .connection-fields { width: min(100%,700px); margin-top: 23px; display: grid; grid-template-columns: minmax(0,1.4fr) minmax(95px,.7fr) minmax(0,1.5fr); gap: 14px; align-items: start; }.connection-fields > label { width: 100%; min-width: 0; }.connection-fields > label > input { width: 100%; box-sizing: border-box; }.connection-extra-field { width: 100%; min-width: 0; grid-column: 1 / -1; }.connection-extra-field > label { width: min(100%,430px); margin: 0; }.connection-extra-field input { width: 100%; box-sizing: border-box; }.connection-fields .secondary-button { grid-column: 1 / -1; justify-self: start; margin-top: 4px; }.password-input { width: 100%; height: 37px; display: flex; }.password-input input { min-width: 0; flex: 1; border-radius: 3px 0 0 3px; }.password-input button { width: 38px; height: 37px; flex: 0 0 38px; display: grid; place-items: center; border: 1px solid #4d4d4d; border-left: 0; color: #aaa; background: #303030; cursor: pointer; }
+.saweria-setup-grid { width: min(100%,820px); margin-top: 22px; display: grid; grid-template-columns: minmax(0,1.5fr) minmax(250px,.9fr); gap: 22px; align-items: stretch; }
+.saweria-key-field { min-width: 0; display: flex; flex-direction: column; gap: 8px; color: #ddd; font-size: var(--font-control); }
+.saweria-key-field small { color: #9ba5a5; font-size: var(--font-label); line-height: 1.45; }
+.saweria-status-panel { padding: 15px 16px; display: flex; flex-direction: column; gap: 11px; border: 1px solid #445253; border-radius: 9px; background: #252d2e; }
+.saweria-status-title { display: flex; align-items: center; gap: 9px; color: var(--accent); }
+.saweria-status-row { display: flex; align-items: center; justify-content: space-between; gap: 12px; color: #dce4e4; font-size: var(--font-control); }
+.saweria-status-panel > small { color: #9ba5a5; font-size: var(--font-label); line-height: 1.4; }
+.saweria-state { display: inline-flex; align-items: center; gap: 6px; color: #adb7b7; font-size: var(--font-label); font-style: normal; text-transform: capitalize; }
+.saweria-state > span { width: 8px; height: 8px; border-radius: 50%; background: #747f80; }
+.saweria-state.connected { color: #72d8ae; }.saweria-state.connected > span { background: #43c895; box-shadow: 0 0 8px rgba(67,200,149,.5); }
+.saweria-state.connecting,.saweria-state.reconnecting { color: #e8c56d; }.saweria-state.connecting > span,.saweria-state.reconnecting > span { background: #ddb54e; animation: pulse 1.2s infinite; }
+.saweria-state.error { color: #ff7e8d; }.saweria-state.error > span { background: #ef5f72; }
+@keyframes pulse { 0%,100% { opacity: 1; transform: scale(1); } 50% { opacity: .45; transform: scale(.78); } }
 .integration-note { margin: 18px 0; padding: 12px; display: grid; grid-template-columns: 28px 1fr 20px; align-items: center; gap: 9px; border: 1px solid #454545; border-radius: 5px; color: #bbb; background: #292929; font-size: var(--font-label); }
 .danger-button { min-height: 37px; margin-top: 15px; padding: 0 16px; display: inline-flex; align-items: center; gap: 8px; border: 1px solid #a63855; border-radius: 4px; color: #ffc2d2; background: #651b32; cursor: pointer; font-size: var(--font-control); }.danger-button:hover { background: #79203b; }.compact-danger { min-width: 90px !important; margin: 0; }
 .pro-card { display: grid; grid-template-columns: 1.4fr 1fr auto; align-items: center; gap: 25px; }.pro-card h2 { margin: 8px 0 10px; }.plan-pill { padding: 3px 8px; border: 1px solid #555; border-radius: 999px; color: #aaa; font-size: 10px; }.plan-features { display: grid; gap: 8px; color: #ccc; font-size: 11px; }.plan-features span { display: flex; align-items: center; gap: 7px; }.plan-features svg { width: 14px; color: #54ce8c; }
@@ -375,6 +388,11 @@
 .gift-row { width: min(760px, 100%); margin-top: 12px; display: grid; grid-template-columns: minmax(230px, 1fr) 145px 150px; gap: 10px; }
 .gift-row button:disabled { opacity: .45; cursor: not-allowed; }
 .gift-row .refresh-catalog-button { display: inline-flex; align-items: center; justify-content: center; gap: 7px; }
+.saweria-simulator-row { width: min(760px,100%); margin-top: 12px; display: grid; grid-template-columns: minmax(210px,1fr) 170px 180px; gap: 10px; align-items: end; }
+.saweria-simulator-row label { display: flex; flex-direction: column; gap: 6px; color: #aeb8b8; font-size: var(--font-label); }
+.saweria-simulator-row input { min-height: 38px; padding: 0 11px; border: 1px solid #555; border-radius: 8px; color: #e5ecec; background: #283031; }
+.saweria-simulator-row button { min-height: 38px; padding: 7px 14px; display: inline-flex; align-items: center; justify-content: center; gap: 8px; border: 1px solid #555; border-radius: 8px; color: #ddd; background: #2a2a2a; cursor: pointer; }
+.saweria-simulator-row button:disabled { opacity: .45; cursor: not-allowed; }
 .simulator-catalog-status { margin-top: 9px; color: #8dba9e; font-size: var(--font-label); }
 .simulator-catalog-status.error { color: #dc777f; }
 
@@ -676,6 +694,7 @@
 .catalog-message { color: #898989; font-size: 10px; line-height: 1.35; }
 .catalog-message.error { color: #e07083; }
 .condition-stack { margin-top: -12px; }.condition-stack .event-condition { margin-bottom: 10px; }
+.saweria-condition-stack { margin-bottom: 24px; }.saweria-condition-note { margin-left: 279px; color: #98a4a4; font-size: var(--font-label); line-height: 1.45; }
 .assignment-question { margin-top: 24px; padding-top: 18px; border-top: 1px solid #444; }
 .assignment-selects { display: flex; flex-direction: column; gap: 14px; }
 .assignment-group { display: flex; flex-direction: column; gap: 6px; color: #ddd; font-size: var(--font-control); }
@@ -705,6 +724,7 @@
   .audit-log-heading { align-items: stretch; flex-direction: column; gap: 10px; }.audit-memory-badge { align-self: flex-start; }
   .setup-layout, .goals-layout { grid-template-columns: 220px minmax(0,1fr); }.setup-content { width: calc(100vw - 284px); padding-inline: 18px; }.setup-card { padding-inline: 25px; }
   .setup-connect-grid { grid-template-columns: 1fr; gap: 14px; }.auto-live-setting .setup-toggle-row { grid-template-columns: 1fr; }.connection-fields { grid-template-columns: 1fr 1fr; }.connection-fields label:nth-child(3) { grid-column: 1 / -1; }.pro-card { grid-template-columns: 1fr; }
+  .saweria-setup-grid { grid-template-columns: 1fr; }.saweria-simulator-row { grid-template-columns: minmax(190px,1fr) 1fr 1fr; }
 }
 
 .login-page { width: 100%; height: 100%; display: grid; place-items: center; padding: 32px; background: radial-gradient(circle at 50% 20%,#263139 0,#1c2023 34%,#161616 78%); }

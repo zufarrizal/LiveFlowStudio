@@ -27,6 +27,7 @@ import (
 	"LiveFlowStudio/internal/mediaassets"
 	"LiveFlowStudio/internal/monitor"
 	"LiveFlowStudio/internal/overlay"
+	"LiveFlowStudio/internal/saweria"
 	"LiveFlowStudio/internal/soundlibrary"
 	"LiveFlowStudio/internal/store"
 	"LiveFlowStudio/internal/tiktok"
@@ -74,6 +75,7 @@ type Service struct {
 	engine             *engine.Engine
 	actionDispatcher   *actionDispatcher
 	tiktok             *tiktok.Adapter
+	saweria            *saweria.Client
 	timers             *timers.Manager
 	ingest             chan domain.NormalizedEvent
 	emit               EmitFunc
@@ -111,6 +113,11 @@ type Service struct {
 	autoLiveIntervals  []time.Duration
 	autoLiveRestart    time.Duration
 	autoLiveJitter     func(time.Duration) time.Duration
+	saweriaMu          sync.Mutex
+	saweriaCancel      context.CancelFunc
+	saweriaDone        chan struct{}
+	saweriaGeneration  uint64
+	saweriaStatus      domain.SaweriaConnectionStatus
 	simulatedID        atomic.Int64
 	minecraftKey       string
 	integrationVault   localsecrets.Vault
@@ -175,13 +182,14 @@ func NewWithOptions(parent context.Context, emit EmitFunc, options Options) (*Se
 		return nil, err
 	}
 	s := &Service{ctx: ctx, cancel: cancel, store: repo, ingest: make(chan domain.NormalizedEvent, 10000), emit: emit,
-		eventCatalog: emptyEventCatalog(), soundLibrary: soundlibrary.New(), usernameAccess: usernameAccess,
+		eventCatalog: emptyEventCatalog(), soundLibrary: soundlibrary.New(), usernameAccess: usernameAccess, saweria: saweria.New(),
 		authRequired:       true,
 		keystrokeExecutor:  integrations.SimulateKeystroke,
 		integrationVault:   credentialVault,
 		integrationSecrets: integrationSecrets,
 		credentialOwner:    localAccountOwner,
 		keystrokeCancels:   make(map[uint64]context.CancelFunc),
+		saweriaStatus:      domain.SaweriaConnectionStatus{State: "disabled", Detail: "Save a Saweria stream key to enable donation events."},
 		goalSynced:         make(map[domain.GoalMetric]bool),
 		goalActive:         make(map[domain.GoalMetric]bool),
 		widgetActive:       make(map[domain.OverlayWidgetKind]bool),
@@ -282,7 +290,7 @@ func NewWithOptions(parent context.Context, emit EmitFunc, options Options) (*Se
 		s.cloudRealtime.SetUsername(s.setupUsername)
 	}
 	s.monitor.Add("overlay", "Local media server ready", "http://"+s.overlay.Address(), "success")
-	s.engine = engine.New(repo, s, s.monitor, tiktok.Capabilities())
+	s.engine = engine.New(repo, s, s.monitor, runtimeCapabilities())
 	s.engine.SetEffectExecutor(s.executeEffects)
 	s.engine.SetEffectObserver(s.publishActionEffect)
 	s.actionDispatcher = newActionDispatcher(s.ctx, defaultActionDispatchLimit, defaultActionConcurrency, s.executeDispatchedAction, s.actionExecutionTargets, func(item domain.ActionExecutionItem) {
@@ -349,6 +357,87 @@ func (s *Service) publish(topic string, data interface{}) {
 	}
 }
 
+func runtimeCapabilities() domain.CapabilitySet {
+	capabilities := domain.CapabilitySet{}
+	for trigger, supported := range tiktok.Capabilities() {
+		capabilities[trigger] = supported
+	}
+	capabilities[domain.TriggerSaweriaDonation] = true
+	capabilities[domain.TriggerSaweriaMediaShare] = true
+	return capabilities
+}
+
+func isSaweriaEvent(event domain.NormalizedEvent) bool {
+	return event.Trigger == domain.TriggerSaweriaDonation || event.Trigger == domain.TriggerSaweriaMediaShare || strings.HasPrefix(event.SessionID, "saweria:")
+}
+
+func (s *Service) setSaweriaStatus(generation uint64, configured bool, state, detail string) {
+	s.saweriaMu.Lock()
+	if generation != s.saweriaGeneration {
+		s.saweriaMu.Unlock()
+		return
+	}
+	status := domain.SaweriaConnectionStatus{Configured: configured, Connected: state == "connected", State: state, Detail: detail, UpdatedAt: time.Now().UTC()}
+	s.saweriaStatus = status
+	s.saweriaMu.Unlock()
+	s.publish("saweria.status", status)
+}
+
+func (s *Service) stopSaweria() {
+	s.saweriaMu.Lock()
+	s.saweriaGeneration++
+	cancel := s.saweriaCancel
+	done := s.saweriaDone
+	s.saweriaCancel = nil
+	s.saweriaDone = nil
+	status := domain.SaweriaConnectionStatus{State: "disabled", Detail: "Saweria listener is disabled.", UpdatedAt: time.Now().UTC()}
+	s.saweriaStatus = status
+	s.saweriaMu.Unlock()
+	if cancel != nil {
+		cancel()
+	}
+	if done != nil {
+		select {
+		case <-done:
+		case <-time.After(2 * time.Second):
+		}
+	}
+	s.publish("saweria.status", status)
+}
+
+func (s *Service) configureSaweria(streamKey string) {
+	s.stopSaweria()
+	streamKey = strings.TrimSpace(streamKey)
+	if streamKey == "" || !s.hasAuthorizedSession() || s.saweria == nil {
+		return
+	}
+	s.saweriaMu.Lock()
+	s.saweriaGeneration++
+	generation := s.saweriaGeneration
+	listenerContext, cancel := context.WithCancel(s.ctx)
+	done := make(chan struct{})
+	s.saweriaCancel = cancel
+	s.saweriaDone = done
+	s.saweriaStatus = domain.SaweriaConnectionStatus{Configured: true, State: "connecting", Detail: "Connecting to Saweria Alert and MediaShare...", UpdatedAt: time.Now().UTC()}
+	status := s.saweriaStatus
+	s.saweriaMu.Unlock()
+	s.publish("saweria.status", status)
+	started := s.runBackground(func() {
+		defer close(done)
+		err := s.saweria.Run(listenerContext, streamKey, s.ingest, func(state, detail string) {
+			s.setSaweriaStatus(generation, true, state, detail)
+		})
+		if err != nil && listenerContext.Err() == nil {
+			s.setSaweriaStatus(generation, true, "error", "Saweria listener stopped unexpectedly; save Setup to retry.")
+		}
+	})
+	if !started {
+		cancel()
+		close(done)
+		s.setSaweriaStatus(generation, true, "error", "Saweria listener could not be started.")
+	}
+}
+
 func (s *Service) runBackground(task func()) bool {
 	s.backgroundMu.Lock()
 	if s.backgroundClosing || s.ctx.Err() != nil {
@@ -395,7 +484,10 @@ func (s *Service) ingestLoop() {
 				continue
 			}
 			if !event.Simulated {
-				s.publish("tiktok.audit", event)
+				s.publish("activity.audit", event)
+				if !isSaweriaEvent(event) {
+					s.publish("tiktok.audit", event)
+				}
 			}
 			s.observeCatalog(event)
 			s.processGoalEvent(event)
@@ -410,6 +502,9 @@ func (s *Service) acceptEventRoom(event domain.NormalizedEvent) bool {
 	if event.Simulated {
 		return true
 	}
+	if isSaweriaEvent(event) {
+		return s.hasAuthorizedSession()
+	}
 	eventRoomID := strings.TrimSpace(event.SessionID)
 	if eventRoomID == "" {
 		return false
@@ -421,6 +516,7 @@ func (s *Service) acceptEventRoom(event domain.NormalizedEvent) bool {
 }
 
 func (s *Service) Close() error {
+	s.stopSaweria()
 	s.cancel()
 	s.DisconnectLive()
 	if s.timers != nil {
@@ -576,8 +672,11 @@ func (s *Service) Status(ctx context.Context) (domain.BackendStatus, error) {
 		return domain.BackendStatus{}, err
 	}
 	s.mu.RLock()
-	status := domain.BackendStatus{Ready: true, DatabasePath: s.store.Path(), OverlayAddress: s.overlay.Address(), Live: s.live, LiveUsername: s.liveUsername, SessionID: s.sessionID, ActionsEnabled: enabled, Capabilities: tiktok.Capabilities(), IngestQueueSize: len(s.ingest)}
+	status := domain.BackendStatus{Ready: true, DatabasePath: s.store.Path(), OverlayAddress: s.overlay.Address(), Live: s.live, LiveUsername: s.liveUsername, SessionID: s.sessionID, ActionsEnabled: enabled, Capabilities: runtimeCapabilities(), IngestQueueSize: len(s.ingest)}
 	s.mu.RUnlock()
+	s.saweriaMu.Lock()
+	status.Saweria = s.saweriaStatus
+	s.saweriaMu.Unlock()
 	return status, nil
 }
 
@@ -1094,7 +1193,7 @@ func (s *Service) SaveEventRule(ctx context.Context, rule domain.EventRule) (dom
 	if rule.ID == "" {
 		rule.ID = uuid.NewString()
 	}
-	saved, err := s.store.SaveEventRule(ctx, rule, tiktok.Capabilities())
+	saved, err := s.store.SaveEventRule(ctx, rule, runtimeCapabilities())
 	if err == nil {
 		err = s.refreshEngine(ctx)
 	}
@@ -2171,6 +2270,7 @@ func credentialsFromSetup(settings domain.SetupSettings) localsecrets.Integratio
 		OBSPassword:         strings.TrimSpace(settings.OBSPassword),
 		StreamerbotPassword: strings.TrimSpace(settings.StreamerbotPassword),
 		MinecraftKey:        strings.TrimSpace(settings.MinecraftKey),
+		SaweriaStreamKey:    strings.TrimSpace(settings.SaweriaStreamKey),
 	}
 }
 
@@ -2178,6 +2278,7 @@ func clearIntegrationCredentials(settings *domain.SetupSettings) {
 	settings.OBSPassword = ""
 	settings.StreamerbotPassword = ""
 	settings.MinecraftKey = ""
+	settings.SaweriaStreamKey = ""
 }
 
 func remapImportedArchiveIDs(archive *domain.ConfigArchive) error {
@@ -2251,6 +2352,7 @@ func applyIntegrationCredentials(settings *domain.SetupSettings, credentials loc
 	settings.OBSPassword = credentials.OBSPassword
 	settings.StreamerbotPassword = credentials.StreamerbotPassword
 	settings.MinecraftKey = credentials.MinecraftKey
+	settings.SaweriaStreamKey = credentials.SaweriaStreamKey
 }
 
 func migrateIntegrationCredentials(ctx context.Context, repo *store.Store, vault localsecrets.Vault, ownerID string) (localsecrets.IntegrationCredentials, error) {
@@ -2276,6 +2378,9 @@ func migrateIntegrationCredentials(ctx context.Context, repo *store.Store, vault
 	}
 	if legacy.MinecraftKey != "" {
 		credentials.MinecraftKey = legacy.MinecraftKey
+	}
+	if legacy.SaweriaStreamKey != "" {
+		credentials.SaweriaStreamKey = legacy.SaweriaStreamKey
 	}
 	if err := vault.Save(ownerID, credentials); err != nil {
 		return credentials, fmt.Errorf("migrate integration credentials to Windows Credential Manager: %w", err)
@@ -2431,6 +2536,7 @@ func (s *Service) ConfigureCloudAuth(ctx context.Context, accessToken, userID, u
 	identityChanged := previousUsername == "" || previousUsername != username || (previousOwner != "" && previousOwner != localAccountOwner && previousOwner != userID)
 	if (previousOwner != "" && previousOwner != localAccountOwner && previousOwner != userID) || (previousUsername != "" && previousUsername != username) {
 		s.DisconnectLive()
+		s.stopSaweria()
 	}
 
 	s.mu.Lock()
@@ -2452,6 +2558,7 @@ func (s *Service) ConfigureCloudAuth(ctx context.Context, accessToken, userID, u
 		if s.engine != nil {
 			s.engine.SetEnabled(false)
 		}
+		s.stopSaweria()
 		_, _ = s.store.SetAccountOwner(ctx, localAccountOwner)
 		_ = s.switchIntegrationCredentialOwner(localAccountOwner, false)
 		_ = s.reloadAccountScopedRuntime(ctx)
@@ -2507,6 +2614,7 @@ func (s *Service) ConfigureCloudAuth(ctx context.Context, accessToken, userID, u
 		s.publish("overlay.status", screen)
 	}
 	configured = true
+	s.configureSaweria(saved.SaweriaStreamKey)
 	if identityChanged {
 		s.resumeAutoLiveMonitoring(0)
 	} else {
@@ -2517,6 +2625,7 @@ func (s *Service) ConfigureCloudAuth(ctx context.Context, accessToken, userID, u
 
 func (s *Service) ClearCloudAuth(ctx context.Context) {
 	s.DisconnectLive()
+	s.stopSaweria()
 	s.mu.Lock()
 	s.authRequired = true
 	s.authorizedUsername = ""
@@ -2585,6 +2694,7 @@ func (s *Service) SaveSetupSettings(ctx context.Context, settings domain.SetupSe
 		} else {
 			s.stopAutoLiveMonitoring(false)
 		}
+		s.configureSaweria(saved.SaweriaStreamKey)
 	}
 	return saved, err
 }
@@ -2983,7 +3093,7 @@ func (s *Service) ImportSettings(ctx context.Context, path string) (domain.Impor
 	if err := remapImportedArchiveIDs(&archive); err != nil {
 		return result, fmt.Errorf("prepare configuration import: %w", err)
 	}
-	if err := s.store.ImportConfig(ctx, archive, tiktok.Capabilities()); err != nil {
+	if err := s.store.ImportConfig(ctx, archive, runtimeCapabilities()); err != nil {
 		return result, err
 	}
 	s.queueKeysByScreen.Store(archive.Setup.QueueKeystrokesByScreen)
@@ -3022,7 +3132,7 @@ func (s *Service) Simulate(trigger domain.TriggerType, condition string) error {
 	if err := s.requireAuthorizedSession(); err != nil {
 		return err
 	}
-	if !tiktok.Capabilities().Supports(trigger) && trigger != domain.TriggerFanSticker && trigger != domain.TriggerShopPurchase {
+	if !runtimeCapabilities().Supports(trigger) && trigger != domain.TriggerFanSticker && trigger != domain.TriggerShopPurchase {
 		return fmt.Errorf("unsupported simulator trigger %q", trigger)
 	}
 	id := -s.simulatedID.Add(1)
@@ -3064,6 +3174,20 @@ func (s *Service) Simulate(trigger domain.TriggerType, condition string) error {
 		event.GiftFinal = true
 	case domain.TriggerSubscriberEmote, domain.TriggerFanSticker:
 		event.EmoteID = condition
+	case domain.TriggerSaweriaDonation, domain.TriggerSaweriaMediaShare:
+		event.ProviderEventID = fmt.Sprintf("simulated-saweria-%d", -id)
+		event.User = domain.UserContext{ID: "simulated-donator", UniqueID: "Demo Supporter", Nickname: "Demo Supporter"}
+		event.SaweriaAmount = 10000
+		if value, err := strconv.ParseInt(strings.TrimSpace(condition), 10, 64); err == nil && value >= 0 {
+			event.SaweriaAmount = value
+		}
+		event.SaweriaCurrency = "IDR"
+		event.Comment = "Simulated Saweria support"
+		if trigger == domain.TriggerSaweriaMediaShare {
+			event.MediaType = "yt"
+			event.MediaTitle = "Simulated MediaShare"
+			event.MediaURL = "https://www.youtube.com/watch?v=dQw4w9WgXcQ"
+		}
 	}
 	select {
 	case s.ingest <- event:

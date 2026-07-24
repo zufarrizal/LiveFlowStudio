@@ -81,7 +81,9 @@ export type TriggerType =
   | 'gift-minimum'
   | 'gift-specific'
   | 'subscriber-emote'
-  | 'fan-sticker';
+  | 'fan-sticker'
+  | 'saweria-donation'
+  | 'saweria-mediashare';
 
 export type EventRule = {
   id: string;
@@ -125,6 +127,7 @@ export type TikTokEventCatalog = {
 
 export type TikTokAuditEvent = {
   providerMessageId: number;
+  providerEventId: string;
   sessionId: string;
   receivedAt: string;
   trigger: TriggerType | 'viewer-count';
@@ -155,7 +158,20 @@ export type TikTokAuditEvent = {
   emoteId: string;
   emoteImageUrl: string;
   productName: string;
+  saweriaAmount: number;
+  saweriaCurrency: string;
+  mediaType: string;
+  mediaTitle: string;
+  mediaUrl: string;
   simulated: boolean;
+};
+
+export type SaweriaConnectionStatus = {
+  configured: boolean;
+  connected: boolean;
+  state: 'disabled' | 'connecting' | 'connected' | 'reconnecting' | 'error' | string;
+  detail: string;
+  updatedAt?: string;
 };
 
 export type ActionExecutionStatus = 'queued' | 'running' | 'success' | 'failed' | 'cancelled';
@@ -315,6 +331,7 @@ export type UpdateInfo = {
 export type SetupSettings = {
   tiktokUsername: string;
   autoConnectTikTokLive: boolean;
+  saweriaStreamKey: string;
   obsAddress: string;
   obsPort: number;
   obsPassword: string;

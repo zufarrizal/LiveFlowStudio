@@ -1,12 +1,12 @@
 import {useEffect, useMemo, useState, type ReactNode} from 'react';
 import {
-  AlertTriangle, Check, CircleHelp, Download, ExternalLink, Eye,
+  AlertTriangle, BadgeDollarSign, Check, CircleHelp, Download, ExternalLink, Eye,
   EyeOff, Gamepad2, Link2, LoaderCircle, LogOut, Save, Server,
   Settings2, ShieldCheck, Upload, Wifi,
 } from 'lucide-react';
-import type {SetupSettings} from '../types';
+import type {SaweriaConnectionStatus, SetupSettings} from '../types';
 import {
-  CheckTikTokUsernameAccess, ExportSettings, GetSetupSettings, ImportSettings,
+  CheckTikTokUsernameAccess, ExportSettings, GetBackendStatus, GetSetupSettings, ImportSettings,
   SaveSetupSettings, TestMinecraftConnection, TestOBSConnection,
   TestStreamerbotConnection,
 } from '../../wailsjs/go/main/App';
@@ -30,6 +30,7 @@ type UsernameAccess = {state: 'unknown' | 'checking' | 'allowed' | 'denied' | 'e
 
 const defaults: SetupSettings = {
   tiktokUsername: '', autoConnectTikTokLive: false,
+  saweriaStreamKey: '',
   obsAddress: '127.0.0.1', obsPort: 4455, obsPassword: '', streamerbotAddress: '127.0.0.1',
   streamerbotPort: 8080, streamerbotEndpoint: '/', streamerbotPassword: '', minecraftPlayer: '@a',
   minecraftAddress: '127.0.0.1', minecraftPort: 4567, minecraftKey: '', useLocalizedGiftNames: true,
@@ -39,7 +40,7 @@ const defaults: SetupSettings = {
 };
 
 const allSections = [
-  ['connect', 'TikTok LIVE link'], ['obs', 'OBS Connection'], ['streamerbot', 'Streamer.bot Connection'],
+  ['connect', 'TikTok LIVE link'], ['saweria', 'Saweria Events'], ['obs', 'OBS Connection'], ['streamerbot', 'Streamer.bot Connection'],
   ['minecraft', 'Minecraft Connection'],
   ['account', 'Account access'], ['transfer', 'Configuration transfer'],
   ['advanced', 'Runtime preferences'], ['debug', 'Diagnostic tools'],
@@ -81,6 +82,8 @@ export function SetupPage({accountEmail, assignedUsername, live, connecting, not
   const [saving, setSaving] = useState(false);
   const [activeSection, setActiveSection] = useState('connect');
   const [testing, setTesting] = useState('');
+  const [showSaweriaKey, setShowSaweriaKey] = useState(false);
+  const [saweriaStatus, setSaweriaStatus] = useState<SaweriaConnectionStatus>({configured: false, connected: false, state: 'disabled', detail: 'Save a stream key to enable Saweria events.'});
   const [usernameAccess, setUsernameAccess] = useState<UsernameAccess>({state: 'unknown', message: 'Save Setup once to validate this assignment with Supabase.'});
   const dirty = useMemo(() => JSON.stringify(settings) !== JSON.stringify(savedSettings), [settings, savedSettings]);
   const draftUsername = settings.tiktokUsername.trim().replace(/^@+/, '').toLowerCase();
@@ -110,6 +113,17 @@ export function SetupPage({accountEmail, assignedUsername, live, connecting, not
     void load();
     return () => {cancelled = true;};
   }, [assignedUsername]);
+
+  useEffect(() => {
+    if (!hasWailsRuntime()) return;
+    let cancelled = false;
+    const refresh = () => void GetBackendStatus().then((status) => {
+      if (!cancelled) setSaweriaStatus(((status as unknown as {saweria?: SaweriaConnectionStatus}).saweria) || {configured: false, connected: false, state: 'disabled', detail: 'Save a stream key to enable Saweria events.'});
+    }).catch(() => undefined);
+    refresh();
+    const timer = window.setInterval(refresh, 1500);
+    return () => {cancelled = true; window.clearInterval(timer);};
+  }, []);
 
   useEffect(() => {
     if (!hasWailsRuntime() || !storedUsername) {
@@ -222,6 +236,8 @@ export function SetupPage({accountEmail, assignedUsername, live, connecting, not
 
         {loading ? <div className="setup-loading"><LoaderCircle className="spin"/>Loading configuration...</div> : <>
           <section className="setup-card" id="setup-connect"><div className="setup-connect-grid"><div className="tiktok-name-field"><label><span>Authorized TikTok account <em>(Managed by Admin)</em></span><input readOnly value={settings.tiktokUsername} placeholder="Assigned @username"/></label><div className={`username-access ${usernameChanged ? 'unknown' : usernameAccess.state}`}>{usernameChanged || usernameAccess.state === 'unknown' ? <CircleHelp size={15}/> : usernameAccess.state === 'checking' ? <LoaderCircle className="spin" size={15}/> : usernameAccess.state === 'allowed' ? <ShieldCheck size={15}/> : <AlertTriangle size={15}/>}<span>{usernameChanged ? 'LiveFlow Studio is applying the latest account assignment.' : usernameAccess.message}</span></div></div><button className={`secondary-button live-button ${live ? 'connected' : ''}`} disabled={connecting} onClick={toggleLive} type="button">{connecting ? <LoaderCircle className="spin" size={16}/> : <Link2 size={16}/>} {live ? 'Disconnect TikTok LIVE' : 'Connect to TikTok LIVE'}</button></div><div className="auto-live-setting"><ToggleRow checked={settings.autoConnectTikTokLive} label="Watch for the assigned account to go LIVE" onChange={(value) => patch('autoConnectTikTokLive', value)}><small>Offline checks slow down automatically to reduce traffic. Monitoring pauses during an active connection and resumes after the room closes. A manual disconnect keeps automation paused until you reconnect, toggle this option, or restart LiveFlow Studio.</small></ToggleRow></div></section>
+
+          <section className="setup-card" id="setup-saweria"><h2>Saweria Events</h2><p>Use one stream key for both Donation Alert and MediaShare. LiveFlow opens one lightweight realtime connection, separates both event types, and reconnects automatically.</p><div className="saweria-setup-grid"><label className="saweria-key-field"><span>Saweria stream key</span><span className="password-input"><input autoComplete="off" type={showSaweriaKey ? 'text' : 'password'} value={settings.saweriaStreamKey} onChange={(event) => patch('saweriaStreamKey', event.target.value)} placeholder="Paste the streamKey value from a Saweria overlay URL"/><button aria-label={`${showSaweriaKey ? 'Hide' : 'Show'} Saweria stream key`} onClick={() => setShowSaweriaKey((value) => !value)} type="button">{showSaweriaKey ? <EyeOff size={16}/> : <Eye size={16}/>}</button></span><small>Find it after <strong>streamKey=</strong> in either Saweria Alert or MediaShare overlay URL. It is saved per LiveFlow account in Windows Credential Manager, never exported, and never written to SQLite.</small></label><div className="saweria-status-panel"><div className="saweria-status-title"><BadgeDollarSign size={20}/><strong>Realtime listeners</strong></div><div className="saweria-status-row"><span>Donation Alert</span><em className={`saweria-state ${saweriaStatus.state}`}><span/>{saweriaStatus.connected ? 'Connected' : saweriaStatus.configured ? saweriaStatus.state : 'Disabled'}</em></div><div className="saweria-status-row"><span>MediaShare</span><em className={`saweria-state ${saweriaStatus.state}`}><span/>{saweriaStatus.connected ? 'Connected' : saweriaStatus.configured ? saweriaStatus.state : 'Disabled'}</em></div><small>{saweriaStatus.detail}</small></div></div><div className="integration-note"><Wifi size={20}/><span>No Start button is needed. An empty saved key disables Saweria; a saved key starts automatically after login and reconnects when needed.</span></div></section>
 
           {productionUI.setupOBS && <section className="setup-card" id="setup-obs"><h2>OBS Connection</h2><p>Give LiveFlow Actions permission to change scenes and control sources in OBS.</p><p>Use OBS 28 or newer and turn on its WebSocket server from Tools → WebSocket Server Settings.</p><ConnectionFields kind="OBS" address={settings.obsAddress} port={settings.obsPort} onAddress={(value) => patch('obsAddress', value)} onPort={(value) => patch('obsPort', value)} password={settings.obsPassword} onPassword={(value) => patch('obsPassword', value)} onTest={() => testConnection('OBS')} testing={testing === 'OBS'}/></section>}
 

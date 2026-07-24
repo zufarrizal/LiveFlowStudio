@@ -11,10 +11,11 @@ type IntegrationCredentials struct {
 	OBSPassword         string `json:"obsPassword,omitempty"`
 	StreamerbotPassword string `json:"streamerbotPassword,omitempty"`
 	MinecraftKey        string `json:"minecraftKey,omitempty"`
+	SaweriaStreamKey    string `json:"saweriaStreamKey,omitempty"`
 }
 
 func (c IntegrationCredentials) Empty() bool {
-	return c.OBSPassword == "" && c.StreamerbotPassword == "" && c.MinecraftKey == ""
+	return c.OBSPassword == "" && c.StreamerbotPassword == "" && c.MinecraftKey == "" && c.SaweriaStreamKey == ""
 }
 
 type Vault interface {
