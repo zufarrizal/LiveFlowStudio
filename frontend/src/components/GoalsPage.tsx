@@ -160,6 +160,7 @@ export function GoalsPage({notify, onLocationChange}: {notify: (title: string, d
   return (
     <div className="goals-layout">
       <SectionSidebar
+        activeGroupId={activeCategory}
         activeItemId={activeOverlayItem}
         groups={overlayNavigationGroups}
         onGroupSelect={(group) => {

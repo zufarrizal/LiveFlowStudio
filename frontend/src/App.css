@@ -182,6 +182,8 @@
 .setup-layout { min-height: 100%; display: grid; grid-template-columns: 258px minmax(0,1fr); background: #191919; }
 .setup-subnav { position: sticky; top: 0; height: calc(100vh - 58px); padding: 14px 10px 12px; display: flex; flex-direction: column; border-right: 1px solid #383838; background: #292929; overflow-y: auto; }
 .setup-subnav-title { width: 100%; height: 38px; padding: 0 10px; display: grid; grid-template-columns: 20px 1fr 18px; align-items: center; border: 0; border-radius: 5px; color: white; background: linear-gradient(90deg,#dc315f,#df3965); text-align: left; cursor: pointer; font-size: var(--font-control); }
+.setup-subnav-title > svg:last-child { transition: transform 160ms ease; }
+.setup-subnav-title.open > svg:last-child { transform: rotate(90deg); }
 .setup-subnav nav { margin: 7px 0 0 6px; padding: 2px 0 8px 15px; display: flex; flex-direction: column; border-left: 1px solid #505050; }
 .setup-subnav nav button { min-height: 32px; padding: 4px 8px; border: 0; border-radius: 4px; color: #e1e1e1; background: transparent; text-align: left; cursor: pointer; font-size: var(--font-label); }
 .setup-subnav nav button:hover, .setup-subnav nav button.active { color: white; background: #353535; }

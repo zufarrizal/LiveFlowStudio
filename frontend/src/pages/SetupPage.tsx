@@ -210,6 +210,7 @@ export function SetupPage({accountEmail, assignedUsername, live, connecting, not
   return <>
     <div className="setup-layout">
       <SectionSidebar
+        activeGroupId="setup"
         activeItemId={activeSection}
         groups={setupNavigationGroups}
         onItemSelect={(_, item) => scrollToSection(item.id)}
