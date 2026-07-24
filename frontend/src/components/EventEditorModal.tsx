@@ -1,4 +1,4 @@
-import {useMemo, useRef, useState} from 'react';
+import {useEffect, useMemo, useRef, useState, type ReactNode} from 'react';
 import {createPortal} from 'react-dom';
 import {audienceDefinitions, triggerDefinitions} from '../domain/eventDefinitions';
 import {isSaweriaTrigger, parseSaweriaRule, serializeSaweriaRule, type SaweriaAmountMode, type SaweriaSource} from '../domain/saweriaRule';
@@ -13,6 +13,31 @@ const blank = (): EventRule => ({
   id: `event-${crypto.randomUUID()}`, active: true, audience: 'everyone', audienceValue: '',
   trigger: 'join', condition: '', allActionIds: [], randomActionIds: [], teamLevel: 0,
 });
+
+function ConditionReveal({children, contentKey}: {children: ReactNode; contentKey: string}) {
+  const hasContent = Boolean(children);
+  const lastContent = useRef<ReactNode>(children);
+  const lastKey = useRef(contentKey);
+  const [mounted, setMounted] = useState(hasContent);
+  const [open, setOpen] = useState(hasContent);
+  if (children) {
+    lastContent.current = children;
+    lastKey.current = contentKey;
+  }
+
+  useEffect(() => {
+    if (hasContent) {
+      setMounted(true);
+      const frame = requestAnimationFrame(() => setOpen(true));
+      return () => cancelAnimationFrame(frame);
+    }
+    setOpen(false);
+    const timer = window.setTimeout(() => setMounted(false), 240);
+    return () => window.clearTimeout(timer);
+  }, [hasContent]);
+
+  return <div className={`event-condition-reveal${open ? ' open' : ''}`}><div>{mounted ? <div className="event-condition-swap" key={lastKey.current}>{lastContent.current}</div> : null}</div></div>;
+}
 
 export function EventEditorModal({rule, actions, catalogState, onClose, onSave}: Props) {
   const lastStandardTrigger = useRef<EventRule['trigger']>(rule && !isSaweriaTrigger(rule.trigger) ? rule.trigger : 'join');
@@ -80,6 +105,8 @@ export function EventEditorModal({rule, actions, catalogState, onClose, onSave}:
   };
 
   const catalogTrigger = form.trigger === 'gift-specific' || form.trigger === 'subscriber-emote' || form.trigger === 'fan-sticker';
+  const conditionFields = condition();
+  const conditionAnimationKey = saweriaActive ? `${form.trigger}:${saweriaRule.mode}` : form.trigger;
   const saweriaAmount = saweriaActive ? saweriaRule : null;
   const invalidSaweriaAmount = Boolean(saweriaAmount && (
     !saweriaAmount.sources.length
@@ -111,7 +138,7 @@ export function EventEditorModal({rule, actions, catalogState, onClose, onSave}:
               </div>
             </div>
           </div>
-          {condition()}
+          <ConditionReveal contentKey={conditionAnimationKey}>{conditionFields}</ConditionReveal>
 
           <div className="event-question assignment-question">
             <div>Actions</div>
