@@ -1,0 +1,16 @@
+{
+  "$schema": "./node_modules/wrangler/config-schema.json",
+  "name": "liveflow-saweria-demo",
+  "main": "./worker.js",
+  "compatibility_date": "2026-07-24",
+  "assets": {
+    "binding": "ASSETS",
+    "directory": "./public",
+    "not_found_handling": "single-page-application",
+    "run_worker_first": ["/hooks/*", "/ws/*", "/api/*"]
+  },
+  "durable_objects": {
+    "bindings": [{"name": "SAWERIA_DEMO_HUBS", "class_name": "SaweriaDemoHub"}]
+  },
+  "migrations": [{"tag": "v1-saweria-demo-hub", "new_sqlite_classes": ["SaweriaDemoHub"]}]
+}
