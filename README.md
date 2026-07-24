@@ -81,7 +81,7 @@ Fitur berikut masih disembunyikan pada rilis produksi awal. Struktur frontend, m
 
 ### Action dan automasi
 
-- Read Text / Text-to-Speech (TTS)
+- Read Text / Text-to-Speech (TTS) - deferred design: [`docs/FUTURE_COMMENT_TTS.md`](docs/FUTURE_COMMENT_TTS.md)
 - Send Chatbot Message
 - Switch OBS Scene
 - Activate OBS Source
