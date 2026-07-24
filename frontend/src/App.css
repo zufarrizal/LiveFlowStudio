@@ -323,6 +323,7 @@
   background-size: 14px 14px;
   cursor: pointer;
   vertical-align: middle;
+  transition: border-color 180ms ease, background-color 180ms ease, box-shadow 180ms ease, transform 180ms ease;
 }
 .enabled-check input[type="checkbox"]:checked,
 .data-grid input[type="checkbox"]:checked,
@@ -494,7 +495,15 @@
 .question-field input { width: min(100%,360px); height: 38px; padding: 0 10px; border: 1px solid #1898c3; border-radius: 3px; outline: 0; color: #ddd; background: #303030; box-shadow: 0 0 0 1px rgba(33,164,207,.16); }
 .form-question { margin: 28px 0 12px; color: #ededed; font-size: var(--font-control); }
 .effect-list { display: flex; flex-direction: column; }
-.effect-option > label { min-height: 42px; display: flex; align-items: center; gap: 12px; cursor: pointer; font-size: var(--font-control); line-height: 1.3; }
+.effect-option { border-radius: 7px; transition: background 200ms ease, box-shadow 200ms ease; }
+.effect-option.selected { background: rgb(39 48 49 / 48%); box-shadow: inset 0 0 0 1px rgb(55 78 82 / 35%); }
+.effect-option > label { min-height: 42px; display: flex; align-items: center; gap: 12px; cursor: pointer; font-size: var(--font-control); line-height: 1.3; transition: color 180ms ease, transform 180ms ease; }
+.effect-option > label:hover { color: #eef7f7; transform: translateX(2px); }
+.effect-config-reveal { display: grid; grid-template-rows: 0fr; opacity: 0; transform: translateY(-7px); transition: grid-template-rows 260ms cubic-bezier(.16,1,.3,1), opacity 180ms ease, transform 260ms cubic-bezier(.16,1,.3,1); pointer-events: none; }
+.effect-config-reveal.open { grid-template-rows: 1fr; opacity: 1; transform: translateY(0); pointer-events: auto; }
+.effect-config-reveal > div { min-height: 0; overflow: hidden; }
+.effect-config-reveal.open .conditional-config { animation: action-config-in 200ms ease both; }
+@keyframes action-config-in { from { opacity: 0; transform: translateY(-5px); } to { opacity: 1; transform: translateY(0); } }
 .effect-option > label input:checked::after { content: '✓'; display: grid; place-items: center; height: 100%; color: white; font-size: 17px; }
 .conditional-config { margin: -2px 0 14px 38px; padding: 12px; display: grid; grid-template-columns: minmax(0,1fr) auto; gap: 9px; border-left: 2px solid #1d94bb; background: #252525; }
 .conditional-config.stacked { grid-template-columns: 1fr; }
@@ -546,6 +555,9 @@
 .settings-title { margin: 24px 0 16px; padding-top: 20px; border-top: 1px solid #444; color: var(--accent); font-size: 17px; }
 .settings-form { display: flex; flex-direction: column; gap: 10px; }
 .settings-form > label { min-height: 38px; display: grid; grid-template-columns: 210px 1fr; align-items: center; gap: 12px; color: #ddd; font-size: var(--font-control); }
+.action-route-transition { animation: action-route-in 200ms ease both; }
+.action-route-transition > label { min-height: 38px; display: grid; grid-template-columns: 210px 1fr; align-items: center; gap: 12px; color: #ddd; font-size: var(--font-control); }
+@keyframes action-route-in { from { opacity: 0; transform: translateY(-5px); } to { opacity: 1; transform: translateY(0); } }
 .settings-form input[type="number"], .settings-form select, .settings-form textarea { width: 100%; min-height: 34px; padding: 5px 8px; border: 1px solid #505050; color: #ddd; background: #303030; }
 .settings-form textarea { min-height: 60px; resize: vertical; }
 .input-suffix { display: flex; align-items: stretch; }

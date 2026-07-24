@@ -1,4 +1,4 @@
-import {useCallback, useState} from 'react';
+import {useCallback, useEffect, useRef, useState, type ReactNode} from 'react';
 import {actionEffectDefinitions, initializeActionEffectSettings, normalizeActionEffectSettings, validateActionEffectSettings} from '../domain/actionEffects';
 import {usesOverlayScreen} from '../types';
 import type {ActionItem, EffectType} from '../types';
@@ -17,6 +17,26 @@ const blank = (): ActionItem => ({
   globalCooldown: 0, userCooldown: 0, fade: true, repeatGiftCombo: false,
   skipOnNext: false, effectSettings: {},
 });
+
+function EffectConfigReveal({active, children}: {active: boolean; children: ReactNode}) {
+  const lastContent = useRef(children);
+  const [mounted, setMounted] = useState(active);
+  const [open, setOpen] = useState(active);
+  if (active) lastContent.current = children;
+
+  useEffect(() => {
+    if (active) {
+      setMounted(true);
+      const frame = requestAnimationFrame(() => setOpen(true));
+      return () => cancelAnimationFrame(frame);
+    }
+    setOpen(false);
+    const timer = window.setTimeout(() => setMounted(false), 260);
+    return () => window.clearTimeout(timer);
+  }, [active]);
+
+  return <div className={`effect-config-reveal${open ? ' open' : ''}`}><div>{mounted ? lastContent.current : null}</div></div>;
+}
 
 export function ActionEditorModal({action, onClose, onSave}: Props) {
   const [form, setForm] = useState<ActionItem>(() => action ? {...action, effects: [...action.effects], effectSettings: {...action.effectSettings}} : blank());
@@ -60,14 +80,17 @@ export function ActionEditorModal({action, onClose, onSave}: Props) {
         <label className="question-field"><span>Action name</span><input autoFocus value={form.name} onChange={(e) => update('name', e.target.value)} placeholder="Example: Subscriber celebration"/></label>
         <div className="form-question">Choose one or more effects for LiveFlow Studio to run</div>
         <div className="effect-list">
-          {effects.map((effect) => <div className="effect-option" key={effect.id}><label><input type="checkbox" checked={form.effects.includes(effect.id)} onChange={() => toggle(effect.id)}/><span>{effect.label}</span></label>{form.effects.includes(effect.id) && <ActionEffectConfig effect={effect.id} settings={settings} onPatch={patchSettings} onSettingChange={setSetting} onOpenSoundLibrary={() => setSoundLibraryOpen(true)} selectingKeystroke={selectingKeystroke} keystrokeHoldMs={keystrokeHoldMs} keystrokeHoldInvalid={keystrokeHoldInvalid} keystrokePressCount={keystrokePressCount} keystrokePressCountInvalid={keystrokePressCountInvalid} onSelectingKeystrokeChange={setSelectingKeystroke}/>}</div>)}
+          {effects.map((effect) => {
+            const selected = form.effects.includes(effect.id);
+            return <div className={`effect-option${selected ? ' selected' : ''}`} key={effect.id}><label><input type="checkbox" checked={selected} onChange={() => toggle(effect.id)}/><span>{effect.label}</span></label><EffectConfigReveal active={selected}><ActionEffectConfig effect={effect.id} settings={settings} onPatch={patchSettings} onSettingChange={setSetting} onOpenSoundLibrary={() => setSoundLibraryOpen(true)} selectingKeystroke={selectingKeystroke} keystrokeHoldMs={keystrokeHoldMs} keystrokeHoldInvalid={keystrokeHoldInvalid} keystrokePressCount={keystrokePressCount} keystrokePressCountInvalid={keystrokePressCountInvalid} onSelectingKeystrokeChange={setSelectingKeystroke}/></EffectConfigReveal></div>;
+          })}
         </div>
 
         <div className="settings-title">Action runtime</div>
         <div className="settings-form">
           <label><span>Visual duration</span><span className="input-suffix"><input type="number" min="1" value={form.duration} onChange={(e) => update('duration', Number(e.target.value))}/><em>sec.</em></span></label>
           <label><span>Media volume</span><span className="range-row"><input type="range" min="0" max="100" value={form.volume} onChange={(e) => update('volume', Number(e.target.value))}/><output>{form.volume}</output></span></label>
-          {usesOverlay ? <label><span>Visual output screen</span><select value={form.screen} onChange={(e) => update('screen', Number(e.target.value))}>{Array.from({length: 8}, (_, index) => <option key={index} value={index + 1}>Screen {index + 1}</option>)}</select></label> : <div className="local-action-note">Every selected effect runs on this computer, so this Action does not use an Overlay Screen.</div>}
+          <div className="action-route-transition" key={usesOverlay ? 'overlay' : 'local'}>{usesOverlay ? <label><span>Visual output screen</span><select value={form.screen} onChange={(e) => update('screen', Number(e.target.value))}>{Array.from({length: 8}, (_, index) => <option key={index} value={index + 1}>Screen {index + 1}</option>)}</select></label> : <div className="local-action-note">Every selected effect runs on this computer, so this Action does not use an Overlay Screen.</div>}</div>
           <label><span>Global Cooldown</span><span className="input-suffix"><input type="number" min="0" value={form.globalCooldown} onChange={(e) => update('globalCooldown', Number(e.target.value))}/><em>seconds</em></span></label>
           <label><span>User Cooldown</span><span className="input-suffix"><input type="number" min="0" value={form.userCooldown} onChange={(e) => update('userCooldown', Number(e.target.value))}/><em>seconds</em></span></label>
           {productionUI.actionFade && <label className="plain-setting"><span>Enable Fade-In/Out</span><input type="checkbox" checked={form.fade} onChange={(e) => update('fade', e.target.checked)}/></label>}
