@@ -1,11 +1,22 @@
 package saweria
 
 import (
+	"errors"
 	"testing"
 	"time"
 
 	"LiveFlowStudio/internal/domain"
 )
+
+func TestReconnectDetailReportsSafeHandshakeStatus(t *testing.T) {
+	detail := reconnectDetail(&handshakeError{statusCode: 403})
+	if detail != "Saweria rejected the connection (HTTP 403); retrying automatically." {
+		t.Fatalf("unexpected reconnect detail: %q", detail)
+	}
+	if detail := reconnectDetail(errors.New("read failed")); detail != "Saweria connection was interrupted; retrying automatically." {
+		t.Fatalf("unexpected generic reconnect detail: %q", detail)
+	}
+}
 
 func TestParseMessageSeparatesDonationAndMediaShare(t *testing.T) {
 	payload := []byte(`{"type":"donation","data":[{"id":"donation-1","donator":"Ayu","amount":"10000","currency":"IDR","message":"Spawn zombie"},{"id":"media-1","donator":"Bima","amount":25000,"message":"Play this","media":{"type":"yt","title":"Demo","url":"https://youtu.be/example"}}]}`)

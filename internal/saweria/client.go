@@ -7,6 +7,7 @@ import (
 	"encoding/json"
 	"errors"
 	"fmt"
+	"net"
 	"net/http"
 	"net/url"
 	"strconv"
@@ -15,6 +16,7 @@ import (
 
 	"LiveFlowStudio/internal/domain"
 	"github.com/gorilla/websocket"
+	utls "github.com/refraction-networking/utls"
 )
 
 const defaultEndpoint = "wss://events.saweria.co/stream"
@@ -26,7 +28,7 @@ type Client struct {
 	dialer   *websocket.Dialer
 }
 
-func New() *Client { return &Client{endpoint: defaultEndpoint, dialer: websocket.DefaultDialer} }
+func New() *Client { return &Client{endpoint: defaultEndpoint, dialer: browserCompatibleDialer()} }
 
 func NewConfigured(endpoint string, dialer *websocket.Dialer) *Client {
 	if strings.TrimSpace(endpoint) == "" {
@@ -57,7 +59,7 @@ func (c *Client) Run(ctx context.Context, streamKey string, out chan<- domain.No
 			return nil
 		}
 		if status != nil {
-			status("reconnecting", "Saweria connection was interrupted; retrying automatically.")
+			status("reconnecting", reconnectDetail(err))
 		}
 		timer := time.NewTimer(backoff)
 		select {
@@ -72,9 +74,66 @@ func (c *Client) Run(ctx context.Context, streamKey string, out chan<- domain.No
 				backoff = 30 * time.Second
 			}
 		}
-		_ = err // Connection details may contain the secret URL and are never logged.
 	}
 	return nil
+}
+
+type handshakeError struct {
+	statusCode int
+}
+
+func (e *handshakeError) Error() string {
+	return fmt.Sprintf("Saweria WebSocket handshake returned HTTP %d", e.statusCode)
+}
+
+func reconnectDetail(err error) string {
+	var rejected *handshakeError
+	if errors.As(err, &rejected) {
+		return fmt.Sprintf("Saweria rejected the connection (HTTP %d); retrying automatically.", rejected.statusCode)
+	}
+	return "Saweria connection was interrupted; retrying automatically."
+}
+
+// browserCompatibleDialer matches the TLS shape used by Saweria's browser
+// widgets. The events endpoint rejects Go's default TLS fingerprint with 403.
+func browserCompatibleDialer() *websocket.Dialer {
+	dialer := *websocket.DefaultDialer
+	dialer.EnableCompression = true
+	dialer.HandshakeTimeout = 45 * time.Second
+	dialer.NetDialTLSContext = func(ctx context.Context, network, address string) (net.Conn, error) {
+		rawConnection, err := (&net.Dialer{
+			Timeout:   20 * time.Second,
+			KeepAlive: 30 * time.Second,
+		}).DialContext(ctx, network, address)
+		if err != nil {
+			return nil, err
+		}
+		host, _, err := net.SplitHostPort(address)
+		if err != nil {
+			_ = rawConnection.Close()
+			return nil, err
+		}
+		tlsConnection := utls.UClient(rawConnection, &utls.Config{
+			ServerName: host,
+		}, utls.HelloChrome_Auto)
+		if err := tlsConnection.BuildHandshakeState(); err != nil {
+			_ = rawConnection.Close()
+			return nil, err
+		}
+		// Gorilla WebSocket speaks HTTP/1.1, so do not let the Chrome profile
+		// negotiate HTTP/2 for this connection.
+		for _, extension := range tlsConnection.Extensions {
+			if alpn, ok := extension.(*utls.ALPNExtension); ok {
+				alpn.AlpnProtocols = []string{"http/1.1"}
+			}
+		}
+		if err := tlsConnection.HandshakeContext(ctx); err != nil {
+			_ = rawConnection.Close()
+			return nil, err
+		}
+		return tlsConnection, nil
+	}
+	return &dialer
 }
 
 func (c *Client) readConnection(ctx context.Context, streamKey, sessionID string, out chan<- domain.NormalizedEvent, status StatusFunc) error {
@@ -87,11 +146,22 @@ func (c *Client) readConnection(ctx context.Context, streamKey, sessionID string
 	endpoint.RawQuery = query.Encode()
 	header := http.Header{}
 	header.Set("Origin", "https://saweria.co")
+	header.Set("User-Agent", "Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/150.0.0.0 Safari/537.36")
+	header.Set("Accept-Language", "en-US,en;q=0.9")
+	header.Set("Cache-Control", "no-cache")
+	header.Set("Pragma", "no-cache")
 	connection, response, err := c.dialer.DialContext(ctx, endpoint.String(), header)
+	statusCode := 0
+	if response != nil {
+		statusCode = response.StatusCode
+	}
 	if response != nil && response.Body != nil {
 		_ = response.Body.Close()
 	}
 	if err != nil {
+		if statusCode != 0 {
+			return &handshakeError{statusCode: statusCode}
+		}
 		return errors.New("Saweria WebSocket connection failed")
 	}
 	defer connection.Close()
