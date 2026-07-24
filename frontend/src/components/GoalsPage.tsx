@@ -1,5 +1,5 @@
 import {useEffect, useMemo, useRef, useState, type CSSProperties} from 'react';
-import {ChevronLeft, ChevronRight, Layers3, LoaderCircle, Save} from 'lucide-react';
+import {ChevronLeft, ChevronRight, GalleryHorizontalEnd, LoaderCircle, Save, Target} from 'lucide-react';
 import {EventsOn} from '../../wailsjs/runtime/runtime';
 import {AdjustGoal, GetGoalSettings, ListActions, ListGoals, SaveGoal, SaveGoalSettings, TestGoal} from '../../wailsjs/go/main/App';
 import {domain} from '../../wailsjs/go/models';
@@ -10,40 +10,39 @@ import type {ActionItem, GoalAppearance, GoalOverlay, GoalSettings} from '../typ
 import {Modal} from './Modal';
 import {OverlayCardHeading, OverlayColorField, OverlayModalFooter, OverlayURLControls} from './OverlayControls';
 import {OverlayGallery} from './OverlayGallery';
-import {SectionSidebar, type SectionSidebarItem} from './SectionSidebar';
+import {SectionSidebar, type SectionSidebarGroup} from './SectionSidebar';
 
 const emptySettings: GoalSettings = {resetCustomOnConnect: true, pollMode: false};
 const isCustom = (goal: GoalOverlay) => goal.metric.startsWith('custom');
-type OverlayCategory = {
-  id: string;
-  label: string;
-  items?: Array<{label: string; anchor: string}>;
-};
-
-const overlayCategories: OverlayCategory[] = [
-  {id: 'gallery', label: 'Overlay Gallery', items: [
-    {label: 'Gift Feed', anchor: 'widget-gift-feed'},
-    {label: 'Chat', anchor: 'widget-chat'},
-    {label: 'Top Gifter', anchor: 'widget-top-gifter'},
-    {label: 'Top Liker', anchor: 'widget-top-liker'},
-  ]},
-  {id: 'goals', label: 'Goal Overlays', items: [
-    {label: 'Likes', anchor: 'goal-likes'},
-    {label: 'Shares', anchor: 'goal-shares'},
-    {label: 'Follows', anchor: 'goal-follows'},
-    {label: 'Viewer Count', anchor: 'goal-viewers'},
-    {label: 'Coins Earned', anchor: 'goal-coins'},
-    {label: 'New Subscribers', anchor: 'goal-subscribers'},
-    {label: 'Custom Goal 1', anchor: 'goal-custom1'},
-    {label: 'Custom Goal 2', anchor: 'goal-custom2'},
-    {label: 'Custom Goal 3', anchor: 'goal-custom3'},
-  ]},
+const overlayNavigationGroups: SectionSidebarGroup[] = [
+  {
+    id: 'gallery',
+    title: 'Overlay Gallery',
+    icon: <GalleryHorizontalEnd size={16}/>,
+    items: [
+      {id: 'widget-gift-feed', label: 'Gift Feed'},
+      {id: 'widget-chat', label: 'Chat'},
+      {id: 'widget-top-gifter', label: 'Top Gifter'},
+      {id: 'widget-top-liker', label: 'Top Liker'},
+    ],
+  },
+  {
+    id: 'goals',
+    title: 'Goal Overlays',
+    icon: <Target size={16}/>,
+    items: [
+      {id: 'goal-likes', label: 'Likes'},
+      {id: 'goal-shares', label: 'Shares'},
+      {id: 'goal-follows', label: 'Follows'},
+      {id: 'goal-viewers', label: 'Viewer Count'},
+      {id: 'goal-coins', label: 'Coins Earned'},
+      {id: 'goal-subscribers', label: 'New Subscribers'},
+      {id: 'goal-custom1', label: 'Custom Goal 1'},
+      {id: 'goal-custom2', label: 'Custom Goal 2'},
+      {id: 'goal-custom3', label: 'Custom Goal 3'},
+    ],
+  },
 ];
-const overlayNavigationItems: SectionSidebarItem[] = overlayCategories.map((category) => ({
-  id: category.id,
-  label: category.label,
-  children: category.items?.map((item) => ({id: item.anchor, label: item.label})),
-}));
 
 const editableGoalFields: Array<keyof GoalOverlay> = ['active', 'initialTarget', 'title', 'whenReached', 'increaseBy', 'actionId', 'style', 'appearance'];
 
@@ -161,21 +160,23 @@ export function GoalsPage({notify, onLocationChange}: {notify: (title: string, d
   return (
     <div className="goals-layout">
       <SectionSidebar
-        activeChildId={activeOverlayItem}
-        activeItemId={activeCategory}
-        icon={<Layers3 size={16}/>}
-        items={overlayNavigationItems}
-        onChildSelect={(_, child) => {
-          setActiveOverlayItem(child.id);
-          scrollElementIntoView(child.id);
+        activeItemId={activeOverlayItem}
+        groups={overlayNavigationGroups}
+        onGroupSelect={(group) => {
+          if (group.id !== 'gallery' && group.id !== 'goals') return;
+          const firstItem = group.items[0];
+          setActiveCategory(group.id);
+          setActiveOverlayItem(firstItem?.id ?? '');
+          onLocationChange?.(group.title);
+          if (firstItem) window.requestAnimationFrame(() => scrollElementIntoView(firstItem.id));
         }}
-        onItemSelect={(item) => {
-          if (item.id !== 'gallery' && item.id !== 'goals') return;
-          setActiveCategory(item.id);
-          setActiveOverlayItem(item.children?.[0]?.id ?? '');
-          onLocationChange?.(item.label);
+        onItemSelect={(group, item) => {
+          if (group.id !== 'gallery' && group.id !== 'goals') return;
+          setActiveCategory(group.id);
+          setActiveOverlayItem(item.id);
+          onLocationChange?.(group.title);
+          window.requestAnimationFrame(() => scrollElementIntoView(item.id));
         }}
-        title="Overlays"
       />
 
       <main className="goals-page">

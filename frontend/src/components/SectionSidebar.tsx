@@ -4,60 +4,45 @@ import {ChevronRight} from 'lucide-react';
 export type SectionSidebarItem = {
   id: string;
   label: string;
-  children?: Array<{id: string; label: string}>;
 };
 
-type SectionSidebarProps = {
+export type SectionSidebarGroup = {
+  id: string;
   title: string;
   icon: ReactNode;
   items: SectionSidebarItem[];
+};
+
+type SectionSidebarProps = {
+  groups: SectionSidebarGroup[];
   activeItemId: string;
-  activeChildId?: string;
-  onItemSelect: (item: SectionSidebarItem) => void;
-  onChildSelect?: (parent: SectionSidebarItem, child: {id: string; label: string}) => void;
+  onGroupSelect?: (group: SectionSidebarGroup) => void;
+  onItemSelect: (group: SectionSidebarGroup, item: SectionSidebarItem) => void;
 };
 
 export function SectionSidebar({
-  title,
-  icon,
-  items,
+  groups,
   activeItemId,
-  activeChildId,
+  onGroupSelect,
   onItemSelect,
-  onChildSelect,
 }: SectionSidebarProps) {
   return <aside className="setup-subnav section-sidebar">
-    <button className="setup-subnav-title" type="button">
-      {icon}
-      <span>{title}</span>
-      <ChevronRight size={16}/>
-    </button>
-    <nav>
-      {items.map((item) => {
-        const active = activeItemId === item.id;
-        const expandable = Boolean(item.children?.length);
-        return <div className="section-sidebar-group" key={item.id}>
-          <button
-            aria-expanded={expandable ? active : undefined}
-            className={`section-sidebar-item${expandable ? ' expandable' : ''}${active ? ' active' : ''}`}
-            onClick={() => onItemSelect(item)}
-            type="button"
-          >
-            <span>{item.label}</span>
-            {expandable && <ChevronRight className={active ? 'expanded' : ''} size={16}/>}
-          </button>
-          {active && item.children && <div className="section-sidebar-children">
-            {item.children.map((child) => <button
-              className={activeChildId === child.id ? 'active' : ''}
-              key={child.id}
-              onClick={() => onChildSelect?.(item, child)}
-              type="button"
-            >
-              {child.label}
-            </button>)}
-          </div>}
-        </div>;
-      })}
-    </nav>
+    {groups.map((group) => <section className="section-sidebar-category" key={group.id}>
+      <button className="setup-subnav-title" onClick={() => onGroupSelect?.(group)} type="button">
+        {group.icon}
+        <span>{group.title}</span>
+        <ChevronRight size={16}/>
+      </button>
+      <nav>
+        {group.items.map((item) => <button
+          className={activeItemId === item.id ? 'active' : ''}
+          key={item.id}
+          onClick={() => onItemSelect(group, item)}
+          type="button"
+        >
+          {item.label}
+        </button>)}
+      </nav>
+    </section>)}
   </aside>;
 }

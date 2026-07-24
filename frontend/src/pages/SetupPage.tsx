@@ -14,7 +14,7 @@ import {domain} from '../../wailsjs/go/models';
 import {hasWailsRuntime} from '../lib/wailsRuntime';
 import {scrollElementIntoView} from '../lib/smoothScroll';
 import {productionSetupSections, productionUI} from '../productionFeatures';
-import {SectionSidebar, type SectionSidebarItem} from '../components/SectionSidebar';
+import {SectionSidebar, type SectionSidebarGroup, type SectionSidebarItem} from '../components/SectionSidebar';
 
 type SetupPageProps = {
   accountEmail: string;
@@ -47,6 +47,12 @@ const allSections = [
 
 const sections = allSections.filter(([id]) => productionSetupSections.has(id));
 const setupNavigationItems: SectionSidebarItem[] = sections.map(([id, label]) => ({id, label}));
+const setupNavigationGroups: SectionSidebarGroup[] = [{
+  id: 'setup',
+  title: 'Setup',
+  icon: <Settings2 size={16}/>,
+  items: setupNavigationItems,
+}];
 
 function ToggleRow({checked, label, onChange, children}: {checked: boolean; label: string; onChange: (checked: boolean) => void; children?: ReactNode}) {
   return <div className="setup-toggle-row"><label className="setup-check"><input type="checkbox" checked={checked} onChange={(event) => onChange(event.target.checked)}/><span><Check size={15}/></span><strong>{label}</strong></label>{children}</div>;
@@ -205,10 +211,8 @@ export function SetupPage({accountEmail, assignedUsername, live, connecting, not
     <div className="setup-layout">
       <SectionSidebar
         activeItemId={activeSection}
-        icon={<Settings2 size={16}/>}
-        items={setupNavigationItems}
-        onItemSelect={(item) => scrollToSection(item.id)}
-        title="Setup"
+        groups={setupNavigationGroups}
+        onItemSelect={(_, item) => scrollToSection(item.id)}
       />
 
       <div className="setup-content">
