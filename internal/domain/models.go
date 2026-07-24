@@ -152,12 +152,13 @@ const (
 	TriggerFanSticker        TriggerType = "fan-sticker"
 	TriggerShopPurchase      TriggerType = "shop-purchase"
 	TriggerViewerCount       TriggerType = "viewer-count"
+	TriggerSaweria           TriggerType = "saweria"
 	TriggerSaweriaDonation   TriggerType = "saweria-donation"
 	TriggerSaweriaMediaShare TriggerType = "saweria-mediashare"
 )
 
 var validAudiences = map[AudienceType]struct{}{AudienceEveryone: {}, AudienceFollower: {}, AudienceSubscriber: {}, AudienceModerator: {}, AudienceTopGifter: {}, AudienceSpecificUser: {}}
-var validTriggers = map[TriggerType]struct{}{TriggerJoin: {}, TriggerFirstActivity: {}, TriggerShare: {}, TriggerFollow: {}, TriggerSubscribe: {}, TriggerLikes: {}, TriggerChat: {}, TriggerCommand: {}, TriggerGiftMinimum: {}, TriggerGiftSpecific: {}, TriggerSubscriberEmote: {}, TriggerFanSticker: {}, TriggerShopPurchase: {}, TriggerSaweriaDonation: {}, TriggerSaweriaMediaShare: {}}
+var validTriggers = map[TriggerType]struct{}{TriggerJoin: {}, TriggerFirstActivity: {}, TriggerShare: {}, TriggerFollow: {}, TriggerSubscribe: {}, TriggerLikes: {}, TriggerChat: {}, TriggerCommand: {}, TriggerGiftMinimum: {}, TriggerGiftSpecific: {}, TriggerSubscriberEmote: {}, TriggerFanSticker: {}, TriggerShopPurchase: {}, TriggerSaweria: {}, TriggerSaweriaDonation: {}, TriggerSaweriaMediaShare: {}}
 
 type EventRule struct {
 	ID              string       `json:"id"`
@@ -225,8 +226,8 @@ func (r *EventRule) Validate(capabilities CapabilitySet) error {
 				return errors.New("minimum coin value must be a positive whole number")
 			}
 		}
-	case TriggerSaweriaDonation, TriggerSaweriaMediaShare:
-		if err := validateSaweriaCondition(condition); err != nil {
+	case TriggerSaweria, TriggerSaweriaDonation, TriggerSaweriaMediaShare:
+		if err := validateSaweriaCondition(r.Trigger, condition); err != nil {
 			return err
 		}
 	}
@@ -236,7 +237,54 @@ func (r *EventRule) Validate(capabilities CapabilitySet) error {
 	return nil
 }
 
-func validateSaweriaCondition(condition string) error {
+type SaweriaRuleCondition struct {
+	Alert      bool
+	MediaShare bool
+	Amount     string
+}
+
+// ParseSaweriaRuleCondition keeps legacy single-source rules compatible while
+// allowing a new rule to listen to Alert, MediaShare, or both.
+func ParseSaweriaRuleCondition(trigger TriggerType, condition string) SaweriaRuleCondition {
+	condition = strings.TrimSpace(condition)
+	switch trigger {
+	case TriggerSaweriaDonation:
+		return SaweriaRuleCondition{Alert: true, Amount: condition}
+	case TriggerSaweriaMediaShare:
+		return SaweriaRuleCondition{MediaShare: true, Amount: condition}
+	}
+	sources, amount, found := strings.Cut(condition, "|")
+	if !found {
+		return SaweriaRuleCondition{Alert: true, MediaShare: true, Amount: condition}
+	}
+	parsed := SaweriaRuleCondition{Amount: strings.TrimSpace(amount)}
+	for _, source := range strings.Split(strings.ToLower(sources), "+") {
+		switch strings.TrimSpace(source) {
+		case "alert":
+			parsed.Alert = true
+		case "mediashare":
+			parsed.MediaShare = true
+		}
+	}
+	return parsed
+}
+
+func validateSaweriaCondition(trigger TriggerType, condition string) error {
+	parsed := ParseSaweriaRuleCondition(trigger, condition)
+	if trigger == TriggerSaweria {
+		sources, _, found := strings.Cut(strings.TrimSpace(condition), "|")
+		if found {
+			for _, source := range strings.Split(strings.ToLower(sources), "+") {
+				if source = strings.TrimSpace(source); source != "alert" && source != "mediashare" {
+					return errors.New("Saweria source must be Alert, MediaShare, or both")
+				}
+			}
+		}
+		if !parsed.Alert && !parsed.MediaShare {
+			return errors.New("select Saweria Alert, MediaShare, or both")
+		}
+	}
+	condition = parsed.Amount
 	if condition == "" || strings.EqualFold(condition, "any") {
 		return nil
 	}

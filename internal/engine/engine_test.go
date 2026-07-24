@@ -84,29 +84,34 @@ func TestFollowExecutesOnceAndDropsDuplicate(t *testing.T) {
 	}
 }
 
-func TestSaweriaMediaShareWinsOverDonationFallbackAndDeduplicates(t *testing.T) {
-	actions := []domain.Action{
-		{ID: "donation", Name: "Donation", Enabled: true, Effects: []domain.EffectType{domain.EffectAlert}, Screen: 1, Duration: 1, Volume: 100},
-		{ID: "media", Name: "Media", Enabled: true, Effects: []domain.EffectType{domain.EffectAlert}, Screen: 1, Duration: 1, Volume: 100},
-	}
+func TestSaweriaCombinedSourcesExecuteOncePerIncomingEvent(t *testing.T) {
+	action := domain.Action{ID: "saweria", Name: "Saweria", Enabled: true, Effects: []domain.EffectType{domain.EffectAlert}, Screen: 1, Duration: 1, Volume: 100}
+	legacyAction := domain.Action{ID: "legacy-media", Name: "Legacy Media", Enabled: true, Effects: []domain.EffectType{domain.EffectAlert}, Screen: 1, Duration: 1, Volume: 100}
 	rules := []domain.EventRule{
-		{ID: "fallback", Active: true, Audience: domain.AudienceEveryone, Trigger: domain.TriggerSaweriaDonation, Condition: "minimum:10000", AllActionIDs: []string{"donation"}},
-		{ID: "specific", Active: true, Audience: domain.AudienceEveryone, Trigger: domain.TriggerSaweriaMediaShare, Condition: "minimum:10000", AllActionIDs: []string{"media"}},
+		{ID: "both", Active: true, Audience: domain.AudienceEveryone, Trigger: domain.TriggerSaweria, Condition: "alert+mediashare|minimum:10000", AllActionIDs: []string{action.ID}, Priority: 0},
+		{ID: "legacy", Active: true, Audience: domain.AudienceEveryone, Trigger: domain.TriggerSaweriaMediaShare, Condition: "minimum:10000", AllActionIDs: []string{legacyAction.ID}, Priority: 10},
 	}
-	repo := &fakeRepo{enabled: true, actions: actions, rules: rules}
+	repo := &fakeRepo{enabled: true, actions: []domain.Action{action, legacyAction}, rules: rules}
 	output := &fakeOverlay{}
-	engine := New(repo, output, fakeMonitor{}, domain.CapabilitySet{domain.TriggerSaweriaDonation: true, domain.TriggerSaweriaMediaShare: true})
+	engine := New(repo, output, fakeMonitor{}, domain.CapabilitySet{domain.TriggerSaweria: true, domain.TriggerSaweriaMediaShare: true})
 	if err := engine.Refresh(context.Background()); err != nil {
 		t.Fatal(err)
 	}
-	event := domain.NormalizedEvent{ProviderEventID: "saweria-1", SessionID: "saweria:test", Trigger: domain.TriggerSaweriaMediaShare, SaweriaAmount: 10000, User: domain.UserContext{ID: "donator"}}
-	engine.Process(context.Background(), event)
-	engine.Process(context.Background(), event)
+	media := domain.NormalizedEvent{ProviderEventID: "media-1", SessionID: "saweria:test", Trigger: domain.TriggerSaweriaMediaShare, SaweriaAmount: 10000, User: domain.UserContext{ID: "donator"}}
+	engine.Process(context.Background(), media)
+	engine.Process(context.Background(), media)
 	if output.count() != 1 {
-		t.Fatalf("expected one deduplicated Action, got %d", output.count())
+		t.Fatalf("expected one winning and deduplicated MediaShare Action, got %d", output.count())
 	}
-	if output.first().ActionID != "media" {
-		t.Fatalf("expected MediaShare Action, got %q", output.first().ActionID)
+	if output.first().ActionID != action.ID {
+		t.Fatalf("expected one combined Saweria rule to win, got %q", output.first().ActionID)
+	}
+	donation := media
+	donation.ProviderEventID = "alert-1"
+	donation.Trigger = domain.TriggerSaweriaDonation
+	engine.Process(context.Background(), donation)
+	if output.count() != 2 {
+		t.Fatalf("expected the same rule to accept Alert once, got %d total Actions", output.count())
 	}
 }
 

@@ -82,6 +82,7 @@ export type TriggerType =
   | 'gift-specific'
   | 'subscriber-emote'
   | 'fan-sticker'
+  | 'saweria'
   | 'saweria-donation'
   | 'saweria-mediashare';
 

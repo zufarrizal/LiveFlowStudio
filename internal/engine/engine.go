@@ -372,26 +372,16 @@ func selectWinningGiftRule(rules []domain.EventRule) []domain.EventRule {
 func selectWinningSaweriaRule(rules []domain.EventRule) []domain.EventRule {
 	winner := -1
 	for index := range rules {
-		if rules[index].Trigger != domain.TriggerSaweriaMediaShare {
+		if rules[index].Trigger != domain.TriggerSaweria && rules[index].Trigger != domain.TriggerSaweriaDonation && rules[index].Trigger != domain.TriggerSaweriaMediaShare {
 			continue
 		}
 		if winner == -1 || eventRuleHasHigherPriority(rules[index], rules[winner]) {
 			winner = index
 		}
 	}
-	if winner == -1 {
-		for index := range rules {
-			if rules[index].Trigger != domain.TriggerSaweriaDonation {
-				continue
-			}
-			if winner == -1 || eventRuleHasHigherPriority(rules[index], rules[winner]) {
-				winner = index
-			}
-		}
-	}
 	selected := make([]domain.EventRule, 0, len(rules))
 	for index, rule := range rules {
-		if rule.Trigger == domain.TriggerSaweriaDonation || rule.Trigger == domain.TriggerSaweriaMediaShare {
+		if rule.Trigger == domain.TriggerSaweria || rule.Trigger == domain.TriggerSaweriaDonation || rule.Trigger == domain.TriggerSaweriaMediaShare {
 			if index == winner {
 				selected = append(selected, rule)
 			}
@@ -443,8 +433,10 @@ func triggerMatches(trigger domain.TriggerType, event domain.NormalizedEvent, is
 		return isFirst
 	case domain.TriggerGiftMinimum, domain.TriggerGiftSpecific:
 		return event.Trigger == domain.TriggerGiftSpecific
-	case domain.TriggerSaweriaDonation:
+	case domain.TriggerSaweria:
 		return event.Trigger == domain.TriggerSaweriaDonation || event.Trigger == domain.TriggerSaweriaMediaShare
+	case domain.TriggerSaweriaDonation:
+		return event.Trigger == domain.TriggerSaweriaDonation
 	case domain.TriggerSaweriaMediaShare:
 		return event.Trigger == domain.TriggerSaweriaMediaShare
 	case domain.TriggerCommand:
@@ -478,8 +470,15 @@ func conditionMatches(rule domain.EventRule, event domain.NormalizedEvent) bool 
 		return rule.Condition == "" || strings.EqualFold(rule.Condition, event.EmoteID)
 	case domain.TriggerShopPurchase:
 		return rule.Condition == "" || strings.Contains(strings.ToLower(event.ProductName), strings.ToLower(rule.Condition))
-	case domain.TriggerSaweriaDonation, domain.TriggerSaweriaMediaShare:
-		return saweriaAmountMatches(rule.Condition, event.SaweriaAmount)
+	case domain.TriggerSaweria, domain.TriggerSaweriaDonation, domain.TriggerSaweriaMediaShare:
+		condition := domain.ParseSaweriaRuleCondition(rule.Trigger, rule.Condition)
+		if event.Trigger == domain.TriggerSaweriaDonation && !condition.Alert {
+			return false
+		}
+		if event.Trigger == domain.TriggerSaweriaMediaShare && !condition.MediaShare {
+			return false
+		}
+		return saweriaAmountMatches(condition.Amount, event.SaweriaAmount)
 	default:
 		return true
 	}

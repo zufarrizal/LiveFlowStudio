@@ -362,6 +362,7 @@ func runtimeCapabilities() domain.CapabilitySet {
 	for trigger, supported := range tiktok.Capabilities() {
 		capabilities[trigger] = supported
 	}
+	capabilities[domain.TriggerSaweria] = true
 	capabilities[domain.TriggerSaweriaDonation] = true
 	capabilities[domain.TriggerSaweriaMediaShare] = true
 	return capabilities

@@ -16,6 +16,7 @@ import {Modal} from './components/Modal';
 import {ToastStack} from './components/ToastStack';
 import {UpdateModal} from './components/UpdateModal';
 import {audienceLabels, triggerIcons, triggerLabels} from './domain/eventDefinitions';
+import {formatSaweriaAmount, isSaweriaTrigger, parseSaweriaRule, saweriaSourceLabel} from './domain/saweriaRule';
 import {actionEffectDefinitions} from './domain/actionEffects';
 import {useTikTokCatalog, type TikTokCatalogController} from './hooks/useTikTokCatalog';
 import {useToasts} from './hooks/useToasts';
@@ -121,15 +122,6 @@ const auditEventDetail = (event: TikTokAuditEvent): string => {
 const auditEventTime = (value: string): string => {
   const date = new Date(value);
   return Number.isNaN(date.getTime()) ? '--:--:--' : date.toLocaleTimeString('id-ID', {hour12: false});
-};
-
-const formatSaweriaCondition = (condition: string): string => {
-  const [mode, minimum = '0', maximum = '0'] = condition.split(':');
-  const format = (value: string) => `Rp${Math.max(0, Number(value) || 0).toLocaleString('id-ID')}`;
-  if (!condition || mode === 'any') return 'Any amount';
-  if (mode === 'exact') return `Exactly ${format(minimum)}`;
-  if (mode === 'range') return `${format(minimum)}–${format(maximum)}`;
-  return `At least ${format(minimum)}`;
 };
 
 const executionStatusLabels: Record<ActionExecutionStatus, string> = {
@@ -242,8 +234,8 @@ function ActionsEventsPage({auditEvents, executionItems, notify, tiktokCatalog}:
       return Number.isFinite(minimum) ? Math.max(0, minimum) : Number.MAX_SAFE_INTEGER;
     }
     if (event.trigger === 'gift-specific') return giftForCondition(event.condition)?.coins ?? Number.MAX_SAFE_INTEGER;
-    if (event.trigger === 'saweria-donation' || event.trigger === 'saweria-mediashare') {
-      const amount = Number.parseInt(event.condition.split(':')[1] || '0', 10);
+    if (isSaweriaTrigger(event.trigger)) {
+      const amount = Number.parseInt(parseSaweriaRule(event.trigger, event.condition).minimum || '0', 10);
       return Number.isFinite(amount) ? Math.max(0, amount) : Number.MAX_SAFE_INTEGER;
     }
     return 0;
@@ -262,9 +254,11 @@ function ActionsEventsPage({auditEvents, executionItems, notify, tiktokCatalog}:
       return <span className="event-trigger-content event-gift-trigger"><CatalogIcon item={selectedGift}/><span>{selectedGift?.name || (catalogLoading ? 'Loading gift...' : event.condition || 'Unknown gift')}</span></span>;
     }
     const icon = triggerIcons[event.trigger];
-    const conditionLabel = event.trigger === 'saweria-donation' || event.trigger === 'saweria-mediashare' ? formatSaweriaCondition(event.condition) : event.condition;
-    if (!icon) return <>{triggerLabels[event.trigger]}{conditionLabel ? `: ${conditionLabel}` : ''}</>;
-    return <span className="event-trigger-content"><span className={`event-trigger-fa event-trigger-fa-${event.trigger}`}><FontAwesomeIcon fixedWidth icon={icon}/></span><span>{triggerLabels[event.trigger]}{conditionLabel ? `: ${conditionLabel}` : ''}</span></span>;
+    const parsedSaweria = isSaweriaTrigger(event.trigger) ? parseSaweriaRule(event.trigger, event.condition) : null;
+    const label = parsedSaweria ? saweriaSourceLabel(parsedSaweria.sources) : triggerLabels[event.trigger];
+    const conditionLabel = parsedSaweria ? formatSaweriaAmount(parsedSaweria.mode, parsedSaweria.minimum, parsedSaweria.maximum) : event.condition;
+    if (!icon) return <>{label}{conditionLabel ? `: ${conditionLabel}` : ''}</>;
+    return <span className="event-trigger-content"><span className={`event-trigger-fa event-trigger-fa-${event.trigger}`}><FontAwesomeIcon fixedWidth icon={icon}/></span><span>{label}{conditionLabel ? `: ${conditionLabel}` : ''}</span></span>;
   };
 
   useEffect(() => {

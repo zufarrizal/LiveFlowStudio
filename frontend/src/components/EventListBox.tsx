@@ -6,6 +6,7 @@ import {ChevronLeft, ChevronRight, Download, LoaderCircle, Save, Search, X} from
 import {GetEventListBoxSettings, ResolveEventListBoxImages, SaveEventListBoxPNG, SaveEventListBoxSettings} from '../../wailsjs/go/main/App';
 import {domain} from '../../wailsjs/go/models';
 import {triggerIcons, triggerLabels} from '../domain/eventDefinitions';
+import {formatSaweriaAmount, isSaweriaTrigger, parseSaweriaRule, saweriaSourceLabel} from '../domain/saweriaRule';
 import {createEventListBoxPNG, type EventListBoxExportItem} from '../lib/eventListBoxExport';
 import {hasWailsRuntime} from '../lib/wailsRuntime';
 import type {ActionItem, EventListBoxSettings, EventRule, TikTokCatalogItem, TikTokEventCatalog} from '../types';
@@ -54,6 +55,10 @@ const catalogItemForEvent = (event: EventRule, catalog: TikTokEventCatalog) => {
 };
 
 const eventSubtitle = (event: EventRule, catalogItem?: TikTokCatalogItem) => {
+  if (isSaweriaTrigger(event.trigger)) {
+    const rule = parseSaweriaRule(event.trigger, event.condition);
+    return `${saweriaSourceLabel(rule.sources)} · ${formatSaweriaAmount(rule.mode, rule.minimum, rule.maximum)}${event.active ? '' : ' · Disabled'}`;
+  }
   const condition = catalogItem?.name || event.condition;
   return `${triggerLabels[event.trigger]}${condition ? ` · ${condition}` : ''}${event.active ? '' : ' · Disabled'}`;
 };
@@ -63,6 +68,10 @@ const eventCoinValue = (event: EventRule, catalogItem?: TikTokCatalogItem) => {
   if (event.trigger === 'gift-minimum') {
     const minimumCoins = Number.parseInt(event.condition, 10);
     return Number.isFinite(minimumCoins) ? Math.max(0, minimumCoins) : Number.MAX_SAFE_INTEGER;
+  }
+  if (isSaweriaTrigger(event.trigger)) {
+    const minimum = Number.parseInt(parseSaweriaRule(event.trigger, event.condition).minimum, 10);
+    return Number.isFinite(minimum) ? Math.max(0, minimum) : Number.MAX_SAFE_INTEGER;
   }
   return 0;
 };

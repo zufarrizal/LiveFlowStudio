@@ -684,6 +684,11 @@
 .radio-list input::after { content: ''; width: 8px; height: 8px; border-radius: 50%; background: #18a9d6; transform: scale(0); transition: transform .1s ease; }
 .radio-list input:checked { border-color: #168db5; box-shadow: 0 0 0 1px #3c3c3c; }
 .radio-list input:checked::after { transform: scale(1); }
+.trigger-choice-list { min-width: 0; }
+.saweria-source-list { margin-top: 10px; padding-top: 10px; border-top: 1px solid #404849; }
+.saweria-source-list input { border-radius: 4px; }
+.saweria-source-list input::after { width: 10px; height: 6px; border: 0; border-left: 2px solid #fff; border-bottom: 2px solid #fff; border-radius: 0; background: transparent; transform: rotate(-45deg) scale(0); }
+.saweria-source-list input:checked::after { transform: rotate(-45deg) scale(1); }
 .event-condition { margin: -12px 0 26px 279px; display: flex; flex-direction: column; gap: 6px; color: #bbb; font-size: var(--font-label); }
 .event-condition input, .event-condition select { min-height: 35px; padding: 0 9px; border: 1px solid #505050; color: #ddd; background: #303030; }
 .catalog-condition { gap: 7px; }
@@ -694,7 +699,7 @@
 .catalog-message { color: #898989; font-size: 10px; line-height: 1.35; }
 .catalog-message.error { color: #e07083; }
 .condition-stack { margin-top: -12px; }.condition-stack .event-condition { margin-bottom: 10px; }
-.saweria-condition-stack { margin-bottom: 24px; }.saweria-condition-note { margin-left: 279px; color: #98a4a4; font-size: var(--font-label); line-height: 1.45; }
+.saweria-condition-stack { margin: 16px 0 24px; display: flex; flex-direction: column; gap: 14px; }.saweria-condition-stack .event-condition { margin: 0 0 0 279px; }.saweria-condition-note { margin-left: 279px; color: #98a4a4; font-size: var(--font-label); line-height: 1.45; }
 .assignment-question { margin-top: 24px; padding-top: 18px; border-top: 1px solid #444; }
 .assignment-selects { display: flex; flex-direction: column; gap: 14px; }
 .assignment-group { display: flex; flex-direction: column; gap: 6px; color: #ddd; font-size: var(--font-control); }

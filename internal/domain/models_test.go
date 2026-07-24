@@ -51,6 +51,12 @@ func TestEventRuleValidateKeepsCompatibleNumericDefaults(t *testing.T) {
 }
 
 func TestEventRuleValidateSaweriaAmountConditions(t *testing.T) {
+	for _, condition := range []string{"alert|any", "mediashare|exact:25000", "alert+mediashare|range:10000:50000"} {
+		rule := EventRule{ID: "rule", Active: true, Audience: AudienceEveryone, Trigger: TriggerSaweria, Condition: condition}
+		if err := rule.Validate(CapabilitySet{TriggerSaweria: true}); err != nil {
+			t.Fatalf("combined condition %q rejected: %v", condition, err)
+		}
+	}
 	for _, condition := range []string{"any", "minimum:10000", "exact:25000", "range:10000:50000"} {
 		rule := EventRule{ID: "rule", Active: true, Audience: AudienceEveryone, Trigger: TriggerSaweriaDonation, Condition: condition}
 		if err := rule.Validate(CapabilitySet{TriggerSaweriaDonation: true}); err != nil {
@@ -62,5 +68,9 @@ func TestEventRuleValidateSaweriaAmountConditions(t *testing.T) {
 		if err := rule.Validate(CapabilitySet{TriggerSaweriaMediaShare: true}); err == nil {
 			t.Fatalf("condition %q should be rejected", condition)
 		}
+	}
+	invalidSource := EventRule{ID: "rule", Active: true, Audience: AudienceEveryone, Trigger: TriggerSaweria, Condition: "alert+other|any"}
+	if err := invalidSource.Validate(CapabilitySet{TriggerSaweria: true}); err == nil {
+		t.Fatal("unknown Saweria source should be rejected")
 	}
 }
