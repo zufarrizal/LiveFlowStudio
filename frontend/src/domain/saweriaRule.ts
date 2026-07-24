@@ -8,18 +8,20 @@ export const isSaweriaTrigger = (trigger: TriggerType): boolean =>
 
 export const parseSaweriaRule = (trigger: TriggerType, condition: string) => {
   let sources: SaweriaSource[];
+  let sourcesExplicitlySet = false;
   let amountCondition = condition.trim();
   if (trigger === 'saweria-donation') sources = ['alert'];
   else if (trigger === 'saweria-mediashare') sources = ['mediashare'];
   else {
     const separator = amountCondition.indexOf('|');
     if (separator >= 0) {
+      sourcesExplicitlySet = true;
       const sourceText = amountCondition.slice(0, separator);
       amountCondition = amountCondition.slice(separator + 1);
       sources = sourceText.split('+').filter((value): value is SaweriaSource => value === 'alert' || value === 'mediashare');
     } else sources = ['alert', 'mediashare'];
   }
-  if (!sources.length) sources = ['alert', 'mediashare'];
+  if (!sources.length && !sourcesExplicitlySet) sources = ['alert', 'mediashare'];
   const [rawMode, minimum = '10000', maximum = '25000'] = amountCondition.split(':');
   const mode = (['any', 'minimum', 'exact', 'range'].includes(rawMode) ? rawMode : 'minimum') as SaweriaAmountMode;
   return {sources: [...new Set(sources)], mode, minimum, maximum};

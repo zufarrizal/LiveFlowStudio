@@ -33,7 +33,6 @@ export function EventEditorModal({rule, actions, catalogState, onClose, onSave}:
   const toggleSaweriaSource = (source: SaweriaSource) => {
     const currentSources = saweriaActive ? saweriaRule.sources : [];
     const sources = currentSources.includes(source) ? currentSources.filter((value) => value !== source) : [...currentSources, source];
-    if (!sources.length) return;
     setDirty(true);
     setForm((current) => ({...current, trigger: 'saweria', condition: serializeSaweriaRule(sources, saweriaRule.mode, saweriaRule.minimum, saweriaRule.maximum), audience: current.audience === 'everyone' || current.audience === 'specific-user' ? current.audience : 'everyone'}));
   };
@@ -63,6 +62,7 @@ export function EventEditorModal({rule, actions, catalogState, onClose, onSave}:
     if (form.trigger === 'fan-sticker') return catalogSelect('Fan-club sticker', 'Pick a sticker...', catalog.fanStickers, 'No fan-club sticker has arrived in the current LIVE room.');
     if (saweriaActive) {
       const amount = saweriaRule;
+      if (!amount.sources.length) return null;
       const setAmount = (mode: SaweriaAmountMode, minimum = amount.minimum, maximum = amount.maximum) => update('condition', serializeSaweriaRule(amount.sources, mode, minimum, maximum));
       return <div className="condition-stack saweria-condition-stack">
         <label className="event-condition"><span>Amount rule</span><select value={amount.mode} onChange={(event) => setAmount(event.target.value as SaweriaAmountMode)}><option value="any">Any amount</option><option value="minimum">Minimum amount</option><option value="exact">Exact amount</option><option value="range">Amount range</option></select></label>
@@ -76,7 +76,14 @@ export function EventEditorModal({rule, actions, catalogState, onClose, onSave}:
 
   const catalogTrigger = form.trigger === 'gift-specific' || form.trigger === 'subscriber-emote' || form.trigger === 'fan-sticker';
   const saweriaAmount = saweriaActive ? saweriaRule : null;
-  const invalidSaweriaAmount = Boolean(saweriaAmount && saweriaAmount.mode !== 'any' && (Number(saweriaAmount.minimum) < 0 || !saweriaAmount.minimum || (saweriaAmount.mode === 'range' && (!saweriaAmount.maximum || Number(saweriaAmount.maximum) < Number(saweriaAmount.minimum)))));
+  const invalidSaweriaAmount = Boolean(saweriaAmount && (
+    !saweriaAmount.sources.length
+    || (saweriaAmount.mode !== 'any' && (
+      Number(saweriaAmount.minimum) < 0
+      || !saweriaAmount.minimum
+      || (saweriaAmount.mode === 'range' && (!saweriaAmount.maximum || Number(saweriaAmount.maximum) < Number(saweriaAmount.minimum)))
+    ))
+  ));
   const footer = <><button className="modal-button muted" onClick={requestClose} type="button">Cancel</button><button className="modal-button save" disabled={(catalogTrigger && !form.condition) || invalidSaweriaAmount} onClick={() => onSave(form)} type="button">Save</button></>;
 
   return (
