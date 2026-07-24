@@ -1,4 +1,4 @@
-import {useMemo, useState} from 'react';
+import {useMemo, useRef, useState} from 'react';
 import {createPortal} from 'react-dom';
 import {audienceDefinitions, triggerDefinitions} from '../domain/eventDefinitions';
 import {isSaweriaTrigger, parseSaweriaRule, serializeSaweriaRule, type SaweriaAmountMode, type SaweriaSource} from '../domain/saweriaRule';
@@ -15,6 +15,7 @@ const blank = (): EventRule => ({
 });
 
 export function EventEditorModal({rule, actions, catalogState, onClose, onSave}: Props) {
+  const lastStandardTrigger = useRef<EventRule['trigger']>(rule && !isSaweriaTrigger(rule.trigger) ? rule.trigger : 'join');
   const [form, setForm] = useState<EventRule>(() => {
     const initial = rule ? {...rule, allActionIds: [...rule.allActionIds], randomActionIds: [...rule.randomActionIds]} : blank();
     if (!isSaweriaTrigger(initial.trigger)) return initial;
@@ -34,6 +35,10 @@ export function EventEditorModal({rule, actions, catalogState, onClose, onSave}:
     const currentSources = saweriaActive ? saweriaRule.sources : [];
     const sources = currentSources.includes(source) ? currentSources.filter((value) => value !== source) : [...currentSources, source];
     setDirty(true);
+    if (!sources.length) {
+      setForm((current) => ({...current, trigger: lastStandardTrigger.current, condition: ''}));
+      return;
+    }
     setForm((current) => ({...current, trigger: 'saweria', condition: serializeSaweriaRule(sources, saweriaRule.mode, saweriaRule.minimum, saweriaRule.maximum), audience: current.audience === 'everyone' || current.audience === 'specific-user' ? current.audience : 'everyone'}));
   };
   const toggleActionAssignment = (target: 'allActionIds' | 'randomActionIds', id: string) => {
@@ -99,7 +104,7 @@ export function EventEditorModal({rule, actions, catalogState, onClose, onSave}:
           <div className="event-question">
             <div>Event trigger</div>
             <div className="trigger-choice-list">
-              <div className="radio-list">{triggerDefinitions.filter(({id}) => !isSaweriaTrigger(id)).map((trigger) => <label key={trigger.id}><input type="radio" name="trigger" checked={form.trigger === trigger.id} onChange={() => {setDirty(true); setForm((current) => ({...current, trigger: trigger.id, condition: ''}));}}/><span>{trigger.editorLabel}</span></label>)}</div>
+              <div className="radio-list">{triggerDefinitions.filter(({id}) => !isSaweriaTrigger(id)).map((trigger) => <label key={trigger.id}><input type="radio" name="trigger" checked={form.trigger === trigger.id} onChange={() => {lastStandardTrigger.current = trigger.id; setDirty(true); setForm((current) => ({...current, trigger: trigger.id, condition: ''}));}}/><span>{trigger.editorLabel}</span></label>)}</div>
               <div className="radio-list saweria-source-list">
                 <label><input type="checkbox" checked={saweriaActive && saweriaRule.sources.includes('alert')} onChange={() => toggleSaweriaSource('alert')}/><span>Saweria Alert</span></label>
                 <label><input type="checkbox" checked={saweriaActive && saweriaRule.sources.includes('mediashare')} onChange={() => toggleSaweriaSource('mediashare')}/><span>Saweria MediaShare</span></label>
