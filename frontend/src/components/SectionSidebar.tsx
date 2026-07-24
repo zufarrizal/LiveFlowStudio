@@ -37,16 +37,19 @@ export function SectionSidebar({
           <span>{group.title}</span>
           <ChevronRight size={16}/>
         </button>
-        {open && <nav>
-          {group.items.map((item) => <button
-            className={activeItemId === item.id ? 'active' : ''}
-            key={item.id}
-            onClick={() => onItemSelect(group, item)}
-            type="button"
-          >
-            {item.label}
-          </button>)}
-        </nav>}
+        <div aria-hidden={!open} className={`section-sidebar-items${open ? ' open' : ''}`}>
+          <nav>
+            {group.items.map((item) => <button
+              className={activeItemId === item.id ? 'active' : ''}
+              key={item.id}
+              onClick={() => onItemSelect(group, item)}
+              tabIndex={open ? 0 : -1}
+              type="button"
+            >
+              {item.label}
+            </button>)}
+          </nav>
+        </div>
       </section>;
     })}
   </aside>;

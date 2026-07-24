@@ -5,7 +5,7 @@ import {AdjustGoal, GetGoalSettings, ListActions, ListGoals, SaveGoal, SaveGoalS
 import {domain} from '../../wailsjs/go/models';
 import {useAsyncAction} from '../hooks/useAsyncAction';
 import {copyToClipboard} from '../lib/clipboard';
-import {scrollElementIntoView} from '../lib/smoothScroll';
+import {scrollContainerToTop, scrollElementIntoView} from '../lib/smoothScroll';
 import type {ActionItem, GoalAppearance, GoalOverlay, GoalSettings} from '../types';
 import {Modal} from './Modal';
 import {OverlayCardHeading, OverlayColorField, OverlayModalFooter, OverlayURLControls} from './OverlayControls';
@@ -169,7 +169,7 @@ export function GoalsPage({notify, onLocationChange}: {notify: (title: string, d
           setActiveCategory(group.id);
           setActiveOverlayItem(firstItem?.id ?? '');
           onLocationChange?.(group.title);
-          if (firstItem) window.requestAnimationFrame(() => scrollElementIntoView(firstItem.id));
+          scrollContainerToTop(document.querySelector<HTMLElement>('.content-shell'));
         }}
         onItemSelect={(group, item) => {
           if (group.id !== 'gallery' && group.id !== 'goals') return;
@@ -180,7 +180,7 @@ export function GoalsPage({notify, onLocationChange}: {notify: (title: string, d
         }}
       />
 
-      <main className="goals-page">
+      <main className="goals-page"><div className="overlay-category-content" key={activeCategory}>
       {activeCategory === 'gallery' ? <OverlayGallery goalURL={goals[0]?.url ?? ''} onNotify={notify}/> : <>
       <section className="goals-intro">
         <div className="goals-intro-heading"><h1>Goal Overlays</h1></div>
@@ -210,7 +210,7 @@ export function GoalsPage({notify, onLocationChange}: {notify: (title: string, d
 
       {customizing && <GoalCustomizeModal goal={customizing} saving={saving === customizing.metric} onClose={() => setCustomizing(null)} onSave={(appearance) => saveGoal(customizing, appearance)}/>}
       </>}
-      </main>
+      </div></main>
     </div>
   );
 }
