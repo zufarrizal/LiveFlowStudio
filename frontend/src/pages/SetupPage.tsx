@@ -210,7 +210,11 @@ export function SetupPage({accountEmail, assignedUsername, live, connecting, not
       const stored = await GetSetupSettings();
       const loaded = {...defaults, ...stored} as SetupSettings;
       setSettings(loaded); setSavedSettings(loaded);
-      notify('Settings imported', `${result.actions} actions, ${result.eventRules} events, and ${result.timers} timers loaded.`);
+      const source = result.appVersion ? ` from LiveFlow Studio ${result.appVersion}` : '';
+      const extras = result.formatVersion >= 2
+        ? `, ${result.goals} goals, and ${result.overlayWidgets} overlay widgets`
+        : '';
+      notify('Settings imported', `${result.actions} actions, ${result.eventRules} events, ${result.timers} timers${extras} loaded${source}.`);
     } catch (error) {notify('Import failed', String(error));}
   };
   const exportConfiguration = async () => {

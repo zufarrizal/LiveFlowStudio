@@ -762,23 +762,38 @@ type TikTokProfile struct {
 	AvatarURL string `json:"avatarUrl"`
 }
 
+const (
+	LegacyConfigArchiveFormatVersion  = 1
+	CurrentConfigArchiveFormatVersion = 2
+)
+
 type ConfigArchive struct {
-	FormatVersion  int             `json:"formatVersion"`
-	ExportedAt     time.Time       `json:"exportedAt"`
-	ActionsEnabled bool            `json:"actionsEnabled"`
-	Setup          SetupSettings   `json:"setup"`
-	Actions        []Action        `json:"actions"`
-	EventRules     []EventRule     `json:"eventRules"`
-	Timers         []TimerRule     `json:"timers"`
-	Screens        []OverlayScreen `json:"screens"`
+	FormatVersion  int                     `json:"formatVersion"`
+	AppVersion     string                  `json:"appVersion,omitempty"`
+	ExportedAt     time.Time               `json:"exportedAt"`
+	ActionsEnabled bool                    `json:"actionsEnabled"`
+	Setup          SetupSettings           `json:"setup"`
+	Actions        []Action                `json:"actions"`
+	EventRules     []EventRule             `json:"eventRules"`
+	Timers         []TimerRule             `json:"timers"`
+	Screens        []OverlayScreen         `json:"screens"`
+	Goals          []GoalOverlay           `json:"goals,omitempty"`
+	GoalSettings   GoalSettings            `json:"goalSettings,omitempty"`
+	OverlayWidgets []OverlayWidgetSettings `json:"overlayWidgets,omitempty"`
+	EventListBox   EventListBoxSettings    `json:"eventListBox,omitempty"`
 }
 
 type ImportResult struct {
-	Path       string `json:"path"`
-	Actions    int    `json:"actions"`
-	EventRules int    `json:"eventRules"`
-	Timers     int    `json:"timers"`
-	Screens    int    `json:"screens"`
+	Path           string `json:"path"`
+	FormatVersion  int    `json:"formatVersion"`
+	AppVersion     string `json:"appVersion"`
+	Actions        int    `json:"actions"`
+	EventRules     int    `json:"eventRules"`
+	Timers         int    `json:"timers"`
+	Screens        int    `json:"screens"`
+	Goals          int    `json:"goals"`
+	OverlayWidgets int    `json:"overlayWidgets"`
+	EventListBox   bool   `json:"eventListBox"`
 }
 
 func DefaultSetupSettings() SetupSettings {

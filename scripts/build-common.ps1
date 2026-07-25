@@ -36,14 +36,22 @@ function Add-NSISPath {
 
 function Get-ProductVersion {
     $configPath = Join-Path $workspace "wails.json"
+    $packagePath = Join-Path $workspace "frontend\package.json"
     if (-not (Test-Path -LiteralPath $configPath)) {
         throw "wails.json tidak ditemukan."
     }
-    $version = (Get-Content -Raw -LiteralPath $configPath | ConvertFrom-Json).info.productVersion
-    if ([string]::IsNullOrWhiteSpace($version)) {
+    if (-not (Test-Path -LiteralPath $packagePath)) {
+        throw "frontend/package.json tidak ditemukan."
+    }
+    $wailsVersion = [string](Get-Content -Raw -LiteralPath $configPath | ConvertFrom-Json).info.productVersion
+    $frontendVersion = [string](Get-Content -Raw -LiteralPath $packagePath | ConvertFrom-Json).version
+    if ([string]::IsNullOrWhiteSpace($wailsVersion) -or [string]::IsNullOrWhiteSpace($frontendVersion)) {
         throw "Versi tidak dapat dibaca dari wails.json."
     }
-    return [string]$version
+    if ($wailsVersion -ne $frontendVersion) {
+        throw "Versi build tidak sinkron: wails.json=$wailsVersion, frontend/package.json=$frontendVersion."
+    }
+    return $wailsVersion
 }
 
 function Invoke-WailsBuild([string]$Directory, [string[]]$Arguments) {
@@ -66,7 +74,7 @@ if ($Target -in @("Installer", "ReleaseWails")) {
     Add-NSISPath
 }
 
-$version = if ($Target -eq "Installer") { Get-ProductVersion } else { "" }
+$version = if ($Target -in @("Portable", "Installer", "ReleaseWails")) { Get-ProductVersion } else { "" }
 if ($PreflightOnly) {
     $detail = if ($version) { " Version: $version." } else { "" }
     Write-Host "[SUCCESS] Preflight $Target lulus.$detail" -ForegroundColor Green

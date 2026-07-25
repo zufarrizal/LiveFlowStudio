@@ -722,7 +722,7 @@ func (s *Store) ResetCustomGoals(ctx context.Context) error {
 }
 
 func (s *Store) ExportConfig(ctx context.Context) (domain.ConfigArchive, error) {
-	archive := domain.ConfigArchive{FormatVersion: 1, ExportedAt: time.Now().UTC()}
+	archive := domain.ConfigArchive{FormatVersion: domain.CurrentConfigArchiveFormatVersion, ExportedAt: time.Now().UTC()}
 	var err error
 	if archive.ActionsEnabled, err = s.ActionsEnabled(ctx); err != nil {
 		return archive, err
@@ -735,6 +735,7 @@ func (s *Store) ExportConfig(ctx context.Context) (domain.ConfigArchive, error) 
 	archive.Setup.OBSPassword = ""
 	archive.Setup.StreamerbotPassword = ""
 	archive.Setup.MinecraftKey = ""
+	archive.Setup.SaweriaStreamKey = ""
 	if archive.Actions, err = s.ListActions(ctx); err != nil {
 		return archive, err
 	}
@@ -744,13 +745,46 @@ func (s *Store) ExportConfig(ctx context.Context) (domain.ConfigArchive, error) 
 	if archive.Timers, err = s.ListTimers(ctx); err != nil {
 		return archive, err
 	}
-	archive.Screens, err = s.ListOverlayScreens(ctx)
-	return archive, err
+	if archive.Screens, err = s.ListOverlayScreens(ctx); err != nil {
+		return archive, err
+	}
+	if archive.Goals, err = s.ListGoals(ctx); err != nil {
+		return archive, err
+	}
+	for index := range archive.Goals {
+		archive.Goals[index].Current = 0
+		archive.Goals[index].Target = archive.Goals[index].InitialTarget
+		archive.Goals[index].Hidden = false
+		archive.Goals[index].URL = ""
+		archive.Goals[index].UpdatedAt = time.Time{}
+	}
+	if archive.GoalSettings, err = s.GoalSettings(ctx); err != nil {
+		return archive, err
+	}
+	if archive.OverlayWidgets, err = s.ListOverlayWidgets(ctx); err != nil {
+		return archive, err
+	}
+	for index := range archive.OverlayWidgets {
+		archive.OverlayWidgets[index].URL = ""
+		archive.OverlayWidgets[index].UpdatedAt = time.Time{}
+	}
+	if archive.EventListBox, err = s.EventListBoxSettings(ctx); err != nil {
+		return archive, err
+	}
+	archive.EventListBox.PresetID = ""
+	archive.EventListBox.UpdatedAt = time.Time{}
+	return archive, nil
 }
 
 func (s *Store) ImportConfig(ctx context.Context, archive domain.ConfigArchive, capabilities domain.CapabilitySet) error {
-	if archive.FormatVersion != 1 {
+	if archive.FormatVersion != domain.LegacyConfigArchiveFormatVersion && archive.FormatVersion != domain.CurrentConfigArchiveFormatVersion {
 		return fmt.Errorf("unsupported configuration format version %d", archive.FormatVersion)
+	}
+	if archive.FormatVersion >= domain.CurrentConfigArchiveFormatVersion {
+		archive.AppVersion = strings.TrimSpace(archive.AppVersion)
+		if archive.AppVersion == "" || len(archive.AppVersion) > 64 {
+			return errors.New("configuration app version is required")
+		}
 	}
 	if err := archive.Setup.Validate(); err != nil {
 		return fmt.Errorf("setup settings: %w", err)
@@ -805,6 +839,66 @@ func (s *Store) ImportConfig(ctx context.Context, archive domain.ConfigArchive, 
 			return fmt.Errorf("duplicate overlay screen %d", screen.ID)
 		}
 		screenIDs[screen.ID] = struct{}{}
+	}
+	if archive.FormatVersion >= domain.CurrentConfigArchiveFormatVersion {
+		goalMetrics := make(map[domain.GoalMetric]struct{}, len(archive.Goals))
+		for index := range archive.Goals {
+			goal := &archive.Goals[index]
+			goal.Current = 0
+			goal.Target = goal.InitialTarget
+			goal.Hidden = false
+			goal.URL = ""
+			goal.UpdatedAt = time.Time{}
+			if err := goal.Validate(); err != nil {
+				return fmt.Errorf("goal %d: %w", index+1, err)
+			}
+			if _, exists := goalMetrics[goal.Metric]; exists {
+				return fmt.Errorf("duplicate goal metric %q", goal.Metric)
+			}
+			if goal.ActionID != "" {
+				if _, exists := actionIDs[goal.ActionID]; !exists {
+					return fmt.Errorf("goal %q references missing action %q", goal.Metric, goal.ActionID)
+				}
+			}
+			goalMetrics[goal.Metric] = struct{}{}
+		}
+		if len(goalMetrics) != len(domain.DefaultGoalOverlays()) {
+			return fmt.Errorf("configuration must contain %d goal settings", len(domain.DefaultGoalOverlays()))
+		}
+
+		widgetKinds := make(map[domain.OverlayWidgetKind]struct{}, len(archive.OverlayWidgets))
+		for index := range archive.OverlayWidgets {
+			widget := &archive.OverlayWidgets[index]
+			widget.URL = ""
+			widget.UpdatedAt = time.Time{}
+			if err := widget.Validate(); err != nil {
+				return fmt.Errorf("overlay widget %d: %w", index+1, err)
+			}
+			if _, exists := widgetKinds[widget.Kind]; exists {
+				return fmt.Errorf("duplicate overlay widget %q", widget.Kind)
+			}
+			widgetKinds[widget.Kind] = struct{}{}
+		}
+		if len(widgetKinds) != len(domain.DefaultOverlayWidgetSettings()) {
+			return fmt.Errorf("configuration must contain %d overlay widget settings", len(domain.DefaultOverlayWidgetSettings()))
+		}
+		if err := archive.EventListBox.Validate(); err != nil {
+			return fmt.Errorf("Event List Box settings: %w", err)
+		}
+		eventIDs := make(map[string]struct{}, len(archive.EventRules))
+		for _, rule := range archive.EventRules {
+			eventIDs[rule.ID] = struct{}{}
+		}
+		hiddenEventIDs := make(map[string]struct{}, len(archive.EventListBox.HiddenEventIDs))
+		for _, eventID := range archive.EventListBox.HiddenEventIDs {
+			if _, exists := eventIDs[eventID]; !exists {
+				return fmt.Errorf("Event List Box references missing event rule %q", eventID)
+			}
+			if _, duplicate := hiddenEventIDs[eventID]; duplicate {
+				return fmt.Errorf("Event List Box contains duplicate event rule %q", eventID)
+			}
+			hiddenEventIDs[eventID] = struct{}{}
+		}
 	}
 	setupJSON, err := marshal(archive.Setup)
 	if err != nil {
@@ -870,6 +964,48 @@ func (s *Store) ImportConfig(ctx context.Context, archive domain.ConfigArchive, 
 	}
 	if _, err := tx.ExecContext(ctx, `UPDATE action_presets SET actions_enabled=?,updated_at=? WHERE id=?`, boolInt(archive.ActionsEnabled), stamp(now), presetID); err != nil {
 		return err
+	}
+	if archive.FormatVersion >= domain.CurrentConfigArchiveFormatVersion {
+		for _, goal := range archive.Goals {
+			appearanceJSON, err := marshal(goal.Appearance)
+			if err != nil {
+				return err
+			}
+			result, err := tx.ExecContext(ctx, `UPDATE account_goal_overlays SET label=?,unit=?,title=?,current_value=0,target_value=?,initial_target=?,active=?,when_reached=?,increase_by=?,action_id=?,style=?,appearance_json=?,hidden=0,updated_at=? WHERE owner_id=? AND metric=?`,
+				goal.Label, goal.Unit, goal.Title, goal.InitialTarget, goal.InitialTarget, boolInt(goal.Active), goal.WhenReached, goal.IncreaseBy, goal.ActionID, goal.Style, appearanceJSON, stamp(now), ownerID, goal.Metric)
+			if err != nil {
+				return err
+			}
+			if affected, _ := result.RowsAffected(); affected == 0 {
+				return fmt.Errorf("goal %q is not available for this account", goal.Metric)
+			}
+		}
+		goalSettingsJSON, err := marshal(archive.GoalSettings)
+		if err != nil {
+			return err
+		}
+		if _, err := tx.ExecContext(ctx, `INSERT INTO account_settings(owner_id,key,value,updated_at) VALUES(?,'goal_settings',?,?) ON CONFLICT(owner_id,key) DO UPDATE SET value=excluded.value,updated_at=excluded.updated_at`, ownerID, goalSettingsJSON, stamp(now)); err != nil {
+			return err
+		}
+		for _, widget := range archive.OverlayWidgets {
+			result, err := tx.ExecContext(ctx, `UPDATE account_widget_overlays SET active=?,text_color=?,background_color=?,accent_color=?,max_items=?,updated_at=? WHERE owner_id=? AND kind=?`,
+				boolInt(widget.Active), widget.TextColor, widget.BackgroundColor, widget.AccentColor, widget.MaxItems, stamp(now), ownerID, widget.Kind)
+			if err != nil {
+				return err
+			}
+			if affected, _ := result.RowsAffected(); affected == 0 {
+				return fmt.Errorf("overlay widget %q is not available for this account", widget.Kind)
+			}
+		}
+		hiddenEventIDsJSON, err := marshal(archive.EventListBox.HiddenEventIDs)
+		if err != nil {
+			return err
+		}
+		if _, err := tx.ExecContext(ctx, `INSERT INTO event_list_box_settings(preset_id,hidden_event_ids_json,items_per_row,dark_background,updated_at)
+			VALUES(?,?,?,?,?) ON CONFLICT(preset_id) DO UPDATE SET hidden_event_ids_json=excluded.hidden_event_ids_json,items_per_row=excluded.items_per_row,dark_background=excluded.dark_background,updated_at=excluded.updated_at`,
+			presetID, hiddenEventIDsJSON, archive.EventListBox.ItemsPerRow, boolInt(archive.EventListBox.DarkBackground), stamp(now)); err != nil {
+			return err
+		}
 	}
 	return tx.Commit()
 }

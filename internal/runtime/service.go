@@ -2289,7 +2289,7 @@ func remapImportedArchiveIDs(archive *domain.ConfigArchive) error {
 		actionIDs[oldID] = uuid.NewString()
 	}
 
-	eventIDs := make(map[string]struct{}, len(archive.EventRules))
+	eventIDs := make(map[string]string, len(archive.EventRules))
 	for index := range archive.EventRules {
 		rule := &archive.EventRules[index]
 		oldID := rule.ID
@@ -2299,7 +2299,7 @@ func remapImportedArchiveIDs(archive *domain.ConfigArchive) error {
 		if _, exists := eventIDs[oldID]; exists {
 			return fmt.Errorf("duplicate event rule id %q", oldID)
 		}
-		eventIDs[oldID] = struct{}{}
+		eventIDs[oldID] = uuid.NewString()
 		for _, actionID := range append(append([]string{}, rule.AllActionIDs...), rule.RandomActionIDs...) {
 			if _, exists := actionIDs[actionID]; !exists {
 				return fmt.Errorf("event rule %q references missing action %q", oldID, actionID)
@@ -2328,7 +2328,7 @@ func remapImportedArchiveIDs(archive *domain.ConfigArchive) error {
 	}
 	for index := range archive.EventRules {
 		rule := &archive.EventRules[index]
-		rule.ID = uuid.NewString()
+		rule.ID = eventIDs[rule.ID]
 		for actionIndex, actionID := range rule.AllActionIDs {
 			rule.AllActionIDs[actionIndex] = actionIDs[actionID]
 		}
@@ -2339,6 +2339,29 @@ func remapImportedArchiveIDs(archive *domain.ConfigArchive) error {
 	for index := range archive.Timers {
 		archive.Timers[index].ID = uuid.NewString()
 		archive.Timers[index].ActionID = actionIDs[archive.Timers[index].ActionID]
+	}
+	if archive.FormatVersion >= domain.CurrentConfigArchiveFormatVersion {
+		for index := range archive.Goals {
+			actionID := archive.Goals[index].ActionID
+			if actionID == "" {
+				continue
+			}
+			archive.Goals[index].ActionID = actionIDs[actionID]
+		}
+		hiddenEventIDs := make([]string, 0, len(archive.EventListBox.HiddenEventIDs))
+		seen := make(map[string]struct{}, len(archive.EventListBox.HiddenEventIDs))
+		for _, eventID := range archive.EventListBox.HiddenEventIDs {
+			newID, exists := eventIDs[eventID]
+			if !exists {
+				continue
+			}
+			if _, duplicate := seen[newID]; duplicate {
+				continue
+			}
+			seen[newID] = struct{}{}
+			hiddenEventIDs = append(hiddenEventIDs, newID)
+		}
+		archive.EventListBox.HiddenEventIDs = hiddenEventIDs
 	}
 	return nil
 }
@@ -3006,11 +3029,16 @@ func connectionStatus(success bool) string {
 	return "warning"
 }
 
-func (s *Service) ExportSettings(ctx context.Context, path string) (string, error) {
+func (s *Service) ExportSettings(ctx context.Context, path, appVersion string) (string, error) {
 	archive, err := s.store.ExportConfig(ctx)
 	if err != nil {
 		return "", err
 	}
+	appVersion = strings.TrimSpace(appVersion)
+	if appVersion == "" || len(appVersion) > 64 {
+		return "", errors.New("application version is required for configuration export")
+	}
+	archive.AppVersion = appVersion
 	path = strings.TrimSpace(path)
 	if path == "" {
 		return "", errors.New("export path is required")
@@ -3069,6 +3097,8 @@ func (s *Service) ImportSettings(ctx context.Context, path string) (domain.Impor
 	if err := decoder.Decode(&archive); err != nil {
 		return result, fmt.Errorf("decode configuration: %w", err)
 	}
+	result.FormatVersion = archive.FormatVersion
+	result.AppVersion = archive.AppVersion
 	var trailing interface{}
 	if err := decoder.Decode(&trailing); !errors.Is(err, io.EOF) {
 		return result, errors.New("configuration file contains trailing data")
@@ -3119,6 +3149,9 @@ func (s *Service) ImportSettings(ctx context.Context, path string) (domain.Impor
 	result.EventRules = len(archive.EventRules)
 	result.Timers = len(archive.Timers)
 	result.Screens = len(archive.Screens)
+	result.Goals = len(archive.Goals)
+	result.OverlayWidgets = len(archive.OverlayWidgets)
+	result.EventListBox = archive.FormatVersion >= domain.CurrentConfigArchiveFormatVersion
 	s.monitor.Add("config", "Settings imported", filepath.Base(path), "success")
 	return result, nil
 }

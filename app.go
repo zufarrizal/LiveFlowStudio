@@ -649,13 +649,13 @@ func (a *App) ExportSettings() (string, error) {
 	}
 	path, err := wailsruntime.SaveFileDialog(a.ctx, wailsruntime.SaveDialogOptions{
 		Title:           "Export LiveFlow Settings",
-		DefaultFilename: "liveflow-settings.json",
+		DefaultFilename: fmt.Sprintf("liveflow-settings-v%s.json", configuredProductVersion()),
 		Filters:         []wailsruntime.FileFilter{{DisplayName: "JSON configuration", Pattern: "*.json"}},
 	})
 	if err != nil || path == "" {
 		return path, err
 	}
-	return service.ExportSettings(a.ctx, path)
+	return service.ExportSettings(a.ctx, path, configuredProductVersion())
 }
 
 func (a *App) ImportSettings() (domain.ImportResult, error) {

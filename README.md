@@ -40,7 +40,7 @@ Versi stabil terbaru adalah **LiveFlow Studio 1.1.5**. Installer dan paket porta
 - Integrasi lokal yang aktif pada rilis awal: Minecraft command dan keystroke.
 - Goal realtime untuk likes, followers, subscribers, shares, diamonds, gifts, dan nilai custom.
 - MyInstants Sound Library dengan preview, pencarian, dan penyimpanan audio lokal.
-- Import/export konfigurasi portabel lintas akun tanpa membawa identitas atau credential akun asal.
+- Import/export konfigurasi portabel lintas akun untuk Setup, preset aktif, Action, Event, Timer, Screen, Goal, Overlay Gallery, dan Event List Box tanpa membawa identitas, credential, atau progress sesi akun asal.
 - Aplikasi Admin terpisah untuk registrasi, edit akun, reset password, dan pengelolaan akses.
 - Pemeriksaan update otomatis melalui repository GitHub Release publik khusus binary. Installer selalu diverifikasi dengan SHA-256 dan hanya dijalankan setelah pengguna menekan tombol pemasangan.
 
@@ -62,7 +62,7 @@ Pada login pertama yang berhasil setelah versi baru dipasang, aplikasi menghapus
 
 Untuk menerbitkan versi baru:
 
-1. Naikkan `info.productVersion` di `wails.json` dan versi frontend.
+1. Naikkan `info.productVersion` di `wails.json` dan versi frontend. Script build akan berhenti jika kedua versi tidak sama.
 2. Tambahkan release notes di `docs/RELEASE_NOTES_<versi>.md` dengan titik diganti underscore.
 3. Jalankan `build-installer.bat`.
 4. Jalankan `powershell -ExecutionPolicy Bypass -File .\scripts\publish-github-release.ps1`.
@@ -205,7 +205,9 @@ Setiap akun dapat memiliki maksimal 10 preset. Action, Event, dan status Enabled
 
 Pengaturan Event List Box juga mengikuti preset aktif. Tombol **Save settings** menyimpan daftar Event yang disembunyikan, jumlah kolom, dan pilihan background ke SQLite. Gambar yang diunduh berukuran 1920 × 1080, memuat empat baris per halaman, dan tidak dikirim ke Cloudflare, Supabase Storage, atau layanan lain.
 
-File konfigurasi dapat dipindahkan ke akun lain melalui **Export Settings** dan **Import Settings from file**. Export tidak menyertakan TikTok username, URL overlay akun, password integrasi, maupun sesi login. Saat import, identitas akun tujuan tetap dipertahankan dan ID Action, Event, serta Timer dibuat ulang beserta seluruh referensinya agar tidak bentrok dengan akun lain pada database lokal yang sama. Import mengganti konfigurasi pada preset aktif dan dibatasi maksimal 16 MB. Action Minecraft dan keystroke hasil import otomatis dinonaktifkan sampai diperiksa serta diaktifkan kembali oleh pengguna.
+File konfigurasi dapat dipindahkan ke akun lain melalui **Export Settings** dan **Import Settings from file**. Format arsip v2 mencatat versi aplikasi dan mencakup Setup, preset aktif, Action, Event, Timer, Screen, konfigurasi serta nilai awal Goal, Goal Settings, Overlay Gallery, dan Event List Box. Progress Goal sesi, isi feed/ranking realtime, TikTok username, URL overlay akun, password integrasi, dan sesi login tidak ikut diekspor.
+
+Saat import, identitas akun tujuan tetap dipertahankan dan ID Action, Event, serta Timer dibuat ulang beserta seluruh referensinya agar tidak bentrok dengan akun lain pada database lokal yang sama. Import mengganti konfigurasi pada preset aktif dan dibatasi maksimal 16 MB. Action Minecraft dan keystroke hasil import otomatis dinonaktifkan sampai diperiksa serta diaktifkan kembali oleh pengguna. File lama dengan `formatVersion: 1` tetap dapat diimpor; bagian Goal, Overlay Gallery, dan Event List Box milik akun tujuan dipertahankan karena belum tersedia dalam format lama.
 
 ### 5. Hubungkan TikTok LIVE
 
@@ -477,6 +479,7 @@ powershell -ExecutionPolicy Bypass -File .\scripts\build-release.ps1
 Script release akan:
 
 - menjalankan Go test dan frontend production build;
+- memverifikasi versi Wails dan frontend tetap sinkron sebelum portable atau installer dibangun;
 - memindai source production untuk pola secret umum;
 - membangun portable binary dan NSIS per-user installer;
 - memverifikasi binary Windows x64;

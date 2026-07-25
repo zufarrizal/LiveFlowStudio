@@ -1,6 +1,6 @@
 # LiveFlow Studio 1.1.5
 
-Versi 1.1.5 membawa optimasi pemrosesan Goal dan Overlay Gallery serta memperbarui dependency utama aplikasi dan Cloud Overlay.
+Versi 1.1.5 membawa optimasi pemrosesan Goal dan Overlay Gallery, memperbarui dependency utama aplikasi dan Cloud Overlay, serta menyelaraskan export/import dengan seluruh konfigurasi produksi saat ini.
 
 ## Optimasi Goal dan Overlay
 
@@ -21,6 +21,14 @@ Versi 1.1.5 membawa optimasi pemrosesan Goal dan Overlay Gallery serta memperbar
 - Arsip `windows-x64.zip` sekarang benar-benar berisi `LiveFlowStudio.exe` portable, bukan salinan installer.
 - `SHA256SUMS.txt` publik mencantumkan checksum installer dan ZIP.
 - Panduan mulai, EULA, dan pemberitahuan privasi di dalam paket telah diselaraskan dengan fitur serta penyimpanan credential saat ini.
+
+## Export dan import konfigurasi
+
+- Arsip konfigurasi v2 kini mencantumkan versi aplikasi dan membawa Setup, preset aktif, Action, Event, Timer, Screen, Goal, Goal Settings, Overlay Gallery, serta Event List Box.
+- Progress Goal sesi, data realtime, identitas akun, URL overlay, credential integrasi, dan sesi login tidak ikut dipindahkan.
+- Referensi Action, Event, Timer, Goal, dan Event List Box dibuat ulang dengan aman saat import lintas akun.
+- File konfigurasi lama dengan `formatVersion: 1` tetap dapat diimpor.
+- Build portable dan installer sekarang berhenti jika versi Wails dan frontend tidak sinkron.
 
 ## Tetap termasuk dari 1.1.4
 

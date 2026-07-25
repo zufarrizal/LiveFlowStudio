@@ -872,9 +872,10 @@ func TestConfigArchiveRoundTripAndValidation(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	if archive.FormatVersion != 1 || len(archive.Actions) != 1 || len(archive.EventRules) != 1 || len(archive.Timers) != 1 || len(archive.Screens) != 8 {
+	if archive.FormatVersion != domain.CurrentConfigArchiveFormatVersion || len(archive.Actions) != 1 || len(archive.EventRules) != 1 || len(archive.Timers) != 1 || len(archive.Screens) != 8 || len(archive.Goals) != 9 || len(archive.OverlayWidgets) != 4 {
 		t.Fatalf("unexpected archive: %+v", archive)
 	}
+	archive.AppVersion = "1.1.5-test"
 	invalid := archive
 	invalid.Actions = nil
 	if err := repo.ImportConfig(ctx, invalid, capabilities); err == nil {

@@ -462,10 +462,15 @@ export namespace domain {
 	}
 	export class ImportResult {
 	    path: string;
+	    formatVersion: number;
+	    appVersion: string;
 	    actions: number;
 	    eventRules: number;
 	    timers: number;
 	    screens: number;
+	    goals: number;
+	    overlayWidgets: number;
+	    eventListBox: boolean;
 	
 	    static createFrom(source: any = {}) {
 	        return new ImportResult(source);
@@ -474,10 +479,15 @@ export namespace domain {
 	    constructor(source: any = {}) {
 	        if ('string' === typeof source) source = JSON.parse(source);
 	        this.path = source["path"];
+	        this.formatVersion = source["formatVersion"];
+	        this.appVersion = source["appVersion"];
 	        this.actions = source["actions"];
 	        this.eventRules = source["eventRules"];
 	        this.timers = source["timers"];
 	        this.screens = source["screens"];
+	        this.goals = source["goals"];
+	        this.overlayWidgets = source["overlayWidgets"];
+	        this.eventListBox = source["eventListBox"];
 	    }
 	}
 	export class KeystrokeSafetyStatus {

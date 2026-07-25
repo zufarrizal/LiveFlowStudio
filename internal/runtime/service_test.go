@@ -1450,6 +1450,7 @@ func TestIntegrationCredentialsMigrateOutOfSQLiteAndExports(t *testing.T) {
 	settings.OBSPassword = "obs-secret"
 	settings.StreamerbotPassword = "streamer-secret"
 	settings.MinecraftKey = "minecraft-secret"
+	settings.SaweriaStreamKey = "saweria-secret"
 	if _, err := repository.SaveSetupSettings(context.Background(), settings); err != nil {
 		t.Fatal(err)
 	}
@@ -1464,7 +1465,7 @@ func TestIntegrationCredentialsMigrateOutOfSQLiteAndExports(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	if loaded.OBSPassword != "obs-secret" || loaded.StreamerbotPassword != "streamer-secret" || loaded.MinecraftKey != "minecraft-secret" {
+	if loaded.OBSPassword != "obs-secret" || loaded.StreamerbotPassword != "streamer-secret" || loaded.MinecraftKey != "minecraft-secret" || loaded.SaweriaStreamKey != "saweria-secret" {
 		t.Fatalf("migrated credentials were not available: %+v", loaded)
 	}
 
@@ -1477,19 +1478,19 @@ func TestIntegrationCredentialsMigrateOutOfSQLiteAndExports(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	if stored.OBSPassword != "" || stored.StreamerbotPassword != "" || stored.MinecraftKey != "" {
+	if stored.OBSPassword != "" || stored.StreamerbotPassword != "" || stored.MinecraftKey != "" || stored.SaweriaStreamKey != "" {
 		t.Fatalf("credentials remained in SQLite: %+v", stored)
 	}
 
 	exportPath := filepath.Join(directory, "export.json")
-	if _, err := service.ExportSettings(context.Background(), exportPath); err != nil {
+	if _, err := service.ExportSettings(context.Background(), exportPath, "1.1.5-test"); err != nil {
 		t.Fatal(err)
 	}
 	exported, err := os.ReadFile(exportPath)
 	if err != nil {
 		t.Fatal(err)
 	}
-	for _, secret := range []string{"obs-secret", "streamer-secret", "minecraft-secret"} {
+	for _, secret := range []string{"obs-secret", "streamer-secret", "minecraft-secret", "saweria-secret"} {
 		if strings.Contains(string(exported), secret) {
 			t.Fatalf("configuration export leaked %q", secret)
 		}
@@ -1617,7 +1618,46 @@ func TestServiceExportsAndImportsConfigurationOnly(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	path, err := service.ExportSettings(ctx, filepath.Join(directory, "settings.json"))
+	rule, err := service.SaveEventRule(ctx, domain.EventRule{
+		Active: true, Audience: domain.AudienceEveryone, Trigger: domain.TriggerFollow,
+		AllActionIDs: []string{action.ID},
+	})
+	if err != nil {
+		t.Fatal(err)
+	}
+	goals, err := service.store.ListGoals(ctx)
+	if err != nil {
+		t.Fatal(err)
+	}
+	likeGoal := goals[0]
+	likeGoal.Title = "Imported Likes"
+	likeGoal.InitialTarget = 1234
+	likeGoal.Target = 1234
+	likeGoal.ActionID = action.ID
+	if _, err := service.store.SaveGoal(ctx, likeGoal); err != nil {
+		t.Fatal(err)
+	}
+	if _, _, err := service.store.AdjustGoal(ctx, domain.GoalAdjustment{Metric: domain.GoalLikes, Operation: "set", Value: 321}); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := service.store.SaveGoalSettings(ctx, domain.GoalSettings{ResetCustomOnConnect: false, PollMode: true}); err != nil {
+		t.Fatal(err)
+	}
+	widgets, err := service.store.ListOverlayWidgets(ctx)
+	if err != nil {
+		t.Fatal(err)
+	}
+	widgets[0].MaxItems = 12
+	widgets[0].AccentColor = "#123456"
+	if _, err := service.store.SaveOverlayWidget(ctx, widgets[0]); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := service.store.SaveEventListBoxSettings(ctx, domain.EventListBoxSettings{
+		HiddenEventIDs: []string{rule.ID}, ItemsPerRow: 7, DarkBackground: true,
+	}); err != nil {
+		t.Fatal(err)
+	}
+	path, err := service.ExportSettings(ctx, filepath.Join(directory, "settings.json"), "1.1.5-test")
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -1638,6 +1678,18 @@ func TestServiceExportsAndImportsConfigurationOnly(t *testing.T) {
 	if exported.Setup.TikTokUsername != "" || exported.Setup.PublicOverlayURL != "" {
 		t.Fatalf("export leaked account identity: %+v", exported.Setup)
 	}
+	if exported.FormatVersion != domain.CurrentConfigArchiveFormatVersion || exported.AppVersion != "1.1.5-test" {
+		t.Fatalf("export version metadata is incorrect: %+v", exported)
+	}
+	if len(exported.Goals) != 9 || exported.Goals[0].Current != 0 || exported.Goals[0].Target != exported.Goals[0].InitialTarget {
+		t.Fatalf("export must include Goal configuration without session progress: %+v", exported.Goals)
+	}
+	if len(exported.OverlayWidgets) != 4 || exported.EventListBox.ItemsPerRow != 7 {
+		t.Fatalf("export omitted overlay configuration: widgets=%+v eventListBox=%+v", exported.OverlayWidgets, exported.EventListBox)
+	}
+	if err := service.DeleteEventRule(ctx, rule.ID); err != nil {
+		t.Fatal(err)
+	}
 	if err := service.DeleteAction(ctx, action.ID); err != nil {
 		t.Fatal(err)
 	}
@@ -1646,9 +1698,74 @@ func TestServiceExportsAndImportsConfigurationOnly(t *testing.T) {
 		t.Fatal(err)
 	}
 	actions, _ := service.ListActions(ctx)
+	rules, _ := service.ListEventRules(ctx)
 	loaded, _ := service.SetupSettings(ctx)
-	if result.Actions != 1 || len(actions) != 1 || loaded.MinecraftAddress != "127.0.0.9" {
-		t.Fatalf("import mismatch: result=%+v actions=%d settings=%+v", result, len(actions), loaded)
+	if result.FormatVersion != domain.CurrentConfigArchiveFormatVersion || result.AppVersion != "1.1.5-test" || result.Actions != 1 || result.EventRules != 1 || result.Goals != 9 || result.OverlayWidgets != 4 || !result.EventListBox || len(actions) != 1 || len(rules) != 1 || loaded.MinecraftAddress != "127.0.0.9" {
+		t.Fatalf("import mismatch: result=%+v actions=%d rules=%d settings=%+v", result, len(actions), len(rules), loaded)
+	}
+	importedGoals, _ := service.store.ListGoals(ctx)
+	if importedGoals[0].Title != "Imported Likes" || importedGoals[0].Current != 0 || importedGoals[0].Target != 1234 || importedGoals[0].ActionID != actions[0].ID {
+		t.Fatalf("Goal configuration or Action reference was not restored safely: %+v", importedGoals[0])
+	}
+	importedGoalSettings, _ := service.store.GoalSettings(ctx)
+	if !importedGoalSettings.PollMode || importedGoalSettings.ResetCustomOnConnect {
+		t.Fatalf("Goal settings were not restored: %+v", importedGoalSettings)
+	}
+	importedWidgets, _ := service.store.ListOverlayWidgets(ctx)
+	if importedWidgets[0].MaxItems != 12 || importedWidgets[0].AccentColor != "#123456" {
+		t.Fatalf("Overlay Gallery settings were not restored: %+v", importedWidgets[0])
+	}
+	importedEventList, _ := service.store.EventListBoxSettings(ctx)
+	if importedEventList.ItemsPerRow != 7 || !importedEventList.DarkBackground || len(importedEventList.HiddenEventIDs) != 1 || importedEventList.HiddenEventIDs[0] != rules[0].ID {
+		t.Fatalf("Event List Box settings or Event reference was not restored: %+v", importedEventList)
+	}
+}
+
+func TestImportSettingsKeepsLegacyFormatOneCompatible(t *testing.T) {
+	directory := t.TempDir()
+	service := newTestService(t, nil, func(options *Options) {
+		options.DatabasePath = filepath.Join(directory, "app.db")
+	})
+	ctx := context.Background()
+	goalsBefore, err := service.store.ListGoals(ctx)
+	if err != nil {
+		t.Fatal(err)
+	}
+	goalsBefore[0].Title = "Keep destination Goal"
+	if _, err := service.store.SaveGoal(ctx, goalsBefore[0]); err != nil {
+		t.Fatal(err)
+	}
+	archive, err := service.store.ExportConfig(ctx)
+	if err != nil {
+		t.Fatal(err)
+	}
+	archive.FormatVersion = domain.LegacyConfigArchiveFormatVersion
+	archive.AppVersion = ""
+	archive.Goals = nil
+	archive.GoalSettings = domain.GoalSettings{}
+	archive.OverlayWidgets = nil
+	archive.EventListBox = domain.EventListBoxSettings{}
+	path := filepath.Join(directory, "legacy-v1.json")
+	data, err := json.Marshal(archive)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if err := os.WriteFile(path, data, 0o600); err != nil {
+		t.Fatal(err)
+	}
+	result, err := service.ImportSettings(ctx, path)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if result.FormatVersion != domain.LegacyConfigArchiveFormatVersion || result.Goals != 0 || result.EventListBox {
+		t.Fatalf("unexpected legacy import result: %+v", result)
+	}
+	goalsAfter, err := service.store.ListGoals(ctx)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if goalsAfter[0].Title != "Keep destination Goal" {
+		t.Fatalf("legacy import unexpectedly replaced newer Goal settings: %+v", goalsAfter[0])
 	}
 }
 
@@ -1685,7 +1802,7 @@ func TestImportSettingsAcrossAccountsPreservesTargetIdentityAndRemapsIDs(t *test
 	if _, err := service.SaveTimer(ctx, domain.TimerRule{Active: true, Interval: 5, ActionID: sourceAction.ID}); err != nil {
 		t.Fatal(err)
 	}
-	exportPath, err := service.ExportSettings(ctx, filepath.Join(directory, "portable.json"))
+	exportPath, err := service.ExportSettings(ctx, filepath.Join(directory, "portable.json"), "1.1.5-test")
 	if err != nil {
 		t.Fatal(err)
 	}

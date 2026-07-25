@@ -8,7 +8,7 @@
 
 ## Sebelum build
 
-- Naikkan `info.productVersion` di `wails.json` mengikuti Semantic Versioning.
+- Naikkan `info.productVersion` di `wails.json` dan `version` di `frontend/package.json` mengikuti Semantic Versioning; build harus gagal jika nilainya berbeda.
 - Pastikan Supabase production hanya mengekspos RPC pemeriksaan username dan RLS aktif.
 - Jalankan versi terbaru `supabase/auth.sql`; uji akun aktif, dinonaktifkan, dan kedaluwarsa.
 - Pastikan tidak ada `service_role`, database password, cookie TikTok, atau credential test di source.
@@ -18,7 +18,8 @@
 - Uji Action dengan lebih dari satu efek: kegagalan satu efek harus terlihat jelas dan tidak boleh menghentikan efek lain.
 - Putuskan Cloudflare sementara untuk memastikan retry overlay dibatasi tiga kali; pastikan pergantian room membatalkan retry sesi lama.
 - Uji bahwa Specific Gift mengalahkan Minimum coin, hanya satu Event gift menang, dan priority memilih satu rule dalam kategori yang sama.
-- Export dari akun A lalu import ke akun B; pastikan username/URL/credential akun B tidak berubah dan referensi Action/Event/Timer tetap valid.
+- Export dari akun A lalu import ke akun B; pastikan `appVersion` sesuai versi build, format arsip terbaru dipakai, username/URL/credential akun B tidak berubah, dan referensi Action/Event/Timer/Goal/Event List Box tetap valid.
+- Pastikan Goal, Goal Settings, Overlay Gallery, dan Event List Box dipulihkan, tetapi progress Goal sesi tidak ikut. Uji juga satu file lama `formatVersion: 1` agar tetap dapat diimpor tanpa menimpa konfigurasi overlay baru.
 - Uji Gift Feed, Chat, Top Gifter, dan Top Liker melalui tombol Test serta event LIVE nyata; pastikan state session direset saat LIVE baru dimulai.
 - Pastikan media dari pengujian tidak ikut dalam installer.
 
