@@ -170,7 +170,7 @@ export async function createEventListBoxPNG({items, columns, darkBackground}: Ex
     ? scaledCellWidth
     : (canvas.width - padX * 2 - gapX * (columns - 1)) / columns;
   const cellHeight = (canvas.height - padY * 2 - gapY * (rows - 1)) / rows;
-  const fontSize = expandedLayout ? Math.round(32 * layoutScale) : 23;
+  const fontSize = (expandedLayout ? Math.round(32 * layoutScale) : 23) + 4;
   const imageLimit = expandedLayout ? Math.round(156 * layoutScale) : 104;
   const rowPitch = expandedLayout ? canvas.height / rows : cellHeight + gapY;
   const verticalInset = expandedLayout ? Math.round(8 * layoutScale) : 0;
