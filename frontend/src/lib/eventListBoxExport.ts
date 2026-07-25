@@ -5,6 +5,8 @@ export type EventListBoxExportItem = {
   title: string;
   imageUrl?: string;
   icon: IconDefinition;
+  iconColor?: string;
+  iconText?: string;
   visualText?: {
     prefix: string;
     value: string;
@@ -50,14 +52,39 @@ const loadCanvasImage = async (source: string) => {
   }
 };
 
-const drawIcon = (context: CanvasRenderingContext2D, icon: IconDefinition, x: number, y: number, size: number, inset = 18) => {
+const drawIcon = (
+  context: CanvasRenderingContext2D,
+  icon: IconDefinition,
+  x: number,
+  y: number,
+  size: number,
+  inset = 18,
+  color = '#38bce5',
+) => {
   const [width, height, , , pathData] = icon.icon;
   const scale = Math.min((size - inset * 2) / width, (size - inset * 2) / height);
   context.save();
   context.translate(x + (size - width * scale) / 2, y + (size - height * scale) / 2);
   context.scale(scale, scale);
-  context.fillStyle = '#38bce5';
+  context.fillStyle = color;
   (Array.isArray(pathData) ? pathData : [pathData]).forEach((path) => context.fill(new Path2D(path)));
+  context.restore();
+};
+
+const drawIconText = (context: CanvasRenderingContext2D, value: string, x: number, y: number, size: number) => {
+  let fontSize = Math.round(size * .27);
+  const maximumWidth = size * .53;
+  context.save();
+  context.textAlign = 'center';
+  context.textBaseline = 'middle';
+  while (fontSize > Math.round(size * .13)) {
+    context.font = `900 ${fontSize}px Arial, sans-serif`;
+    if (context.measureText(value).width <= maximumWidth) break;
+    fontSize -= 1;
+  }
+  context.fillStyle = '#fff';
+  context.font = `900 ${fontSize}px Arial, sans-serif`;
+  context.fillText(value, x + size / 2, y + size * .52, maximumWidth);
   context.restore();
 };
 
@@ -198,7 +225,18 @@ export async function createEventListBoxPNG({items, columns, darkBackground}: Ex
     }
     if (!imageDrawn) {
       if (item.visualText) drawVisualText(context, item.visualText, imageX, imageY, imageSize);
-      else drawIcon(context, item.icon, imageX, imageY, imageSize, expandedLayout ? Math.max(10, Math.round(imageSize * .075)) : 18);
+      else {
+        drawIcon(
+          context,
+          item.icon,
+          imageX,
+          imageY,
+          imageSize,
+          expandedLayout ? Math.max(10, Math.round(imageSize * .075)) : 18,
+          item.iconColor,
+        );
+        if (item.iconText) drawIconText(context, item.iconText, imageX, imageY, imageSize);
+      }
     }
 
     const captionX = cellX + (cellWidth - captionWidth) / 2;

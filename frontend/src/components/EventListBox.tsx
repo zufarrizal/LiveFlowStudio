@@ -76,6 +76,12 @@ const eventCoinValue = (event: EventRule, catalogItem?: TikTokCatalogItem) => {
   return 0;
 };
 
+const likeThresholdLabel = (event: EventRule) => {
+  if (event.trigger !== 'likes') return undefined;
+  const threshold = Number.parseInt(event.condition, 10);
+  return Number.isFinite(threshold) && threshold > 0 ? String(threshold) : event.condition.trim();
+};
+
 const prepareExportItems = async (items: EventListBoxExportItem[]) => {
   if (!hasWailsRuntime()) return items;
   const imageURLs = [...new Set(items.flatMap((item) => item.imageUrl ? [item.imageUrl] : []))];
@@ -111,6 +117,8 @@ export function EventListBox({presetId, events, actions, catalog, loading, notif
       catalogItem,
       imageUrl: catalogItem?.imageUrl,
       icon: fallbackIcon(event),
+      iconColor: event.trigger === 'likes' ? '#ef3340' : undefined,
+      iconText: likeThresholdLabel(event),
       visualText: saweriaRule ? {prefix: 'Rp', value: formatSaweriaVisualAmount(saweriaRule.mode, saweriaRule.minimum, saweriaRule.maximum)} : undefined,
     };
   }).sort((left, right) => left.coinValue - right.coinValue
@@ -265,7 +273,7 @@ export function EventListBox({presetId, events, actions, catalog, loading, notif
         <div className="event-list-box-selection-actions"><button onClick={() => setAllVisible(true)} type="button">Show all</button><button onClick={() => setAllVisible(false)} type="button">Hide all</button></div>
         <div className="event-list-box-choices">
           {filteredItems.map((item) => <label className={`event-list-box-choice${hidden.has(item.id) ? ' hidden' : ''}`} key={item.id}>
-            <span className="event-list-box-choice-visual">{item.catalogItem?.imageUrl ? <img alt="" src={item.catalogItem.imageUrl}/> : item.visualText ? <span className="event-list-box-choice-amount"><small>{item.visualText.prefix}</small><strong>{item.visualText.value}</strong></span> : <FontAwesomeIcon fixedWidth icon={item.icon}/>}</span>
+            <span className="event-list-box-choice-visual">{item.catalogItem?.imageUrl ? <img alt="" src={item.catalogItem.imageUrl}/> : item.visualText ? <span className="event-list-box-choice-amount"><small>{item.visualText.prefix}</small><strong>{item.visualText.value}</strong></span> : item.iconText ? <span className="event-list-box-choice-icon-text" style={{color: item.iconColor}}><FontAwesomeIcon fixedWidth icon={item.icon}/><strong>{item.iconText}</strong></span> : <FontAwesomeIcon fixedWidth icon={item.icon}/>}</span>
             <span className="event-list-box-choice-copy"><strong>{item.title}</strong><small>{item.subtitle}</small></span>
             <input checked={!hidden.has(item.id)} onChange={(event) => setVisible(item.id, event.target.checked)} type="checkbox"/>
             <span className="event-list-box-switch"/>
