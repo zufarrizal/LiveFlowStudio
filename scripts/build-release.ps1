@@ -66,6 +66,8 @@ try {
         try {
             npm ci
             if ($LASTEXITCODE -ne 0) { throw "npm ci gagal" }
+            npm run test:catalog-search
+            if ($LASTEXITCODE -ne 0) { throw "Catalog search tests gagal" }
             npm run build
             if ($LASTEXITCODE -ne 0) { throw "Frontend build gagal" }
         } finally {
