@@ -6,7 +6,7 @@ import {ChevronLeft, ChevronRight, Download, LoaderCircle, Save, Search, X} from
 import {GetEventListBoxSettings, ResolveEventListBoxImages, SaveEventListBoxPNG, SaveEventListBoxSettings} from '../../wailsjs/go/main/App';
 import {domain} from '../../wailsjs/go/models';
 import {triggerIcons, triggerLabels} from '../domain/eventDefinitions';
-import {formatSaweriaAmount, isSaweriaTrigger, parseSaweriaRule, saweriaSourceLabel} from '../domain/saweriaRule';
+import {formatSaweriaAmount, formatSaweriaVisualAmount, isSaweriaTrigger, parseSaweriaRule, saweriaSourceLabel} from '../domain/saweriaRule';
 import {createEventListBoxPNG, type EventListBoxExportItem} from '../lib/eventListBoxExport';
 import {hasWailsRuntime} from '../lib/wailsRuntime';
 import type {ActionItem, EventListBoxSettings, EventRule, TikTokCatalogItem, TikTokEventCatalog} from '../types';
@@ -101,6 +101,7 @@ export function EventListBox({presetId, events, actions, catalog, loading, notif
       .filter((name): name is string => Boolean(name));
     const title = names.length ? names.join(' + ') : triggerLabels[event.trigger];
     const catalogItem = catalogItemForEvent(event, catalog);
+    const saweriaRule = isSaweriaTrigger(event.trigger) ? parseSaweriaRule(event.trigger, event.condition) : undefined;
     return {
       id: event.id,
       event,
@@ -110,6 +111,7 @@ export function EventListBox({presetId, events, actions, catalog, loading, notif
       catalogItem,
       imageUrl: catalogItem?.imageUrl,
       icon: fallbackIcon(event),
+      visualText: saweriaRule ? {prefix: 'Rp', value: formatSaweriaVisualAmount(saweriaRule.mode, saweriaRule.minimum, saweriaRule.maximum)} : undefined,
     };
   }).sort((left, right) => left.coinValue - right.coinValue
     || left.title.localeCompare(right.title, undefined, {numeric: true, sensitivity: 'base'})), [events, actionNames, catalog]);
@@ -263,7 +265,7 @@ export function EventListBox({presetId, events, actions, catalog, loading, notif
         <div className="event-list-box-selection-actions"><button onClick={() => setAllVisible(true)} type="button">Show all</button><button onClick={() => setAllVisible(false)} type="button">Hide all</button></div>
         <div className="event-list-box-choices">
           {filteredItems.map((item) => <label className={`event-list-box-choice${hidden.has(item.id) ? ' hidden' : ''}`} key={item.id}>
-            <span className="event-list-box-choice-visual">{item.catalogItem?.imageUrl ? <img alt="" src={item.catalogItem.imageUrl}/> : <FontAwesomeIcon fixedWidth icon={item.icon}/>}</span>
+            <span className="event-list-box-choice-visual">{item.catalogItem?.imageUrl ? <img alt="" src={item.catalogItem.imageUrl}/> : item.visualText ? <span className="event-list-box-choice-amount"><small>{item.visualText.prefix}</small><strong>{item.visualText.value}</strong></span> : <FontAwesomeIcon fixedWidth icon={item.icon}/>}</span>
             <span className="event-list-box-choice-copy"><strong>{item.title}</strong><small>{item.subtitle}</small></span>
             <input checked={!hidden.has(item.id)} onChange={(event) => setVisible(item.id, event.target.checked)} type="checkbox"/>
             <span className="event-list-box-switch"/>

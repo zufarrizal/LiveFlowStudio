@@ -5,6 +5,10 @@ export type EventListBoxExportItem = {
   title: string;
   imageUrl?: string;
   icon: IconDefinition;
+  visualText?: {
+    prefix: string;
+    value: string;
+  };
 };
 
 type ExportOptions = {
@@ -54,6 +58,37 @@ const drawIcon = (context: CanvasRenderingContext2D, icon: IconDefinition, x: nu
   context.scale(scale, scale);
   context.fillStyle = '#38bce5';
   (Array.isArray(pathData) ? pathData : [pathData]).forEach((path) => context.fill(new Path2D(path)));
+  context.restore();
+};
+
+const fittedFontSize = (context: CanvasRenderingContext2D, text: string, maximumWidth: number, preferredSize: number, minimumSize: number) => {
+  let size = preferredSize;
+  while (size > minimumSize) {
+    context.font = `400 ${size}px "Luckiest Guy", "Arial Black", sans-serif`;
+    if (context.measureText(text).width <= maximumWidth) break;
+    size -= 1;
+  }
+  return size;
+};
+
+const drawVisualText = (
+  context: CanvasRenderingContext2D,
+  visualText: NonNullable<EventListBoxExportItem['visualText']>,
+  x: number,
+  y: number,
+  size: number,
+) => {
+  const centerX = x + size / 2;
+  const prefixSize = Math.max(18, Math.round(size * .2));
+  const valueSize = fittedFontSize(context, visualText.value, size * .82, Math.round(size * .32), Math.round(size * .2));
+  context.save();
+  context.fillStyle = '#38bce5';
+  context.textAlign = 'center';
+  context.textBaseline = 'middle';
+  context.font = `800 ${prefixSize}px Arial, sans-serif`;
+  context.fillText(visualText.prefix, centerX, y + size * .34, size * .82);
+  context.font = `400 ${valueSize}px "Luckiest Guy", "Arial Black", sans-serif`;
+  context.fillText(visualText.value, centerX, y + size * .63, size * .86);
   context.restore();
 };
 
@@ -161,7 +196,10 @@ export async function createEventListBoxPNG({items, columns, darkBackground}: Ex
         imageDrawn = false;
       }
     }
-    if (!imageDrawn) drawIcon(context, item.icon, imageX, imageY, imageSize, expandedLayout ? Math.max(10, Math.round(imageSize * .075)) : 18);
+    if (!imageDrawn) {
+      if (item.visualText) drawVisualText(context, item.visualText, imageX, imageY, imageSize);
+      else drawIcon(context, item.icon, imageX, imageY, imageSize, expandedLayout ? Math.max(10, Math.round(imageSize * .075)) : 18);
+    }
 
     const captionX = cellX + (cellWidth - captionWidth) / 2;
     const captionY = imageY + imageSize + visualGap;

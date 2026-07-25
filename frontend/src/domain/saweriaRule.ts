@@ -46,3 +46,20 @@ export const formatSaweriaAmount = (mode: SaweriaAmountMode, minimum: string, ma
   if (mode === 'range') return `${format(minimum)}–${format(maximum)}`;
   return `At least ${format(minimum)}`;
 };
+
+const compactAmount = (value: string) => {
+  const amount = Math.max(0, Number(value) || 0);
+  const unit = amount >= 1_000_000_000 ? {divisor: 1_000_000_000, suffix: 'B'}
+    : amount >= 1_000_000 ? {divisor: 1_000_000, suffix: 'M'}
+      : amount >= 1_000 ? {divisor: 1_000, suffix: 'K'}
+        : {divisor: 1, suffix: ''};
+  const scaled = amount / unit.divisor;
+  const precision = scaled < 100 && !Number.isInteger(scaled) ? 1 : 0;
+  return `${scaled.toFixed(precision).replace(/\.0$/, '')}${unit.suffix}`;
+};
+
+export const formatSaweriaVisualAmount = (mode: SaweriaAmountMode, minimum: string, maximum: string): string => {
+  if (mode === 'any') return 'ANY';
+  if (mode === 'range') return `${compactAmount(minimum)}–${compactAmount(maximum)}`;
+  return `${compactAmount(minimum)}${mode === 'minimum' ? '+' : ''}`;
+};
