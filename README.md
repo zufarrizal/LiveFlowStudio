@@ -5,7 +5,7 @@
 ![Wails](https://img.shields.io/badge/Wails-v2-CB3837)
 ![React](https://img.shields.io/badge/React-TypeScript-149ECA?logo=react&logoColor=white)
 ![Repository](https://img.shields.io/badge/Repository-Private-24292F?logo=github)
-![Version](https://img.shields.io/badge/Version-1.1.4-38C8ED)
+![Version](https://img.shields.io/badge/Version-1.1.5-38C8ED)
 
 LiveFlow Studio adalah aplikasi desktop Windows untuk mengubah interaksi TikTok LIVE menjadi Action otomatis. Gift, follow, share, subscribe, komentar, dan event lain dapat menjalankan media overlay, audio lokal, perintah Minecraft, keystroke, dan Goal update.
 
@@ -13,7 +13,7 @@ Konfigurasi automasi disimpan secara lokal di SQLite. Event TikTok hanya diterim
 
 > Repository ini bersifat privat dan proprietary. Jangan membagikan source code, aplikasi Admin, credential, atau database pelanggan.
 
-Versi stabil terbaru adalah **LiveFlow Studio 1.1.4**. Installer dan paket portable resmi tersedia melalui [LiveFlowStudio-Releases](https://github.com/zufarrizal/LiveFlowStudio-Releases/releases/latest).
+Versi stabil terbaru adalah **LiveFlow Studio 1.1.5**. Installer dan paket portable resmi tersedia melalui [LiveFlowStudio-Releases](https://github.com/zufarrizal/LiveFlowStudio-Releases/releases/latest).
 
 ## Ringkasan fitur
 
@@ -50,7 +50,7 @@ Source code tetap berada di repository privat. Pembeli menerima installer dari k
 
 Rilis stabil saat ini:
 
-- **Versi:** 1.1.4
+- **Versi:** 1.1.5
 - **Unduh:** [halaman release terbaru](https://github.com/zufarrizal/LiveFlowStudio-Releases/releases/latest)
 - **Platform:** Windows 10/11 x64
 - **Verifikasi:** `SHA256SUMS.txt` dan `release-manifest.json` disertakan pada setiap release
@@ -492,11 +492,11 @@ SmartScreen ketika installer dijalankan. Jika suatu hari sertifikat code-signing
 script akan menandatangani release secara otomatis. `LIVEFLOW_SIGNING_TIMESTAMP_URL`
 bersifat opsional. Sertifikat dan password tidak boleh dimasukkan ke repository.
 
-Output versi `1.1.4`:
+Output versi `1.1.5`:
 
 ```text
-release\LiveFlowStudio-1.1.4\LiveFlowStudio-Setup-1.1.4-x64.exe
-release\LiveFlowStudio-1.1.4-windows-x64.zip
+release\LiveFlowStudio-1.1.5\LiveFlowStudio-Setup-1.1.5-x64.exe
+release\LiveFlowStudio-1.1.5-windows-x64.zip
 ```
 
 Baca [RELEASE_CHECKLIST.md](RELEASE_CHECKLIST.md) sebelum mengirim aplikasi kepada pembeli. Periksa checksum dan status `signed` pada manifest sebelum distribusi.

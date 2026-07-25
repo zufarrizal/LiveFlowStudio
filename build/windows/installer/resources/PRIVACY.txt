@@ -1,9 +1,9 @@
 PEMBERITAHUAN PRIVASI LIVEFLOW STUDIO
 
-Terakhir diperbarui: 18 Juli 2026
+Terakhir diperbarui: 25 Juli 2026
 
 1. DATA YANG DISIMPAN LOKAL
-LiveFlow Studio menyimpan pengaturan, Actions, Events, timer, overlay, point balance, serta media yang dipilih atau diunduh di komputer Pengguna. Lokasi utama:
+LiveFlow Studio menyimpan pengaturan, Actions, Events, preset, timer, overlay, Goal, serta media yang dipilih atau diunduh di komputer Pengguna. Lokasi utama:
 
 %LOCALAPPDATA%\LiveFlowStudio\
 
@@ -13,18 +13,21 @@ Database utama adalah app.db. TikTok event mentah dan riwayat eksekusi tidak dis
 - TikTok username yang dinormalisasi dikirim ke Supabase untuk pemeriksaan izin penggunaan.
 - Permintaan koneksi dan metadata LIVE dikirim ke endpoint TikTok yang diperlukan agar fitur berfungsi.
 - Ketika Sound Library digunakan, pencarian dan preview dapat menghubungi MyInstants. Audio hanya disimpan lokal setelah Pengguna memilih dan menyimpan Action.
+- Jika Saweria diaktifkan, aplikasi menggunakan stream key untuk membuat koneksi realtime langsung ke Saweria. Stream key disimpan di Windows Credential Manager dan tidak dikirim ke Supabase.
+- Efek visual, Goal, dan widget dikirim sementara melalui Cloudflare agar dapat ditampilkan oleh Browser Source. Media lokal tidak disimpan permanen di cloud storage.
+- Pemeriksaan update mengambil metadata dan installer dari repository GitHub Release resmi.
 - Penyedia jaringan dapat memproses alamat IP dan metadata koneksi sesuai kebijakan mereka sendiri.
 
 LiveFlow Studio tidak menggunakan Supabase untuk menyimpan event TikTok mentah, Actions, Events, password koneksi lokal, atau media Pengguna.
 
 3. KONEKSI JARINGAN LOKAL
-Pengaturan OBS, Streamer.bot, Minecraft, dan Overlay Screen menggunakan alamat atau port yang ditentukan Pengguna. Overlay lokal secara default tersedia di 127.0.0.1:18080 dan hanya ditujukan untuk komputer yang sama.
+Integrasi lokal seperti Minecraft menggunakan alamat atau port yang ditentukan Pengguna. Server media lokal tersedia di 127.0.0.1:18080 dan hanya menerima koneksi dari komputer yang sama.
 
 4. PENGHAPUSAN DAN BACKUP
 Pengguna dapat menghapus data dengan menghapus folder %LOCALAPPDATA%\LiveFlowStudio\. Uninstaller akan menawarkan pilihan untuk menghapus data tersebut. Buat backup folder ini sebelum uninstall jika konfigurasi ingin dipertahankan.
 
 5. KEAMANAN
-Credential OBS, Streamer.bot, dan Minecraft disimpan sebagai teks biasa di SQLite sesuai desain aplikasi lokal. Jangan gunakan credential yang sama dengan akun penting lain dan jangan membagikan app.db.
+Credential integrasi sensitif yang didukung, termasuk Minecraft dan Saweria, disimpan per akun di Windows Credential Manager. Konfigurasi non-rahasia tetap disimpan di SQLite lokal. Jangan membagikan database, folder data, atau credential Windows kepada pihak lain.
 
 6. KONTAK
 Pertanyaan privasi dapat dikirim ke zufarrizal24@gmail.com.

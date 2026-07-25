@@ -1,6 +1,6 @@
 [CmdletBinding()]
 param(
-    [string]$Version = "1.1.4",
+    [string]$Version = "1.1.5",
     [switch]$SkipTests
 )
 
@@ -124,8 +124,6 @@ try {
     Copy-Item -LiteralPath "build\windows\installer\resources\THIRD_PARTY_NOTICES.txt" -Destination $releaseDirectory
 
     $hash = Get-FileHash -Algorithm SHA256 -LiteralPath $releaseInstaller
-    "$($hash.Hash.ToLowerInvariant())  $([System.IO.Path]::GetFileName($releaseInstaller))" |
-        Set-Content -LiteralPath (Join-Path $releaseDirectory "SHA256SUMS.txt") -Encoding ascii
 
     $manifest = [ordered]@{
         product = "LiveFlow Studio"
@@ -141,9 +139,36 @@ try {
     $utf8WithoutBOM = New-Object System.Text.UTF8Encoding($false)
     [System.IO.File]::WriteAllText((Join-Path $releaseDirectory "release-manifest.json"), $manifestJSON, $utf8WithoutBOM)
 
+    $portableDirectory = Join-Path $releaseRoot "LiveFlowStudio-$Version-portable"
+    $resolvedPortableDirectory = [System.IO.Path]::GetFullPath($portableDirectory)
+    if (-not $resolvedPortableDirectory.StartsWith($resolvedReleaseRoot, [System.StringComparison]::OrdinalIgnoreCase)) {
+        throw "Portable staging directory berada di luar workspace"
+    }
+    if (Test-Path -LiteralPath $portableDirectory) {
+        Remove-Item -LiteralPath $portableDirectory -Recurse -Force
+    }
+    New-Item -ItemType Directory -Path $portableDirectory -Force | Out-Null
+
+    $portableBinary = Join-Path $portableDirectory "LiveFlowStudio.exe"
+    Copy-Item -LiteralPath $binary -Destination $portableBinary
+    Copy-Item -LiteralPath "build\windows\installer\resources\QUICK_START.txt" -Destination $portableDirectory
+    Copy-Item -LiteralPath "build\windows\installer\resources\PRIVACY.txt" -Destination $portableDirectory
+    Copy-Item -LiteralPath "build\windows\installer\resources\EULA.txt" -Destination $portableDirectory
+    Copy-Item -LiteralPath "build\windows\installer\resources\THIRD_PARTY_NOTICES.txt" -Destination $portableDirectory
+    $portableHash = Get-FileHash -Algorithm SHA256 -LiteralPath $portableBinary
+    "$($portableHash.Hash.ToLowerInvariant())  LiveFlowStudio.exe" |
+        Set-Content -LiteralPath (Join-Path $portableDirectory "SHA256SUMS.txt") -Encoding ascii
+
     $zipPath = Join-Path $releaseRoot "LiveFlowStudio-$Version-windows-x64.zip"
     if (Test-Path -LiteralPath $zipPath) { Remove-Item -LiteralPath $zipPath -Force }
-    Compress-Archive -Path (Join-Path $releaseDirectory "*") -DestinationPath $zipPath -CompressionLevel Optimal
+    Compress-Archive -Path (Join-Path $portableDirectory "*") -DestinationPath $zipPath -CompressionLevel Optimal
+    Remove-Item -LiteralPath $portableDirectory -Recurse -Force
+
+    $zipHash = Get-FileHash -Algorithm SHA256 -LiteralPath $zipPath
+    @(
+        "$($hash.Hash.ToLowerInvariant())  $([System.IO.Path]::GetFileName($releaseInstaller))"
+        "$($zipHash.Hash.ToLowerInvariant())  $([System.IO.Path]::GetFileName($zipPath))"
+    ) | Set-Content -LiteralPath (Join-Path $releaseDirectory "SHA256SUMS.txt") -Encoding ascii
 
     Write-Host "Release siap:" -ForegroundColor Green
     Write-Host $releaseInstaller

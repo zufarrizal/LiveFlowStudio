@@ -1,7 +1,7 @@
 PERJANJIAN LISENSI PENGGUNA AKHIR (EULA)
-LIVEFLOW STUDIO 1.1.4
+LIVEFLOW STUDIO 1.1.5
 
-Terakhir diperbarui: 24 Juli 2026
+Terakhir diperbarui: 25 Juli 2026
 
 Perjanjian ini dibuat antara Zufar Rizal ("Pemberi Lisensi") dan pembeli atau pengguna LiveFlow Studio ("Pengguna"). Dengan memasang atau menggunakan aplikasi, Pengguna menyetujui ketentuan berikut.
 
@@ -15,7 +15,7 @@ Fitur TikTok LIVE memerlukan TikTok username yang diaktifkan oleh Admin melalui 
 Pengguna tidak boleh membagikan, menjual ulang, menyewakan, mempublikasikan, atau mendistribusikan installer maupun salinan aplikasi kepada pihak lain. Pengguna tidak boleh menghapus pemberitahuan hak cipta, melewati pemeriksaan aktivasi, atau melakukan reverse engineering kecuali sejauh yang secara tegas diizinkan oleh hukum yang berlaku.
 
 4. LAYANAN DAN KONTEN PIHAK KETIGA
-LiveFlow Studio berinteraksi dengan layanan pihak ketiga, termasuk TikTok, Supabase, OBS, Streamer.bot, Minecraft, MyInstants, dan Microsoft WebView2. Pemberi Lisensi tidak mengendalikan ketersediaan, kebijakan, API, atau perubahan teknis layanan tersebut dan tidak menjamin integrasi akan selalu tersedia. LiveFlow Studio tidak berafiliasi, disponsori, atau didukung oleh TikTok, ByteDance, Microsoft, OBS Project, Streamer.bot, Mojang, Microsoft Minecraft, Supabase, atau MyInstants.
+LiveFlow Studio berinteraksi dengan layanan pihak ketiga, termasuk TikTok, Saweria, Supabase, Cloudflare, OBS, Minecraft, MyInstants, GitHub, dan Microsoft WebView2. Pemberi Lisensi tidak mengendalikan ketersediaan, kebijakan, API, atau perubahan teknis layanan tersebut dan tidak menjamin integrasi akan selalu tersedia. LiveFlow Studio tidak berafiliasi, disponsori, atau didukung oleh TikTok, ByteDance, Saweria, Cloudflare, GitHub, Microsoft, OBS Project, Mojang, Microsoft Minecraft, Supabase, atau MyInstants.
 
 5. TANGGUNG JAWAB KONTEN
 Pengguna bertanggung jawab memastikan bahwa audio, gambar, video, perintah, dan konten lain yang digunakan memiliki izin yang diperlukan. Aplikasi tidak memberikan hak atas konten dari TikTok, MyInstants, atau sumber pihak ketiga lainnya.

@@ -1,52 +1,62 @@
-LIVEFLOW STUDIO 1.1.4 - PANDUAN MULAI
+LIVEFLOW STUDIO 1.1.5 - PANDUAN MULAI
 
 KEBUTUHAN
-- Windows 10 atau Windows 11 64-bit.
-- Koneksi internet untuk verifikasi username, TikTok LIVE, gift catalog, dan Sound Library.
-- TikTok username yang sudah diaktifkan oleh Admin.
-- OBS 28+ jika menggunakan integrasi OBS.
+- Windows 10 atau Windows 11 64-bit (x64).
+- Microsoft Edge WebView2 Runtime.
+- Koneksi internet untuk login, TikTok LIVE, Saweria, gift catalog, cloud overlay, dan Sound Library.
+- Akun LiveFlow Studio aktif yang sudah dibuat oleh Admin.
 
-1. INSTALASI
-Jalankan LiveFlowStudio-Setup-1.1.4-x64.exe, setujui EULA, pilih folder instalasi, lalu selesaikan instalasi. Installer akan memasang Microsoft WebView2 Runtime bila belum tersedia.
+1. INSTALASI ATAU PORTABLE
+- Installer: jalankan LiveFlowStudio-Setup-1.1.5-x64.exe, setujui EULA, lalu selesaikan instalasi.
+- Portable: ekstrak seluruh isi ZIP, lalu jalankan LiveFlowStudio.exe.
+- Jangan menjalankan aplikasi langsung dari dalam ZIP.
 
-2. AKTIVASI TIKTOK USERNAME
-- Buka Setup.
-- Isi Your TikTok Name tanpa perlu tanda @.
-- Klik Save settings.
-- Pastikan status menyatakan username diizinkan oleh Admin.
+2. LOGIN DAN SETUP
+- Login menggunakan email dan password yang diberikan Admin.
+- Pastikan Your TikTok Name sesuai dengan akun.
+- Konfigurasikan Minecraft atau integrasi lain jika diperlukan.
+- Klik Test Connection, lalu klik Save settings untuk menyimpan perubahan.
+
+3. TIKTOK LIVE
 - Saat akun sedang LIVE, klik Connect to TikTok LIVE.
+- Jika Automatically connect when LIVE starts diaktifkan dan disimpan, aplikasi akan memeriksa status LIVE menggunakan interval ringan.
+- Audit Log menampilkan maksimal 15 event terbaru hanya di memori.
 
-3. MEMBUAT ACTION DAN EVENT
-- Buka Actions.
+4. ACTIONS DAN EVENTS
+- Pilih atau buat preset.
 - Buat Action dan tentukan efek yang akan dijalankan.
-- Buat Event, pilih trigger TikTok, kemudian hubungkan Action.
-- Gunakan Event Simulator untuk menguji rule sebelum dipakai pada LIVE sebenarnya.
+- Buat Event, pilih trigger, kemudian hubungkan Action.
+- Gunakan Event Simulator sebelum dipakai pada LIVE sebenarnya.
+- Periksa Live Execution Log untuk melihat status eksekusi setiap efek.
 
-4. OVERLAY OBS
-- Buka Overlays dan pilih Screen.
-- Salin URL lokal yang ditampilkan aplikasi.
-- Di OBS, tambahkan Browser Source lalu tempel URL tersebut.
-- Gunakan resolusi yang sesuai dengan canvas OBS.
-- LiveFlow Studio harus tetap berjalan ketika overlay digunakan.
+5. SAWERIA
+- Ambil nilai setelah streamKey= dari URL overlay Alert atau MediaShare Saweria.
+- Simpan key pada Setup. Satu key mengaktifkan Donation Alert dan MediaShare.
+- Tidak ada tombol Start terpisah; koneksi berjalan otomatis setelah login dan reconnect saat dibutuhkan.
 
-5. OBS, STREAMER.BOT, DAN MINECRAFT
-- Masukkan Address, Port, dan credential di Setup.
-- Klik Test Connection.
-- Setelah berhasil, klik Save settings.
-- Minecraft memerlukan server/plugin yang kompatibel, misalnya ServerTap, jika menggunakan koneksi server.
+6. OVERLAY OBS ATAU TIKTOK LIVE STUDIO
+- Buka Overlays, pilih Screen, Goal, atau Overlay Gallery.
+- Salin URL HTTPS yang ditampilkan aplikasi.
+- Tambahkan URL sebagai Browser Source dengan resolusi yang sesuai.
+- LiveFlow Studio harus tetap berjalan agar media lokal dapat direlay ke overlay.
 
-6. DATA DAN BACKUP
-Semua konfigurasi dan media lokal berada di:
+7. DATA DAN BACKUP
+Konfigurasi dan media lokal berada di:
 %LOCALAPPDATA%\LiveFlowStudio\
 
-Tutup aplikasi sebelum menyalin folder tersebut untuk backup. Jangan membagikan app.db karena dapat berisi credential koneksi lokal.
+Credential integrasi sensitif disimpan per akun di Windows Credential Manager dan tidak ikut dalam export konfigurasi. Tutup aplikasi sebelum membuat backup folder data.
 
-7. TROUBLESHOOTING
-- Username ditolak: hubungi Admin dan pastikan ejaan username sama.
-- TikTok tidak connect: pastikan akun sedang LIVE dan koneksi internet aktif.
-- Overlay kosong: pastikan LiveFlow Studio berjalan dan URL Browser Source menggunakan 127.0.0.1:18080.
-- Port gagal: tutup aplikasi lain yang memakai port yang sama dan jalankan hanya satu instance LiveFlow Studio.
-- SmartScreen muncul: periksa bahwa installer berasal langsung dari Zufar Rizal dan cocokkan checksum SHA-256 yang diberikan.
+8. UPDATE
+- Setelah login, aplikasi memeriksa release stabil terbaru.
+- Installer update hanya dijalankan setelah checksum berhasil diverifikasi dan pengguna memberikan persetujuan.
+- Windows dapat menampilkan Unknown Publisher karena installer belum memakai sertifikat code-signing komersial.
+
+TROUBLESHOOTING
+- Login ditolak: hubungi Admin dan pastikan akun masih aktif.
+- TikTok tidak connect: pastikan username benar, akun sedang LIVE, dan koneksi internet tersedia.
+- Saweria tidak connect: pastikan stream key benar dan sudah disimpan.
+- Overlay kosong: pastikan aplikasi tetap berjalan, login aktif, dan URL Browser Source berasal dari aplikasi.
+- Minecraft gagal: periksa address, port, credential, serta plugin/server yang digunakan.
 
 DUKUNGAN
 Email: zufarrizal24@gmail.com
@@ -54,3 +64,4 @@ GitHub: https://github.com/zufarrizal
 Instagram: https://www.instagram.com/zufarrizal
 Threads: https://www.threads.com/@zufarrizal
 Website: https://zufarrizal.github.io/zufarrizal/
+Donasi: https://saweria.co/ZufarRizal

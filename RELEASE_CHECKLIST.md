@@ -36,8 +36,10 @@ Untuk memverifikasi seluruh target lokal sebelum distribusi:
 .\build-installer.bat --no-pause
 ```
 
-Script menghasilkan installer dan ZIP di folder `release`, memverifikasi binary,
-dan membuat checksum SHA-256. Tanpa konfigurasi sertifikat, release dibuat
+Script menghasilkan installer dan ZIP portable di folder `release`, memverifikasi
+binary, dan membuat checksum SHA-256. Sebelum publish, buka arsip dan pastikan
+`LiveFlowStudio.exe` berada langsung di dalam ZIP; ZIP tidak boleh hanya berisi
+installer. Tanpa konfigurasi sertifikat, release dibuat
 unsigned dan `release-manifest.json` mencatat `signed: false`. Jika
 `LIVEFLOW_SIGNING_PFX` dan `LIVEFLOW_SIGNING_PFX_PASSWORD` tersedia, script akan
 menandatangani release secara otomatis dan memverifikasi Authenticode.
