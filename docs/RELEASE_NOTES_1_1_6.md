@@ -14,6 +14,12 @@ Versi 1.1.6 memperbaiki konsistensi dan keterbacaan form pada modal Action serta
 - Input Keystrokes dan tombol Select Keystroke memakai baris kontrol yang sama sehingga tinggi dan tepinya sejajar.
 - Hold duration, Press count, serta Required foreground app tetap menggunakan susunan yang responsif dan konsisten.
 
+## Perbaikan Event List Box
+
+- Event Saweria menampilkan nominal di area visual, bukan ikon uang generik.
+- Nominal diringkas menjadi format yang mudah dibaca seperti `Rp / 1.1K`, `Rp / 1.1M`, nilai minimum dengan tanda `+`, dan rentang nominal.
+- Preview dan file PNG tetap memakai renderer yang sama.
+
 ## Tetap termasuk dari 1.1.5
 
 - Backup konfigurasi v2 untuk Setup, preset aktif, Action, Event, Timer, Screen, Goal, Overlay Gallery, dan Event List Box.
