@@ -69,9 +69,16 @@ export function KeystrokeEffectConfig({settings, selecting, holdMs, holdInvalid,
   }, [onSelectingChange, onSettingChange, selecting, setError]);
 
   return <div className="conditional-config keystroke-config"><div className="keystroke-fields">
-    <label>Keystrokes<input readOnly={selecting} value={String(settings.keystroke ?? '')} onChange={(event) => {onSettingChange('keystroke', event.target.value); setError('');}} placeholder="CTRL + SHIFT + 1"/><small className={`audio-save-hint${error ? ' error' : ''}`}>{error || (selecting ? 'Press a keyboard shortcut now. Press Esc to cancel.' : 'Enter manually or record with the button.')}</small></label>
+    <div className="keystroke-primary-field">
+      <span>Keystrokes</span>
+      <div className="keystroke-control-row">
+        <input readOnly={selecting} value={String(settings.keystroke ?? '')} onChange={(event) => {onSettingChange('keystroke', event.target.value); setError('');}} placeholder="CTRL + SHIFT + 1"/>
+        <button aria-pressed={selecting} className="field-button" onClick={() => {setError(''); onSelectingChange(!selecting);}} type="button">{selecting ? 'Cancel Selection' : 'Select Keystroke'}</button>
+      </div>
+      <small className={`audio-save-hint${error ? ' error' : ''}`}>{error || (selecting ? 'Press a keyboard shortcut now. Press Esc to cancel.' : 'Enter manually or record with the button.')}</small>
+    </div>
     <label>Hold duration (ms)<input min="0" max="60000" step="1" type="number" value={holdMs} onChange={(event) => onSettingChange('keystrokeHoldMs', Number(event.target.value))}/><small className={`audio-save-hint${holdInvalid ? ' error' : ''}`}>{holdInvalid ? 'Use 0–60000.' : 'Time held per press.'}</small></label>
     <label>Press count<input min="1" max="1000" step="1" type="number" value={pressCount} onChange={(event) => onSettingChange('keystrokePressCount', Number(event.target.value))}/><small className={`audio-save-hint${pressCountInvalid ? ' error' : ''}`}>{pressCountInvalid ? 'Use 1–1000.' : 'Number of repetitions.'}</small></label>
     <label className="keystroke-process-field">Required foreground app (optional)<input value={String(settings.keystrokeProcess ?? '')} onChange={(event) => onSettingChange('keystrokeProcess', event.target.value)} placeholder="Example: Minecraft.exe"/><small>When filled, the shortcut is blocked unless this application is currently active.</small></label>
-  </div><button aria-pressed={selecting} className="field-button" onClick={() => {setError(''); onSelectingChange(!selecting);}} type="button">{selecting ? 'Cancel Selection' : 'Select Keystroke'}</button></div>;
+  </div></div>;
 }
