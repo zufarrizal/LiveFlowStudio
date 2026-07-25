@@ -472,6 +472,7 @@
 .catalog-select-chevron { color: #929292; transition: transform .15s ease; }
 .catalog-item-select.open .catalog-select-chevron { transform: rotate(180deg); }
 .catalog-options { position: absolute; z-index: 125; top: calc(100% + 4px); left: 0; right: 0; max-height: 340px; padding: 4px; border: 1px solid #555; border-radius: 4px; background: #252525; box-shadow: 0 12px 30px rgba(0,0,0,.55); overflow: hidden; }
+.catalog-options-portal { position: fixed; inset: auto; }
 .catalog-search { min-height: 38px; margin-bottom: 4px; padding: 0 9px; display: grid; grid-template-columns: 18px minmax(0,1fr) 24px; align-items: center; gap: 5px; border: 1px solid #4d4d4d; border-radius: 3px; color: #929292; background: #1e1e1e; }
 .catalog-search:focus-within { border-color: #1f9ec7; box-shadow: 0 0 0 1px rgba(31,158,199,.18); }
 .catalog-search input { width: 100%; height: 34px; padding: 0; border: 0; outline: 0; color: #e3e3e3; background: transparent; font: inherit; }
