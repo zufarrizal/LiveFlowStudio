@@ -365,7 +365,7 @@ func (s *Service) executeDispatchedAction(ctx context.Context, job domain.Execut
 		s.engine.CompleteAction(job.ID, executionErr)
 	}()
 	sourceSession := job.Context["_sessionId"]
-	if sourceSession != "" && sourceSession != "simulator" && sourceSession != "action-preview" {
+	if actionSessionRequiresTikTokRoom(sourceSession) {
 		s.mu.RLock()
 		activeSession := s.sessionID
 		s.mu.RUnlock()
@@ -374,4 +374,12 @@ func (s *Service) executeDispatchedAction(ctx context.Context, job domain.Execut
 		}
 	}
 	return s.engine.ExecuteJob(ctx, job)
+}
+
+func actionSessionRequiresTikTokRoom(sourceSession string) bool {
+	sourceSession = strings.TrimSpace(sourceSession)
+	return sourceSession != "" &&
+		sourceSession != "simulator" &&
+		sourceSession != "action-preview" &&
+		!strings.HasPrefix(sourceSession, "saweria:")
 }

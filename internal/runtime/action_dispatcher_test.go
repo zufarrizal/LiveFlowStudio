@@ -185,6 +185,27 @@ func TestActionDispatcherReportsExecutionLifecycle(t *testing.T) {
 	}
 }
 
+func TestActionSessionRequiresTikTokRoom(t *testing.T) {
+	for _, test := range []struct {
+		name          string
+		sourceSession string
+		want          bool
+	}{
+		{name: "empty", sourceSession: "", want: false},
+		{name: "simulator", sourceSession: "simulator", want: false},
+		{name: "action preview", sourceSession: "action-preview", want: false},
+		{name: "Saweria", sourceSession: "saweria:stream-hash", want: false},
+		{name: "Saweria with whitespace", sourceSession: "  saweria:stream-hash  ", want: false},
+		{name: "TikTok room", sourceSession: "room-123", want: true},
+	} {
+		t.Run(test.name, func(t *testing.T) {
+			if got := actionSessionRequiresTikTokRoom(test.sourceSession); got != test.want {
+				t.Fatalf("actionSessionRequiresTikTokRoom(%q)=%t, want %t", test.sourceSession, got, test.want)
+			}
+		})
+	}
+}
+
 func waitDispatchStart(t *testing.T, started <-chan string) string {
 	t.Helper()
 	select {
