@@ -1,4 +1,4 @@
-import {useEffect, useRef, useState, type ReactNode} from 'react';
+import {useEffect, useRef, useState, type CSSProperties, type ReactNode} from 'react';
 import {FontAwesomeIcon} from '@fortawesome/react-fontawesome';
 import {
   faBell, faBolt, faCalendarDays, faCircleQuestion, faComments, faGamepad, faGear, faHandshakeAngle,
@@ -50,6 +50,7 @@ const nav = allNavigationItems.filter((item) => productionModules.has(item.label
 
 export function AppShell({children, activeModule = 'Start', location = activeModule, live = false, username = '', nickname = '', avatarUrl = '', connecting = false, expiresAt, onNavigate, onLiveToggle, onLogout}: AppShellProps) {
   const activeNavigation = nav.find((item) => item.label === activeModule) || nav[0];
+  const activeNavigationIndex = nav.findIndex((item) => item.label === activeModule);
   const [avatarFailed, setAvatarFailed] = useState(false);
   const [now, setNow] = useState(() => Date.now());
   const contentRef = useRef<HTMLElement>(null);
@@ -90,7 +91,12 @@ export function AppShell({children, activeModule = 'Start', location = activeMod
         <div className="profile-summary"><span className="profile-avatar">{avatarUrl && !avatarFailed ? <img alt={`TikTok profile @${username}`} onError={() => setAvatarFailed(true)} src={avatarUrl}/> : <FontAwesomeIcon icon={faUser}/>}</span><span><strong>{nickname || (username ? `@${username}` : 'Local User')}</strong><small className={live ? 'profile-online' : ''}>{username ? `@${username} · ${live ? 'Connected' : 'Disconnected'}` : 'TikTok username not set'}</small></span></div>
       </header>
 
-      <aside className="module-sidebar" aria-label="Main navigation">
+      <aside
+        className="module-sidebar"
+        aria-label="Main navigation"
+        style={{'--active-navigation-index': Math.max(activeNavigationIndex, 0)} as CSSProperties}
+      >
+        <span aria-hidden="true" className={`module-active-indicator${activeNavigationIndex < 0 ? ' hidden' : ''}`}/>
         {nav.map(({label, icon, color}) => (
           <button className={`module-nav ${activeModule === label ? 'active' : ''}`} key={label} onClick={() => navigate(label)} type="button">
             <span className={`module-icon ${color}`}><FontAwesomeIcon icon={icon}/></span>
@@ -99,7 +105,9 @@ export function AppShell({children, activeModule = 'Start', location = activeMod
         ))}
       </aside>
 
-      <main className="content-shell" ref={contentRef}>{children}</main>
+      <main className="content-shell" ref={contentRef}>
+        <div className="module-page-transition" key={activeModule}>{children}</div>
+      </main>
     </div>
   );
 }
