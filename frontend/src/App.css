@@ -38,8 +38,8 @@
 .event-list-box-choice-visual { width: 40px; height: 40px; display: grid; place-items: center; overflow: hidden; border-radius: 8px; color: #42bee4; background: #12191b; font-size: 19px; }
 .event-list-box-choice-visual img { width: 38px; height: 38px; object-fit: contain; }
 .event-list-box-choice-amount { display: grid; place-items: center; line-height: 1; }
-.event-list-box-choice-amount small { color: #82d8f2; font-size: 9px; font-weight: 800; }
-.event-list-box-choice-amount strong { max-width: 36px; overflow: hidden; color: #42bee4; font-family: "Luckiest Guy","Arial Black",sans-serif; font-size: 12px; font-weight: 400; text-overflow: ellipsis; white-space: nowrap; }
+.event-list-box-choice-amount small { color: #fff; font-size: 9px; font-weight: 800; }
+.event-list-box-choice-amount strong { max-width: 36px; overflow: hidden; color: #fff; font-family: "Luckiest Guy","Arial Black",sans-serif; font-size: 12px; font-weight: 400; text-overflow: ellipsis; white-space: nowrap; }
 .event-list-box-choice-copy { min-width: 0; display: grid; gap: 2px; }
 .event-list-box-choice-copy strong, .event-list-box-choice-copy small { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 .event-list-box-choice-copy strong { color: #e6ecec; font-size: var(--font-label); font-weight: 700; }

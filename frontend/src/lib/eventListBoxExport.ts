@@ -109,7 +109,7 @@ const drawVisualText = (
   const prefixSize = Math.max(18, Math.round(size * .2));
   context.save();
   const valueSize = fittedFontSize(context, visualText.value, size * .82, Math.round(size * .32), Math.round(size * .2));
-  context.fillStyle = '#38bce5';
+  context.fillStyle = '#fff';
   context.textAlign = 'center';
   context.textBaseline = 'middle';
   context.font = `800 ${prefixSize}px Arial, sans-serif`;
