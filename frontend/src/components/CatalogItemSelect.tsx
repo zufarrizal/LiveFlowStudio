@@ -12,11 +12,6 @@ type Props = {
   onChange: (value: string) => void;
 };
 
-type RankedCatalogItem = {
-  item: TikTokCatalogItem;
-  score: number;
-};
-
 type MenuPosition = {
   left: number;
   width: number;
@@ -35,99 +30,36 @@ const normalizeSearchText = (value: string) => value
   .trim()
   .replace(/\s+/g, ' ');
 
-const editDistance = (left: string, right: string) => {
-  if (left === right) return 0;
-  if (!left.length) return right.length;
-  if (!right.length) return left.length;
-
-  const previous = Array.from({length: right.length + 1}, (_, index) => index);
-  for (let leftIndex = 1; leftIndex <= left.length; leftIndex += 1) {
-    const current = [leftIndex];
-    for (let rightIndex = 1; rightIndex <= right.length; rightIndex += 1) {
-      current[rightIndex] = Math.min(
-        current[rightIndex - 1] + 1,
-        previous[rightIndex] + 1,
-        previous[rightIndex - 1] + (left[leftIndex - 1] === right[rightIndex - 1] ? 0 : 1),
-      );
-    }
-    previous.splice(0, previous.length, ...current);
-  }
-  return previous[right.length];
-};
-
-const directSearchScore = (item: TikTokCatalogItem, query: string): number | null => {
+const matchesCatalogSearch = (item: TikTokCatalogItem, query: string) => {
   const name = normalizeSearchText(item.name);
   const id = normalizeSearchText(item.id);
   const coins = String(item.coins);
-  const nameWords = name.split(' ').filter(Boolean);
-  const tokens = query.split(' ').filter(Boolean);
 
   const idPrefix = query.match(/^id\s+(.+)$/)?.[1];
   if (idPrefix) {
-    if (id === idPrefix) return 0;
-    if (id.startsWith(idPrefix)) return 10;
-    return id.includes(idPrefix) ? 20 : null;
+    return id === idPrefix || id.startsWith(idPrefix);
   }
 
   const coinPrefix = query.match(/^(?:diamond|diamonds|coin|coins)\s+(\d+)$/)?.[1];
-  if (coinPrefix) return coins === coinPrefix ? 0 : null;
+  if (coinPrefix) return coins === coinPrefix;
 
   if (/^\d+$/.test(query)) {
-    if (id === query) return 0;
-    if (coins === query) return 10;
-    if (query.length >= 4 && id.startsWith(query)) return 20;
-    return null;
+    return id === query || coins === query;
   }
 
-  if (name === query) return 0;
-  if (name.startsWith(query)) return 10;
-  if (nameWords.some((word) => word.startsWith(query))) return 20;
-  if (tokens.length > 1 && tokens.every((token) => nameWords.some((word) => word.startsWith(token)))) return 30;
-  if (name.includes(query)) return 40;
-  if (tokens.every((token) => name.includes(token))) return 50;
-  if (id === query) return 60;
-  if (query.length >= 3 && id.startsWith(query)) return 70;
-  if (query.length >= 3 && id.includes(query)) return 80;
-  if (tokens.every((token) => name.includes(token) || (token.length >= 3 && id.includes(token)) || coins === token)) return 90;
-  return null;
-};
-
-const fuzzySearchScore = (item: TikTokCatalogItem, query: string): number | null => {
-  const nameWords = normalizeSearchText(item.name).split(' ').filter(Boolean);
-  const tokens = query.split(' ').filter((token) => token.length >= 3 && !/^\d+$/.test(token));
-  if (!tokens.length) return null;
-
-  let totalDistance = 0;
-  for (const token of tokens) {
-    const allowedDistance = token.length >= 7 ? 2 : 1;
-    const distance = Math.min(...nameWords.map((word) => editDistance(token, word)));
-    if (distance > allowedDistance) return null;
-    totalDistance += distance;
-  }
-  return 200 + totalDistance;
+  const tokens = query.split(' ').filter(Boolean);
+  return tokens.length > 0 && tokens.every((token) => name.includes(token));
 };
 
 export const searchCatalogItems = (items: TikTokCatalogItem[], rawQuery: string) => {
   const query = normalizeSearchText(rawQuery.replace(/:/g, ' '));
   if (!query) return items;
 
-  const sortRanked = (ranked: RankedCatalogItem[]) => ranked
-    .sort((left, right) => left.score - right.score
-      || left.item.coins - right.item.coins
-      || catalogCollator.compare(left.item.name, right.item.name)
-      || catalogCollator.compare(left.item.id, right.item.id))
-    .map(({item}) => item);
-
-  const directMatches = items.flatMap((item) => {
-    const score = directSearchScore(item, query);
-    return score === null ? [] : [{item, score}];
-  });
-  if (directMatches.length) return sortRanked(directMatches);
-
-  return sortRanked(items.flatMap((item) => {
-    const score = fuzzySearchScore(item, query);
-    return score === null ? [] : [{item, score}];
-  }));
+  return items
+    .filter((item) => matchesCatalogSearch(item, query))
+    .sort((left, right) => left.coins - right.coins
+      || catalogCollator.compare(left.name, right.name)
+      || catalogCollator.compare(left.id, right.id));
 };
 
 export function CatalogIcon({item}: {item?: TikTokCatalogItem}) {
