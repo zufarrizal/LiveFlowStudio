@@ -273,7 +273,7 @@ export function EventListBox({presetId, events, actions, catalog, loading, notif
         <div className="event-list-box-selection-actions"><button onClick={() => setAllVisible(true)} type="button">Show all</button><button onClick={() => setAllVisible(false)} type="button">Hide all</button></div>
         <div className="event-list-box-choices">
           {filteredItems.map((item) => <label className={`event-list-box-choice${hidden.has(item.id) ? ' hidden' : ''}`} key={item.id}>
-            <span className="event-list-box-choice-visual">{item.catalogItem?.imageUrl ? <img alt="" src={item.catalogItem.imageUrl}/> : item.visualText ? <span className="event-list-box-choice-amount"><small>{item.visualText.prefix}</small><strong>{item.visualText.value}</strong></span> : item.iconText ? <span className="event-list-box-choice-icon-text" style={{color: item.iconColor}}><FontAwesomeIcon fixedWidth icon={item.icon}/><strong>{item.iconText}</strong></span> : <FontAwesomeIcon fixedWidth icon={item.icon}/>}</span>
+            <span className="event-list-box-choice-visual">{item.catalogItem?.imageUrl ? <img alt="" src={item.catalogItem.imageUrl}/> : item.visualText ? <span className="event-list-box-choice-amount"><small>{item.visualText.prefix}</small><strong>{item.visualText.value}</strong></span> : <FontAwesomeIcon fixedWidth icon={item.icon} style={item.iconColor ? {color: item.iconColor} : undefined}/>}</span>
             <span className="event-list-box-choice-copy"><strong>{item.title}</strong><small>{item.subtitle}</small></span>
             <input checked={!hidden.has(item.id)} onChange={(event) => setVisible(item.id, event.target.checked)} type="checkbox"/>
             <span className="event-list-box-switch"/>
