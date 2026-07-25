@@ -80,8 +80,8 @@ const drawVisualText = (
 ) => {
   const centerX = x + size / 2;
   const prefixSize = Math.max(18, Math.round(size * .2));
-  const valueSize = fittedFontSize(context, visualText.value, size * .82, Math.round(size * .32), Math.round(size * .2));
   context.save();
+  const valueSize = fittedFontSize(context, visualText.value, size * .82, Math.round(size * .32), Math.round(size * .2));
   context.fillStyle = '#38bce5';
   context.textAlign = 'center';
   context.textBaseline = 'middle';
@@ -210,9 +210,10 @@ export async function createEventListBoxPNG({items, columns, darkBackground}: Ex
     context.strokeStyle = 'rgba(8,15,21,.98)';
     context.stroke();
     context.fillStyle = '#fff';
+    context.font = `400 ${fontSize}px "Luckiest Guy", "Arial Black", sans-serif`;
     const lineHeight = fontSize;
     const firstY = captionY + captionHeight / 2 - ((lines.length - 1) * lineHeight) / 2 + 2;
-    lines.forEach((line, lineIndex) => context.fillText(line, cellX + cellWidth / 2, firstY + lineIndex * lineHeight, captionWidth - 34));
+    lines.forEach((line, lineIndex) => context.fillText(line, cellX + cellWidth / 2, firstY + lineIndex * lineHeight));
   }
   return canvas.toDataURL('image/png');
 }
