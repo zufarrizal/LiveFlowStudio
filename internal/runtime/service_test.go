@@ -1439,6 +1439,43 @@ func TestSimulatedGiftExecutesMinecraftCommandEndToEnd(t *testing.T) {
 	}
 }
 
+func TestSimulatedSaweriaSourcesExecuteMatchingAction(t *testing.T) {
+	service := newAuthorizedTestService(t, nil, nil)
+	action, err := service.SaveAction(context.Background(), domain.Action{
+		Name: "Saweria Alert", Enabled: true, Effects: []domain.EffectType{domain.EffectAlert},
+		Screen: 1, Duration: 1, Volume: 100,
+	})
+	if err != nil {
+		t.Fatal(err)
+	}
+	if _, err := service.SaveEventRule(context.Background(), domain.EventRule{
+		Active: true, Audience: domain.AudienceEveryone, Trigger: domain.TriggerSaweria,
+		Condition: "alert+mediashare|exact:1000", AllActionIDs: []string{action.ID},
+	}); err != nil {
+		t.Fatal(err)
+	}
+	if err := service.Simulate(domain.TriggerSaweriaDonation, "1000"); err != nil {
+		t.Fatal(err)
+	}
+	if err := service.Simulate(domain.TriggerSaweriaMediaShare, "1000"); err != nil {
+		t.Fatal(err)
+	}
+	deadline := time.Now().Add(2 * time.Second)
+	for time.Now().Before(deadline) {
+		executions := 0
+		for _, item := range service.MonitorItems() {
+			if item.Title == "Action executed" && item.Detail == action.Name {
+				executions++
+			}
+		}
+		if executions >= 2 {
+			return
+		}
+		time.Sleep(10 * time.Millisecond)
+	}
+	t.Fatal("Saweria Alert and MediaShare simulations did not execute their matching Action")
+}
+
 func TestIntegrationCredentialsMigrateOutOfSQLiteAndExports(t *testing.T) {
 	directory := t.TempDir()
 	databasePath := filepath.Join(directory, "credentials.db")

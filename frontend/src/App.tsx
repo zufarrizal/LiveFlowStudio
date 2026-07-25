@@ -16,7 +16,7 @@ import {Modal} from './components/Modal';
 import {ToastStack} from './components/ToastStack';
 import {UpdateModal} from './components/UpdateModal';
 import {audienceLabels, triggerIcons, triggerLabels} from './domain/eventDefinitions';
-import {formatSaweriaAmount, isSaweriaTrigger, parseSaweriaRule, saweriaSourceLabel} from './domain/saweriaRule';
+import {formatSaweriaAmount, isSaweriaTrigger, matchesSaweriaEventRule, parseSaweriaRule, saweriaSourceLabel, suggestedSaweriaTestAmount, type SaweriaSource} from './domain/saweriaRule';
 import {actionEffectDefinitions} from './domain/actionEffects';
 import {useTikTokCatalog, type TikTokCatalogController} from './hooks/useTikTokCatalog';
 import {useToasts} from './hooks/useToasts';
@@ -247,6 +247,10 @@ function ActionsEventsPage({auditEvents, executionItems, notify, tiktokCatalog}:
     || triggerLabels[left.trigger].localeCompare(triggerLabels[right.trigger], undefined, {sensitivity: 'base'})
     || left.condition.localeCompare(right.condition, undefined, {numeric: true, sensitivity: 'base'})), [events, eventSearch, giftCatalogByCondition]);
   const simulatorGifts = useMemo(() => [...simulatorCatalog.gifts].sort((left, right) => left.coins - right.coins || left.name.localeCompare(right.name) || left.id.localeCompare(right.id)), [simulatorCatalog.gifts]);
+  const sawariaMatchCounts = useMemo(() => ({
+    alert: events.filter((event) => matchesSaweriaEventRule(event, 'alert', saweriaAmount)).length,
+    mediashare: events.filter((event) => matchesSaweriaEventRule(event, 'mediashare', saweriaAmount)).length,
+  }), [events, saweriaAmount]);
   const actionName = (id: string) => actions.find((action) => action.id === id)?.name ?? 'Unknown Action';
   const eventTrigger = (event: EventRule) => {
     if (event.trigger === 'gift-specific') {
@@ -273,7 +277,9 @@ function ActionsEventsPage({auditEvents, executionItems, notify, tiktokCatalog}:
         if (!cancelled) {
           setPresets(storedPresets.map(fromBackendPreset));
           setActions(storedActions.map(fromBackendAction));
-          setEvents(storedEvents.map(fromBackendEvent));
+          const loadedEvents = storedEvents.map(fromBackendEvent);
+          setEvents(loadedEvents);
+          setSaweriaAmount(suggestedSaweriaTestAmount(loadedEvents));
           const loadedScreens = storedScreens.map(fromBackendScreen);
           setScreens(loadedScreens);
           setSavedQueueLimits(queueLimitsByScreen(loadedScreens));
@@ -308,7 +314,9 @@ function ActionsEventsPage({auditEvents, executionItems, notify, tiktokCatalog}:
     const [storedPresets, storedActions, storedEvents, status] = await Promise.all([ListActionPresets(), ListActions(), ListEventRules(), GetBackendStatus()]);
     setPresets(storedPresets.map(fromBackendPreset));
     setActions(storedActions.map(fromBackendAction));
-    setEvents(storedEvents.map(fromBackendEvent));
+    const loadedEvents = storedEvents.map(fromBackendEvent);
+    setEvents(loadedEvents);
+    setSaweriaAmount(suggestedSaweriaTestAmount(loadedEvents));
     setEnabled(status.actionsEnabled);
     setActionEditor(null);
     setEventEditor(null);
@@ -512,6 +520,16 @@ function ActionsEventsPage({auditEvents, executionItems, notify, tiktokCatalog}:
       setSimulating('');
     }
   };
+  const simulateSaweria = async (source: SaweriaSource) => {
+    const matchCount = sawariaMatchCounts[source];
+    const sourceLabel = source === 'alert' ? 'Saweria Alert' : 'Saweria MediaShare';
+    if (matchCount === 0) {
+      notify('Saweria test has no matching Event', `${sourceLabel} at Rp${saweriaAmount.toLocaleString('id-ID')} does not match an active Event rule.`);
+      return;
+    }
+    const trigger: TriggerType = source === 'alert' ? 'saweria-donation' : 'saweria-mediashare';
+    await simulate(trigger, String(saweriaAmount), `${sourceLabel} Rp${saweriaAmount.toLocaleString('id-ID')}`);
+  };
 
   return (
     <>
@@ -606,7 +624,7 @@ function ActionsEventsPage({auditEvents, executionItems, notify, tiktokCatalog}:
           <h2>Event Simulator</h2><p>Send a safe test signal through the same matcher and Action pipeline used by real TikTok LIVE or Saweria activity.</p>
           <div className="simulator-row"><button disabled={!enabled || Boolean(simulating)} onClick={() => void simulate('follow', '', 'Follow')} type="button">Test a follow</button><button disabled={!enabled || Boolean(simulating)} onClick={() => void simulate('share', '', 'Share')} type="button">Test a share</button><button disabled={!enabled || Boolean(simulating)} onClick={() => void simulate('subscribe', '', 'Subscribe / Super Fan')} type="button">Test a subscription</button><button disabled={!enabled || Boolean(simulating)} onClick={() => void simulate('likes', '15', '15 Likes')} type="button">Test 15 Likes</button></div>
           <div className="gift-row"><CatalogItemSelect ariaLabel="Select gift" value={gift} items={simulatorGifts} placeholder={catalogLoading ? 'Loading gifts from TikTok...' : 'Select gift...'} disabled={catalogLoading} onChange={setGift}/><button className="refresh-catalog-button" disabled={catalogLoading || Boolean(simulating)} onClick={() => void refreshSimulatorCatalog()} type="button"><RefreshCw className={catalogLoading ? 'spin' : ''} size={15}/> Refresh gifts</button><button disabled={!enabled || !gift || catalogLoading || Boolean(simulating)} onClick={() => {const selected = simulatorGifts.find((item) => item.id === gift); void simulate('gift-specific', gift, `${selected?.name || gift} Gift`);}} type="button">Simulate Gift</button></div>
-          <div className="saweria-simulator-row"><label><span>Saweria amount (IDR)</span><input type="number" min="0" step="1000" value={saweriaAmount} onChange={(event) => setSaweriaAmount(Math.max(0, Number(event.target.value) || 0))}/></label><button disabled={!enabled || Boolean(simulating)} onClick={() => void simulate('saweria-donation', String(saweriaAmount), `Saweria Rp${saweriaAmount.toLocaleString('id-ID')}`)} type="button"><FontAwesomeIcon icon={faMoneyBillWave}/> Test Donation</button><button disabled={!enabled || Boolean(simulating)} onClick={() => void simulate('saweria-mediashare', String(saweriaAmount), `MediaShare Rp${saweriaAmount.toLocaleString('id-ID')}`)} type="button"><FontAwesomeIcon icon={faPhotoFilm}/> Test MediaShare</button></div>
+          <div className="saweria-simulator-row"><label><span>Saweria amount (IDR)</span><input type="number" min="0" step="1000" value={saweriaAmount} onChange={(event) => setSaweriaAmount(Math.max(0, Number(event.target.value) || 0))}/></label><button disabled={!enabled || Boolean(simulating)} onClick={() => void simulateSaweria('alert')} title={`${sawariaMatchCounts.alert} active Event${sawariaMatchCounts.alert === 1 ? '' : 's'} match this test`} type="button"><FontAwesomeIcon icon={faMoneyBillWave}/> Test Donation</button><button disabled={!enabled || Boolean(simulating)} onClick={() => void simulateSaweria('mediashare')} title={`${sawariaMatchCounts.mediashare} active Event${sawariaMatchCounts.mediashare === 1 ? '' : 's'} match this test`} type="button"><FontAwesomeIcon icon={faPhotoFilm}/> Test MediaShare</button></div>
           <div className={`simulator-catalog-status${catalogError ? ' error' : ''}`}>{catalogError || (simulatorGifts.length > 0 ? `${simulatorGifts.length} gifts loaded for @${simulatorCatalog.username || 'unknown'} (${simulatorCatalog.online ? 'LIVE' : 'offline catalog'}), sorted from the lowest diamond value.` : 'No gifts loaded. Save a valid TikTok username on Setup, then refresh.')}</div>
           {!enabled && <div className="simulator-catalog-status error">Enable Actions before running the simulator.</div>}
         </section>

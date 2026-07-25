@@ -1,5 +1,6 @@
 import assert from 'node:assert/strict';
 import {searchCatalogItems} from '../src/lib/catalogSearch.ts';
+import {matchesSaweriaEventRule, suggestedSaweriaTestAmount} from '../src/domain/saweriaRule.ts';
 
 const items = [
   {id: '100', name: 'Community Gift', coins: 1, imageUrl: ''},
@@ -18,4 +19,15 @@ assert.deepEqual(namesFor('id 5655'), ['Rose']);
 assert.deepEqual(namesFor('diamond 10'), ['Rosa']);
 assert.deepEqual(namesFor('unrelated'), []);
 
-process.stdout.write('Catalog search assertions passed.\n');
+const saweriaRules = [
+  {id: 'alert', active: true, trigger: 'saweria', condition: 'alert|exact:1000'},
+  {id: 'media', active: true, trigger: 'saweria', condition: 'mediashare|range:5000:15000'},
+];
+assert.equal(suggestedSaweriaTestAmount(saweriaRules), 1000);
+assert.equal(suggestedSaweriaTestAmount([{id: 'zero', active: true, trigger: 'saweria', condition: 'alert|exact:0'}]), 0);
+assert.equal(matchesSaweriaEventRule(saweriaRules[0], 'alert', 1000), true);
+assert.equal(matchesSaweriaEventRule(saweriaRules[0], 'alert', 10000), false);
+assert.equal(matchesSaweriaEventRule(saweriaRules[0], 'mediashare', 1000), false);
+assert.equal(matchesSaweriaEventRule(saweriaRules[1], 'mediashare', 10000), true);
+
+process.stdout.write('Catalog search and Saweria simulator assertions passed.\n');

@@ -119,9 +119,9 @@ export function CatalogItemSelect({ariaLabel, value, items, placeholder, disable
       ...(menuPosition.openUp ? {bottom: menuPosition.edge} : {top: menuPosition.edge}),
     }}>
       <label className="catalog-search"><Search size={15}/><input aria-label={`Search ${ariaLabel.toLowerCase()}`} autoComplete="off" placeholder="Search by name, ID, or diamonds..." ref={searchRef} value={search} onChange={(event) => setSearch(event.target.value)} onKeyDown={(event) => {if (event.key === 'Escape') setOpen(false);}}/>{search ? <button aria-label="Clear catalog search" onClick={() => setSearch('')} type="button"><X size={14}/></button> : null}</label>
-      <div aria-label={ariaLabel} className="catalog-listbox" id={listboxId} role="listbox" style={{maxHeight: Math.max(90, menuPosition.maxHeight - 50)}}>
+      <div aria-label={ariaLabel} className="catalog-listbox" id={listboxId} key={search} role="listbox" style={{maxHeight: Math.max(90, menuPosition.maxHeight - 50)}}>
         <button aria-selected={!value} className="catalog-option clear-option" onClick={() => select('')} role="option" type="button"><span className="catalog-item-icon placeholder"><Gift size={17}/></span><span>{placeholder}</span></button>
-        {filteredItems.map((item) => <button aria-selected={item.id === value} className="catalog-option" key={item.id} onClick={() => select(item.id)} role="option" type="button">
+        {filteredItems.map((item, index) => <button aria-selected={item.id === value} className="catalog-option" key={`${item.id}:${item.name}:${item.coins}:${index}`} onClick={() => select(item.id)} role="option" type="button">
           <CatalogIcon item={item}/><span className="catalog-option-name">{item.name || item.id}</span>{item.coins > 0 ? <span className="catalog-option-coins">{item.coins} ♦</span> : null}
         </button>)}
         {items.length === 0 ? <div className="catalog-options-empty">No catalog items available</div> : filteredItems.length === 0 ? <div className="catalog-options-empty">No items match “{search.trim()}”</div> : null}

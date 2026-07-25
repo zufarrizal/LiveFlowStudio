@@ -1,4 +1,4 @@
-import type {TriggerType} from '../types';
+import type {EventRule, TriggerType} from '../types';
 
 export type SaweriaSource = 'alert' | 'mediashare';
 export type SaweriaAmountMode = 'any' | 'minimum' | 'exact' | 'range';
@@ -45,6 +45,29 @@ export const formatSaweriaAmount = (mode: SaweriaAmountMode, minimum: string, ma
   if (mode === 'exact') return `Exactly ${format(minimum)}`;
   if (mode === 'range') return `${format(minimum)}–${format(maximum)}`;
   return `At least ${format(minimum)}`;
+};
+
+export const matchesSaweriaEventRule = (rule: EventRule, source: SaweriaSource, amount: number): boolean => {
+  if (!rule.active || !isSaweriaTrigger(rule.trigger)) return false;
+  const parsed = parseSaweriaRule(rule.trigger, rule.condition);
+  if (!parsed.sources.includes(source)) return false;
+  const minimum = Math.max(0, Number(parsed.minimum) || 0);
+  const maximum = Math.max(0, Number(parsed.maximum) || 0);
+  if (parsed.mode === 'any') return true;
+  if (parsed.mode === 'exact') return amount === minimum;
+  if (parsed.mode === 'range') return amount >= minimum && amount <= maximum;
+  return amount >= minimum;
+};
+
+export const suggestedSaweriaTestAmount = (rules: EventRule[], fallback = 10000): number => {
+  const rule = rules.find((item) => item.active && isSaweriaTrigger(item.trigger)
+    && parseSaweriaRule(item.trigger, item.condition).sources.includes('alert'))
+    ?? rules.find((item) => item.active && isSaweriaTrigger(item.trigger));
+  if (!rule) return fallback;
+  const parsed = parseSaweriaRule(rule.trigger, rule.condition);
+  if (parsed.mode === 'any') return fallback;
+  const minimum = Number(parsed.minimum);
+  return Number.isFinite(minimum) ? Math.max(0, minimum) : fallback;
 };
 
 const compactAmount = (value: string) => {
