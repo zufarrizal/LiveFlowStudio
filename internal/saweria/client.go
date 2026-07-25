@@ -259,7 +259,11 @@ func normalizeItem(raw json.RawMessage, sessionID string, receivedAt time.Time) 
 	providerID := stringValue(firstValue(item, "id", "donation_id", "transaction_id"))
 	if providerID == "" {
 		hash := sha256.Sum256(raw)
-		providerID = "payload-" + hex.EncodeToString(hash[:12])
+		// Saweria dashboard tests do not include a transaction ID and can send
+		// the exact same payload on every click. Keep the payload fingerprint
+		// for diagnostics, but include receipt time so separate no-ID messages
+		// are not suppressed for the rest of the app session.
+		providerID = "payload-" + hex.EncodeToString(hash[:12]) + "-" + strconv.FormatInt(receivedAt.UnixNano(), 10)
 	}
 	userID := stringValue(firstValue(item, "donator_id", "user_id"))
 	if userID == "" {
@@ -276,7 +280,11 @@ func normalizeItem(raw json.RawMessage, sessionID string, receivedAt time.Time) 
 		event.SaweriaCurrency = "IDR"
 	}
 	if media, ok := item["media"].(map[string]interface{}); ok {
-		event.MediaType = strings.ToLower(stringValue(firstValue(media, "type", "tag", "kind")))
+		// Saweria Alert test notifications can include the configured alert
+		// artwork as media.tag (for example "picture"). That artwork is still
+		// an Alert donation. Actual MediaShare payloads identify themselves
+		// with media.type (for example "yt").
+		event.MediaType = strings.ToLower(stringValue(media["type"]))
 		if event.MediaType != "" {
 			event.Trigger = domain.TriggerSaweriaMediaShare
 			event.MediaTitle = stringValue(firstValue(media, "title", "name"))

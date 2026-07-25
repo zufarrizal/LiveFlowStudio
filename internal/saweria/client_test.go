@@ -32,6 +32,38 @@ func TestParseMessageSeparatesDonationAndMediaShare(t *testing.T) {
 	}
 }
 
+func TestParseMessageKeepsSaweriaDashboardAlertTestAsDonation(t *testing.T) {
+	payload := []byte(`{"type":"donation","data":[{"amount":"69420","donator":"Someguy","message":"THIS IS A FAKE MESSAGE! HAVE A GOOD ONE","media":{"src":["https://example.com/alert.webp","https://example.com/alert.gif"],"tag":"picture"}}]}`)
+	events := ParseMessage(payload, "saweria:test", time.Unix(100, 0).UTC())
+	if len(events) != 1 {
+		t.Fatalf("expected 1 Saweria Alert test event, got %d", len(events))
+	}
+	if events[0].Trigger != domain.TriggerSaweriaDonation {
+		t.Fatalf("Saweria Alert artwork was misclassified as MediaShare: %+v", events[0])
+	}
+	if events[0].SaweriaAmount != 69420 || events[0].User.Nickname != "Someguy" {
+		t.Fatalf("unexpected Saweria Alert test event: %+v", events[0])
+	}
+	repeated := ParseMessage(payload, "saweria:test", time.Unix(101, 0).UTC())
+	if len(repeated) != 1 {
+		t.Fatalf("expected repeated Saweria Alert test event, got %d", len(repeated))
+	}
+	if events[0].ProviderEventID == repeated[0].ProviderEventID {
+		t.Fatalf("repeated no-ID Saweria dashboard tests must remain independently executable")
+	}
+}
+
+func TestParseMessageKeepsSaweriaDashboardMediaShareTestAsMediaShare(t *testing.T) {
+	payload := []byte(`{"type":"donation","data":[{"amount":"69420","donator":"Someguy","message":"THIS IS A FAKE MESSAGE! HAVE A GOOD ONE","media":{"end":10,"id":"RRKPkwBkz_0","start":0,"type":"yt"}}]}`)
+	events := ParseMessage(payload, "saweria:test", time.Unix(100, 0).UTC())
+	if len(events) != 1 {
+		t.Fatalf("expected 1 Saweria MediaShare test event, got %d", len(events))
+	}
+	if events[0].Trigger != domain.TriggerSaweriaMediaShare || events[0].MediaType != "yt" {
+		t.Fatalf("Saweria MediaShare test was not classified correctly: %+v", events[0])
+	}
+}
+
 func TestParseMessageIgnoresControlReplayAndOtherProducts(t *testing.T) {
 	for _, payload := range [][]byte{
 		[]byte(`{"type":"queue","data":[{"target":"donation"}]}`),
