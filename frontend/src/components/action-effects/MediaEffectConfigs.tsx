@@ -49,11 +49,26 @@ export function LocalMediaEffectConfig({kind, settings, onPatch}: {
     : settings[definition.sourceKey] ? definition.pendingText : definition.emptyText);
 
   return <div className="conditional-config media-config">
-    <label>{definition.label}<input readOnly value={String(settings[definition.nameKey] ?? '')} placeholder={definition.placeholder}/><small className={`audio-save-hint${error ? ' error' : ''}`}>{hint}</small></label>
-    <button className="field-button" disabled={selecting} onClick={() => void choose()} type="button">{selecting ? 'Opening...' : 'Browse...'}</button>
+    <div className="media-field">
+      <span>{definition.label}</span>
+      <div className="media-control-row">
+        <input readOnly value={String(settings[definition.nameKey] ?? '')} placeholder={definition.placeholder}/>
+        <button className="field-button" disabled={selecting} onClick={() => void choose()} type="button">{selecting ? 'Opening...' : 'Browse...'}</button>
+      </div>
+      <small className={`audio-save-hint${error ? ' error' : ''}`}>{hint}</small>
+    </div>
   </div>;
 }
 
 export function AudioEffectConfig({settings, onOpenLibrary}: {settings: EffectSettings; onOpenLibrary: () => void}) {
-  return <div className="conditional-config media-config"><label>Selected audio<input readOnly value={String(settings.audioName ?? '')} placeholder="Choose a sound from the library..."/><small className="audio-save-hint">{settings.audioAsset ? 'Downloaded audio is available locally.' : settings.audioSourceURL ? 'This audio will be downloaded when you save.' : 'No audio selected.'}</small></label><button className="field-button" onClick={onOpenLibrary} type="button">Open Sound Library</button></div>;
+  return <div className="conditional-config media-config">
+    <div className="media-field">
+      <span>Selected audio</span>
+      <div className="media-control-row">
+        <input readOnly value={String(settings.audioName ?? '')} placeholder="Choose a sound from the library..."/>
+        <button className="field-button" onClick={onOpenLibrary} type="button">Open Sound Library</button>
+      </div>
+      <small className="audio-save-hint">{settings.audioAsset ? 'Downloaded audio is available locally.' : settings.audioSourceURL ? 'This audio will be downloaded when you save.' : 'No audio selected.'}</small>
+    </div>
+  </div>;
 }
