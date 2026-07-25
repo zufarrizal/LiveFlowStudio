@@ -13,6 +13,8 @@ Konfigurasi automasi disimpan secara lokal di SQLite. Event TikTok hanya diterim
 
 > Repository ini bersifat privat dan proprietary. Jangan membagikan source code, aplikasi Admin, credential, atau database pelanggan.
 
+Versi stabil terbaru adalah **LiveFlow Studio 1.1.4**. Installer dan paket portable resmi tersedia melalui [LiveFlowStudio-Releases](https://github.com/zufarrizal/LiveFlowStudio-Releases/releases/latest).
+
 ## Ringkasan fitur
 
 - Login invite-only menggunakan Supabase Auth dengan sesi aman di Windows Credential Manager.
@@ -21,6 +23,7 @@ Konfigurasi automasi disimpan secara lokal di SQLite. Event TikTok hanya diterim
 - Koneksi TikTok LIVE langsung melalui snapshot TikPirate `live-go` yang sudah dipin.
 - Auto-connect opsional memakai pemeriksaan status ringan dengan interval adaptif; polling berhenti sepenuhnya selama koneksi LIVE aktif dan dimulai kembali setelah LIVE berakhir.
 - Gift catalog beserta ikon, nama, dan diamond value; daftar diurutkan dari nilai terkecil.
+- Saweria Donation Alert dan MediaShare realtime menggunakan satu stream key, satu koneksi ringan, serta reconnect otomatis yang tidak bergantung pada koneksi TikTok LIVE.
 - Actions & Events tersimpan di SQLite dan langsung digunakan oleh rule engine Go.
 - Maksimal 10 preset Actions & Events untuk setiap akun Supabase.
 - Event List Box membuat gambar referensi PNG 1920 × 1080 dari Event pada preset aktif, sepenuhnya lokal tanpa cloud upload.
@@ -30,6 +33,7 @@ Konfigurasi automasi disimpan secara lokal di SQLite. Event TikTok hanya diterim
 - Live Execution Log menampilkan status 15 Action job terbaru beserta hasil setiap efeknya (`Queued`, `Running`, `Success`, `Failed`, atau `Cancelled`) hanya di memori.
 - Error eksekusi dibedakan menjadi configuration, temporary, permanent, atau cancelled. Hanya pengiriman overlay Cloudflare yang di-retry otomatis secara terbatas karena job ID-nya dideduplikasi oleh layar.
 - Repeat gift combo, cooldown global/per-user, random Action, dan multiple Actions.
+- Follow hanya memicu Action satu kali untuk setiap viewer dalam satu sesi LIVE; unfollow lalu follow kembali pada `roomId` yang sama tidak menghasilkan eksekusi tambahan.
 - Delapan Overlay Screen, Goal Overlay, serta Overlay Gallery realtime melalui URL HTTPS Cloudflare Workers.
 - Picture/GIF dan video tetap lokal, kemudian direlay sementara ke cloud overlay saat dibutuhkan.
 - Audio tersimpan dan diputar langsung oleh aplikasi desktop.
@@ -43,6 +47,14 @@ Konfigurasi automasi disimpan secara lokal di SQLite. Event TikTok hanya diterim
 ## Update aplikasi
 
 Source code tetap berada di repository privat. Pembeli menerima installer dari kanal publik binary-only di [LiveFlowStudio-Releases](https://github.com/zufarrizal/LiveFlowStudio-Releases/releases).
+
+Rilis stabil saat ini:
+
+- **Versi:** 1.1.4
+- **Unduh:** [halaman release terbaru](https://github.com/zufarrizal/LiveFlowStudio-Releases/releases/latest)
+- **Platform:** Windows 10/11 x64
+- **Verifikasi:** `SHA256SUMS.txt` dan `release-manifest.json` disertakan pada setiap release
+- **Catatan:** installer saat ini belum memakai sertifikat code-signing komersial sehingga Windows dapat menampilkan `Unknown Publisher`
 
 Setelah login berhasil, aplikasi memeriksa release stabil terbaru saat startup dan secara berkala setiap enam jam. Jika versi baru tersedia, pengguna dapat mengunduhnya dari modal aplikasi. Backend hanya menerima URL aset dari repository release resmi, menyimpan installer di cache lokal, memverifikasi checksum dari `release-manifest.json`, lalu meminta persetujuan sebelum membuka installer.
 
@@ -167,6 +179,7 @@ Pada halaman **Setup**:
 
 - pastikan Your TikTok Name sesuai akun;
 - aktifkan **Automatically connect when LIVE starts** jika aplikasi harus memantau status LIVE secara otomatis;
+- masukkan Saweria stream key jika Donation Alert atau MediaShare akan dipakai;
 - konfigurasi Minecraft jika dibutuhkan;
 - klik **Test Connection** untuk memeriksa koneksi;
 - klik **Save settings** untuk menyimpan perubahan ke SQLite.
@@ -205,6 +218,16 @@ Setiap penekanan tombol Connect memvalidasi ulang sesi dan mapping username lang
 Gift catalog dimuat saat aplikasi dibuka atau ketika pengguna meminta refresh. Username yang sedang offline tetap dapat memakai metadata gift yang berhasil ditemukan oleh connector, tetapi event realtime hanya masuk saat LIVE.
 
 ## Actions dan efek
+
+### Event Saweria
+
+- Satu stream key Saweria dipakai untuk menerima Donation Alert dan MediaShare.
+- Stream key diambil dari nilai setelah `streamKey=` pada URL overlay Alert atau MediaShare milik streamer.
+- Stream key disimpan per akun di Windows Credential Manager, tidak ditulis ke SQLite, dan tidak ikut saat export konfigurasi.
+- Koneksi Saweria mulai otomatis setelah key disimpan dan pengguna login; kolom yang dikosongkan lalu disimpan akan menonaktifkannya.
+- Event dapat memilih **Saweria Alert**, **Saweria MediaShare**, atau keduanya, kemudian difilter berdasarkan nominal bebas, minimum, tepat, atau rentang.
+- Satu data Saweria hanya memilih satu rule Saweria pemenang agar Action tidak dieksekusi dua kali.
+- Data yang diterima hanya diproses di memori dan dapat dilihat sementara melalui Audit Log.
 
 ### Logika Repeat with gift combos
 
