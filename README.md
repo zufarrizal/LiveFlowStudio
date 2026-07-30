@@ -65,8 +65,9 @@ Untuk menerbitkan versi baru:
 
 1. Naikkan `info.productVersion` di `wails.json` dan versi frontend. Script build akan berhenti jika kedua versi tidak sama.
 2. Tambahkan release notes di `docs/RELEASE_NOTES_<versi>.md` dengan titik diganti underscore.
-3. Jalankan `build-installer.bat`.
-4. Jalankan `powershell -ExecutionPolicy Bypass -File .\scripts\publish-github-release.ps1`.
+3. Perbarui `docs/PUBLIC_RELEASE_README.md` dengan versi dan ringkasan terbaru.
+4. Jalankan `build-installer.bat`.
+5. Jalankan `powershell -ExecutionPolicy Bypass -File .\scripts\publish-github-release.ps1`; script juga menyinkronkan README ke repository release publik.
 
 Release yang sudah dipublikasikan tidak boleh ditimpa. Gunakan nomor versi baru agar checksum dan update pelanggan tetap deterministik.
 

@@ -33,6 +33,14 @@ foreach ($asset in $assets) {
 if (-not (Test-Path -LiteralPath $NotesFile)) {
     throw "Release notes tidak ditemukan: $NotesFile"
 }
+$publicReadmeFile = Join-Path $workspace "docs\PUBLIC_RELEASE_README.md"
+if (-not (Test-Path -LiteralPath $publicReadmeFile)) {
+    throw "Template README publik tidak ditemukan: $publicReadmeFile"
+}
+$publicReadme = Get-Content -Raw -LiteralPath $publicReadmeFile
+if ($publicReadme -notmatch [regex]::Escape("Versi $Version")) {
+    throw "README publik belum diperbarui untuk versi $Version"
+}
 if (-not (Get-Command gh.exe -ErrorAction SilentlyContinue)) {
     throw "GitHub CLI tidak ditemukan. Install dengan: winget install GitHub.cli"
 }
@@ -54,6 +62,18 @@ if ($releaseExists) {
 
 & gh release create $tag @assets --repo $Repository --title "LiveFlow Studio $Version" --notes-file $NotesFile --latest
 if ($LASTEXITCODE -ne 0) { throw "GitHub Release gagal dibuat" }
+
+$readmeResponse = & gh api "repos/$Repository/contents/README.md" | ConvertFrom-Json
+if ($LASTEXITCODE -ne 0 -or [string]::IsNullOrWhiteSpace([string]$readmeResponse.sha)) {
+    throw "README repository publik tidak dapat dibaca"
+}
+$readmeBytes = [System.Text.Encoding]::UTF8.GetBytes($publicReadme)
+$readmeBase64 = [Convert]::ToBase64String($readmeBytes)
+& gh api "repos/$Repository/contents/README.md" --method PUT `
+    --raw-field "message=docs: update public README for $Version" `
+    --raw-field "content=$readmeBase64" `
+    --raw-field "sha=$($readmeResponse.sha)" | Out-Null
+if ($LASTEXITCODE -ne 0) { throw "README repository publik gagal diperbarui" }
 
 Write-Host "[SUCCESS] Release publik tersedia:" -ForegroundColor Green
 Write-Host "https://github.com/$Repository/releases/tag/$tag"
