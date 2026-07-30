@@ -21,6 +21,7 @@ import (
 	"LiveFlowStudio/internal/localsecrets"
 	"LiveFlowStudio/internal/store"
 	"LiveFlowStudio/internal/tiktok"
+	livehttp "github.com/PirateTok/live-go/http"
 	"github.com/gorilla/websocket"
 )
 
@@ -240,7 +241,7 @@ func TestTikTokAuditEmitsOnlyLiveEventsWithoutPersistence(t *testing.T) {
 	}
 }
 
-func TestTikTokIngestContinuesWhileMinecraftActionIsRunning(t *testing.T) {
+func TestTikTokIngestAndMinecraftActionsRunConcurrently(t *testing.T) {
 	auditEvents := make(chan domain.NormalizedEvent, 4)
 	service := newAuthorizedTestService(t, func(topic string, data interface{}) {
 		if topic == "tiktok.audit" {
@@ -294,15 +295,10 @@ func TestTikTokIngestContinuesWhileMinecraftActionIsRunning(t *testing.T) {
 	}
 
 secondReceived:
-	select {
-	case got := <-started:
-		t.Fatalf("same-target Action overtook the running command: %q", got)
-	case <-time.After(30 * time.Millisecond):
+	if got := waitDispatchStart(t, started); got != "second" {
+		t.Fatalf("parallel Action user=%q", got)
 	}
 	close(release)
-	if got := waitDispatchStart(t, started); got != "second" {
-		t.Fatalf("queued Action user=%q", got)
-	}
 }
 
 func TestSupabaseAuthAssignmentLocksSetupUsername(t *testing.T) {
@@ -1211,7 +1207,14 @@ func TestAutoLiveMonitorStopsCheckingAfterConnectorStarts(t *testing.T) {
 	}
 }
 
-func TestAutoLiveMonitorUsesBackoffAndStopsWhenDisabled(t *testing.T) {
+func TestDefaultAutoLiveIntervalsUseLightweightFastProbe(t *testing.T) {
+	intervals := defaultAutoLiveIntervals()
+	if len(intervals) != 1 || intervals[0] != 10*time.Second {
+		t.Fatalf("default intervals=%v want=[10s]", intervals)
+	}
+}
+
+func TestAutoLiveMonitorIgnoresLegacyDisabledSetting(t *testing.T) {
 	var checks atomic.Int32
 	checked := make(chan struct{}, 8)
 	service := newAuthorizedTestService(t, nil, func(options *Options) {
@@ -1228,7 +1231,7 @@ func TestAutoLiveMonitorUsesBackoffAndStopsWhenDisabled(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	settings.AutoConnectTikTokLive = true
+	settings.AutoConnectTikTokLive = false
 	if _, err := service.SaveSetupSettings(context.Background(), settings); err != nil {
 		t.Fatal(err)
 	}
@@ -1239,26 +1242,54 @@ func TestAutoLiveMonitorUsesBackoffAndStopsWhenDisabled(t *testing.T) {
 			t.Fatal("adaptive LIVE monitor did not perform the expected checks")
 		}
 	}
-	settings.AutoConnectTikTokLive = false
+	saved, err := service.SetupSettings(context.Background())
+	if err != nil {
+		t.Fatal(err)
+	}
+	if !saved.AutoConnectTikTokLive {
+		t.Fatal("legacy auto-connect setting was not migrated to always-on monitoring")
+	}
+}
+
+func TestAutoLiveMonitorUsesCircuitBreakerForTikTokBlocking(t *testing.T) {
+	checked := make(chan time.Time, 2)
+	var checks atomic.Int32
+	service := newAuthorizedTestService(t, nil, func(options *Options) {
+		options.LiveOnlineChecker = func(context.Context, string) (bool, error) {
+			checked <- time.Now()
+			if checks.Add(1) == 1 {
+				return false, &livehttp.TikTokBlockedError{
+					StatusCode: http.StatusTooManyRequests,
+					RetryAfter: 60 * time.Millisecond,
+				}
+			}
+			return false, nil
+		}
+		options.AutoLiveAuthorizer = func(context.Context, string) error { return nil }
+		options.AutoLiveIntervals = []time.Duration{time.Millisecond}
+		options.AutoLiveBlockedDelays = []time.Duration{40 * time.Millisecond}
+		options.AutoLiveJitter = func(delay time.Duration) time.Duration { return delay }
+	})
+	settings, err := service.SetupSettings(context.Background())
+	if err != nil {
+		t.Fatal(err)
+	}
 	if _, err := service.SaveSetupSettings(context.Background(), settings); err != nil {
 		t.Fatal(err)
 	}
-	stoppedAt := checks.Load()
-	time.Sleep(40 * time.Millisecond)
-	if got := checks.Load(); got != stoppedAt {
-		t.Fatalf("offline polling continued after auto-connect was disabled: before=%d after=%d", stoppedAt, got)
-	}
-	for len(checked) > 0 {
-		<-checked
-	}
-	settings.AutoConnectTikTokLive = true
-	if _, err := service.SaveSetupSettings(context.Background(), settings); err != nil {
-		t.Fatal(err)
+	var first, second time.Time
+	select {
+	case first = <-checked:
+	case <-time.After(time.Second):
+		t.Fatal("circuit breaker test did not perform the first check")
 	}
 	select {
-	case <-checked:
+	case second = <-checked:
 	case <-time.After(time.Second):
-		t.Fatal("automatic monitoring did not resume after the setting was re-enabled")
+		t.Fatal("circuit breaker test did not resume checking")
+	}
+	if elapsed := second.Sub(first); elapsed < 55*time.Millisecond {
+		t.Fatalf("TikTok blocking did not activate the circuit breaker: %s", elapsed)
 	}
 }
 

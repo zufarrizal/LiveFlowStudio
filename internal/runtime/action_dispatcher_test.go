@@ -3,6 +3,8 @@ package runtime
 import (
 	"context"
 	"errors"
+	"fmt"
+	"reflect"
 	"sync"
 	"testing"
 	"time"
@@ -66,6 +68,54 @@ func TestActionDispatcherKeepsTargetOrderWithoutBlockingOtherTargets(t *testing.
 		defer mu.Unlock()
 		return len(order) == 3
 	})
+}
+
+func TestDefaultActionDispatcherStartsEveryAcceptedActionConcurrently(t *testing.T) {
+	ctx, cancel := context.WithCancel(context.Background())
+	defer cancel()
+	const limit = 16
+	started := make(chan string, limit)
+	release := make(chan struct{})
+	dispatcher := newActionDispatcher(ctx, limit, 0, func(_ context.Context, job domain.ExecutionJob) error {
+		started <- job.ID
+		<-release
+		return nil
+	}, nil, nil, nil)
+
+	for index := 0; index < limit; index++ {
+		if err := dispatcher.Dispatch(ctx, domain.ExecutionJob{ID: fmt.Sprintf("job-%d", index)}); err != nil {
+			t.Fatal(err)
+		}
+	}
+	for index := 0; index < limit; index++ {
+		_ = waitDispatchStart(t, started)
+	}
+
+	close(release)
+	closeCtx, closeCancel := context.WithTimeout(context.Background(), time.Second)
+	defer closeCancel()
+	if err := dispatcher.Close(closeCtx); err != nil {
+		t.Fatal(err)
+	}
+}
+
+func TestActionExecutionTargetsOnlySerializeKeystrokeActions(t *testing.T) {
+	service := &Service{}
+	parallelEffects := []domain.EffectType{
+		domain.EffectAnimation,
+		domain.EffectAudio,
+		domain.EffectMinecraft,
+		domain.EffectGoal,
+	}
+	if targets := service.actionExecutionTargets(domain.ExecutionJob{ID: "parallel", Effects: parallelEffects}); len(targets) != 0 {
+		t.Fatalf("parallel Action targets=%v, want no shared target", targets)
+	}
+	if targets := service.actionExecutionTargets(domain.ExecutionJob{
+		ID:      "keyboard",
+		Effects: []domain.EffectType{domain.EffectAudio, domain.EffectKeystroke, domain.EffectMinecraft},
+	}); !reflect.DeepEqual(targets, []string{"keystroke"}) {
+		t.Fatalf("keystroke Action targets=%v, want one global keystroke target", targets)
+	}
 }
 
 func TestActionDispatcherQueueIsBounded(t *testing.T) {

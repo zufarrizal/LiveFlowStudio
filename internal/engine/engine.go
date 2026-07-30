@@ -759,44 +759,53 @@ func (e *Engine) ExecuteJob(ctx context.Context, job domain.ExecutionJob) error 
 			observer(job, index, effect, status, detail)
 		}
 	}
-	var failures []error
+	var overlayFailure error
+	var localFailure error
+	var workers sync.WaitGroup
 	overlayEffects := domain.OverlayEffects(job.Effects)
 	if len(overlayEffects) > 0 {
-		for index, effect := range job.Effects {
-			if domain.IsOverlayEffect(effect) {
-				report(index, effect, domain.ActionExecutionRunning, "Sending effect to overlay")
-			}
-		}
-		overlayJob := job
-		overlayJob.Effects = overlayEffects
-		var overlayError error
-		if contextual, ok := e.overlay.(ContextOverlay); ok {
-			overlayError = contextual.EnqueueContext(ctx, overlayJob)
-		} else {
-			overlayError = e.overlay.Enqueue(overlayJob)
-		}
-		if err := overlayError; err != nil {
+		workers.Add(1)
+		go func() {
+			defer workers.Done()
 			for index, effect := range job.Effects {
 				if domain.IsOverlayEffect(effect) {
-					report(index, effect, domain.ActionExecutionFailed, apperrors.Describe(err))
+					report(index, effect, domain.ActionExecutionRunning, "Sending effect to overlay")
 				}
 			}
-			failures = append(failures, fmt.Errorf("overlay: %w", err))
-		} else {
+			overlayJob := job
+			overlayJob.Effects = overlayEffects
+			var err error
+			if contextual, ok := e.overlay.(ContextOverlay); ok {
+				err = contextual.EnqueueContext(ctx, overlayJob)
+			} else {
+				err = e.overlay.Enqueue(overlayJob)
+			}
+			if err != nil {
+				for index, effect := range job.Effects {
+					if domain.IsOverlayEffect(effect) {
+						report(index, effect, domain.ActionExecutionFailed, apperrors.Describe(err))
+					}
+				}
+				overlayFailure = fmt.Errorf("overlay: %w", err)
+				return
+			}
 			for index, effect := range job.Effects {
 				if domain.IsOverlayEffect(effect) {
 					report(index, effect, domain.ActionExecutionSuccess, "Effect accepted by overlay")
 				}
 			}
-		}
+		}()
 	}
 	if executor != nil {
-		if err := executor(ctx, job); err != nil {
-			failures = append(failures, err)
-		}
+		workers.Add(1)
+		go func() {
+			defer workers.Done()
+			localFailure = executor(ctx, job)
+		}()
 	}
-	if len(failures) > 0 {
-		return errors.Join(failures...)
+	workers.Wait()
+	if err := errors.Join(overlayFailure, localFailure); err != nil {
+		return err
 	}
 	e.monitor.Add("action", "Action executed", job.Name, "success")
 	return nil

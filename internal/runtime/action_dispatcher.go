@@ -16,7 +16,9 @@ import (
 
 const (
 	defaultActionDispatchLimit = 2048
-	defaultActionConcurrency   = 8
+	// Every accepted Action may start immediately. The bounded dispatch limit
+	// remains the safety valve for pathological event bursts.
+	defaultActionConcurrency = defaultActionDispatchLimit
 )
 
 type actionDispatchMonitor interface {
@@ -342,22 +344,17 @@ func uniqueSortedTargets(targets []string) []string {
 }
 
 func (s *Service) actionExecutionTargets(job domain.ExecutionJob) []string {
-	targets := make([]string, 0, len(job.Effects))
 	for _, effect := range job.Effects {
-		switch {
-		case domain.IsOverlayEffect(effect):
-			targets = append(targets, "overlay:"+strconv.Itoa(job.Screen))
-		case effect == domain.EffectMinecraft:
-			targets = append(targets, "minecraft")
-		case effect == domain.EffectKeystroke && s.queueKeysByScreen.Load():
-			targets = append(targets, "keystroke:"+strconv.Itoa(job.Screen))
-		case effect == domain.EffectGoal:
-			targets = append(targets, "goals")
-		default:
-			targets = append(targets, "local:"+job.ID)
+		if effect == domain.EffectKeystroke {
+			// The keyboard is a single shared device. Keep the lock for the
+			// lifetime of the whole Action so the next keystroke Action cannot
+			// interleave with any remaining effects from this one.
+			return []string{"keystroke"}
 		}
 	}
-	return targets
+	// Minecraft, audio, goals, and overlays intentionally have no shared
+	// dispatcher target. Their Actions may all execute concurrently.
+	return nil
 }
 
 func (s *Service) executeDispatchedAction(ctx context.Context, job domain.ExecutionJob) (executionErr error) {

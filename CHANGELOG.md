@@ -6,6 +6,8 @@ Perubahan penting LiveFlow Studio dicatat di file ini. Repository bersifat priva
 
 ### Added
 
+- Supervisor TikTok LIVE selalu aktif setelah login dengan status Watching, Checking, Backoff, dan Connected.
+- Circuit breaker 5/15/30 menit untuk respons TikTok HTTP 403/429, termasuk dukungan header `Retry-After`.
 - Pemeriksaan update otomatis melalui kanal GitHub Release binary-only, termasuk verifikasi SHA-256 dan konfirmasi pengguna sebelum installer dijalankan.
 - Bounded Action dispatcher dan Live Execution Log untuk 15 job terbaru, termasuk lifecycle job serta hasil setiap efek.
 - Klasifikasi error configuration, temporary, permanent, dan cancelled pada eksekusi Action.
@@ -18,10 +20,13 @@ Perubahan penting LiveFlow Studio dicatat di file ini. Repository bersifat priva
 
 ### Changed
 
+- Deteksi LIVE memakai fast probe JSON sekitar setiap 10 detik dengan jitter, validasi `roomId` dan status LIVE, serta perlambatan progresif saat terjadi error; probing berhenti saat listener WebSocket aktif dan dimulai kembali 15 detik setelah LIVE berakhir.
+- Tombol Connect/Disconnect TikTok diganti menjadi pemeriksaan atau reconnect manual karena watcher berjalan otomatis.
 - Seluruh deskripsi dan microcopy produksi ditulis ulang dengan suara LiveFlow Studio; frasa referensi lama pada Actions, Events, Setup, Overlays, Goals, modal, dan empty state telah dihapus.
 - Ikon Font Awesome pada sidebar diperbesar tanpa mengubah lebar navigasi atau susunan konten.
-- Action target yang sama tetap berurutan, sedangkan target berbeda dapat berjalan paralel tanpa menahan penerimaan event TikTok.
-- Kegagalan satu efek tidak menghentikan efek lain dalam Action yang sama. Hanya pengiriman overlay Cloudflare yang di-retry maksimal tiga kali karena job visual dideduplikasi berdasarkan ID.
+- Seluruh Action non-keystroke dapat dimulai bersamaan tanpa lock Minecraft, audio, Goal, atau screen pada dispatcher. Action yang mengandung keystroke tetap memakai satu antrean global sampai seluruh Action selesai.
+- Efek lokal dan overlay di dalam satu Action dijalankan secara paralel, sehingga audio tidak menunggu respons Minecraft. Kegagalan satu efek tidak menghentikan efek lain dalam Action yang sama.
+- Hanya pengiriman overlay Cloudflare yang di-retry maksimal tiga kali karena job visual dideduplikasi berdasarkan ID.
 - Context sesi diteruskan sampai pengiriman overlay sehingga retry berhenti saat room LIVE berubah.
 - Navigasi Overlays produksi kini hanya menampilkan Overlay Gallery dan Goal Overlays; setiap kategori memiliki daftar item yang langsung menuju widget atau Goal terkait.
 - Tombol Save pada setiap Goal Overlay mengikuti pola Overlay Gallery: posisi, warna, ukuran, dan status nonaktif tetap konsisten serta hanya aktif ketika konfigurasi berubah.

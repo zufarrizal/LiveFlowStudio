@@ -54,6 +54,8 @@ type Options struct {
 	LiveRunner             func(context.Context, string, chan<- domain.NormalizedEvent) error
 	AutoLiveAuthorizer     func(context.Context, string) error
 	AutoLiveIntervals      []time.Duration
+	AutoLiveErrorDelays    []time.Duration
+	AutoLiveBlockedDelays  []time.Duration
 	AutoLiveRestartDelay   time.Duration
 	AutoLiveJitter         func(time.Duration) time.Duration
 }
@@ -94,6 +96,8 @@ type Service struct {
 	liveRunner         func(context.Context, string, chan<- domain.NormalizedEvent) error
 	autoLiveAuthorizer func(context.Context, string) error
 	autoLiveIntervals  []time.Duration
+	autoLiveErrors     []time.Duration
+	autoLiveBlocked    []time.Duration
 	autoLiveRestart    time.Duration
 	autoLiveJitter     func(time.Duration) time.Duration
 	saweriaMu          sync.Mutex
@@ -107,8 +111,7 @@ type Service struct {
 	integrationSecrets localsecrets.IntegrationCredentials
 	credentialOwner    string
 	keystrokeExecutor  func(context.Context, string, time.Duration, int) error
-	queueKeysByScreen  atomic.Bool
-	keystrokeQueues    [8]sync.Mutex
+	keystrokeExecution sync.Mutex
 	keystrokeSafetyMu  sync.Mutex
 	keystrokesStopped  bool
 	keystrokeSequence  uint64
@@ -195,11 +198,19 @@ func NewWithOptions(parent context.Context, emit EmitFunc, options Options) (*Se
 	}
 	s.autoLiveIntervals = append([]time.Duration(nil), options.AutoLiveIntervals...)
 	if len(s.autoLiveIntervals) == 0 {
-		s.autoLiveIntervals = []time.Duration{time.Minute, 90 * time.Second, 2 * time.Minute, 3 * time.Minute, 5 * time.Minute}
+		s.autoLiveIntervals = defaultAutoLiveIntervals()
+	}
+	s.autoLiveErrors = append([]time.Duration(nil), options.AutoLiveErrorDelays...)
+	if len(s.autoLiveErrors) == 0 {
+		s.autoLiveErrors = []time.Duration{30 * time.Second, time.Minute, 2 * time.Minute, 5 * time.Minute}
+	}
+	s.autoLiveBlocked = append([]time.Duration(nil), options.AutoLiveBlockedDelays...)
+	if len(s.autoLiveBlocked) == 0 {
+		s.autoLiveBlocked = []time.Duration{5 * time.Minute, 15 * time.Minute, 30 * time.Minute}
 	}
 	s.autoLiveRestart = options.AutoLiveRestartDelay
 	if s.autoLiveRestart <= 0 {
-		s.autoLiveRestart = time.Minute
+		s.autoLiveRestart = 15 * time.Second
 	}
 	s.autoLiveJitter = options.AutoLiveJitter
 	if s.autoLiveJitter == nil {
@@ -241,7 +252,6 @@ func NewWithOptions(parent context.Context, emit EmitFunc, options Options) (*Se
 		}
 	}
 	s.setupUsername = accesscontrol.NormalizeTikTokUsername(setup.TikTokUsername)
-	s.queueKeysByScreen.Store(setup.QueueKeystrokesByScreen)
 	overlayAddress := options.OverlayAddress
 	if overlayAddress == "" {
 		overlayAddress = "127.0.0.1:18080"
@@ -636,7 +646,8 @@ func (s *Service) ConnectLive(username string) error {
 	s.stopAutoLiveMonitoring(false)
 	s.setAutoLivePaused(false)
 	s.disconnectLiveConnector()
-	return s.startLiveConnector(username)
+	s.startAutoLiveMonitoring(0)
+	return nil
 }
 
 func (s *Service) DisconnectLive() {
@@ -2411,6 +2422,9 @@ func migrateIntegrationCredentials(ctx context.Context, repo *store.Store, vault
 }
 
 func (s *Service) saveSetupSettings(ctx context.Context, settings domain.SetupSettings) (domain.SetupSettings, error) {
+	// LIVE monitoring is an authenticated runtime invariant. Keep the legacy
+	// field enabled for configuration archive compatibility.
+	settings.AutoConnectTikTokLive = true
 	if err := settings.Validate(); err != nil {
 		return settings, err
 	}
@@ -2430,7 +2444,6 @@ func (s *Service) saveSetupSettings(ctx context.Context, settings domain.SetupSe
 	if err != nil {
 		return settings, err
 	}
-	s.queueKeysByScreen.Store(saved.QueueKeystrokesByScreen)
 	applyIntegrationCredentials(&saved, credentials)
 	return saved, nil
 }
@@ -2467,11 +2480,6 @@ func (s *Service) switchIntegrationCredentialOwner(ownerID string, adoptLocal bo
 }
 
 func (s *Service) reloadAccountScopedRuntime(ctx context.Context) error {
-	settings, err := s.store.SetupSettings(ctx)
-	if err != nil {
-		return err
-	}
-	s.queueKeysByScreen.Store(settings.QueueKeystrokesByScreen)
 	if err := s.refreshEngine(ctx); err != nil {
 		return err
 	}
@@ -2529,6 +2537,7 @@ func (s *Service) SetupSettings(ctx context.Context) (domain.SetupSettings, erro
 	secrets := s.integrationSecrets
 	s.credentialMu.RUnlock()
 	applyIntegrationCredentials(&settings, secrets)
+	settings.AutoConnectTikTokLive = true
 	return settings, nil
 }
 
@@ -2707,11 +2716,7 @@ func (s *Service) SaveSetupSettings(ctx context.Context, settings domain.SetupSe
 			s.publish("overlay.status", screen)
 		}
 		s.requestGoalBroadcast()
-		if saved.AutoConnectTikTokLive {
-			s.resumeAutoLiveMonitoring(0)
-		} else {
-			s.stopAutoLiveMonitoring(false)
-		}
+		s.resumeAutoLiveMonitoring(0)
 		s.configureSaweria(saved.SaweriaStreamKey)
 	}
 	return saved, err
@@ -2786,38 +2791,44 @@ func (s *Service) TestMinecraftConnection(ctx context.Context, address string, p
 }
 
 func (s *Service) executeEffects(ctx context.Context, job domain.ExecutionJob) error {
-	var failures []error
+	failures := make([]error, len(job.Effects))
+	var workers sync.WaitGroup
 	for index, effect := range job.Effects {
 		if domain.IsOverlayEffect(effect) {
 			continue
 		}
 		if err := ctx.Err(); err != nil {
 			s.publishActionEffect(job, index, effect, domain.ActionExecutionCancelled, "Execution was cancelled")
-			failures = append(failures, err)
-			break
+			failures[index] = err
+			continue
 		}
 		if !isSupportedLocalEffect(effect) {
 			err := apperrors.Wrap(apperrors.Configuration, "Action effect", fmt.Errorf("effect %q is not available in this release", effect))
 			s.publishActionEffect(job, index, effect, domain.ActionExecutionFailed, err.Error())
-			failures = append(failures, err)
+			failures[index] = err
 			continue
 		}
 
 		s.publishActionEffect(job, index, effect, domain.ActionExecutionRunning, "Effect is running")
-		effectJob := job
-		effectJob.Effects = []domain.EffectType{effect}
-		err := s.executeSingleEffect(ctx, effectJob)
-		if err != nil {
-			status := domain.ActionExecutionFailed
-			if errors.Is(err, context.Canceled) {
-				status = domain.ActionExecutionCancelled
+		workers.Add(1)
+		go func(index int, effect domain.EffectType) {
+			defer workers.Done()
+			effectJob := job
+			effectJob.Effects = []domain.EffectType{effect}
+			err := s.executeSingleEffect(ctx, effectJob)
+			if err != nil {
+				status := domain.ActionExecutionFailed
+				if errors.Is(err, context.Canceled) {
+					status = domain.ActionExecutionCancelled
+				}
+				s.publishActionEffect(job, index, effect, status, apperrors.Describe(err))
+				failures[index] = fmt.Errorf("%s: %w", actionEffectLabel(effect), err)
+				return
 			}
-			s.publishActionEffect(job, index, effect, status, apperrors.Describe(err))
-			failures = append(failures, fmt.Errorf("%s: %w", actionEffectLabel(effect), err))
-			continue
-		}
-		s.publishActionEffect(job, index, effect, domain.ActionExecutionSuccess, actionEffectSuccessDetail(effect))
+			s.publishActionEffect(job, index, effect, domain.ActionExecutionSuccess, actionEffectSuccessDetail(effect))
+		}(index, effect)
 	}
+	workers.Wait()
 	return errors.Join(failures...)
 }
 
@@ -2917,10 +2928,6 @@ func (s *Service) executeSingleEffect(ctx context.Context, job domain.ExecutionJ
 			if pressCountErr != nil {
 				return apperrors.Wrap(apperrors.Configuration, "keystroke repeat count", pressCountErr)
 			}
-			setupSettings, settingsErr := s.store.SetupSettings(ctx)
-			if settingsErr != nil {
-				return fmt.Errorf("load keystroke settings: %w", settingsErr)
-			}
 			expectedProcess := settingText(job.Settings, "keystrokeProcess")
 			execute := func() error {
 				actualProcess, matches, processErr := integrations.ForegroundProcessMatches(expectedProcess)
@@ -2932,18 +2939,10 @@ func (s *Service) executeSingleEffect(ctx context.Context, job domain.ExecutionJ
 				}
 				return s.runKeystroke(ctx, normalized, holdDuration, pressCount)
 			}
-			if setupSettings.QueueKeystrokesByScreen {
-				screenIndex := job.Screen - 1
-				if screenIndex < 0 || screenIndex >= len(s.keystrokeQueues) {
-					screenIndex = 0
-				}
-				s.keystrokeQueues[screenIndex].Lock()
-				executeErr := execute()
-				s.keystrokeQueues[screenIndex].Unlock()
-				if executeErr != nil {
-					return fmt.Errorf("simulate keystroke %s: %w", normalized, executeErr)
-				}
-			} else if executeErr := execute(); executeErr != nil {
+			s.keystrokeExecution.Lock()
+			executeErr := execute()
+			s.keystrokeExecution.Unlock()
+			if executeErr != nil {
 				return fmt.Errorf("simulate keystroke %s: %w", normalized, executeErr)
 			}
 			s.monitor.Add("integration", "Keystroke simulated", fmt.Sprintf("%s · %d ms · %d press(es) · %s", normalized, holdMilliseconds, pressCount, job.Name), "success")
@@ -3121,7 +3120,6 @@ func (s *Service) ImportSettings(ctx context.Context, path string) (domain.Impor
 	if err := s.store.ImportConfig(ctx, archive, runtimeCapabilities()); err != nil {
 		return result, err
 	}
-	s.queueKeysByScreen.Store(archive.Setup.QueueKeystrokesByScreen)
 	if err := s.refreshEngine(ctx); err != nil {
 		return result, err
 	}

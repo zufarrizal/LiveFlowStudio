@@ -30,7 +30,7 @@ import type {ActionEffectExecutionItem, ActionExecutionItem, ActionExecutionStat
 import {usesOverlayScreen} from './types';
 import {productionUI} from './productionFeatures';
 import {
-  CheckForUpdates, ConnectLive, CreateActionPreset, DeleteAction, DeleteActionPreset, DeleteEventRule, DisconnectLive, DownloadLatestUpdate, GetAuthState, GetBackendStatus, GetKeystrokeSafetyStatus, GetSetupSettings,
+  CheckForUpdates, ConnectLive, CreateActionPreset, DeleteAction, DeleteActionPreset, DeleteEventRule, DownloadLatestUpdate, GetAuthState, GetBackendStatus, GetKeystrokeSafetyStatus, GetSetupSettings,
   ExecuteAction, GetTikTokProfile, InstallDownloadedUpdate, ListActionPresets, ListActions, ListEventRules, ListOverlayScreens, Login, Logout, RenameActionPreset, SaveAction, SaveEventRule,
   SelectActionPreset, SetActionsEnabled, SetKeystrokesStopped, SetOverlayQueueLimit, SimulateEvent,
 } from '../wailsjs/go/main/App';
@@ -93,6 +93,7 @@ const auditTriggerIcons: Partial<Record<TikTokAuditEvent['trigger'], IconDefinit
 
 const queueLimitsByScreen = (screens: OverlayScreen[]) => Object.fromEntries(screens.map((screen) => [screen.id, screen.queueLimit])) as Record<number, number>;
 type ShellProfile = {username: string; nickname: string; avatarUrl: string};
+type LiveSupervisorStatus = {state: string; detail: string};
 
 const auditEventDetail = (event: TikTokAuditEvent): string => {
   switch (event.trigger) {
@@ -871,6 +872,7 @@ function App() {
   const [overlayLocation, setOverlayLocation] = useState('Overlay Gallery');
   const [live, setLive] = useState(false);
   const [connecting, setConnecting] = useState(false);
+  const [liveSupervisor, setLiveSupervisor] = useState<LiveSupervisorStatus>({state: 'monitoring', detail: 'Watching for the assigned account to go LIVE'});
   const {toasts, notify, dismiss: dismissToast} = useToasts();
   const [profile, setProfile] = useState<ShellProfile>({username: '', nickname: '', avatarUrl: ''});
   const [auditEvents, setAuditEvents] = useState<TikTokAuditEvent[]>([]);
@@ -974,12 +976,17 @@ function App() {
     void Promise.all([GetSetupSettings(), GetBackendStatus()]).then(([settings, status]) => {
       if (cancelled) return;
       setLive(status.live);
+      setLiveSupervisor(status.live
+        ? {state: 'connected', detail: `Connected to @${settings.tiktokUsername}`}
+        : {state: 'monitoring', detail: `Watching @${settings.tiktokUsername} for the next LIVE room`});
       void refreshProfile(settings.tiktokUsername);
     }).catch((error) => console.error('Shared application layout could not be initialised', error));
     const cancelSetup = EventsOn('setup.updated', (settings: SetupSettings) => void refreshProfile(settings.tiktokUsername));
-    const cancelLive = EventsOn('live.status', (status: {state?: string}) => {
-      if (status.state === 'connected') setLive(true);
-      if (status.state === 'ended' || status.state === 'disconnected' || status.state === 'error') setLive(false);
+    const cancelLive = EventsOn('live.status', (status: {state?: string; detail?: string}) => {
+      const state = status.state || 'monitoring';
+      if (state === 'connected') setLive(true);
+      if (state === 'ended' || state === 'disconnected' || state === 'error' || state === 'monitoring' || state === 'checking' || state === 'backoff') setLive(false);
+      setLiveSupervisor({state, detail: status.detail || 'Watching for the assigned account to go LIVE'});
     });
     const timer = window.setInterval(() => {
       void GetBackendStatus().then((status) => setLive(status.live)).catch(() => undefined);
@@ -1021,33 +1028,21 @@ function App() {
     return () => { cancelAudit(); cancelExecution(); cancelEffectExecution(); };
   }, [desktopRuntime]);
 
-  const toggleLive = useCallback(async () => {
+  const restartLiveSupervisor = useCallback(async () => {
     if (connecting) return;
     if (!profile.username) throw new Error('Save your TikTok username on Setup first.');
     setConnecting(true);
+    setLiveSupervisor({state: 'checking', detail: `Checking @${profile.username} now`});
     try {
-      if (live) {
-        await DisconnectLive();
-        setLive(false);
-        notify('TikTok LIVE disconnected', `Disconnected from @${profile.username}.`);
-        return;
-      }
       await ConnectLive(profile.username);
-      let status = await GetBackendStatus();
-      for (let attempt = 0; attempt < 40 && !status.live; attempt += 1) {
-        await new Promise((resolve) => window.setTimeout(resolve, 250));
-        status = await GetBackendStatus();
-      }
-      if (!status.live) throw new Error(`TikTok did not confirm the LIVE connection for @${profile.username}.`);
-      setLive(true);
-      notify('TikTok LIVE connected', `Connected to @${profile.username}.`);
+      notify('LIVE watcher restarted', `LiveFlow is checking @${profile.username} now and will connect automatically when LIVE starts.`);
     } catch (error) {
-      notify('TikTok connection failed', error instanceof Error ? error.message : String(error));
+      notify('LIVE watcher failed', error instanceof Error ? error.message : String(error));
       throw error;
     } finally {
       setConnecting(false);
     }
-  }, [connecting, live, notify, profile.username]);
+  }, [connecting, notify, profile.username]);
 
   const downloadUpdate = useCallback(async () => {
     setUpdateBusy('download');
@@ -1109,9 +1104,9 @@ function App() {
 
   const location = module === 'Actions' ? 'Actions & Events' : module === 'Overlays' ? overlayLocation : module;
   const page = module === 'Start'
-    ? <StartPage auditEvents={auditEvents} authorized={authState.authorized} avatarUrl={profile.avatarUrl} connecting={connecting} executionItems={executionItems} live={live} nickname={profile.nickname} onLiveToggle={() => void toggleLive().catch((error) => console.error('TikTok connection failed', error))} username={profile.username}/>
+    ? <StartPage auditEvents={auditEvents} authorized={authState.authorized} avatarUrl={profile.avatarUrl} connecting={connecting} executionItems={executionItems} live={live} liveSupervisor={liveSupervisor} nickname={profile.nickname} onLiveReconnect={() => void restartLiveSupervisor().catch((error) => console.error('TikTok LIVE watcher restart failed', error))} username={profile.username}/>
     : module === 'Setup'
-    ? <SetupPage accountEmail={authState.email} assignedUsername={authState.tiktokUsername} connecting={connecting} live={live} notify={notify} onLiveToggle={toggleLive} onLogout={logout} onSettingsSaved={(settings) => void refreshProfile(settings.tiktokUsername)}/>
+    ? <SetupPage accountEmail={authState.email} assignedUsername={authState.tiktokUsername} connecting={connecting} live={live} liveSupervisor={liveSupervisor} notify={notify} onLiveReconnect={restartLiveSupervisor} onLogout={logout} onSettingsSaved={(settings) => void refreshProfile(settings.tiktokUsername)}/>
     : module === 'Actions'
       ? <ActionsEventsPage auditEvents={auditEvents} executionItems={executionItems} notify={notify} tiktokCatalog={tiktokCatalog}/>
       : module === 'Overlays'
@@ -1123,7 +1118,7 @@ function App() {
   if (authLoading || !authState.authorized) return <LoginPage loading={authLoading} onLogin={login} onLogout={logout} state={authState}/>;
 
   return <>
-    <AppShell activeModule={module} avatarUrl={profile.avatarUrl} connecting={connecting} expiresAt={authState.expiresAt} live={live} location={location} nickname={profile.nickname} onLiveToggle={() => void toggleLive().catch((error) => console.error('TikTok connection failed', error))} onLogout={() => void logout()} onNavigate={setModule} username={profile.username}>{page}</AppShell>
+    <AppShell activeModule={module} avatarUrl={profile.avatarUrl} connecting={connecting} expiresAt={authState.expiresAt} live={live} liveSupervisor={liveSupervisor} location={location} nickname={profile.nickname} onLiveReconnect={() => void restartLiveSupervisor().catch((error) => console.error('TikTok LIVE watcher restart failed', error))} onLogout={() => void logout()} onNavigate={setModule} username={profile.username}>{page}</AppShell>
     <ToastStack items={toasts} onDismiss={dismissToast}/>
     {updateInfo?.available && <UpdateModal busy={updateBusy} error={updateError} info={updateInfo} onClose={() => setUpdateInfo(null)} onDownload={() => void downloadUpdate()} onInstall={() => void installUpdate()}/>}
   </>;

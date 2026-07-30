@@ -206,7 +206,7 @@ func requireCurrentLiveAssignment(requestedUsername string, state domain.AuthSta
 		return "", errors.New("this account is no longer enabled by Admin")
 	}
 	if requestedUsername != assignedUsername {
-		return "", fmt.Errorf("Admin changed your TikTok username assignment to @%s; the app has been updated, press Connect again", assignedUsername)
+		return "", fmt.Errorf("Admin changed your TikTok username assignment to @%s; the app has been updated and the LIVE watcher will restart automatically", assignedUsername)
 	}
 	return assignedUsername, nil
 }

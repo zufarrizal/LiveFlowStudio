@@ -2,7 +2,16 @@ package runtime
 
 import (
 	"context"
+	"net"
+	"net/http"
+	"net/http/httptest"
+	"net/url"
+	"os"
+	"path/filepath"
+	"strconv"
+	"sync"
 	"testing"
+	"time"
 
 	"LiveFlowStudio/internal/domain"
 )
@@ -34,19 +43,117 @@ func TestExecuteEffectsReportsEachResultAndContinuesAfterFailure(t *testing.T) {
 		t.Fatal("missing audio should make the job fail")
 	}
 
-	want := []struct {
-		effect domain.EffectType
-		status domain.ActionExecutionStatus
-	}{
-		{domain.EffectAudio, domain.ActionExecutionRunning},
-		{domain.EffectAudio, domain.ActionExecutionFailed},
-		{domain.EffectGoal, domain.ActionExecutionRunning},
-		{domain.EffectGoal, domain.ActionExecutionSuccess},
-	}
-	for index, expected := range want {
+	statuses := make(map[domain.EffectType][]domain.ActionExecutionStatus)
+	for index := 0; index < 4; index++ {
 		item := <-updates
-		if item.JobID != job.ID || item.EffectIndex != index/2 || item.Effect != expected.effect || item.Status != expected.status {
-			t.Fatalf("update %d=%+v, want effect=%q status=%q", index, item, expected.effect, expected.status)
+		if item.JobID != job.ID {
+			t.Fatalf("update %d has job ID %q, want %q", index, item.JobID, job.ID)
+		}
+		statuses[item.Effect] = append(statuses[item.Effect], item.Status)
+	}
+	assertEffectStatuses(t, statuses[domain.EffectAudio], domain.ActionExecutionRunning, domain.ActionExecutionFailed)
+	assertEffectStatuses(t, statuses[domain.EffectGoal], domain.ActionExecutionRunning, domain.ActionExecutionSuccess)
+}
+
+func TestExecuteEffectsStartsAudioWithoutWaitingForMinecraft(t *testing.T) {
+	minecraftStarted := make(chan struct{}, 1)
+	releaseMinecraft := make(chan struct{})
+	var releaseOnce sync.Once
+	release := func() { releaseOnce.Do(func() { close(releaseMinecraft) }) }
+	t.Cleanup(release)
+
+	minecraftServer := httptest.NewServer(http.HandlerFunc(func(writer http.ResponseWriter, request *http.Request) {
+		if request.URL.Path != "/v1/server/exec" {
+			http.NotFound(writer, request)
+			return
+		}
+		minecraftStarted <- struct{}{}
+		<-releaseMinecraft
+		_, _ = writer.Write([]byte("ok"))
+	}))
+	defer minecraftServer.Close()
+	parsed, err := url.Parse(minecraftServer.URL)
+	if err != nil {
+		t.Fatal(err)
+	}
+	host, portText, err := net.SplitHostPort(parsed.Host)
+	if err != nil {
+		t.Fatal(err)
+	}
+	port, err := strconv.Atoi(portText)
+	if err != nil {
+		t.Fatal(err)
+	}
+
+	audioStarted := make(chan struct{}, 1)
+	service := newAuthorizedTestService(t, func(topic string, _ interface{}) {
+		if topic == "local.audio.play" {
+			audioStarted <- struct{}{}
+		}
+	}, nil)
+	settings := domain.DefaultSetupSettings()
+	settings.MinecraftAddress = host
+	settings.MinecraftPort = port
+	settings.MinecraftKey = "test-key"
+	if _, err := service.SaveSetupSettings(context.Background(), settings); err != nil {
+		t.Fatal(err)
+	}
+	if err := os.MkdirAll(service.audioDirectory, 0o700); err != nil {
+		t.Fatal(err)
+	}
+	if err := os.WriteFile(filepath.Join(service.audioDirectory, "parallel.mp3"), []byte("ID3-parallel-audio"), 0o600); err != nil {
+		t.Fatal(err)
+	}
+
+	result := make(chan error, 1)
+	go func() {
+		result <- service.executeEffects(context.Background(), domain.ExecutionJob{
+			ID:      "parallel-effects",
+			Name:    "Parallel sound and command",
+			Effects: []domain.EffectType{domain.EffectMinecraft, domain.EffectAudio},
+			Volume:  100,
+			Settings: map[string]interface{}{
+				"minecraft":  "say parallel",
+				"audioAsset": "parallel.mp3",
+			},
+		})
+	}()
+
+	select {
+	case <-minecraftStarted:
+	case <-time.After(time.Second):
+		t.Fatal("Minecraft effect did not start")
+	}
+	select {
+	case <-audioStarted:
+	case <-time.After(time.Second):
+		t.Fatal("audio waited for the blocked Minecraft effect")
+	}
+	select {
+	case err := <-result:
+		t.Fatalf("Action finished before Minecraft was released: %v", err)
+	default:
+	}
+
+	release()
+	select {
+	case err := <-result:
+		if err != nil {
+			t.Fatal(err)
+		}
+	case <-time.After(time.Second):
+		t.Fatal("parallel Action did not finish after Minecraft was released")
+	}
+}
+
+func assertEffectStatuses(t *testing.T, got []domain.ActionExecutionStatus, want ...domain.ActionExecutionStatus) {
+	t.Helper()
+	if len(got) != len(want) {
+		t.Fatalf("effect statuses=%v, want %v", got, want)
+	}
+	for index := range want {
+		if got[index] != want[index] {
+			t.Fatalf("effect statuses=%v, want %v", got, want)
 		}
 	}
 }

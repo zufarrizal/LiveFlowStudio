@@ -1,7 +1,7 @@
 import {useCallback, useEffect, useMemo, useState} from 'react';
 import {FontAwesomeIcon} from '@fortawesome/react-fontawesome';
 import {
-  faBolt, faCheckCircle, faCircle, faDatabase, faGift, faLayerGroup, faLink,
+  faBolt, faCheckCircle, faCircle, faDatabase, faGift, faLayerGroup, faRotate,
   faMessage, faMoneyBillWave, faPhotoFilm, faPlay, faSatelliteDish, faUserPlus,
 } from '@fortawesome/free-solid-svg-icons';
 import {GetBackendStatus, ListActionPresets, ListActions, ListEventRules, ListOverlayScreens} from '../../wailsjs/go/main/App';
@@ -28,7 +28,8 @@ type StartPageProps = {
   authorized: boolean;
   auditEvents: TikTokAuditEvent[];
   executionItems: ActionExecutionItem[];
-  onLiveToggle: () => void;
+  liveSupervisor: {state: string; detail: string};
+  onLiveReconnect: () => void;
 };
 
 const emptySnapshot: StartSnapshot = {
@@ -69,7 +70,7 @@ const formatTime = (value: string) => {
   return Number.isNaN(date.getTime()) ? '--:--' : date.toLocaleTimeString('id-ID', {hour: '2-digit', minute: '2-digit', hour12: false});
 };
 
-export function StartPage({live, connecting, username, nickname, avatarUrl, authorized, auditEvents, executionItems, onLiveToggle}: StartPageProps) {
+export function StartPage({live, connecting, username, nickname, avatarUrl, authorized, auditEvents, executionItems, liveSupervisor, onLiveReconnect}: StartPageProps) {
   const [snapshot, setSnapshot] = useState<StartSnapshot>(emptySnapshot);
   const [loading, setLoading] = useState(true);
 
@@ -120,6 +121,20 @@ export function StartPage({live, connecting, username, nickname, avatarUrl, auth
     {label: 'Visual output', detail: `${snapshot.overlayReady} of ${snapshot.overlayTotal} screens can receive jobs`, complete: snapshot.overlayReady > 0},
   ];
   const readyCount = readiness.filter((item) => item.complete).length;
+  const watcherLabel = live
+    ? 'Room link active'
+    : liveSupervisor.state === 'backoff'
+      ? 'Watcher cooling down'
+      : liveSupervisor.state === 'checking'
+        ? 'Checking LIVE status'
+        : 'LIVE watcher active';
+  const watcherStatus = live
+    ? 'Connected'
+    : liveSupervisor.state === 'backoff'
+      ? 'Backoff'
+      : liveSupervisor.state === 'checking'
+        ? 'Checking'
+        : 'Watching';
 
   return (
     <div className="start-page">
@@ -133,20 +148,20 @@ export function StartPage({live, connecting, username, nickname, avatarUrl, auth
       <section className="start-hero modern-reveal">
         <div className="start-identity">
           <span className="start-avatar">{avatarUrl ? <img alt="TikTok profile" src={avatarUrl}/> : initials}</span>
-          <div><small>TIKTOK ACCOUNT</small><h2>{nickname || (username ? `@${username}` : 'No account assigned')}</h2><p>{username ? `@${username}` : 'Admin assignment is required'}</p><span className={`start-live-state${live ? ' online' : ''}`}><FontAwesomeIcon icon={faCircle}/>{live ? 'Room link active' : 'No LIVE room connected'}</span></div>
+          <div><small>TIKTOK ACCOUNT</small><h2>{nickname || (username ? `@${username}` : 'No account assigned')}</h2><p>{username ? `@${username}` : 'Admin assignment is required'}</p><span className={`start-live-state${live ? ' online' : ''}`}><FontAwesomeIcon icon={faCircle}/>{watcherLabel}</span></div>
         </div>
         <div className="start-hero-copy">
           <span><FontAwesomeIcon icon={faSatelliteDish}/></span>
-          <div><h3>{live ? 'LiveFlow is linked to the room' : 'Standing by for the next room'}</h3><p>{live ? 'Incoming activity now flows through the selected preset and its active rules.' : 'Connect on demand, or let room monitoring attach when the assigned account goes LIVE.'}</p></div>
+          <div><h3>{live ? 'LiveFlow is linked to the room' : 'Watching for the next room'}</h3><p>{live ? 'Incoming activity now flows through the selected preset and its active rules.' : 'The watcher starts after login and attaches automatically as soon as the assigned account goes LIVE.'}</p></div>
         </div>
-        <button className={`start-connect-button${live ? ' connected' : ''}`} disabled={connecting || !username} onClick={onLiveToggle} type="button"><FontAwesomeIcon icon={live ? faCircle : faLink}/>{connecting ? 'Connecting...' : live ? 'Disconnect LIVE' : 'Connect LIVE'}</button>
+        <button className={`start-connect-button${live ? ' connected' : ''}`} disabled={connecting || !username} onClick={onLiveReconnect} title={liveSupervisor.detail} type="button"><FontAwesomeIcon icon={faRotate}/>{connecting ? 'Restarting...' : live ? 'Reconnect LIVE listener' : 'Check LIVE now'}</button>
       </section>
 
       <section className="start-status-grid modern-reveal delay-one">
         <article><span className="start-status-icon good"><FontAwesomeIcon icon={faDatabase}/></span><div><small>LOCAL DATABASE</small><strong>{loading ? 'Checking...' : snapshot.ready ? 'Ready' : 'Unavailable'}</strong><p>{snapshot.ready ? 'Workspace data is available' : 'Local service did not respond'}</p></div></article>
         <article><span className={`start-status-icon${snapshot.actionsEnabled ? ' good' : ''}`}><FontAwesomeIcon icon={faBolt}/></span><div><small>ACTION ENGINE</small><strong>{snapshot.actionCount} active</strong><p>{snapshot.presetName}</p></div></article>
         <article><span className="start-status-icon overlay"><FontAwesomeIcon icon={faLayerGroup}/></span><div><small>OVERLAY SCREENS</small><strong>{snapshot.overlayReady} ready</strong><p>{snapshot.overlayTotal} visual lanes available</p></div></article>
-        <article><span className={`start-status-icon${live ? ' good' : ''}`}><FontAwesomeIcon icon={faSatelliteDish}/></span><div><small>LIVE SESSION</small><strong>{live ? 'Connected' : 'Offline'}</strong><p>{username ? `@${username}` : 'TikTok username not set'}</p></div></article>
+        <article><span className={`start-status-icon${live ? ' good' : ''}`}><FontAwesomeIcon icon={faSatelliteDish}/></span><div><small>LIVE SESSION</small><strong>{watcherStatus}</strong><p>{username ? liveSupervisor.detail || `Watching @${username}` : 'TikTok username not set'}</p></div></article>
       </section>
 
       <section className="start-columns modern-reveal delay-two">

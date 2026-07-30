@@ -8,9 +8,14 @@ import (
 
 	"LiveFlowStudio/internal/accesscontrol"
 	"LiveFlowStudio/internal/tiktok"
+	livehttp "github.com/PirateTok/live-go/http"
 )
 
 var liveReconnectDelays = []time.Duration{2 * time.Second, 5 * time.Second, 15 * time.Second}
+
+func defaultAutoLiveIntervals() []time.Duration {
+	return []time.Duration{10 * time.Second}
+}
 
 func jitterAutoLiveDelay(base time.Duration) time.Duration {
 	if base <= 0 {
@@ -73,9 +78,6 @@ func (s *Service) startAutoLiveMonitoring(initialDelay time.Duration) {
 	settings, err := s.store.SetupSettings(s.ctx)
 	if err != nil {
 		s.monitor.Add("live", "Auto LIVE monitor unavailable", err.Error(), "warning")
-		return
-	}
-	if !settings.AutoConnectTikTokLive {
 		return
 	}
 	username := accesscontrol.NormalizeTikTokUsername(settings.TikTokUsername)
@@ -142,8 +144,11 @@ func (s *Service) runAutoLiveMonitor(ctx context.Context, done chan struct{}, us
 		return
 	}
 
-	attempt := 0
+	offlineAttempt := 0
+	errorAttempt := 0
+	blockedAttempt := 0
 	for ctx.Err() == nil {
+		s.publish("live.status", tiktok.Lifecycle{State: "checking", Detail: fmt.Sprintf("Checking whether @%s is LIVE", username)})
 		online, err := s.liveOnlineChecker(ctx, username)
 		if ctx.Err() != nil {
 			return
@@ -160,13 +165,35 @@ func (s *Service) runAutoLiveMonitor(ctx context.Context, done chan struct{}, us
 			}
 		}
 
-		baseDelay := s.autoLiveIntervals[min(attempt, len(s.autoLiveIntervals)-1)]
-		attempt++
+		baseDelay := s.autoLiveIntervals[min(offlineAttempt, len(s.autoLiveIntervals)-1)]
+		state := "monitoring"
+		detail := fmt.Sprintf("@%s is offline; checking again in %%s", username)
+		var blocked *livehttp.TikTokBlockedError
+		if errors.As(err, &blocked) && (blocked.StatusCode == 403 || blocked.StatusCode == 429) {
+			baseDelay = s.autoLiveBlocked[min(blockedAttempt, len(s.autoLiveBlocked)-1)]
+			if blocked.RetryAfter > baseDelay {
+				baseDelay = blocked.RetryAfter
+			}
+			blockedAttempt++
+			errorAttempt = 0
+			state = "backoff"
+			detail = fmt.Sprintf("TikTok returned HTTP %d; pausing checks for %%s", blocked.StatusCode)
+		} else if err != nil {
+			baseDelay = s.autoLiveErrors[min(errorAttempt, len(s.autoLiveErrors)-1)]
+			errorAttempt++
+			blockedAttempt = 0
+			state = "backoff"
+			detail = "LIVE check failed; slowing down for %s"
+		} else {
+			blockedAttempt = 0
+			errorAttempt = 0
+			offlineAttempt++
+		}
 		delay := s.autoLiveJitter(baseDelay)
 		if err != nil {
 			s.monitor.Add("live", "Auto LIVE check delayed", err.Error(), "warning")
 		}
-		s.publish("live.status", tiktok.Lifecycle{State: "monitoring", Detail: fmt.Sprintf("@%s is offline; checking again in %s", username, delay.Round(time.Second))})
+		s.publish("live.status", tiktok.Lifecycle{State: state, Detail: fmt.Sprintf(detail, delay.Round(time.Second))})
 		if !waitForContext(ctx, delay) {
 			return
 		}
@@ -234,6 +261,10 @@ func (s *Service) runLiveConnector(ctx context.Context, done chan struct{}, user
 	}
 	s.timers.SetLive(false)
 	if ctx.Err() == nil {
+		s.publish("live.status", tiktok.Lifecycle{
+			State:  "monitoring",
+			Detail: fmt.Sprintf("LIVE listener stopped; checking again in %s", s.autoLiveRestart.Round(time.Second)),
+		})
 		s.scheduleAutoLiveMonitoring(s.autoLiveRestart)
 	}
 }

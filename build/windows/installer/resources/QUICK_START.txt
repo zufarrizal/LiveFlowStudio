@@ -1,4 +1,4 @@
-LIVEFLOW STUDIO 1.1.5 - PANDUAN MULAI
+LIVEFLOW STUDIO 1.1.9 - PANDUAN MULAI
 
 KEBUTUHAN
 - Windows 10 atau Windows 11 64-bit (x64).
@@ -7,7 +7,7 @@ KEBUTUHAN
 - Akun LiveFlow Studio aktif yang sudah dibuat oleh Admin.
 
 1. INSTALASI ATAU PORTABLE
-- Installer: jalankan LiveFlowStudio-Setup-1.1.5-x64.exe, setujui EULA, lalu selesaikan instalasi.
+- Installer: jalankan LiveFlowStudio-Setup-1.1.9-x64.exe, setujui EULA, lalu selesaikan instalasi.
 - Portable: ekstrak seluruh isi ZIP, lalu jalankan LiveFlowStudio.exe.
 - Jangan menjalankan aplikasi langsung dari dalam ZIP.
 
@@ -18,8 +18,10 @@ KEBUTUHAN
 - Klik Test Connection, lalu klik Save settings untuk menyimpan perubahan.
 
 3. TIKTOK LIVE
-- Saat akun sedang LIVE, klik Connect to TikTok LIVE.
-- Jika Automatically connect when LIVE starts diaktifkan dan disimpan, aplikasi akan memeriksa status LIVE menggunakan interval ringan.
+- Watcher LIVE dimulai otomatis setelah login dan terhubung saat akun terdeteksi LIVE.
+- Pemeriksaan status ringan berjalan sekitar setiap 10 detik dan berhenti ketika listener WebSocket sudah aktif.
+- Tombol Check LIVE now hanya diperlukan untuk meminta pemeriksaan langsung atau memulai ulang listener.
+- Status Backoff berarti TikTok membatasi pemeriksaan; aplikasi akan mencoba lagi otomatis setelah jeda perlindungan.
 - Audit Log menampilkan maksimal 15 event terbaru hanya di memori.
 
 4. ACTIONS DAN EVENTS
@@ -53,7 +55,7 @@ Credential integrasi sensitif disimpan per akun di Windows Credential Manager da
 
 TROUBLESHOOTING
 - Login ditolak: hubungi Admin dan pastikan akun masih aktif.
-- TikTok tidak connect: pastikan username benar, akun sedang LIVE, dan koneksi internet tersedia.
+- TikTok tidak connect: pastikan username benar, akun sedang LIVE, koneksi internet tersedia, lalu klik Check LIVE now.
 - Saweria tidak connect: pastikan stream key benar dan sudah disimpan.
 - Overlay kosong: pastikan aplikasi tetap berjalan, login aktif, dan URL Browser Source berasal dari aplikasi.
 - Minecraft gagal: periksa address, port, credential, serta plugin/server yang digunakan.

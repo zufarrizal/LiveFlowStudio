@@ -5,7 +5,7 @@
 ![Wails](https://img.shields.io/badge/Wails-v2-CB3837)
 ![React](https://img.shields.io/badge/React-TypeScript-149ECA?logo=react&logoColor=white)
 ![Repository](https://img.shields.io/badge/Repository-Private-24292F?logo=github)
-![Version](https://img.shields.io/badge/Version-1.1.8-38C8ED)
+![Version](https://img.shields.io/badge/Version-1.1.9-38C8ED)
 
 LiveFlow Studio adalah aplikasi desktop Windows untuk mengubah interaksi TikTok LIVE menjadi Action otomatis. Gift, follow, share, subscribe, komentar, dan event lain dapat menjalankan media overlay, audio lokal, perintah Minecraft, keystroke, dan Goal update.
 
@@ -13,7 +13,7 @@ Konfigurasi automasi disimpan secara lokal di SQLite. Event TikTok hanya diterim
 
 > Repository ini bersifat privat dan proprietary. Jangan membagikan source code, aplikasi Admin, credential, atau database pelanggan.
 
-Versi stabil terbaru adalah **LiveFlow Studio 1.1.8**. Installer dan paket portable resmi tersedia melalui [LiveFlowStudio-Releases](https://github.com/zufarrizal/LiveFlowStudio-Releases/releases/latest).
+Versi source yang sedang disiapkan adalah **LiveFlow Studio 1.1.9**. Rilis stabil publik tetap tersedia melalui [LiveFlowStudio-Releases](https://github.com/zufarrizal/LiveFlowStudio-Releases/releases/latest).
 
 ## Ringkasan fitur
 
@@ -31,6 +31,7 @@ Versi stabil terbaru adalah **LiveFlow Studio 1.1.8**. Installer dan paket porta
 - Event Simulator menggunakan jalur backend yang sama dengan event TikTok asli.
 - Audit Log realtime menampilkan 15 event TikTok terbaru hanya di memori, tanpa menyimpannya ke database atau file.
 - Live Execution Log menampilkan status 15 Action job terbaru beserta hasil setiap efeknya (`Queued`, `Running`, `Success`, `Failed`, atau `Cancelled`) hanya di memori.
+- Seluruh Action dan efek non-keystroke dapat dimulai bersamaan. Action yang mengandung keystroke memakai satu antrean global dan menunggu Action keystroke sebelumnya selesai.
 - Error eksekusi dibedakan menjadi configuration, temporary, permanent, atau cancelled. Hanya pengiriman overlay Cloudflare yang di-retry otomatis secara terbatas karena job ID-nya dideduplikasi oleh layar.
 - Repeat gift combo, cooldown global/per-user, random Action, dan multiple Actions.
 - Follow hanya memicu Action satu kali untuk setiap viewer dalam satu sesi LIVE; unfollow lalu follow kembali pada `roomId` yang sama tidak menghasilkan eksekusi tambahan.
@@ -50,7 +51,7 @@ Source code tetap berada di repository privat. Pembeli menerima installer dari k
 
 Rilis stabil saat ini:
 
-- **Versi:** 1.1.8
+- **Versi:** 1.1.9
 - **Unduh:** [halaman release terbaru](https://github.com/zufarrizal/LiveFlowStudio-Releases/releases/latest)
 - **Platform:** Windows 10/11 x64
 - **Verifikasi:** `SHA256SUMS.txt` dan `release-manifest.json` disertakan pada setiap release
@@ -133,8 +134,8 @@ flowchart LR
 2. Aplikasi mengambil TikTok username yang dipetakan ke akun tersebut.
 3. Connector menerima event LIVE dan menormalkannya di memori.
 4. Rule engine mencocokkan event dengan Event aktif pada preset terpilih.
-5. Action masuk ke antrean memori terbatas. Target yang sama tetap berurutan, sedangkan target berbeda dapat berjalan paralel tanpa menahan penerimaan event TikTok.
-6. Action lokal dijalankan di PC; efek visual dikirim sementara ke Cloudflare. Gangguan sementara pada pengiriman overlay dicoba ulang maksimal tiga kali, sedangkan Minecraft command, keystroke, audio, dan Goal tidak diulang otomatis untuk mencegah efek ganda. Antrean sesi lama dibatalkan ketika room LIVE berganti atau berakhir.
+5. Action masuk ke antrean memori terbatas, lalu seluruh Action non-keystroke dapat dimulai bersamaan tanpa saling menahan. Action yang mengandung keystroke tetap berurutan dalam satu antrean global sampai seluruh Action tersebut selesai.
+6. Efek di dalam satu Action juga dijalankan secara paralel. Audio lokal, Minecraft, Goal, dan pengiriman visual dapat mulai bersamaan; gangguan sementara pada pengiriman overlay dicoba ulang maksimal tiga kali, sedangkan efek lokal tidak diulang otomatis untuk mencegah efek ganda. Antrean sesi lama dibatalkan ketika room LIVE berganti atau berakhir.
 7. Status job dan hasil masing-masing efek tersedia sementara di Live Execution Log. Kegagalan satu efek tidak menghentikan efek lain dalam Action yang sama; seluruh execution history dibuang tanpa penyimpanan persisten.
 
 Jaminan pipeline yang diperiksa oleh automated test:
@@ -142,7 +143,7 @@ Jaminan pipeline yang diperiksa oleh automated test:
 - event LIVE hanya diterima jika `roomId` sama dengan sesi aktif;
 - event historis hanya boleh membangun snapshot widget dan tidak menjalankan Action atau mengubah Goal;
 - Event Simulator melewati rule engine, dispatcher, dan executor efek yang sama dengan event LIVE;
-- satu Action job mempertahankan urutan pada target yang sama tanpa menghentikan penerimaan event baru;
+- Action dan efek non-keystroke dapat berjalan serentak, sedangkan Action keystroke tetap berurutan sampai seluruh Action selesai;
 - pergantian room membatalkan job lama yang masih aktif atau menunggu;
 - Raw Audit Log dan Live Execution Log tidak memiliki tabel penyimpanan di SQLite.
 
@@ -178,7 +179,7 @@ Sesi login dipulihkan otomatis saat aplikasi dibuka kembali. Gunakan tombol **Lo
 Pada halaman **Setup**:
 
 - pastikan Your TikTok Name sesuai akun;
-- aktifkan **Automatically connect when LIVE starts** jika aplikasi harus memantau status LIVE secara otomatis;
+- periksa status watcher TikTok LIVE; watcher mulai otomatis setelah login;
 - masukkan Saweria stream key jika Donation Alert atau MediaShare akan dipakai;
 - konfigurasi Minecraft jika dibutuhkan;
 - klik **Test Connection** untuk memeriksa koneksi;
@@ -209,13 +210,15 @@ File konfigurasi dapat dipindahkan ke akun lain melalui **Export Settings** dan 
 
 Saat import, identitas akun tujuan tetap dipertahankan dan ID Action, Event, serta Timer dibuat ulang beserta seluruh referensinya agar tidak bentrok dengan akun lain pada database lokal yang sama. Import mengganti konfigurasi pada preset aktif dan dibatasi maksimal 16 MB. Action Minecraft dan keystroke hasil import otomatis dinonaktifkan sampai diperiksa serta diaktifkan kembali oleh pengguna. File lama dengan `formatVersion: 1` tetap dapat diimpor; bagian Goal, Overlay Gallery, dan Event List Box milik akun tujuan dipertahankan karena belum tersedia dalam format lama.
 
-### 5. Hubungkan TikTok LIVE
+### 5. Watcher TikTok LIVE otomatis
 
-Saat username sedang LIVE, klik **Connect to TikTok LIVE**. Status header akan berubah setelah sesi berhasil ditemukan dan listener aktif.
+Setelah login berhasil, aplikasi langsung mengawasi username yang ditetapkan Admin. Tombol Connect tidak diperlukan. Status header menampilkan **Watching**, **Checking**, **Backoff**, atau **Connected**.
 
-Jika **Automatically connect when LIVE starts** diaktifkan dan disimpan, aplikasi menjalankan satu pemeriksaan HTTP ringan saat mulai lalu memakai interval bertahap 1 menit, 90 detik, 2 menit, 3 menit, hingga maksimal 5 menit dengan jitter kecil. Pemeriksaan berhenti setelah LIVE ditemukan karena event berikutnya diterima melalui WebSocket. Ketika TikTok mengirim status LIVE berakhir, koneksi ditutup dan monitoring ringan dimulai kembali setelah jeda satu menit. Sebelum koneksi otomatis dibuat, mapping akun diverifikasi ulang ke Supabase. Menekan Disconnect secara manual menjeda automasi untuk sesi aplikasi tersebut.
+Watcher memakai satu pemeriksaan HTTP JSON ringan sekitar setiap 10 detik dengan jitter kecil. Respons harus membawa `roomId` yang valid sekaligus status LIVE aktif; `roomId` sesi lama yang masih tersedia saat akun offline tidak dianggap LIVE. Pemeriksaan tidak saling tumpang tindih, bukan watcher halaman browser, dan tidak memuat ulang halaman LIVE penuh. Saat LIVE ditemukan, pemeriksaan berhenti dan event berikutnya diterima melalui WebSocket.
 
-Setiap penekanan tombol Connect memvalidasi ulang sesi dan mapping username langsung ke Supabase. Jika Admin menonaktifkan akun atau mengganti username, koneksi lama ditolak dan aplikasi menerapkan assignment terbaru sebelum pengguna dapat mencoba kembali.
+Ketika LIVE berakhir, watcher mulai kembali setelah 15 detik. Error jaringan biasa memperlambat pemeriksaan menjadi 30 detik, 1 menit, 2 menit, lalu 5 menit. Respons TikTok HTTP 403 atau 429 mengaktifkan circuit breaker 5, 15, lalu 30 menit, atau lebih lama jika TikTok mengirim header `Retry-After`. Sebelum koneksi otomatis dibuat, mapping akun selalu diverifikasi ulang ke Supabase.
+
+Tombol **Check LIVE now** memulai ulang watcher dan menjalankan pemeriksaan langsung. Saat listener sudah tersambung, tombol berubah menjadi **Reconnect LIVE listener**. Tombol ini berguna untuk pemulihan manual, bukan syarat agar deteksi otomatis berjalan.
 
 Gift catalog dimuat saat aplikasi dibuka atau ketika pengguna meminta refresh. Username yang sedang offline tetap dapat memakai metadata gift yang berhasil ditemukan oleh connector, tetapi event realtime hanya masuk saat LIVE.
 
@@ -442,7 +445,7 @@ Build seluruh aplikasi Windows dari root repository:
 Output utama:
 
 ```text
-build\bin\LiveFlowStudio.exe
+build\bin\LiveFlowStudio-<version>-windows-x64.exe
 admin-app\build\bin\LiveFlowAdmin.exe
 release\LiveFlowStudio-<version>\LiveFlowStudio-Setup-<version>-x64.exe
 release\LiveFlowStudio-<version>-windows-x64.zip
@@ -457,7 +460,7 @@ go run github.com/wailsapp/wails/v2/cmd/wails@v2.13.0 build -platform windows/am
 Output:
 
 ```text
-build\bin\LiveFlowStudio.exe
+build\bin\LiveFlowStudio-<version>-windows-x64.exe
 ```
 
 Nama `amd64` pada Go berarti arsitektur Windows x64 untuk prosesor Intel maupun AMD, bukan khusus komputer AMD.
@@ -495,11 +498,11 @@ SmartScreen ketika installer dijalankan. Jika suatu hari sertifikat code-signing
 script akan menandatangani release secara otomatis. `LIVEFLOW_SIGNING_TIMESTAMP_URL`
 bersifat opsional. Sertifikat dan password tidak boleh dimasukkan ke repository.
 
-Output versi `1.1.8`:
+Output versi `1.1.9`:
 
 ```text
-release\LiveFlowStudio-1.1.8\LiveFlowStudio-Setup-1.1.8-x64.exe
-release\LiveFlowStudio-1.1.8-windows-x64.zip
+release\LiveFlowStudio-1.1.9\LiveFlowStudio-Setup-1.1.9-x64.exe
+release\LiveFlowStudio-1.1.9-windows-x64.zip
 ```
 
 Baca [RELEASE_CHECKLIST.md](RELEASE_CHECKLIST.md) sebelum mengirim aplikasi kepada pembeli. Periksa checksum dan status `signed` pada manifest sebelum distribusi.
@@ -559,11 +562,13 @@ Jangan menaruh Supabase `service_role`, database password, TikTok cookies, atau 
 - Pastikan username aktif, belum kedaluwarsa, dan ejaannya sama tanpa tambahan `@`.
 - Jalankan ulang [supabase/auth.sql](supabase/auth.sql) jika RPC belum tersedia atau muncul `PGRST202`.
 
-### Connect to TikTok LIVE gagal
+### Watcher TikTok LIVE tidak tersambung
 
 - Pastikan akun benar-benar sedang LIVE dan dapat dibuka publik.
 - Pastikan username Setup adalah username yang ditetapkan Admin.
 - Periksa koneksi internet dan firewall.
+- Periksa status **Backoff**; aplikasi akan mencoba lagi otomatis setelah jeda perlindungan selesai.
+- Klik **Check LIVE now** untuk meminta pemeriksaan langsung.
 - TikTok dapat mengubah endpoint internal; update connector mungkin diperlukan di masa depan.
 
 ### Gift atau ikon tidak muncul

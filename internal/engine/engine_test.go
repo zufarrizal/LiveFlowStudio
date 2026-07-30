@@ -32,6 +32,11 @@ type fakeContextOverlay struct {
 	contextValue interface{}
 }
 
+type blockingOverlay struct {
+	started chan struct{}
+	release chan struct{}
+}
+
 type testContextKey string
 
 func (f *fakeContextOverlay) EnqueueContext(ctx context.Context, job domain.ExecutionJob) error {
@@ -55,6 +60,12 @@ func (f *fakeOverlay) last() domain.ExecutionJob {
 	f.mu.Lock()
 	defer f.mu.Unlock()
 	return f.jobs[len(f.jobs)-1]
+}
+
+func (f *blockingOverlay) Enqueue(domain.ExecutionJob) error {
+	f.started <- struct{}{}
+	<-f.release
+	return nil
 }
 
 type fakeMonitor struct{}
@@ -404,6 +415,44 @@ func TestExecuteJobReportsOverlayFailureAndStillRunsLocalEffects(t *testing.T) {
 		if updates[index].EffectIndex != 0 || updates[index].Effect != domain.EffectAlert || updates[index].Status != want {
 			t.Fatalf("update %d=%+v, want status %q", index, updates[index], want)
 		}
+	}
+}
+
+func TestExecuteJobRunsOverlayAndLocalEffectsConcurrently(t *testing.T) {
+	output := &blockingOverlay{started: make(chan struct{}, 1), release: make(chan struct{})}
+	engine := New(&fakeRepo{}, output, fakeMonitor{}, nil)
+	localStarted := make(chan struct{}, 1)
+	engine.SetEffectExecutor(func(context.Context, domain.ExecutionJob) error {
+		localStarted <- struct{}{}
+		return nil
+	})
+
+	result := make(chan error, 1)
+	go func() {
+		result <- engine.ExecuteJob(context.Background(), domain.ExecutionJob{
+			ID:      "parallel-overlay-local",
+			Effects: []domain.EffectType{domain.EffectAlert, domain.EffectAudio},
+		})
+	}()
+
+	select {
+	case <-output.started:
+	case <-time.After(time.Second):
+		t.Fatal("overlay effect did not start")
+	}
+	select {
+	case <-localStarted:
+	case <-time.After(time.Second):
+		t.Fatal("local effect waited for the blocked overlay effect")
+	}
+	close(output.release)
+	select {
+	case err := <-result:
+		if err != nil {
+			t.Fatal(err)
+		}
+	case <-time.After(time.Second):
+		t.Fatal("Action did not finish after overlay was released")
 	}
 }
 

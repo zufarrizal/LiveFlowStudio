@@ -6,8 +6,15 @@ import (
 	"io"
 	"net/http"
 	"net/url"
+	"strconv"
 	"strings"
+	"sync"
 	"time"
+)
+
+var (
+	roomStatusUserAgent = RandomUA()
+	roomClientCache     sync.Map
 )
 
 // RoomIDResult holds the result of a successful room ID resolution.
@@ -51,7 +58,10 @@ type GiftCatalogItem struct {
 // Error types for room resolution.
 type UserNotFoundError struct{ Username string }
 type HostNotOnlineError struct{ Username string }
-type TikTokBlockedError struct{ StatusCode int }
+type TikTokBlockedError struct {
+	StatusCode int
+	RetryAfter time.Duration
+}
 type TikTokAPIError struct{ Code int64 }
 
 func (e *UserNotFoundError) Error() string { return fmt.Sprintf("user %q does not exist", e.Username) }
@@ -112,27 +122,23 @@ func buildTransport(proxy string) (*http.Transport, error) {
 // Pass empty language/region to auto-detect from system locale.
 // Pass empty proxy to fall back to HTTP_PROXY/HTTPS_PROXY env vars.
 func ResolveRoomID(username string, timeout time.Duration, language string, region string, proxy string) (*RoomIDResult, error) {
-	transport, err := buildTransport(proxy)
+	client, err := cachedRoomClient(timeout, proxy)
 	if err != nil {
 		return nil, fmt.Errorf("check online: %w", err)
-	}
-	client := &http.Client{
-		Timeout:   timeout,
-		Transport: transport,
 	}
 	lang, reg := resolveLocale(language, region)
 	browserLang := lang + "-" + reg
 	url := fmt.Sprintf(
 		"https://www.tiktok.com/api-live/user/room?aid=1988&app_name=tiktok_web"+
 			"&device_platform=web_pc&app_language=%s&browser_language=%s&region=%s"+
-			"&user_is_login=false&sourceType=54&staleTime=600000&uniqueId=%s",
+			"&user_is_login=false&sourceType=54&staleTime=0&uniqueId=%s",
 		lang, browserLang, reg, username)
 
 	req, err := http.NewRequest("GET", url, nil)
 	if err != nil {
 		return nil, fmt.Errorf("check online: build request: %w", err)
 	}
-	req.Header.Set("User-Agent", RandomUA())
+	req.Header.Set("User-Agent", roomStatusUserAgent)
 
 	resp, err := client.Do(req)
 	if err != nil {
@@ -141,7 +147,7 @@ func ResolveRoomID(username string, timeout time.Duration, language string, regi
 	defer resp.Body.Close()
 
 	if resp.StatusCode == 403 || resp.StatusCode == 429 {
-		return nil, &TikTokBlockedError{StatusCode: resp.StatusCode}
+		return nil, &TikTokBlockedError{StatusCode: resp.StatusCode, RetryAfter: parseRetryAfter(resp.Header.Get("Retry-After"))}
 	}
 
 	body, err := io.ReadAll(resp.Body)
@@ -192,6 +198,39 @@ func ResolveRoomID(username string, timeout time.Duration, language string, regi
 		RoomID: roomID, Online: result.Data.LiveRoom.Status == 2 || result.Data.User.Status == 2,
 		UniqueID: result.Data.User.UniqueID, Nickname: result.Data.User.Nickname, AvatarURL: avatarURL,
 	}, nil
+}
+
+func cachedRoomClient(timeout time.Duration, proxy string) (*http.Client, error) {
+	key := strings.TrimSpace(proxy) + "|" + timeout.String()
+	if cached, ok := roomClientCache.Load(key); ok {
+		return cached.(*http.Client), nil
+	}
+	transport, err := buildTransport(proxy)
+	if err != nil {
+		return nil, err
+	}
+	client := &http.Client{Timeout: timeout, Transport: transport}
+	actual, _ := roomClientCache.LoadOrStore(key, client)
+	if actual != nil {
+		return actual.(*http.Client), nil
+	}
+	return client, nil
+}
+
+func parseRetryAfter(value string) time.Duration {
+	value = strings.TrimSpace(value)
+	if value == "" {
+		return 0
+	}
+	if seconds, err := strconv.Atoi(value); err == nil && seconds > 0 {
+		return time.Duration(seconds) * time.Second
+	}
+	if retryAt, err := http.ParseTime(value); err == nil {
+		if delay := time.Until(retryAt); delay > 0 {
+			return delay
+		}
+	}
+	return 0
 }
 
 // CheckOnline resolves a TikTok username and requires the resolved room to be

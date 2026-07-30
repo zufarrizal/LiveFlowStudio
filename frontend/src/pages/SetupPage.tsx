@@ -1,7 +1,7 @@
 import {useEffect, useMemo, useState, type ReactNode} from 'react';
 import {
   AlertTriangle, BadgeDollarSign, Check, CircleHelp, Download, ExternalLink, Eye,
-  EyeOff, Gamepad2, Link2, LoaderCircle, LogOut, Save, Server,
+  EyeOff, Gamepad2, LoaderCircle, LogOut, RefreshCw, Save, Server,
   Settings2, ShieldCheck, Upload, Wifi,
 } from 'lucide-react';
 import type {SaweriaConnectionStatus, SetupSettings} from '../types';
@@ -21,7 +21,8 @@ type SetupPageProps = {
   assignedUsername: string;
   live: boolean;
   connecting: boolean;
-  onLiveToggle: () => Promise<void>;
+  liveSupervisor: {state: string; detail: string};
+  onLiveReconnect: () => Promise<void>;
   onLogout: () => Promise<void>;
   onSettingsSaved: (settings: SetupSettings) => void;
   notify: (title: string, detail: string) => void;
@@ -29,7 +30,7 @@ type SetupPageProps = {
 type UsernameAccess = {state: 'unknown' | 'checking' | 'allowed' | 'denied' | 'error'; message: string};
 
 const defaults: SetupSettings = {
-  tiktokUsername: '', autoConnectTikTokLive: false,
+  tiktokUsername: '', autoConnectTikTokLive: true,
   saweriaStreamKey: '',
   obsAddress: '127.0.0.1', obsPort: 4455, obsPassword: '', streamerbotAddress: '127.0.0.1',
   streamerbotPort: 8080, streamerbotEndpoint: '/', streamerbotPassword: '', minecraftPlayer: '@a',
@@ -75,7 +76,7 @@ function ConnectionFields({kind, address, port, onAddress, onPort, password, onP
   </div>;
 }
 
-export function SetupPage({accountEmail, assignedUsername, live, connecting, notify, onLiveToggle, onLogout, onSettingsSaved}: SetupPageProps) {
+export function SetupPage({accountEmail, assignedUsername, live, connecting, liveSupervisor, notify, onLiveReconnect, onLogout, onSettingsSaved}: SetupPageProps) {
   const [settings, setSettings] = useState<SetupSettings>(defaults);
   const [savedSettings, setSavedSettings] = useState<SetupSettings>(defaults);
   const [loading, setLoading] = useState(true);
@@ -160,14 +161,14 @@ export function SetupPage({accountEmail, assignedUsername, live, connecting, not
     } finally {setSaving(false);}
   };
 
-  const toggleLive = async () => {
+  const restartLiveWatcher = async () => {
     if (connecting) return;
-    if (!settings.tiktokUsername.trim() && !live) {
+    if (!settings.tiktokUsername.trim()) {
       notify('TikTok name required', 'Enter your TikTok @username first.');
       scrollToSection('connect');
       return;
     }
-    if (!live && settings.tiktokUsername.trim().replace(/^@/, '') !== savedSettings.tiktokUsername.trim().replace(/^@/, '')) {
+    if (settings.tiktokUsername.trim().replace(/^@/, '') !== savedSettings.tiktokUsername.trim().replace(/^@/, '')) {
       notify('Save TikTok name first', 'Save the username on Setup before loading TikTok data.');
       scrollToSection('connect');
       return;
@@ -177,7 +178,7 @@ export function SetupPage({accountEmail, assignedUsername, live, connecting, not
         notify('Desktop app required', 'TikTok LIVE connections run from the Wails desktop application.');
         return;
       }
-      await onLiveToggle();
+      await onLiveReconnect();
     } catch {/* The shared application notifier reports connection failures. */}
   };
 
@@ -239,7 +240,7 @@ export function SetupPage({accountEmail, assignedUsername, live, connecting, not
         <header className="setup-heading"><div><h1>Setup</h1><p>Connect the services and local tools used by your LiveFlow workspace.</p></div><button className="save-settings-button" disabled={!dirty || saving || loading} onClick={save} type="button">{saving ? <LoaderCircle className="spin" size={17}/> : <Save size={17}/>}Save settings</button></header>
 
         {loading ? <div className="setup-loading"><LoaderCircle className="spin"/>Loading configuration...</div> : <>
-          <section className="setup-card" id="setup-connect"><div className="setup-connect-grid"><div className="tiktok-name-field"><label><span>Authorized TikTok account <em>(Managed by Admin)</em></span><input readOnly value={settings.tiktokUsername} placeholder="Assigned @username"/></label><div className={`username-access ${usernameChanged ? 'unknown' : usernameAccess.state}`}>{usernameChanged || usernameAccess.state === 'unknown' ? <CircleHelp size={15}/> : usernameAccess.state === 'checking' ? <LoaderCircle className="spin" size={15}/> : usernameAccess.state === 'allowed' ? <ShieldCheck size={15}/> : <AlertTriangle size={15}/>}<span>{usernameChanged ? 'LiveFlow Studio is applying the latest account assignment.' : usernameAccess.message}</span></div></div><button className={`secondary-button live-button ${live ? 'connected' : ''}`} disabled={connecting} onClick={toggleLive} type="button">{connecting ? <LoaderCircle className="spin" size={16}/> : <Link2 size={16}/>} {live ? 'Disconnect TikTok LIVE' : 'Connect to TikTok LIVE'}</button></div><div className="auto-live-setting"><ToggleRow checked={settings.autoConnectTikTokLive} label="Watch for the assigned account to go LIVE" onChange={(value) => patch('autoConnectTikTokLive', value)}><small>Offline checks slow down automatically to reduce traffic. Monitoring pauses during an active connection and resumes after the room closes. A manual disconnect keeps automation paused until you reconnect, toggle this option, or restart LiveFlow Studio.</small></ToggleRow></div></section>
+          <section className="setup-card" id="setup-connect"><div className="setup-connect-grid"><div className="tiktok-name-field"><label><span>Authorized TikTok account <em>(Managed by Admin)</em></span><input readOnly value={settings.tiktokUsername} placeholder="Assigned @username"/></label><div className={`username-access ${usernameChanged ? 'unknown' : usernameAccess.state}`}>{usernameChanged || usernameAccess.state === 'unknown' ? <CircleHelp size={15}/> : usernameAccess.state === 'checking' ? <LoaderCircle className="spin" size={15}/> : usernameAccess.state === 'allowed' ? <ShieldCheck size={15}/> : <AlertTriangle size={15}/>}<span>{usernameChanged ? 'LiveFlow Studio is applying the latest account assignment.' : usernameAccess.message}</span></div></div><button className={`secondary-button live-button ${live ? 'connected' : ''}`} disabled={connecting} onClick={restartLiveWatcher} title={liveSupervisor.detail} type="button">{connecting ? <LoaderCircle className="spin" size={16}/> : <RefreshCw size={16}/>} {connecting ? 'Restarting...' : live ? 'Reconnect LIVE listener' : 'Check LIVE now'}</button></div><div className="integration-note"><Wifi size={20}/><span><strong>{live ? 'Connected to the LIVE room.' : liveSupervisor.state === 'backoff' ? 'Watcher is cooling down after TikTok throttled a check.' : liveSupervisor.state === 'checking' ? 'Checking the assigned account now.' : 'LIVE watcher is active.'}</strong> {liveSupervisor.detail || 'It starts automatically after login and connects when the assigned account goes LIVE.'}</span></div></section>
 
           <section className="setup-card" id="setup-saweria"><h2>Saweria Events</h2><p>Use one stream key for both Donation Alert and MediaShare. LiveFlow opens one lightweight realtime connection, separates both event types, and reconnects automatically.</p><div className="saweria-setup-grid"><label className="saweria-key-field"><span>Saweria stream key</span><span className="password-input"><input autoComplete="off" type={showSaweriaKey ? 'text' : 'password'} value={settings.saweriaStreamKey} onChange={(event) => patch('saweriaStreamKey', event.target.value)} placeholder="Paste the streamKey value from a Saweria overlay URL"/><button aria-label={`${showSaweriaKey ? 'Hide' : 'Show'} Saweria stream key`} onClick={() => setShowSaweriaKey((value) => !value)} type="button">{showSaweriaKey ? <EyeOff size={16}/> : <Eye size={16}/>}</button></span><small>Find it after <strong>streamKey=</strong> in either Saweria Alert or MediaShare overlay URL. It is saved per LiveFlow account in Windows Credential Manager, never exported, and never written to SQLite.</small></label><div className="saweria-status-panel"><div className="saweria-status-title"><BadgeDollarSign size={20}/><strong>Realtime listeners</strong></div><div className="saweria-status-row"><span>Donation Alert</span><em className={`saweria-state ${saweriaStatus.state}`}><span/>{saweriaStatus.connected ? 'Connected' : saweriaStatus.configured ? saweriaStatus.state : 'Disabled'}</em></div><div className="saweria-status-row"><span>MediaShare</span><em className={`saweria-state ${saweriaStatus.state}`}><span/>{saweriaStatus.connected ? 'Connected' : saweriaStatus.configured ? saweriaStatus.state : 'Disabled'}</em></div><small>{saweriaStatus.detail}</small></div></div><div className="integration-note"><Wifi size={20}/><span>No Start button is needed. An empty saved key disables Saweria; a saved key starts automatically after login and reconnects when needed.</span></div></section>
 
@@ -253,7 +254,7 @@ export function SetupPage({accountEmail, assignedUsername, live, connecting, not
 
           <section className="setup-card" id="setup-transfer"><h2>Configuration transfer</h2><p>Create a portable backup of this workspace or load one on another installation. LIVE activity and account credentials are excluded.</p><div className="button-row"><button className="secondary-button" onClick={importConfiguration} type="button"><Upload size={16}/>Load configuration file</button><button className="secondary-button" onClick={exportConfiguration} type="button"><Download size={16}/>Create backup file</button></div></section>
 
-          <section className="setup-card" id="setup-advanced"><h2>Runtime preferences</h2><div className="advanced-list">{productionUI.setupLocalization && <><ToggleRow checked={settings.useLocalizedGiftNames} label="Show gift names in the selected TikTok language" onChange={(value) => patch('useLocalizedGiftNames', value)}/><ToggleRow checked={settings.useDisplayNames} label="Prefer viewer display names over @usernames" onChange={(value) => patch('useDisplayNames', value)}/><ToggleRow checked={settings.processFirstEmoteOnly} label="Match only the first emote found in each message" onChange={(value) => patch('processFirstEmoteOnly', value)}/></>}<ToggleRow checked={settings.queueKeystrokesByScreen} label="Keep keystroke jobs ordered within each Action screen" onChange={(value) => patch('queueKeystrokesByScreen', value)}/></div>{productionUI.setupLocalization && <label className="wide-field"><span>TikTok locale</span><input value={settings.tiktokLanguage} onChange={(event) => patch('tiktokLanguage', event.target.value)} placeholder="en-US"/><small>Enter a locale pair such as en-US or id-ID.</small></label>}</section>
+          <section className="setup-card" id="setup-advanced"><h2>Runtime preferences</h2><div className="advanced-list">{productionUI.setupLocalization && <><ToggleRow checked={settings.useLocalizedGiftNames} label="Show gift names in the selected TikTok language" onChange={(value) => patch('useLocalizedGiftNames', value)}/><ToggleRow checked={settings.useDisplayNames} label="Prefer viewer display names over @usernames" onChange={(value) => patch('useDisplayNames', value)}/><ToggleRow checked={settings.processFirstEmoteOnly} label="Match only the first emote found in each message" onChange={(value) => patch('processFirstEmoteOnly', value)}/></>}</div><p>Actions and effects run in parallel. Keystroke Actions are always kept in a single safe queue until each Action finishes.</p>{productionUI.setupLocalization && <label className="wide-field"><span>TikTok locale</span><input value={settings.tiktokLanguage} onChange={(event) => patch('tiktokLanguage', event.target.value)} placeholder="en-US"/><small>Enter a locale pair such as en-US or id-ID.</small></label>}</section>
 
           {productionUI.setupDebug && <section className="setup-card" id="setup-debug"><h2>Diagnostic tools</h2><div className="debug-box"><AlertTriangle size={25}/><div><strong>Open diagnostics when a connection or Action needs investigation.</strong><p>Incoming TikTok details stay in memory and are never written to a debug file.</p></div><button className="secondary-button" onClick={() => notify('Diagnostic monitor ready', 'Live Monitor shows redacted runtime summaries only.')} type="button"><Server size={16}/>Open Live Monitor</button></div></section>}
 

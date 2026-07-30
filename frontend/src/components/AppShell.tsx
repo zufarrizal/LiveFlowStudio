@@ -2,7 +2,7 @@ import {useEffect, useRef, useState, type CSSProperties, type ReactNode} from 'r
 import {FontAwesomeIcon} from '@fortawesome/react-fontawesome';
 import {
   faBell, faBolt, faCalendarDays, faCircleQuestion, faComments, faGamepad, faGear, faHandshakeAngle,
-  faHeadphones, faHouse, faLayerGroup, faLink, faMagnifyingGlass, faMusic, faRightFromBracket,
+  faHeadphones, faHouse, faLayerGroup, faMagnifyingGlass, faMusic, faRightFromBracket, faRotate,
   faRobot, faUser,
 } from '@fortawesome/free-solid-svg-icons';
 import {productionModules, productionUI} from '../productionFeatures';
@@ -17,9 +17,10 @@ type AppShellProps = {
   nickname?: string;
   avatarUrl?: string;
   connecting?: boolean;
+  liveSupervisor?: {state: string; detail: string};
   expiresAt?: string;
   onNavigate?: (module: string) => void;
-  onLiveToggle?: () => void;
+  onLiveReconnect?: () => void;
   onLogout?: () => void;
 };
 
@@ -48,9 +49,16 @@ const allNavigationItems = [
 
 const nav = allNavigationItems.filter((item) => productionModules.has(item.label));
 
-export function AppShell({children, activeModule = 'Start', location = activeModule, live = false, username = '', nickname = '', avatarUrl = '', connecting = false, expiresAt, onNavigate, onLiveToggle, onLogout}: AppShellProps) {
+export function AppShell({children, activeModule = 'Start', location = activeModule, live = false, username = '', nickname = '', avatarUrl = '', connecting = false, liveSupervisor = {state: 'monitoring', detail: 'Watching for LIVE'}, expiresAt, onNavigate, onLiveReconnect, onLogout}: AppShellProps) {
   const activeNavigation = nav.find((item) => item.label === activeModule) || nav[0];
   const activeNavigationIndex = nav.findIndex((item) => item.label === activeModule);
+  const liveStateLabel = live
+    ? 'Connected'
+    : liveSupervisor.state === 'backoff'
+      ? 'Backoff'
+      : liveSupervisor.state === 'checking' || liveSupervisor.state === 'connecting' || liveSupervisor.state === 'reconnecting'
+        ? 'Checking'
+        : 'Watching';
   const [avatarFailed, setAvatarFailed] = useState(false);
   const [now, setNow] = useState(() => Date.now());
   const contentRef = useRef<HTMLElement>(null);
@@ -82,13 +90,13 @@ export function AppShell({children, activeModule = 'Start', location = activeMod
         <div className="top-location"><span className={`top-location-icon ${activeNavigation.color}`}><FontAwesomeIcon icon={activeNavigation.icon}/></span><strong>{activeModule}</strong><span>/</span><span>{location}</span></div>
         <div className="top-spacer">
           {trialCountdown && <div className="trial-countdown" title={trialExpiryTitle}><FontAwesomeIcon icon={faCalendarDays}/><span><small>Trial remaining</small><strong>{trialCountdown}</strong></span></div>}
-          <button className={`live-connect-button ${live ? 'connected' : ''}`} disabled={connecting || !username} onClick={onLiveToggle} type="button"><FontAwesomeIcon icon={faLink}/>{connecting ? 'Connecting...' : live ? 'Disconnect TikTok LIVE' : 'Connect to TikTok LIVE'}</button>
+          <button className={`live-connect-button ${live ? 'connected' : ''}`} disabled={connecting || !username} onClick={onLiveReconnect} title={liveSupervisor.detail} type="button"><FontAwesomeIcon icon={faRotate}/>{connecting ? 'Restarting...' : live ? 'Reconnect LIVE listener' : 'Check LIVE now'}</button>
           <button className="header-logout-button" onClick={onLogout} type="button"><FontAwesomeIcon icon={faRightFromBracket}/>Logout</button>
         </div>
         {productionUI.headerNotifications && <button className="top-icon" aria-label="Notifications" type="button"><FontAwesomeIcon icon={faBell}/></button>}
         {productionUI.headerHelp && <button className="top-icon" aria-label="Help" type="button"><FontAwesomeIcon icon={faCircleQuestion}/></button>}
         {(productionUI.headerNotifications || productionUI.headerHelp) && <div className="top-divider"/>}
-        <div className="profile-summary"><span className="profile-avatar">{avatarUrl && !avatarFailed ? <img alt={`TikTok profile @${username}`} onError={() => setAvatarFailed(true)} src={avatarUrl}/> : <FontAwesomeIcon icon={faUser}/>}</span><span><strong>{nickname || (username ? `@${username}` : 'Local User')}</strong><small className={live ? 'profile-online' : ''}>{username ? `@${username} · ${live ? 'Connected' : 'Disconnected'}` : 'TikTok username not set'}</small></span></div>
+        <div className="profile-summary"><span className="profile-avatar">{avatarUrl && !avatarFailed ? <img alt={`TikTok profile @${username}`} onError={() => setAvatarFailed(true)} src={avatarUrl}/> : <FontAwesomeIcon icon={faUser}/>}</span><span><strong>{nickname || (username ? `@${username}` : 'Local User')}</strong><small className={live ? 'profile-online' : ''}>{username ? `@${username} · ${liveStateLabel}` : 'TikTok username not set'}</small></span></div>
       </header>
 
       <aside

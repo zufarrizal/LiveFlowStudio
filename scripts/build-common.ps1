@@ -84,12 +84,17 @@ if ($PreflightOnly) {
 switch ($Target) {
     "Portable" {
         $output = Join-Path $workspace "build\bin\LiveFlowStudio.exe"
+        $versionedOutput = Join-Path $workspace "build\bin\LiveFlowStudio-$version-windows-x64.exe"
         Invoke-WailsBuild $workspace @("-platform", "windows/amd64", "-trimpath", "-skipbindings")
         if (-not (Test-Path -LiteralPath $output)) {
             throw "Build selesai tetapi executable tidak ditemukan: $output"
         }
+        Copy-Item -LiteralPath $output -Destination $versionedOutput -Force
+        if (-not (Test-Path -LiteralPath $versionedOutput)) {
+            throw "Build selesai tetapi portable executable tidak ditemukan: $versionedOutput"
+        }
         Write-Host "[SUCCESS] Portable build siap:" -ForegroundColor Green
-        Write-Host $output
+        Write-Host $versionedOutput
     }
     "Admin" {
         $adminRoot = Join-Path $workspace "admin-app"
