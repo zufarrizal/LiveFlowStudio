@@ -37,7 +37,7 @@ $publicReadmeFile = Join-Path $workspace "docs\PUBLIC_RELEASE_README.md"
 if (-not (Test-Path -LiteralPath $publicReadmeFile)) {
     throw "Template README publik tidak ditemukan: $publicReadmeFile"
 }
-$publicReadme = Get-Content -Raw -LiteralPath $publicReadmeFile
+$publicReadme = [System.IO.File]::ReadAllText($publicReadmeFile, [System.Text.Encoding]::UTF8)
 if ($publicReadme -notmatch [regex]::Escape("Versi $Version")) {
     throw "README publik belum diperbarui untuk versi $Version"
 }
