@@ -41,10 +41,9 @@ This page inherits `../MASTER.md` except for the rules below.
 3. Compact trust strip.
 4. Three-step interaction flow.
 5. Feature bento grid.
-6. Version 1.2.0 highlights.
+6. Version-matched latest release highlights.
 7. Installer and portable download cards with checksums.
-8. Requirements and installation guidance.
-9. FAQ and Telegram support CTA.
+8. Categorized product FAQ and Telegram support CTA.
 
 - Every main section with an anchor ID uses a minimum height of one viewport (`100vh`, enhanced with `100dvh`) and may grow when its content needs more space.
 - `#top` fills at least the visible viewport remaining below the sticky header (`100dvh - header height`) and grows when content cannot fit safely, so hero elements never overlap.
@@ -58,5 +57,19 @@ This page inherits `../MASTER.md` except for the rules below.
 - All interactive targets are at least 44px tall.
 - Use inline outline SVG icons with a consistent 2px stroke.
 - Use transform and opacity only for reveal motion; disable reveals when `prefers-reduced-motion` is active.
-- Preserve bundled release links and content when GitHub's API cannot be reached.
+- Load product capabilities and FAQ content from the reviewed product catalog rather than duplicating it in page markup.
+- Load version, release assets, sizes, and checksums from the same-origin generated release snapshot; validate the complete snapshot before applying any value.
+- Match curated English highlights to the exact release version. Never label older highlights as current when a new release has no matching copy.
+- Fall back to the official `/releases/latest` page without version-specific checksums when release data is unavailable or invalid.
 - Never use browser `alert`, `confirm`, or `prompt`; report copy/API state inline through an accessible live region.
+
+## Information Architecture
+
+- Value proposition: explain the audience-to-Action outcome and provide the primary download.
+- How it works: communicate the three-step mental model without repeating feature inventory.
+- Capabilities: prove the stable product surface with concrete inputs, outputs, overlays, portability, and local-first boundaries.
+- What's new: describe only the current version and link to the full official release notes.
+- Download and trust: keep packages, integrity verification, requirements context, and safe fallback behavior together.
+- FAQ: organize comprehensive product answers by task, showing one category at a time to avoid an unscannable wall of content.
+
+Do not add a second installation walkthrough or final download banner. The download section and FAQ already handle those decisions.
