@@ -11,11 +11,22 @@ The page has no build step and no package dependencies. Its content is split by 
 - `index.html` contains semantic layout, evergreen positioning, and safe links to `/releases/latest`.
 - `data/product.json` is the reviewed source for stable capabilities, categorized FAQ content, and version-matched English release copy.
 - `data/release.json` is a generated snapshot of the latest public GitHub Release. Version, URLs, sizes, and SHA-256 values are validated as one unit before the browser uses them.
-- `assets/app.js` validates both JSON sources, renders product content with DOM APIs, and handles navigation, FAQ tabs, reveal states, and checksum copying.
-- `assets/styles.css` contains the responsive design system and page styles.
+- `assets/app.js` validates both JSON sources, renders product content with DOM APIs, and handles navigation, FAQ tabs, viewport choreography, reveal states, and checksum copying.
+- `assets/styles.css` contains the responsive design system, page styles, and reusable motion tokens.
 - `.github/workflows/sync-release-data.yml` regenerates `data/release.json` whenever a GitHub Release is published.
 
 If release data is missing or invalid, the page keeps only safe `/releases/latest` links and does not display cached version-specific checksums. If English release copy has not been reviewed for the exact current version, the page shows neutral release guidance instead of older highlights.
+
+## Motion system
+
+Each anchored section has a one-shot entrance sequence when it reaches the viewport. The shared reveal system applies a short 55 ms stagger within each section, while section-specific motion gives the hero, process steps, capability cards, release items, download packages, FAQ tabs, and footer distinct visual character.
+
+- Keep animation on `transform` and `opacity`; do not animate layout properties.
+- Keep decorative sequences finite. Do not add infinite loops, scroll-jacking, or motion that blocks reading and interaction.
+- Reuse `--motion-fast`, `--motion-standard`, `--ease`, and `--ease-playful` before adding another timing token.
+- New content that needs a viewport reveal should use the reusable `reveal` class.
+- Every new animation must have a safe final state when JavaScript is unavailable.
+- `prefers-reduced-motion: reduce` must show all content immediately and suppress decorative transforms.
 
 ## Update product content
 
@@ -47,6 +58,8 @@ python -m http.server 4173
 ```
 
 Then open `http://localhost:4173`. Opening `index.html` directly with `file://` is unsupported because the page loads same-origin JSON files.
+
+When changing motion, verify at minimum 1366×768, 1024×768, and 375×812. Scroll through every section once, then repeat with reduced motion enabled. Confirm that all reveal elements become visible, no section gains horizontal overflow, and mobile sections grow without content overlap.
 
 ## Publish to the release repository
 

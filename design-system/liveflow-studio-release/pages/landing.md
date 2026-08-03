@@ -63,6 +63,15 @@ This page inherits `../MASTER.md` except for the rules below.
 - Fall back to the official `/releases/latest` page without version-specific checksums when release data is unavailable or invalid.
 - Never use browser `alert`, `confirm`, or `prompt`; report copy/API state inline through an accessible live region.
 
+## Motion System
+
+- Give every anchored section one finite entrance choreography: hero lettering and preview, process connector and icons, capability card accents, release numbers, download packages, FAQ tabs, and footer links.
+- Use the shared reveal class for section headings, cards, lists, and content groups. Stagger siblings by 55 ms and cap the visible sequence at eight timing positions so large data sets do not feel slow.
+- Keep primary entrances between 420 and 850 ms. Use the playful easing token for small pop and rotation accents, and the standard ease for larger surfaces.
+- Use hover and keyboard-focus microinteractions on controls and cards, but keep movement subtle enough that text remains stable and readable.
+- Animate only `transform` and `opacity`. Do not use parallax, scroll-jacking, infinite decorative loops, or layout-changing properties.
+- Keep the no-JavaScript state visible. Under `prefers-reduced-motion: reduce`, reveal all content immediately, remove decorative hover transforms, and reduce every animation and transition to an effectively immediate state.
+
 ## Information Architecture
 
 - Value proposition: explain the audience-to-Action outcome and provide the primary download.
