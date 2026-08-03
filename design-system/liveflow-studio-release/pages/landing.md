@@ -73,6 +73,9 @@ This page inherits `../MASTER.md` except for the rules below.
 - Animate only `transform` and `opacity`. Do not use parallax, scroll-jacking, infinite decorative loops, or layout-changing properties.
 - Keep the no-JavaScript state visible. Under `prefers-reduced-motion: reduce`, reveal all content immediately, remove decorative hover transforms, and reduce every animation and transition to an effectively immediate state.
 - Dynamically rendered cards must enter from the same hidden state, use the same transform and easing, and follow the shared 55 ms stagger. Hover motion must not alternate direction between otherwise equivalent cards.
+- Equivalent capability cards keep the same playful hover response: lift, slight tilt, subtle scale, icon counter-rotation, and glow. Consistency means matching motion, not removing motion.
+- On narrow screens, keep footer navigation in a balanced two-column grid and separate the legal row with its own divider and wrapping; do not collapse every footer item into one long vertical stack.
+- Every FAQ item under Good to Know receives the same horizontal slide-pop and shared 55 ms stagger whenever its category is rendered.
 
 ## Information Architecture
 
