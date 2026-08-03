@@ -1,6 +1,9 @@
 import assert from 'node:assert/strict';
+import {readFileSync} from 'node:fs';
 import {searchCatalogItems} from '../src/lib/catalogSearch.ts';
 import {matchesSaweriaEventRule, suggestedSaweriaTestAmount} from '../src/domain/saweriaRule.ts';
+import {telegramBotURL, telegramProductURL} from '../src/lib/telegramLinks.ts';
+import {activeActionEffects} from '../src/types.ts';
 
 const items = [
   {id: '100', name: 'Community Gift', coins: 1, imageUrl: ''},
@@ -30,4 +33,24 @@ assert.equal(matchesSaweriaEventRule(saweriaRules[0], 'alert', 10000), false);
 assert.equal(matchesSaweriaEventRule(saweriaRules[0], 'mediashare', 1000), false);
 assert.equal(matchesSaweriaEventRule(saweriaRules[1], 'mediashare', 10000), true);
 
-process.stdout.write('Catalog search and Saweria simulator assertions passed.\n');
+assert.equal(telegramBotURL('@ZalDigitalBot'), 'https://t.me/ZalDigitalBot');
+assert.equal(telegramBotURL(' ZalDigitalBot '), 'https://t.me/ZalDigitalBot');
+assert.equal(telegramBotURL('https://example.com'), '');
+assert.equal(telegramProductURL('@ZalDigitalBot', 12), 'https://t.me/ZalDigitalBot?start=product_12');
+assert.equal(telegramProductURL('https://example.com', 12), '');
+assert.equal(telegramProductURL('ZalDigitalBot', 0), '');
+
+assert.deepEqual(activeActionEffects({effects: ['picture', 'audio', 'video'], disabledEffects: ['picture', 'video']}), ['audio']);
+assert.deepEqual(activeActionEffects({effects: ['audio'], disabledEffects: []}), ['audio']);
+
+const appShellSource = readFileSync(new URL('../src/components/AppShell.tsx', import.meta.url), 'utf8');
+const appSource = readFileSync(new URL('../src/App.tsx', import.meta.url), 'utf8');
+const setupSource = readFileSync(new URL('../src/pages/SetupPage.tsx', import.meta.url), 'utf8');
+const shopSource = readFileSync(new URL('../src/pages/ShopPage.tsx', import.meta.url), 'utf8');
+assert.match(appShellSource, /Refresh gifts/);
+assert.match(appSource, /onConfigurationImported=\{tiktokCatalog\.refresh\}/);
+assert.match(setupSource, /onConfigurationImported\(\)/);
+assert.match(shopSource, /Store Support/);
+assert.match(shopSource, /telegramBotURL/);
+
+process.stdout.write('Catalog search, Saweria simulator, Shop Telegram checkout and support, inline Action, and gift refresh assertions passed.\n');

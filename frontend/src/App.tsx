@@ -3,7 +3,7 @@ import {FontAwesomeIcon} from '@fortawesome/react-fontawesome';
 import {faClone, faFaceSmile, faGift, faImage, faMoneyBillWave, faPen, faPhotoFilm, faPlay, faTrashCan, faUsers, faVideo, faVolumeHigh, faWandMagicSparkles} from '@fortawesome/free-solid-svg-icons';
 import {faYoutube} from '@fortawesome/free-brands-svg-icons';
 import type {IconDefinition} from '@fortawesome/fontawesome-svg-core';
-import {Check, ChevronDown, Clipboard, LoaderCircle, Pencil, Plus, RefreshCw, Save, Search, ShieldAlert, Trash2, X} from 'lucide-react';
+import {AlertTriangle, Check, ChevronDown, Clipboard, LoaderCircle, Pencil, Plus, RefreshCw, Save, Search, ShieldAlert, Trash2, X} from 'lucide-react';
 import './App.css';
 import {ActionEditorModal} from './components/ActionEditorModal';
 import {AppShell} from './components/AppShell';
@@ -23,11 +23,12 @@ import {useToasts} from './hooks/useToasts';
 import {copyToClipboard} from './lib/clipboard';
 import {hasWailsRuntime} from './lib/wailsRuntime';
 import {SetupPage} from './pages/SetupPage';
+import {ShopPage} from './pages/ShopPage';
 import {StartPage} from './pages/StartPage';
 import {SupportPage} from './pages/SupportPage';
 import {initialScreens, initialTimers} from './mockData';
 import type {ActionEffectExecutionItem, ActionExecutionItem, ActionExecutionStatus, ActionItem, ActionPreset, AudienceType, AuthState, EffectType, EventRule, OverlayScreen, SetupSettings, TikTokAuditEvent, TikTokEventCatalog, TimerRule, TriggerType, UpdateInfo} from './types';
-import {usesOverlayScreen} from './types';
+import {activeActionEffects, usesOverlayScreen} from './types';
 import {productionUI} from './productionFeatures';
 import {
   CheckForUpdates, ConnectLive, CreateActionPreset, DeleteAction, DeleteActionPreset, DeleteEventRule, DownloadLatestUpdate, GetAuthState, GetBackendStatus, GetKeystrokeSafetyStatus, GetSetupSettings,
@@ -40,6 +41,7 @@ import {EventsOn} from '../wailsjs/runtime/runtime';
 const fromBackendAction = (action: domain.Action): ActionItem => ({
   id: action.id, name: action.name, description: action.description, enabled: action.enabled,
   effects: (action.effects || []) as EffectType[], screen: action.screen, duration: action.duration,
+  disabledEffects: (action.disabledEffects || []) as EffectType[],
   volume: action.volume,
   globalCooldown: action.globalCooldown, userCooldown: action.userCooldown, fade: action.fade,
   repeatGiftCombo: action.repeatGiftCombo, skipOnNext: action.skipOnNext,
@@ -173,11 +175,34 @@ const duplicateActionName = (name: string, actions: ActionItem[]): string => {
   return `${name.trim().slice(0, 89).trimEnd()} (Duplicate)`;
 };
 
+function InlineEffectToggle({action, busy, effect, icon, onToggle}: {
+  action: ActionItem;
+  busy: boolean;
+  effect: EffectType;
+  icon: IconDefinition;
+  onToggle: (action: ActionItem, effect: EffectType) => void;
+}) {
+  if (!action.effects.includes(effect)) return <span className="inline-effect-empty">—</span>;
+  const inactive = (action.disabledEffects || []).includes(effect);
+  const lastActive = !inactive && activeActionEffects(action).length === 1;
+  const label = actionEffectLabels.get(effect) || effect;
+  return <button
+    aria-label={`${inactive ? 'Enable' : 'Disable'} ${label} in ${action.name}`}
+    aria-pressed={!inactive}
+    className={`inline-effect-toggle${inactive ? ' inactive' : ''}`}
+    disabled={busy || lastActive}
+    onClick={() => onToggle(action, effect)}
+    title={lastActive ? 'At least one effect must remain enabled' : `${inactive ? 'Enable' : 'Disable'} ${label}`}
+    type="button"
+  ><FontAwesomeIcon icon={icon}/></button>;
+}
+
 function ActionsEventsPage({auditEvents, executionItems, notify, tiktokCatalog}: {auditEvents: TikTokAuditEvent[]; executionItems: ActionExecutionView[]; notify: (title: string, detail: string) => void; tiktokCatalog: TikTokCatalogController}) {
   const [enabled, setEnabled] = useState(true);
   const [presets, setPresets] = useState<ActionPreset[]>([]);
   const [presetBusy, setPresetBusy] = useState(false);
   const [presetEditor, setPresetEditor] = useState<{mode: 'create' | 'rename'; name: string} | null>(null);
+  const [presetToDelete, setPresetToDelete] = useState<ActionPreset | null>(null);
   const [presetDropdownOpen, setPresetDropdownOpen] = useState(false);
   const presetDropdownRef = useRef<HTMLDivElement>(null);
   const [actions, setActions] = useState<ActionItem[]>([]);
@@ -192,6 +217,10 @@ function ActionsEventsPage({auditEvents, executionItems, notify, tiktokCatalog}:
   const [actionEditor, setActionEditor] = useState<ActionItem | 'new' | null>(null);
   const [duplicatingAction, setDuplicatingAction] = useState('');
   const [playingAction, setPlayingAction] = useState('');
+  const [savingActionRows, setSavingActionRows] = useState<Set<string>>(() => new Set());
+  const savingActionRowsRef = useRef<Set<string>>(new Set());
+  const [durationDrafts, setDurationDrafts] = useState<Record<string, string>>({});
+  const durationDraftsRef = useRef<Record<string, string>>({});
   const [eventEditor, setEventEditor] = useState<EventRule | 'new' | null>(null);
   const [gift, setGift] = useState('');
   const [saweriaAmount, setSaweriaAmount] = useState(10000);
@@ -333,6 +362,8 @@ function ActionsEventsPage({auditEvents, executionItems, notify, tiktokCatalog}:
     const [storedPresets, storedActions, storedEvents, status] = await Promise.all([ListActionPresets(), ListActions(), ListEventRules(), GetBackendStatus()]);
     setPresets(storedPresets.map(fromBackendPreset));
     setActions(storedActions.map(fromBackendAction));
+    durationDraftsRef.current = {};
+    setDurationDrafts({});
     const loadedEvents = storedEvents.map(fromBackendEvent);
     setEvents(loadedEvents);
     setSaweriaAmount(suggestedSaweriaTestAmount(loadedEvents));
@@ -378,14 +409,20 @@ function ActionsEventsPage({auditEvents, executionItems, notify, tiktokCatalog}:
     }
   };
 
-  const deletePreset = async (preset: ActionPreset) => {
+  const deletePreset = (preset: ActionPreset) => {
     if (presets.length <= 1 || !hasWailsRuntime()) return;
     setPresetDropdownOpen(false);
-    if (!window.confirm(`Delete preset "${preset.name}" and all of its Actions and Events?`)) return;
+    setPresetToDelete(preset);
+  };
+
+  const confirmDeletePreset = async () => {
+    if (!presetToDelete || presets.length <= 1 || !hasWailsRuntime()) return;
+    const preset = presetToDelete;
     setPresetBusy(true);
     try {
       await DeleteActionPreset(preset.id);
       await reloadActivePreset();
+      setPresetToDelete(null);
       notify('Preset deleted', preset.name);
     } catch (error) {
       notify('Preset was not deleted', error instanceof Error ? error.message : String(error));
@@ -404,6 +441,69 @@ function ActionsEventsPage({auditEvents, executionItems, notify, tiktokCatalog}:
     } catch (error) {
       notify('Action was not saved', error instanceof Error ? error.message : String(error));
     }
+  };
+
+  const setActionRowSaving = (id: string, saving: boolean) => setSavingActionRows((current) => {
+    const next = new Set(current);
+    if (saving) next.add(id); else next.delete(id);
+    savingActionRowsRef.current = next;
+    return next;
+  });
+
+  const setActionDurationDraft = (id: string, value?: string) => {
+    const next = {...durationDraftsRef.current};
+    if (value === undefined) delete next[id]; else next[id] = value;
+    durationDraftsRef.current = next;
+    setDurationDrafts(next);
+  };
+
+  const updateActionInline = async (action: ActionItem, patch: Partial<ActionItem>) => {
+    if (savingActionRowsRef.current.has(action.id)) return false;
+    const changed = {...action, ...patch};
+    if (!Number.isInteger(changed.duration) || changed.duration < 1) {
+      notify('Action was not updated', 'Duration must be a whole number greater than zero.');
+      return false;
+    }
+    if (activeActionEffects(changed).length === 0) {
+      notify('At least one effect is required', 'Disable the entire Action if you do not want any of its effects to run.');
+      return false;
+    }
+    setActionRowSaving(action.id, true);
+    upsertAction(changed);
+    try {
+      const saved = hasWailsRuntime() ? fromBackendAction(await SaveAction(new domain.Action(changed))) : changed;
+      upsertAction(saved);
+      return true;
+    } catch (error) {
+      upsertAction(action);
+      notify('Action was not updated', error instanceof Error ? error.message : String(error));
+      return false;
+    } finally {
+      setActionRowSaving(action.id, false);
+    }
+  };
+
+  const commitActionDuration = async (action: ActionItem) => {
+    const draft = durationDraftsRef.current[action.id];
+    if (draft === undefined) return;
+    const duration = Number(draft);
+    if (!Number.isInteger(duration) || duration < 1) {
+      setActionDurationDraft(action.id, String(action.duration));
+      notify('Action was not updated', 'Duration must be a whole number greater than zero.');
+      return;
+    }
+    if (duration === action.duration) {
+      setActionDurationDraft(action.id);
+      return;
+    }
+    const saved = await updateActionInline(action, {duration});
+    setActionDurationDraft(action.id, saved ? undefined : String(action.duration));
+  };
+
+  const toggleActionEffect = async (action: ActionItem, effect: EffectType) => {
+    const disabled = new Set(action.disabledEffects || []);
+    if (disabled.has(effect)) disabled.delete(effect); else disabled.add(effect);
+    await updateActionInline(action, {disabledEffects: action.effects.filter((item) => disabled.has(item))});
   };
   const saveEvent = async (event: EventRule) => {
     try {
@@ -436,13 +536,7 @@ function ActionsEventsPage({auditEvents, executionItems, notify, tiktokCatalog}:
     }
   };
   const toggleAction = async (action: ActionItem, value: boolean) => {
-    try {
-      const changed = {...action, enabled: value};
-      const saved = hasWailsRuntime() ? fromBackendAction(await SaveAction(new domain.Action(changed))) : changed;
-      upsertAction(saved);
-    } catch (error) {
-      notify('Action was not updated', error instanceof Error ? error.message : String(error));
-    }
+    await updateActionInline(action, {enabled: value});
   };
   const toggleEvent = async (event: EventRule, value: boolean) => {
     try {
@@ -472,6 +566,7 @@ function ActionsEventsPage({auditEvents, executionItems, notify, tiktokCatalog}:
         id: crypto.randomUUID(),
         name: duplicateActionName(action.name, actions),
         effectSettings: action.effectSettings ? {...action.effectSettings} : undefined,
+        disabledEffects: [...(action.disabledEffects || [])],
         createdAt: undefined,
         updatedAt: undefined,
       };
@@ -578,7 +673,7 @@ function ActionsEventsPage({auditEvents, executionItems, notify, tiktokCatalog}:
                     <span><strong>{preset.name}</strong><small>{preset.actionCount} Actions · {preset.eventCount} Events</small></span>
                     {preset.active && <Check size={15}/>}
                   </button>
-                  <button className="preset-dropdown-delete" aria-label={`Delete preset ${preset.name}`} disabled={presetBusy || presets.length <= 1} onClick={() => void deletePreset(preset)} title={presets.length <= 1 ? 'The last preset cannot be deleted' : `Delete ${preset.name}`} type="button"><Trash2 size={14}/></button>
+                  <button className="preset-dropdown-delete" aria-label={`Delete preset ${preset.name}`} disabled={presetBusy || presets.length <= 1} onClick={() => deletePreset(preset)} title={presets.length <= 1 ? 'The last preset cannot be deleted' : `Delete ${preset.name}`} type="button"><Trash2 size={14}/></button>
                 </div>)}
               </div>}
             </div>
@@ -601,8 +696,42 @@ function ActionsEventsPage({auditEvents, executionItems, notify, tiktokCatalog}:
             <label className="grid-search"><Search size={18}/><input aria-label="Find an Action" value={actionSearch} onChange={(e) => setActionSearch(e.target.value)} placeholder="Find an Action by name..."/>{actionSearch && <button aria-label="Clear action search" onClick={() => setActionSearch('')} type="button"><X size={14}/></button>}</label>
           </div>
           <div className="data-grid action-grid">
-            <table><thead><tr><th>Enabled</th><th>Action name</th><th>Output</th><th>Visual time</th><th className="media-column" title="Animation"><FontAwesomeIcon icon={faWandMagicSparkles}/></th><th className="media-column" title="Picture / GIF"><FontAwesomeIcon icon={faImage}/></th><th className="media-column" title="Sound"><FontAwesomeIcon icon={faVolumeHigh}/></th><th className="media-column" title="Video"><FontAwesomeIcon icon={faVideo}/></th><th className="media-column youtube-column" title="YouTube"><FontAwesomeIcon icon={faYoutube}/></th><th>Internal note</th><th>Controls</th></tr></thead>
-              <tbody>{filteredActions.map((action) => <tr key={action.id}><td><input aria-label={`Enable ${action.name}`} type="checkbox" checked={action.enabled} onChange={(e) => void toggleAction(action, e.target.checked)}/></td><td><strong className="action-name-cell">{action.name}</strong></td><td><span className={usesOverlayScreen(action.effects) ? 'screen-pill' : 'local-pill'}>{usesOverlayScreen(action.effects) ? `Screen ${action.screen}` : 'Local PC'}</span></td><td>{action.duration} sec</td><td className="media-column">{action.effects.includes('animation') && <FontAwesomeIcon icon={faWandMagicSparkles}/>}</td><td className="media-column">{action.effects.includes('picture') && <FontAwesomeIcon icon={faImage}/>}</td><td className="media-column">{action.effects.includes('audio') && <FontAwesomeIcon icon={faVolumeHigh}/>}</td><td className="media-column">{action.effects.includes('video') && <FontAwesomeIcon icon={faVideo}/>}</td><td className="media-column youtube-column">{action.effects.includes('youtube') && <FontAwesomeIcon icon={faYoutube}/>}</td><td title={action.description}>{action.description}</td><td><span className="row-buttons"><button className="row-play-button" aria-label={`Play ${action.name}`} disabled={!enabled || !action.enabled || Boolean(playingAction)} onClick={() => void playAction(action)} title="Play Action" type="button">{playingAction === action.id ? <LoaderCircle className="spin" size={15}/> : <FontAwesomeIcon icon={faPlay}/>}</button><button aria-label={`Edit ${action.name}`} onClick={() => setActionEditor(action)} type="button"><FontAwesomeIcon icon={faPen}/></button><button aria-label={`Duplicate ${action.name}`} disabled={Boolean(duplicatingAction)} onClick={() => void duplicateAction(action)} title="Duplicate Action" type="button">{duplicatingAction === action.id ? <LoaderCircle className="spin" size={15}/> : <FontAwesomeIcon icon={faClone}/>}</button><button aria-label={`Delete ${action.name}`} onClick={() => void deleteAction(action)} type="button"><FontAwesomeIcon icon={faTrashCan}/></button></span></td></tr>)}</tbody>
+            <table><thead><tr><th>Enabled</th><th>Action name</th><th>Output</th><th>Duration</th><th className="media-column" title="Animation"><FontAwesomeIcon icon={faWandMagicSparkles}/></th><th className="media-column" title="Picture / GIF"><FontAwesomeIcon icon={faImage}/></th><th className="media-column" title="Sound"><FontAwesomeIcon icon={faVolumeHigh}/></th><th className="media-column" title="Video"><FontAwesomeIcon icon={faVideo}/></th><th className="media-column youtube-column" title="YouTube"><FontAwesomeIcon icon={faYoutube}/></th><th>Internal note</th><th>Controls</th></tr></thead>
+              <tbody>{filteredActions.map((action) => {
+                const rowBusy = savingActionRows.has(action.id);
+                const activeEffects = activeActionEffects(action);
+                const usesOverlay = usesOverlayScreen(activeEffects);
+                return <tr className={rowBusy ? 'saving' : ''} key={action.id}>
+                  <td><input aria-label={`Enable ${action.name}`} type="checkbox" checked={action.enabled} disabled={rowBusy} onChange={(e) => void toggleAction(action, e.target.checked)}/></td>
+                  <td><span className="action-name-inline"><strong className="action-name-cell">{action.name}</strong>{rowBusy && <LoaderCircle className="spin" size={13}/>}</span></td>
+                  <td><span className={usesOverlay ? 'screen-pill' : 'local-pill'}>{usesOverlay ? `Screen ${action.screen}` : 'Local PC'}</span></td>
+                  <td><input
+                    aria-label={`Duration for ${action.name}`}
+                    className="inline-duration-input"
+                    disabled={rowBusy}
+                    min="1"
+                    onBlur={() => void commitActionDuration(action)}
+                    onChange={(event) => setActionDurationDraft(action.id, event.target.value)}
+                    onKeyDown={(event) => {
+                      if (event.key === 'Enter') event.currentTarget.blur();
+                      if (event.key === 'Escape') {
+                        setActionDurationDraft(action.id);
+                        event.currentTarget.blur();
+                      }
+                    }}
+                    step="1"
+                    type="number"
+                    value={durationDrafts[action.id] ?? String(action.duration)}
+                  /></td>
+                  <td className="media-column"><InlineEffectToggle action={action} busy={rowBusy} effect="animation" icon={faWandMagicSparkles} onToggle={(item, effect) => void toggleActionEffect(item, effect)}/></td>
+                  <td className="media-column"><InlineEffectToggle action={action} busy={rowBusy} effect="picture" icon={faImage} onToggle={(item, effect) => void toggleActionEffect(item, effect)}/></td>
+                  <td className="media-column"><InlineEffectToggle action={action} busy={rowBusy} effect="audio" icon={faVolumeHigh} onToggle={(item, effect) => void toggleActionEffect(item, effect)}/></td>
+                  <td className="media-column"><InlineEffectToggle action={action} busy={rowBusy} effect="video" icon={faVideo} onToggle={(item, effect) => void toggleActionEffect(item, effect)}/></td>
+                  <td className="media-column youtube-column"><InlineEffectToggle action={action} busy={rowBusy} effect="youtube" icon={faYoutube} onToggle={(item, effect) => void toggleActionEffect(item, effect)}/></td>
+                  <td title={action.description}>{action.description}</td>
+                  <td><span className="row-buttons"><button className="row-play-button" aria-label={`Play ${action.name}`} disabled={rowBusy || !enabled || !action.enabled || Boolean(playingAction)} onClick={() => void playAction(action)} title="Play Action" type="button">{playingAction === action.id ? <LoaderCircle className="spin" size={15}/> : <FontAwesomeIcon icon={faPlay}/>}</button><button aria-label={`Edit ${action.name}`} disabled={rowBusy} onClick={() => setActionEditor(action)} type="button"><FontAwesomeIcon icon={faPen}/></button><button aria-label={`Duplicate ${action.name}`} disabled={rowBusy || Boolean(duplicatingAction)} onClick={() => void duplicateAction(action)} title="Duplicate Action" type="button">{duplicatingAction === action.id ? <LoaderCircle className="spin" size={15}/> : <FontAwesomeIcon icon={faClone}/>}</button><button aria-label={`Delete ${action.name}`} disabled={rowBusy} onClick={() => void deleteAction(action)} type="button"><FontAwesomeIcon icon={faTrashCan}/></button></span></td>
+                </tr>;
+              })}</tbody>
             </table>
             {!filteredActions.length && <div className="grid-empty">{loadingConfiguration ? 'Reading Actions from this workspace...' : actionSearch ? 'No Action matches that name' : 'This preset has no Actions yet'}</div>}
           </div>
@@ -856,6 +985,15 @@ function ActionsEventsPage({auditEvents, executionItems, notify, tiktokCatalog}:
           <p>A preset keeps its Actions, Events, and master Enabled switch in one independent workspace.</p>
         </form>
       </Modal>}
+      {presetToDelete && <Modal
+        className="preset-modal"
+        closeDisabled={presetBusy}
+        title="Delete preset"
+        onClose={() => !presetBusy && setPresetToDelete(null)}
+        footer={<><button className="modal-button muted" disabled={presetBusy} onClick={() => setPresetToDelete(null)} type="button">Cancel</button><button className="modal-button danger" disabled={presetBusy} onClick={() => void confirmDeletePreset()} type="button">{presetBusy ? 'Deleting...' : 'Delete preset'}</button></>}
+      >
+        <div className="preset-delete-confirmation"><AlertTriangle size={28}/><div><strong>Delete “{presetToDelete.name}”?</strong><p>This permanently removes {presetToDelete.actionCount} Action{presetToDelete.actionCount === 1 ? '' : 's'} and {presetToDelete.eventCount} Event{presetToDelete.eventCount === 1 ? '' : 's'} in this preset. Other presets are not changed.</p></div></div>
+      </Modal>}
     </>
   );
 }
@@ -1106,9 +1244,11 @@ function App() {
   const page = module === 'Start'
     ? <StartPage auditEvents={auditEvents} authorized={authState.authorized} avatarUrl={profile.avatarUrl} connecting={connecting} executionItems={executionItems} live={live} liveSupervisor={liveSupervisor} nickname={profile.nickname} onLiveReconnect={() => void restartLiveSupervisor().catch((error) => console.error('TikTok LIVE watcher restart failed', error))} username={profile.username}/>
     : module === 'Setup'
-    ? <SetupPage accountEmail={authState.email} assignedUsername={authState.tiktokUsername} connecting={connecting} live={live} liveSupervisor={liveSupervisor} notify={notify} onLiveReconnect={restartLiveSupervisor} onLogout={logout} onSettingsSaved={(settings) => void refreshProfile(settings.tiktokUsername)}/>
+    ? <SetupPage accountEmail={authState.email} assignedUsername={authState.tiktokUsername} connecting={connecting} live={live} liveSupervisor={liveSupervisor} notify={notify} onConfigurationImported={tiktokCatalog.refresh} onLiveReconnect={restartLiveSupervisor} onLogout={logout} onSettingsSaved={(settings) => void refreshProfile(settings.tiktokUsername)}/>
     : module === 'Actions'
       ? <ActionsEventsPage auditEvents={auditEvents} executionItems={executionItems} notify={notify} tiktokCatalog={tiktokCatalog}/>
+      : module === 'Shop'
+        ? <ShopPage/>
       : module === 'Overlays'
         ? <GoalsPage notify={notify} onLocationChange={setOverlayLocation}/>
         : module === 'Support'
@@ -1118,7 +1258,7 @@ function App() {
   if (authLoading || !authState.authorized) return <LoginPage loading={authLoading} onLogin={login} onLogout={logout} state={authState}/>;
 
   return <>
-    <AppShell activeModule={module} avatarUrl={profile.avatarUrl} connecting={connecting} expiresAt={authState.expiresAt} live={live} liveSupervisor={liveSupervisor} location={location} nickname={profile.nickname} onLiveReconnect={() => void restartLiveSupervisor().catch((error) => console.error('TikTok LIVE watcher restart failed', error))} onLogout={() => void logout()} onNavigate={setModule} username={profile.username}>{page}</AppShell>
+    <AppShell activeModule={module} avatarUrl={profile.avatarUrl} connecting={connecting} expiresAt={authState.expiresAt} giftCatalogCount={tiktokCatalog.catalog.gifts.length} giftCatalogError={tiktokCatalog.error} giftCatalogLoading={tiktokCatalog.loading} live={live} liveSupervisor={liveSupervisor} location={location} nickname={profile.nickname} onGiftRefresh={() => void tiktokCatalog.refresh()} onLiveReconnect={() => void restartLiveSupervisor().catch((error) => console.error('TikTok LIVE watcher restart failed', error))} onLogout={() => void logout()} onNavigate={setModule} username={profile.username}>{page}</AppShell>
     <ToastStack items={toasts} onDismiss={dismissToast}/>
     {updateInfo?.available && <UpdateModal busy={updateBusy} error={updateError} info={updateInfo} onClose={() => setUpdateInfo(null)} onDownload={() => void downloadUpdate()} onInstall={() => void installUpdate()}/>}
   </>;

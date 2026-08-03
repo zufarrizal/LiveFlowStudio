@@ -712,7 +712,7 @@ func (e *Engine) executeActionOnce(ctx context.Context, action domain.Action, ev
 		e.cooldownJobs[jobID] = reservation
 	}
 	e.mu.Unlock()
-	job := domain.ExecutionJob{ID: jobID, ActionID: action.ID, Name: action.Name, Screen: action.Screen, Duration: action.Duration, Volume: action.Volume, Effects: append([]domain.EffectType(nil), action.Effects...), Settings: cloneSettings(action.EffectSettings), Context: eventContext(event), CreatedAt: now.UTC()}
+	job := domain.ExecutionJob{ID: jobID, ActionID: action.ID, Name: action.Name, Screen: action.Screen, Duration: action.Duration, Volume: action.Volume, Effects: domain.ActiveActionEffects(action), Settings: cloneSettings(action.EffectSettings), Context: eventContext(event), CreatedAt: now.UTC()}
 	if dispatcher != nil {
 		if err := dispatcher(ctx, job); err != nil {
 			e.CompleteAction(job.ID, err)

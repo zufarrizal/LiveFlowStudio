@@ -6,15 +6,17 @@ import {
 } from 'lucide-react';
 import type {SaweriaConnectionStatus, SetupSettings} from '../types';
 import {
-  CheckTikTokUsernameAccess, ExportSettings, GetBackendStatus, GetSetupSettings, ImportSettings,
+  CancelSettingsImport, CheckTikTokUsernameAccess, ConfirmSettingsImport, ExportSettings, GetBackendStatus, GetSetupSettings, PrepareSettingsImport,
   SaveSetupSettings, TestMinecraftConnection, TestOBSConnection,
   TestStreamerbotConnection,
 } from '../../wailsjs/go/main/App';
 import {domain} from '../../wailsjs/go/models';
+import {EventsOn} from '../../wailsjs/runtime/runtime';
 import {hasWailsRuntime} from '../lib/wailsRuntime';
 import {scrollElementIntoView} from '../lib/smoothScroll';
 import {productionSetupSections, productionUI} from '../productionFeatures';
 import {SectionSidebar, type SectionSidebarGroup, type SectionSidebarItem} from '../components/SectionSidebar';
+import {Modal} from '../components/Modal';
 
 type SetupPageProps = {
   accountEmail: string;
@@ -24,10 +26,20 @@ type SetupPageProps = {
   liveSupervisor: {state: string; detail: string};
   onLiveReconnect: () => Promise<void>;
   onLogout: () => Promise<void>;
+  onConfigurationImported: () => Promise<void>;
   onSettingsSaved: (settings: SetupSettings) => void;
   notify: (title: string, detail: string) => void;
 };
 type UsernameAccess = {state: 'unknown' | 'checking' | 'allowed' | 'denied' | 'error'; message: string};
+type ImportDialogState = {
+  status: 'selecting' | 'preflight' | 'running' | 'success' | 'warning' | 'error' | 'cancelled';
+  stage: string;
+  detail: string;
+  current: number;
+  total: number;
+  preview?: domain.ImportPreview;
+  result?: domain.ImportResult;
+};
 
 const defaults: SetupSettings = {
   tiktokUsername: '', autoConnectTikTokLive: true,
@@ -76,7 +88,7 @@ function ConnectionFields({kind, address, port, onAddress, onPort, password, onP
   </div>;
 }
 
-export function SetupPage({accountEmail, assignedUsername, live, connecting, liveSupervisor, notify, onLiveReconnect, onLogout, onSettingsSaved}: SetupPageProps) {
+export function SetupPage({accountEmail, assignedUsername, live, connecting, liveSupervisor, notify, onConfigurationImported, onLiveReconnect, onLogout, onSettingsSaved}: SetupPageProps) {
   const [settings, setSettings] = useState<SetupSettings>(defaults);
   const [savedSettings, setSavedSettings] = useState<SetupSettings>(defaults);
   const [loading, setLoading] = useState(true);
@@ -86,6 +98,7 @@ export function SetupPage({accountEmail, assignedUsername, live, connecting, liv
   const [showSaweriaKey, setShowSaweriaKey] = useState(false);
   const [saweriaStatus, setSaweriaStatus] = useState<SaweriaConnectionStatus>({configured: false, connected: false, state: 'disabled', detail: 'Save a stream key to enable Saweria events.'});
   const [usernameAccess, setUsernameAccess] = useState<UsernameAccess>({state: 'unknown', message: 'Save Setup once to validate this assignment with Supabase.'});
+  const [importDialog, setImportDialog] = useState<ImportDialogState | null>(null);
   const dirty = useMemo(() => JSON.stringify(settings) !== JSON.stringify(savedSettings), [settings, savedSettings]);
   const draftUsername = settings.tiktokUsername.trim().replace(/^@+/, '').toLowerCase();
   const storedUsername = savedSettings.tiktokUsername.trim().replace(/^@+/, '').toLowerCase();
@@ -140,6 +153,19 @@ export function SetupPage({accountEmail, assignedUsername, live, connecting, liv
     });
     return () => {cancelled = true;};
   }, [storedUsername]);
+
+  useEffect(() => {
+    if (!hasWailsRuntime()) return;
+    return EventsOn('config.import.progress', (progress: {stage?: string; detail?: string; current?: number; total?: number}) => {
+      setImportDialog((current) => current ? {
+        ...current,
+        stage: progress.stage || current.stage,
+        detail: progress.detail || current.detail,
+        current: Number(progress.current) || 0,
+        total: Number(progress.total) || 0,
+      } : current);
+    });
+  }, []);
 
   const save = async () => {
     setSaving(true);
@@ -205,18 +231,48 @@ export function SetupPage({accountEmail, assignedUsername, live, connecting, liv
   };
   const importConfiguration = async () => {
     if (!hasWailsRuntime()) {notify('Desktop app required', 'Open the Wails desktop application to choose a configuration file.'); return;}
+    setImportDialog({status: 'selecting', stage: 'selecting', detail: 'Choose a LiveFlow Studio JSON configuration file.', current: 0, total: 0});
     try {
-      const result = await ImportSettings();
-      if (!result.path) return;
-      const stored = await GetSetupSettings();
-      const loaded = {...defaults, ...stored} as SetupSettings;
-      setSettings(loaded); setSavedSettings(loaded);
+      const preview = await PrepareSettingsImport();
+      if (!preview.path) {setImportDialog(null); return;}
+      setImportDialog({status: 'preflight', stage: 'ready', detail: 'Review what will change before importing.', current: 0, total: preview.audioToDownload, preview});
+    } catch (error) {
+      const detail = String(error).replace(/^Error:\s*/i, '').trim() || 'The configuration could not be inspected.';
+      setImportDialog({status: 'error', stage: 'failed', detail, current: 0, total: 0});
+    }
+  };
+  const confirmConfigurationImport = async () => {
+    setImportDialog((current) => current ? {...current, status: 'running', stage: 'validating', detail: 'Validating configuration again...', current: 0} : current);
+    try {
+      const result = await ConfirmSettingsImport();
+      let setupWarning = '';
+      try {
+        const stored = await GetSetupSettings();
+        const loaded = {...defaults, ...stored} as SetupSettings;
+        setSettings(loaded); setSavedSettings(loaded);
+      } catch (error) {
+        setupWarning = ` The Setup screen could not refresh: ${String(error).replace(/^Error:\s*/i, '')}`;
+      }
       const source = result.appVersion ? ` from LiveFlow Studio ${result.appVersion}` : '';
       const extras = result.formatVersion >= 2
         ? `, ${result.goals} goals, and ${result.overlayWidgets} overlay widgets`
         : '';
-      notify('Settings imported', `${result.actions} actions, ${result.eventRules} events, ${result.timers} timers${extras} loaded${source}.`);
-    } catch (error) {notify('Import failed', String(error));}
+      const summary = `${result.actions} actions, ${result.eventRules} events, ${result.timers} timers${extras} loaded${source}. Actions remain disabled.${setupWarning}`;
+      const warning = !result.runtimeReady || Boolean(setupWarning);
+      setImportDialog({status: warning ? 'warning' : 'success', stage: warning ? 'warning' : 'complete', detail: warning ? `${summary} ${result.runtimeWarning || ''}`.trim() : summary, current: result.audioDownloaded, total: result.audioDownloaded, result});
+      notify(warning ? 'Settings imported with a warning' : 'Settings imported', summary);
+      void onConfigurationImported().catch((error) => notify('Gift catalog refresh failed', String(error).replace(/^Error:\s*/i, '')));
+    } catch (error) {
+      const detail = String(error).replace(/^Error:\s*/i, '').trim() || 'The configuration could not be imported.';
+      const cancelled = /context canceled|cancelled|canceled/i.test(detail);
+      setImportDialog((current) => ({status: cancelled ? 'cancelled' : 'error', stage: cancelled ? 'cancelled' : 'failed', detail: cancelled ? 'The import was cancelled before the configuration was replaced.' : detail, current: 0, total: 0, preview: current?.preview}));
+    }
+  };
+  const cancelConfigurationImport = async () => {
+    const running = importDialog?.status === 'running';
+    if (running) setImportDialog((current) => current ? {...current, stage: 'cancelling', detail: 'Cancelling import...'} : current);
+    await CancelSettingsImport();
+    if (!running) setImportDialog(null);
   };
   const exportConfiguration = async () => {
     if (!hasWailsRuntime()) {notify('Desktop app required', 'Open the Wails desktop application to export configuration.'); return;}
@@ -240,7 +296,7 @@ export function SetupPage({accountEmail, assignedUsername, live, connecting, liv
         <header className="setup-heading"><div><h1>Setup</h1><p>Connect the services and local tools used by your LiveFlow workspace.</p></div><button className="save-settings-button" disabled={!dirty || saving || loading} onClick={save} type="button">{saving ? <LoaderCircle className="spin" size={17}/> : <Save size={17}/>}Save settings</button></header>
 
         {loading ? <div className="setup-loading"><LoaderCircle className="spin"/>Loading configuration...</div> : <>
-          <section className="setup-card" id="setup-connect"><div className="setup-connect-grid"><div className="tiktok-name-field"><label><span>Authorized TikTok account <em>(Managed by Admin)</em></span><input readOnly value={settings.tiktokUsername} placeholder="Assigned @username"/></label><div className={`username-access ${usernameChanged ? 'unknown' : usernameAccess.state}`}>{usernameChanged || usernameAccess.state === 'unknown' ? <CircleHelp size={15}/> : usernameAccess.state === 'checking' ? <LoaderCircle className="spin" size={15}/> : usernameAccess.state === 'allowed' ? <ShieldCheck size={15}/> : <AlertTriangle size={15}/>}<span>{usernameChanged ? 'LiveFlow Studio is applying the latest account assignment.' : usernameAccess.message}</span></div></div><button className={`secondary-button live-button ${live ? 'connected' : ''}`} disabled={connecting} onClick={restartLiveWatcher} title={liveSupervisor.detail} type="button">{connecting ? <LoaderCircle className="spin" size={16}/> : <RefreshCw size={16}/>} {connecting ? 'Restarting...' : live ? 'Reconnect LIVE listener' : 'Check LIVE now'}</button></div><div className="integration-note"><Wifi size={20}/><span><strong>{live ? 'Connected to the LIVE room.' : liveSupervisor.state === 'backoff' ? 'Watcher is cooling down after TikTok throttled a check.' : liveSupervisor.state === 'checking' ? 'Checking the assigned account now.' : 'LIVE watcher is active.'}</strong> {liveSupervisor.detail || 'It starts automatically after login and connects when the assigned account goes LIVE.'}</span></div></section>
+          <section className="setup-card" id="setup-connect"><div className="setup-connect-grid"><div className="tiktok-name-field"><label><span>Authorized TikTok account <em>(Managed by Admin)</em></span><input readOnly value={settings.tiktokUsername} placeholder="Assigned @username"/></label><div className={`username-access ${usernameChanged ? 'unknown' : usernameAccess.state}`}>{usernameChanged || usernameAccess.state === 'unknown' ? <CircleHelp size={15}/> : usernameAccess.state === 'checking' ? <LoaderCircle className="spin" size={15}/> : usernameAccess.state === 'allowed' ? <ShieldCheck size={15}/> : <AlertTriangle size={15}/>}<span>{usernameChanged ? 'LiveFlow Studio is applying the latest account assignment.' : usernameAccess.message}</span></div></div><button className={`secondary-button live-button ${live ? 'connected' : ''}`} disabled={connecting} onClick={restartLiveWatcher} title={liveSupervisor.detail} type="button">{connecting ? <LoaderCircle className="spin" size={16}/> : <RefreshCw size={16}/>}{connecting ? 'Restarting...' : live ? 'Reconnect LIVE listener' : 'Check LIVE now'}</button></div><div className="integration-note"><Wifi size={20}/><span><strong>{live ? 'Connected to the LIVE room.' : liveSupervisor.state === 'backoff' ? 'Watcher is cooling down after TikTok throttled a check.' : liveSupervisor.state === 'checking' ? 'Checking the assigned account now.' : 'LIVE watcher is active.'}</strong> {liveSupervisor.detail || 'It starts automatically after login and connects when the assigned account goes LIVE.'}</span></div></section>
 
           <section className="setup-card" id="setup-saweria"><h2>Saweria Events</h2><p>Use one stream key for both Donation Alert and MediaShare. LiveFlow opens one lightweight realtime connection, separates both event types, and reconnects automatically.</p><div className="saweria-setup-grid"><label className="saweria-key-field"><span>Saweria stream key</span><span className="password-input"><input autoComplete="off" type={showSaweriaKey ? 'text' : 'password'} value={settings.saweriaStreamKey} onChange={(event) => patch('saweriaStreamKey', event.target.value)} placeholder="Paste the streamKey value from a Saweria overlay URL"/><button aria-label={`${showSaweriaKey ? 'Hide' : 'Show'} Saweria stream key`} onClick={() => setShowSaweriaKey((value) => !value)} type="button">{showSaweriaKey ? <EyeOff size={16}/> : <Eye size={16}/>}</button></span><small>Find it after <strong>streamKey=</strong> in either Saweria Alert or MediaShare overlay URL. It is saved per LiveFlow account in Windows Credential Manager, never exported, and never written to SQLite.</small></label><div className="saweria-status-panel"><div className="saweria-status-title"><BadgeDollarSign size={20}/><strong>Realtime listeners</strong></div><div className="saweria-status-row"><span>Donation Alert</span><em className={`saweria-state ${saweriaStatus.state}`}><span/>{saweriaStatus.connected ? 'Connected' : saweriaStatus.configured ? saweriaStatus.state : 'Disabled'}</em></div><div className="saweria-status-row"><span>MediaShare</span><em className={`saweria-state ${saweriaStatus.state}`}><span/>{saweriaStatus.connected ? 'Connected' : saweriaStatus.configured ? saweriaStatus.state : 'Disabled'}</em></div><small>{saweriaStatus.detail}</small></div></div><div className="integration-note"><Wifi size={20}/><span>No Start button is needed. An empty saved key disables Saweria; a saved key starts automatically after login and reconnects when needed.</span></div></section>
 
@@ -252,7 +308,7 @@ export function SetupPage({accountEmail, assignedUsername, live, connecting, liv
 
           <section className="setup-card" id="setup-account"><h2>Account access</h2><div className="account-placeholder"><ShieldCheck size={32}/><div><strong>{accountEmail}</strong><p>Admin has linked this login to TikTok @{assignedUsername}. Windows Credential Manager protects the saved session on this computer.</p></div><button className="secondary-button" onClick={() => void onLogout()} type="button"><LogOut size={16}/>Logout</button></div></section>
 
-          <section className="setup-card" id="setup-transfer"><h2>Configuration transfer</h2><p>Create a portable backup of this workspace or load one on another installation. LIVE activity and account credentials are excluded.</p><div className="button-row"><button className="secondary-button" onClick={importConfiguration} type="button"><Upload size={16}/>Load configuration file</button><button className="secondary-button" onClick={exportConfiguration} type="button"><Download size={16}/>Create backup file</button></div></section>
+          <section className="setup-card" id="setup-transfer"><h2>Configuration transfer</h2><p>Create a portable JSON backup of the active preset and shared workspace settings, or load one on another installation. Audio files are not exported; missing MyInstants audio is downloaded automatically during import. LIVE activity and account credentials are excluded.</p><div className="button-row"><button className="secondary-button" disabled={Boolean(importDialog)} onClick={importConfiguration} type="button"><Upload size={16}/>Load configuration file</button><button className="secondary-button" disabled={Boolean(importDialog)} onClick={exportConfiguration} type="button"><Download size={16}/>Create backup file</button></div></section>
 
           <section className="setup-card" id="setup-advanced"><h2>Runtime preferences</h2><div className="advanced-list">{productionUI.setupLocalization && <><ToggleRow checked={settings.useLocalizedGiftNames} label="Show gift names in the selected TikTok language" onChange={(value) => patch('useLocalizedGiftNames', value)}/><ToggleRow checked={settings.useDisplayNames} label="Prefer viewer display names over @usernames" onChange={(value) => patch('useDisplayNames', value)}/><ToggleRow checked={settings.processFirstEmoteOnly} label="Match only the first emote found in each message" onChange={(value) => patch('processFirstEmoteOnly', value)}/></>}</div><p>Actions and effects run in parallel. Keystroke Actions are always kept in a single safe queue until each Action finishes.</p>{productionUI.setupLocalization && <label className="wide-field"><span>TikTok locale</span><input value={settings.tiktokLanguage} onChange={(event) => patch('tiktokLanguage', event.target.value)} placeholder="en-US"/><small>Enter a locale pair such as en-US or id-ID.</small></label>}</section>
 
@@ -263,5 +319,38 @@ export function SetupPage({accountEmail, assignedUsername, live, connecting, liv
       </div>
     </div>
 
+    {importDialog && <ImportConfigurationModal state={importDialog} onCancel={() => void cancelConfigurationImport()} onConfirm={() => void confirmConfigurationImport()} onClose={() => setImportDialog(null)}/>}
+
   </>;
+}
+
+function ImportConfigurationModal({state, onCancel, onConfirm, onClose}: {state: ImportDialogState; onCancel: () => void; onConfirm: () => void; onClose: () => void}) {
+  const running = state.status === 'running';
+  const selecting = state.status === 'selecting';
+  const preflight = state.status === 'preflight';
+  const progress = state.total > 0 ? Math.min(100, Math.round((state.current / state.total) * 100)) : state.stage === 'applying' ? 92 : state.stage === 'validating' ? 18 : 8;
+  const footer = preflight
+    ? <><button className="modal-button muted" onClick={onCancel} type="button">Cancel</button><button className="modal-button save" onClick={onConfirm} type="button">Import configuration</button></>
+    : running
+      ? <button className="modal-button muted" disabled={state.stage === 'cancelling'} onClick={onCancel} type="button">{state.stage === 'cancelling' ? 'Cancelling...' : 'Cancel import'}</button>
+      : selecting ? undefined : <button className="modal-button save" onClick={onClose} type="button">Close</button>;
+  const title = preflight ? 'Review configuration import' : running || selecting ? 'Importing configuration' : state.status === 'success' ? 'Configuration imported' : state.status === 'warning' ? 'Configuration imported with a warning' : state.status === 'cancelled' ? 'Import cancelled' : 'Import failed';
+  const successful = state.status === 'success' || state.status === 'warning';
+  return <Modal className={`config-import-modal ${state.status}`} closeDisabled={running || selecting} footer={footer} onClose={preflight ? onCancel : onClose} title={title}>
+    {preflight && state.preview ? <>
+      <div className="config-import-status preflight"><span className="config-import-icon"><ShieldCheck size={25}/></span><div><strong>{state.preview.fileName}</strong><p>Format {state.preview.formatVersion}{state.preview.appVersion ? ` · LiveFlow Studio ${state.preview.appVersion}` : ''}</p></div></div>
+      <div className="config-import-preview-grid"><span><small>ACTIONS</small><strong>{state.preview.actions}</strong></span><span><small>EVENTS</small><strong>{state.preview.eventRules}</strong></span><span><small>TIMERS</small><strong>{state.preview.timers}</strong></span><span><small>AUDIO DOWNLOADS</small><strong>{state.preview.audioToDownload}</strong></span></div>
+      <div className="config-import-notes"><p><Check size={15}/>An automatic JSON backup will be created before existing data is replaced.</p><p><ShieldCheck size={15}/>Global Actions will be disabled and running or queued Action jobs will be cancelled.</p><p><Download size={15}/>{state.preview.audioToDownload} missing MyInstants audio file{state.preview.audioToDownload === 1 ? '' : 's'} will be downloaded; {state.preview.audioReused} local file{state.preview.audioReused === 1 ? '' : 's'} can be reused.</p></div>
+      {state.preview.mediaActionsDisabled > 0 && <div className="config-import-missing"><strong><AlertTriangle size={15}/>{state.preview.mediaActionsDisabled} Action{state.preview.mediaActionsDisabled === 1 ? '' : 's'} will be disabled because local media is missing</strong><ul>{(state.preview.missingMedia || []).map((item) => <li key={item}>{item}</li>)}</ul></div>}
+      <small className="config-import-safety">Only the active preset is replaced. Account identity, credentials, and LIVE activity are not imported.</small>
+    </> : <>
+    <div className={`config-import-status ${state.status}`}>
+      <span className="config-import-icon">{running || selecting ? <LoaderCircle className="spin" size={24}/> : state.status === 'success' ? <Check size={25}/> : <AlertTriangle size={25}/>}</span>
+      <div><strong>{running || selecting ? state.detail : state.status === 'success' ? 'Your configuration is ready.' : state.status === 'warning' ? 'Your configuration was saved.' : state.status === 'cancelled' ? 'No configuration data was replaced.' : 'The configuration was not imported.'}</strong>{!running && !selecting && <p>{state.detail}</p>}</div>
+    </div>
+    {running && <><div className="config-import-progress" aria-label="Import progress" aria-valuemax={100} aria-valuemin={0} aria-valuenow={progress} role="progressbar"><span style={{width: `${progress}%`}}/></div>{state.total > 0 && <small className="config-import-count">Audio {state.current} of {state.total}</small>}</>}
+    {successful && state.result && <><div className="config-import-audio-summary"><span><small>DOWNLOADED FROM MYINSTANTS</small><strong>{state.result.audioDownloaded}</strong></span><span><small>REUSED FROM THIS COMPUTER</small><strong>{state.result.audioReused}</strong></span></div><small className="config-import-backup">Automatic backup: {state.result.backupPath}</small></>}
+    {state.status === 'error' && <small className="config-import-safety">Your existing configuration remains unchanged when validation or audio recovery fails.</small>}
+    </>}
+  </Modal>;
 }

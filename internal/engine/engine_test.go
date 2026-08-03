@@ -385,6 +385,31 @@ func TestConfiguredDispatcherDefersJobExecution(t *testing.T) {
 	}
 }
 
+func TestDisabledEffectsAreExcludedFromDispatchedJob(t *testing.T) {
+	action := domain.Action{
+		ID: "partially-disabled", Name: "Partially disabled", Enabled: true,
+		Effects:         []domain.EffectType{domain.EffectAlert, domain.EffectAudio, domain.EffectMinecraft},
+		DisabledEffects: []domain.EffectType{domain.EffectAlert, domain.EffectMinecraft},
+		Screen:          1, Duration: 4, Volume: 100,
+	}
+	repo := &fakeRepo{enabled: true, actions: []domain.Action{action}}
+	engine := New(repo, &fakeOverlay{}, fakeMonitor{}, domain.CapabilitySet{})
+	if err := engine.Refresh(context.Background()); err != nil {
+		t.Fatal(err)
+	}
+	var captured domain.ExecutionJob
+	engine.SetJobDispatcher(func(_ context.Context, job domain.ExecutionJob) error {
+		captured = job
+		return nil
+	})
+	if err := engine.ExecuteAction(context.Background(), action.ID, domain.NormalizedEvent{SessionID: "test"}); err != nil {
+		t.Fatal(err)
+	}
+	if !reflect.DeepEqual(captured.Effects, []domain.EffectType{domain.EffectAudio}) || captured.Duration != 4 {
+		t.Fatalf("dispatched job includes disabled effects: %+v", captured)
+	}
+}
+
 func TestExecuteJobReportsOverlayFailureAndStillRunsLocalEffects(t *testing.T) {
 	overlayErr := errors.New("overlay unavailable")
 	output := &fakeOverlay{err: overlayErr}

@@ -6,7 +6,6 @@ import (
 	"encoding/json"
 	"errors"
 	"fmt"
-	"io"
 	"net/url"
 	"os"
 	"path/filepath"
@@ -36,6 +35,13 @@ import (
 
 type EmitFunc func(topic string, data interface{})
 
+type SoundLibraryClient interface {
+	Search(context.Context, string) ([]domain.SoundLibraryItem, error)
+	PreviewDataURL(context.Context, string) (string, error)
+	Download(context.Context, string, string) (string, error)
+	ValidateAudioURL(string) error
+}
+
 type localAudioPlayback struct {
 	URL    string `json:"url"`
 	Volume int    `json:"volume"`
@@ -58,6 +64,7 @@ type Options struct {
 	AutoLiveBlockedDelays  []time.Duration
 	AutoLiveRestartDelay   time.Duration
 	AutoLiveJitter         func(time.Duration) time.Duration
+	SoundLibrary           SoundLibraryClient
 }
 
 type Service struct {
@@ -117,7 +124,7 @@ type Service struct {
 	keystrokeSequence  uint64
 	keystrokeCancels   map[uint64]context.CancelFunc
 	keystrokePresses   []time.Time
-	soundLibrary       *soundlibrary.Client
+	soundLibrary       SoundLibraryClient
 	usernameAccess     *accesscontrol.Supabase
 	audioDirectory     string
 	pictureDirectory   string
@@ -167,8 +174,12 @@ func NewWithOptions(parent context.Context, emit EmitFunc, options Options) (*Se
 		cancel()
 		return nil, err
 	}
+	soundLibraryClient := options.SoundLibrary
+	if soundLibraryClient == nil {
+		soundLibraryClient = soundlibrary.New()
+	}
 	s := &Service{ctx: ctx, cancel: cancel, store: repo, ingest: make(chan domain.NormalizedEvent, 10000), emit: emit,
-		eventCatalog: emptyEventCatalog(), soundLibrary: soundlibrary.New(), usernameAccess: usernameAccess, saweria: saweria.New(),
+		eventCatalog: emptyEventCatalog(), soundLibrary: soundLibraryClient, usernameAccess: usernameAccess, saweria: saweria.New(),
 		authRequired:       true,
 		keystrokeExecutor:  integrations.SimulateKeystroke,
 		integrationVault:   credentialVault,
@@ -976,7 +987,7 @@ func (s *Service) SaveAction(ctx context.Context, action domain.Action) (domain.
 		if sourceURL == "" && asset == "" {
 			return action, errors.New("choose an audio file from Sound Library before saving")
 		}
-		if sourceURL != "" {
+		if sourceURL != "" && !usableImportedAudioAsset(s.audioDirectory, asset) {
 			downloaded, err := s.soundLibrary.Download(ctx, sourceURL, s.audioDirectory)
 			if err != nil {
 				return action, fmt.Errorf("save audio locally: %w", err)
@@ -3037,6 +3048,7 @@ func (s *Service) ExportSettings(ctx context.Context, path, appVersion string) (
 	if appVersion == "" || len(appVersion) > 64 {
 		return "", errors.New("application version is required for configuration export")
 	}
+	s.prepareArchiveMediaForExport(&archive)
 	archive.AppVersion = appVersion
 	path = strings.TrimSpace(path)
 	if path == "" {
@@ -3081,77 +3093,6 @@ func (s *Service) ExportSettings(ctx context.Context, path, appVersion string) (
 	}
 	s.monitor.Add("config", "Settings exported", filepath.Base(path), "success")
 	return path, nil
-}
-
-func (s *Service) ImportSettings(ctx context.Context, path string) (domain.ImportResult, error) {
-	result := domain.ImportResult{Path: path}
-	file, err := os.Open(path)
-	if err != nil {
-		return result, err
-	}
-	defer file.Close()
-	decoder := json.NewDecoder(io.LimitReader(file, 16<<20))
-	decoder.DisallowUnknownFields()
-	var archive domain.ConfigArchive
-	if err := decoder.Decode(&archive); err != nil {
-		return result, fmt.Errorf("decode configuration: %w", err)
-	}
-	result.FormatVersion = archive.FormatVersion
-	result.AppVersion = archive.AppVersion
-	var trailing interface{}
-	if err := decoder.Decode(&trailing); !errors.Is(err, io.EOF) {
-		return result, errors.New("configuration file contains trailing data")
-	}
-	currentSetup, err := s.store.SetupSettings(ctx)
-	if err != nil {
-		return result, err
-	}
-	archive.Setup.TikTokUsername = currentSetup.TikTokUsername
-	archive.Setup.PublicOverlayURL = currentSetup.PublicOverlayURL
-	clearIntegrationCredentials(&archive.Setup)
-	for index := range archive.Actions {
-		if actionHasEffect(archive.Actions[index], domain.EffectKeystroke) || actionHasEffect(archive.Actions[index], domain.EffectMinecraft) {
-			archive.Actions[index].Enabled = false
-		}
-	}
-	if err := remapImportedArchiveIDs(&archive); err != nil {
-		return result, fmt.Errorf("prepare configuration import: %w", err)
-	}
-	if err := s.store.ImportConfig(ctx, archive, runtimeCapabilities()); err != nil {
-		return result, err
-	}
-	if err := s.refreshEngine(ctx); err != nil {
-		return result, err
-	}
-	s.mu.Lock()
-	s.setupUsername = archive.Setup.TikTokUsername
-	realtime := s.cloudRealtime
-	activeUsername := s.liveUsername
-	s.mu.Unlock()
-	if realtime != nil && activeUsername == "" {
-		realtime.SetUsername(archive.Setup.TikTokUsername)
-	}
-	if err := s.timers.Reload(ctx); err != nil {
-		return result, err
-	}
-	screens, err := s.store.ListOverlayScreens(ctx)
-	if err != nil {
-		return result, err
-	}
-	for _, screen := range screens {
-		if err := s.overlay.SetQueueLimit(screen.ID, screen.QueueLimit); err != nil {
-			return result, err
-		}
-	}
-	result.Actions = len(archive.Actions)
-	result.EventRules = len(archive.EventRules)
-	result.Timers = len(archive.Timers)
-	result.Screens = len(archive.Screens)
-	result.Goals = len(archive.Goals)
-	result.OverlayWidgets = len(archive.OverlayWidgets)
-	result.EventListBox = archive.FormatVersion >= domain.CurrentConfigArchiveFormatVersion
-	s.monitor.Add("config", "Settings imported", filepath.Base(path), "success")
-	return result, nil
 }
 
 func (s *Service) Simulate(trigger domain.TriggerType, condition string) error {

@@ -17,6 +17,7 @@ import (
 	"LiveFlowStudio/internal/auth"
 	"LiveFlowStudio/internal/domain"
 	backend "LiveFlowStudio/internal/runtime"
+	"LiveFlowStudio/internal/shop"
 	"LiveFlowStudio/internal/updater"
 	wailsruntime "github.com/wailsapp/wails/v2/pkg/runtime"
 )
@@ -26,11 +27,18 @@ type App struct {
 	mu      sync.RWMutex
 	backend *backend.Service
 	auth    *auth.Client
+	shop    *shop.Client
 	updates *updater.Service
 	initErr error
+
+	importMu          sync.Mutex
+	pendingImportPath string
+	pendingImportSHA  string
+	importRunning     bool
+	importCancel      context.CancelFunc
 }
 
-func NewApp() *App { return &App{updates: updater.New(configuredProductVersion())} }
+func NewApp() *App { return &App{shop: shop.New(), updates: updater.New(configuredProductVersion())} }
 
 func (a *App) startup(ctx context.Context) {
 	a.ctx = ctx
@@ -67,6 +75,15 @@ func (a *App) startup(ctx context.Context) {
 }
 
 func (a *App) shutdown(_ context.Context) {
+	a.importMu.Lock()
+	if a.importCancel != nil {
+		a.importCancel()
+	}
+	a.pendingImportPath = ""
+	a.pendingImportSHA = ""
+	a.importRunning = false
+	a.importCancel = nil
+	a.importMu.Unlock()
 	a.mu.Lock()
 	service := a.backend
 	authClient := a.auth
@@ -130,6 +147,19 @@ func (a *App) Logout() error {
 		return err
 	}
 	return client.SignOut(a.ctx)
+}
+
+func (a *App) GetShopCatalog(force bool) (domain.ShopCatalog, error) {
+	if _, err := a.service(); err != nil {
+		return domain.ShopCatalog{}, err
+	}
+	a.mu.RLock()
+	client := a.shop
+	a.mu.RUnlock()
+	if client == nil {
+		return domain.ShopCatalog{}, errors.New("shop catalog is not ready")
+	}
+	return client.Catalog(a.ctx, force)
 }
 
 func (a *App) CheckForUpdates() (updater.Info, error) {
@@ -658,17 +688,77 @@ func (a *App) ExportSettings() (string, error) {
 	return service.ExportSettings(a.ctx, path, configuredProductVersion())
 }
 
-func (a *App) ImportSettings() (domain.ImportResult, error) {
+func (a *App) PrepareSettingsImport() (domain.ImportPreview, error) {
 	service, err := a.service()
 	if err != nil {
-		return domain.ImportResult{}, err
+		return domain.ImportPreview{}, err
 	}
+	a.importMu.Lock()
+	if a.importRunning {
+		a.importMu.Unlock()
+		return domain.ImportPreview{}, errors.New("a configuration import is already running")
+	}
+	a.pendingImportPath = ""
+	a.pendingImportSHA = ""
+	a.importMu.Unlock()
 	path, err := wailsruntime.OpenFileDialog(a.ctx, wailsruntime.OpenDialogOptions{
 		Title:   "Import LiveFlow Settings",
 		Filters: []wailsruntime.FileFilter{{DisplayName: "JSON configuration", Pattern: "*.json"}},
 	})
 	if err != nil || path == "" {
-		return domain.ImportResult{Path: path}, err
+		return domain.ImportPreview{Path: path}, err
 	}
-	return service.ImportSettings(a.ctx, path)
+	preview, err := service.PreviewSettingsImport(a.ctx, path)
+	if err != nil {
+		return preview, err
+	}
+	a.importMu.Lock()
+	a.pendingImportPath = path
+	a.pendingImportSHA = preview.FileSHA256
+	a.importMu.Unlock()
+	return preview, nil
+}
+
+func (a *App) ConfirmSettingsImport() (domain.ImportResult, error) {
+	service, err := a.service()
+	if err != nil {
+		return domain.ImportResult{}, err
+	}
+	a.importMu.Lock()
+	if a.importRunning {
+		a.importMu.Unlock()
+		return domain.ImportResult{}, errors.New("a configuration import is already running")
+	}
+	path := a.pendingImportPath
+	fingerprint := a.pendingImportSHA
+	if path == "" || fingerprint == "" {
+		a.importMu.Unlock()
+		return domain.ImportResult{}, errors.New("choose and review a configuration file before importing")
+	}
+	importContext, cancel := context.WithCancel(a.ctx)
+	a.importRunning = true
+	a.importCancel = cancel
+	a.importMu.Unlock()
+	defer func() {
+		cancel()
+		a.importMu.Lock()
+		a.pendingImportPath = ""
+		a.pendingImportSHA = ""
+		a.importRunning = false
+		a.importCancel = nil
+		a.importMu.Unlock()
+	}()
+	return service.ImportSettingsVerified(importContext, path, fingerprint, configuredProductVersion())
+}
+
+func (a *App) CancelSettingsImport() {
+	a.importMu.Lock()
+	defer a.importMu.Unlock()
+	if a.importCancel != nil {
+		a.importCancel()
+	}
+	if !a.importRunning {
+		a.pendingImportPath = ""
+		a.pendingImportSHA = ""
+	}
 }

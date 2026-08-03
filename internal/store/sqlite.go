@@ -153,7 +153,22 @@ func (s *Store) migrate(ctx context.Context) error {
 	if err := s.migrateEventListBoxSettings(ctx); err != nil {
 		return err
 	}
-	return s.migrateRemovedPointsSystem(ctx)
+	if err := s.migrateRemovedPointsSystem(ctx); err != nil {
+		return err
+	}
+	return s.migrateDisabledActionEffects(ctx)
+}
+
+func (s *Store) migrateDisabledActionEffects(ctx context.Context) error {
+	hasColumn, err := s.tableHasColumn(ctx, "actions", "disabled_effects_json")
+	if err != nil {
+		return err
+	}
+	if hasColumn {
+		return nil
+	}
+	_, err = s.db.ExecContext(ctx, `ALTER TABLE actions ADD COLUMN disabled_effects_json TEXT NOT NULL DEFAULT '[]'`)
+	return err
 }
 
 func stamp(t time.Time) string { return t.UTC().Format(time.RFC3339Nano) }
@@ -260,7 +275,7 @@ func (s *Store) ListActions(ctx context.Context) ([]domain.Action, error) {
 	if err != nil {
 		return nil, err
 	}
-	rows, err := s.db.QueryContext(ctx, `SELECT id,name,description,enabled,effects_json,screen,duration,volume,global_cooldown,user_cooldown,fade,repeat_gift_combo,skip_on_next,effect_settings_json,created_at,updated_at FROM actions WHERE preset_id=? ORDER BY created_at`, presetID)
+	rows, err := s.db.QueryContext(ctx, `SELECT id,name,description,enabled,effects_json,disabled_effects_json,screen,duration,volume,global_cooldown,user_cooldown,fade,repeat_gift_combo,skip_on_next,effect_settings_json,created_at,updated_at FROM actions WHERE preset_id=? ORDER BY created_at`, presetID)
 	if err != nil {
 		return nil, err
 	}
@@ -281,13 +296,16 @@ type scanner interface{ Scan(...interface{}) error }
 func scanAction(row scanner) (domain.Action, error) {
 	var action domain.Action
 	var enabled, fade, repeat, skip int
-	var effectsJSON, settingsJSON, created, updated string
-	err := row.Scan(&action.ID, &action.Name, &action.Description, &enabled, &effectsJSON, &action.Screen, &action.Duration, &action.Volume, &action.GlobalCooldown, &action.UserCooldown, &fade, &repeat, &skip, &settingsJSON, &created, &updated)
+	var effectsJSON, disabledEffectsJSON, settingsJSON, created, updated string
+	err := row.Scan(&action.ID, &action.Name, &action.Description, &enabled, &effectsJSON, &disabledEffectsJSON, &action.Screen, &action.Duration, &action.Volume, &action.GlobalCooldown, &action.UserCooldown, &fade, &repeat, &skip, &settingsJSON, &created, &updated)
 	if err != nil {
 		return action, err
 	}
 	action.Enabled, action.Fade, action.RepeatGiftCombo, action.SkipOnNext = enabled != 0, fade != 0, repeat != 0, skip != 0
 	if err := json.Unmarshal([]byte(effectsJSON), &action.Effects); err != nil {
+		return action, err
+	}
+	if err := json.Unmarshal([]byte(disabledEffectsJSON), &action.DisabledEffects); err != nil {
 		return action, err
 	}
 	if err := json.Unmarshal([]byte(settingsJSON), &action.EffectSettings); err != nil {
@@ -302,7 +320,7 @@ func (s *Store) GetAction(ctx context.Context, id string) (domain.Action, error)
 	if err != nil {
 		return domain.Action{}, err
 	}
-	row := s.db.QueryRowContext(ctx, `SELECT id,name,description,enabled,effects_json,screen,duration,volume,global_cooldown,user_cooldown,fade,repeat_gift_combo,skip_on_next,effect_settings_json,created_at,updated_at FROM actions WHERE id=? AND preset_id=?`, id, presetID)
+	row := s.db.QueryRowContext(ctx, `SELECT id,name,description,enabled,effects_json,disabled_effects_json,screen,duration,volume,global_cooldown,user_cooldown,fade,repeat_gift_combo,skip_on_next,effect_settings_json,created_at,updated_at FROM actions WHERE id=? AND preset_id=?`, id, presetID)
 	return scanAction(row)
 }
 
@@ -319,6 +337,10 @@ func (s *Store) SaveAction(ctx context.Context, action domain.Action) (domain.Ac
 	if err != nil {
 		return action, err
 	}
+	disabledEffectsJSON, err := marshal(action.DisabledEffects)
+	if err != nil {
+		return action, err
+	}
 	settings := action.EffectSettings
 	if settings == nil {
 		settings = map[string]interface{}{}
@@ -331,9 +353,9 @@ func (s *Store) SaveAction(ctx context.Context, action domain.Action) (domain.Ac
 	if err != nil {
 		return action, err
 	}
-	result, err := s.db.ExecContext(ctx, `INSERT INTO actions(id,preset_id,name,description,enabled,effects_json,screen,duration,volume,global_cooldown,user_cooldown,fade,repeat_gift_combo,skip_on_next,effect_settings_json,created_at,updated_at)
-		VALUES(?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?) ON CONFLICT(id) DO UPDATE SET name=excluded.name,description=excluded.description,enabled=excluded.enabled,effects_json=excluded.effects_json,screen=excluded.screen,duration=excluded.duration,volume=excluded.volume,global_cooldown=excluded.global_cooldown,user_cooldown=excluded.user_cooldown,fade=excluded.fade,repeat_gift_combo=excluded.repeat_gift_combo,skip_on_next=excluded.skip_on_next,effect_settings_json=excluded.effect_settings_json,updated_at=excluded.updated_at WHERE actions.preset_id=excluded.preset_id`,
-		action.ID, presetID, action.Name, action.Description, boolInt(action.Enabled), effectsJSON, action.Screen, action.Duration, action.Volume, action.GlobalCooldown, action.UserCooldown, boolInt(action.Fade), boolInt(action.RepeatGiftCombo), boolInt(action.SkipOnNext), settingsJSON, stamp(action.CreatedAt), stamp(action.UpdatedAt))
+	result, err := s.db.ExecContext(ctx, `INSERT INTO actions(id,preset_id,name,description,enabled,effects_json,disabled_effects_json,screen,duration,volume,global_cooldown,user_cooldown,fade,repeat_gift_combo,skip_on_next,effect_settings_json,created_at,updated_at)
+		VALUES(?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?) ON CONFLICT(id) DO UPDATE SET name=excluded.name,description=excluded.description,enabled=excluded.enabled,effects_json=excluded.effects_json,disabled_effects_json=excluded.disabled_effects_json,screen=excluded.screen,duration=excluded.duration,volume=excluded.volume,global_cooldown=excluded.global_cooldown,user_cooldown=excluded.user_cooldown,fade=excluded.fade,repeat_gift_combo=excluded.repeat_gift_combo,skip_on_next=excluded.skip_on_next,effect_settings_json=excluded.effect_settings_json,updated_at=excluded.updated_at WHERE actions.preset_id=excluded.preset_id`,
+		action.ID, presetID, action.Name, action.Description, boolInt(action.Enabled), effectsJSON, disabledEffectsJSON, action.Screen, action.Duration, action.Volume, action.GlobalCooldown, action.UserCooldown, boolInt(action.Fade), boolInt(action.RepeatGiftCombo), boolInt(action.SkipOnNext), settingsJSON, stamp(action.CreatedAt), stamp(action.UpdatedAt))
 	if err == nil {
 		if count, _ := result.RowsAffected(); count == 0 {
 			err = errors.New("action belongs to another preset")
@@ -777,6 +799,14 @@ func (s *Store) ExportConfig(ctx context.Context) (domain.ConfigArchive, error) 
 }
 
 func (s *Store) ImportConfig(ctx context.Context, archive domain.ConfigArchive, capabilities domain.CapabilitySet) error {
+	return s.importConfig(ctx, archive, capabilities, false)
+}
+
+func (s *Store) ValidateImportConfig(ctx context.Context, archive domain.ConfigArchive, capabilities domain.CapabilitySet) error {
+	return s.importConfig(ctx, archive, capabilities, true)
+}
+
+func (s *Store) importConfig(ctx context.Context, archive domain.ConfigArchive, capabilities domain.CapabilitySet, validateOnly bool) error {
 	if archive.FormatVersion != domain.LegacyConfigArchiveFormatVersion && archive.FormatVersion != domain.CurrentConfigArchiveFormatVersion {
 		return fmt.Errorf("unsupported configuration format version %d", archive.FormatVersion)
 	}
@@ -900,6 +930,9 @@ func (s *Store) ImportConfig(ctx context.Context, archive domain.ConfigArchive, 
 			hiddenEventIDs[eventID] = struct{}{}
 		}
 	}
+	if validateOnly {
+		return nil
+	}
 	setupJSON, err := marshal(archive.Setup)
 	if err != nil {
 		return err
@@ -929,8 +962,9 @@ func (s *Store) ImportConfig(ctx context.Context, archive domain.ConfigArchive, 
 		}
 		action.UpdatedAt = now
 		effectsJSON, _ := marshal(action.Effects)
+		disabledEffectsJSON, _ := marshal(action.DisabledEffects)
 		settingsJSON, _ := marshal(action.EffectSettings)
-		if _, err := tx.ExecContext(ctx, `INSERT INTO actions(id,preset_id,name,description,enabled,effects_json,screen,duration,volume,global_cooldown,user_cooldown,fade,repeat_gift_combo,skip_on_next,effect_settings_json,created_at,updated_at) VALUES(?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?)`, action.ID, presetID, action.Name, action.Description, boolInt(action.Enabled), effectsJSON, action.Screen, action.Duration, action.Volume, action.GlobalCooldown, action.UserCooldown, boolInt(action.Fade), boolInt(action.RepeatGiftCombo), boolInt(action.SkipOnNext), settingsJSON, stamp(action.CreatedAt), stamp(action.UpdatedAt)); err != nil {
+		if _, err := tx.ExecContext(ctx, `INSERT INTO actions(id,preset_id,name,description,enabled,effects_json,disabled_effects_json,screen,duration,volume,global_cooldown,user_cooldown,fade,repeat_gift_combo,skip_on_next,effect_settings_json,created_at,updated_at) VALUES(?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?)`, action.ID, presetID, action.Name, action.Description, boolInt(action.Enabled), effectsJSON, disabledEffectsJSON, action.Screen, action.Duration, action.Volume, action.GlobalCooldown, action.UserCooldown, boolInt(action.Fade), boolInt(action.RepeatGiftCombo), boolInt(action.SkipOnNext), settingsJSON, stamp(action.CreatedAt), stamp(action.UpdatedAt)); err != nil {
 			return err
 		}
 	}

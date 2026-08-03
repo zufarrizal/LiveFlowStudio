@@ -6,6 +6,12 @@ Perubahan penting LiveFlow Studio dicatat di file ini. Repository bersifat priva
 
 ### Added
 
+- Tombol `Refresh gifts` pada header untuk memperbarui katalog TikTok dari halaman mana pun, lengkap dengan status loading, error, dan jumlah gift pada tooltip.
+- Inline editing pada tabel Actions untuk mengubah durasi, status Action, serta mengaktifkan atau menonaktifkan efek Animation, Picture/GIF, Sound, Video, dan YouTube yang sudah dikonfigurasi tanpa kehilangan pengaturan efek.
+- Preflight import konfigurasi yang menampilkan jumlah Action, Event, Timer, kebutuhan download audio, audio lokal yang dapat digunakan kembali, dan Action yang akan dinonaktifkan karena media lokal tidak tersedia.
+- Backup JSON otomatis sebelum import mengganti konfigurasi preset aktif, dukungan pembatalan import, serta verifikasi SHA-256 untuk file konfigurasi dan audio MyInstants.
+- Modul Shop read-only untuk melihat katalog Zal Digital, membuka detail produk, dan melanjutkan pembelian melalui deep link bot Telegram tanpa memproses transaksi di aplikasi.
+- Akses Store Support dari header Shop dan modal detail produk melalui bot Telegram resmi yang disediakan katalog.
 - Supervisor TikTok LIVE selalu aktif setelah login dengan status Watching, Checking, Backoff, dan Connected.
 - Circuit breaker 5/15/30 menit untuk respons TikTok HTTP 403/429, termasuk dukungan header `Retry-After`.
 - Pemeriksaan update otomatis melalui kanal GitHub Release binary-only, termasuk verifikasi SHA-256 dan konfirmasi pengguna sebelum installer dijalankan.
@@ -20,6 +26,13 @@ Perubahan penting LiveFlow Studio dicatat di file ini. Repository bersifat priva
 
 ### Changed
 
+- Import konfigurasi yang berhasil otomatis memperbarui gift catalog agar Event Editor dan Event Simulator langsung memakai data TikTok terbaru.
+- Engine hanya merutekan efek Action yang sedang aktif. Status efek nonaktif disimpan di SQLite, ikut dalam export/import JSON, dan minimal satu efek harus tetap aktif pada setiap Action.
+- Import konfigurasi JSON kini memvalidasi seluruh arsip sebelum akses jaringan, memulihkan audio MyInstants melalui staged rollback tanpa menyertakan file audio pada export, membatasi maksimal 100 download/256 MB total, dan membedakan konfigurasi yang sudah tersimpan dari kegagalan reload runtime.
+- Import selalu mematikan Actions global serta membatalkan job aktif/menunggu. Action Picture/GIF atau Video dengan aset lokal yang tidak tersedia juga dinonaktifkan dan jalur file komputer asal dibuang.
+- Konfirmasi hapus preset kini memakai modal aplikasi reusable, bukan dialog bawaan browser.
+- Seluruh area kartu produk Shop kini dapat membuka modal detail, sementara tombol pembelian Telegram tetap menjadi aksi terpisah.
+- Posisi ikon dan teks pada seluruh tombol pemeriksaan LIVE diselaraskan dengan tombol Logout dan label panjang tidak lagi membungkus di dalam tombol.
 - Deteksi LIVE memakai fast probe JSON sekitar setiap 10 detik dengan jitter, validasi `roomId` dan status LIVE, serta perlambatan progresif saat terjadi error; probing berhenti saat listener WebSocket aktif dan dimulai kembali 15 detik setelah LIVE berakhir.
 - Tombol Connect/Disconnect TikTok diganti menjadi pemeriksaan atau reconnect manual karena watcher berjalan otomatis.
 - Seluruh deskripsi dan microcopy produksi ditulis ulang dengan suara LiveFlow Studio; frasa referensi lama pada Actions, Events, Setup, Overlays, Goals, modal, dan empty state telah dihapus.

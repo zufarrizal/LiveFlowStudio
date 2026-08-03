@@ -6,6 +6,7 @@ export namespace domain {
 	    description: string;
 	    enabled: boolean;
 	    effects: string[];
+	    disabledEffects?: string[];
 	    screen: number;
 	    duration: number;
 	    volume: number;
@@ -31,6 +32,7 @@ export namespace domain {
 	        this.description = source["description"];
 	        this.enabled = source["enabled"];
 	        this.effects = source["effects"];
+	        this.disabledEffects = source["disabledEffects"];
 	        this.screen = source["screen"];
 	        this.duration = source["duration"];
 	        this.volume = source["volume"];
@@ -460,6 +462,38 @@ export namespace domain {
 	        this.pollMode = source["pollMode"];
 	    }
 	}
+	export class ImportPreview {
+	    path: string;
+	    fileName: string;
+	    fileSha256: string;
+	    formatVersion: number;
+	    appVersion: string;
+	    actions: number;
+	    eventRules: number;
+	    timers: number;
+	    audioToDownload: number;
+	    audioReused: number;
+	    mediaActionsDisabled: number;
+	    missingMedia: string[];
+	    static createFrom(source: any = {}) {
+	        return new ImportPreview(source);
+	    }
+	    constructor(source: any = {}) {
+	        if ('string' === typeof source) source = JSON.parse(source);
+	        this.path = source["path"];
+	        this.fileName = source["fileName"];
+	        this.fileSha256 = source["fileSha256"];
+	        this.formatVersion = source["formatVersion"];
+	        this.appVersion = source["appVersion"];
+	        this.actions = source["actions"];
+	        this.eventRules = source["eventRules"];
+	        this.timers = source["timers"];
+	        this.audioToDownload = source["audioToDownload"];
+	        this.audioReused = source["audioReused"];
+	        this.mediaActionsDisabled = source["mediaActionsDisabled"];
+	        this.missingMedia = source["missingMedia"];
+	    }
+	}
 	export class ImportResult {
 	    path: string;
 	    formatVersion: number;
@@ -471,6 +505,13 @@ export namespace domain {
 	    goals: number;
 	    overlayWidgets: number;
 	    eventListBox: boolean;
+	    audioDownloaded: number;
+	    audioReused: number;
+	    mediaActionsDisabled: number;
+	    backupPath: string;
+	    configurationApplied: boolean;
+	    runtimeReady: boolean;
+	    runtimeWarning: string;
 	
 	    static createFrom(source: any = {}) {
 	        return new ImportResult(source);
@@ -488,6 +529,13 @@ export namespace domain {
 	        this.goals = source["goals"];
 	        this.overlayWidgets = source["overlayWidgets"];
 	        this.eventListBox = source["eventListBox"];
+	        this.audioDownloaded = source["audioDownloaded"];
+	        this.audioReused = source["audioReused"];
+	        this.mediaActionsDisabled = source["mediaActionsDisabled"];
+	        this.backupPath = source["backupPath"];
+	        this.configurationApplied = source["configurationApplied"];
+	        this.runtimeReady = source["runtimeReady"];
+	        this.runtimeWarning = source["runtimeWarning"];
 	    }
 	}
 	export class KeystrokeSafetyStatus {
@@ -721,11 +769,9 @@ export namespace domain {
 	    processFirstEmoteOnly: boolean;
 	    queueKeystrokesByScreen: boolean;
 	    tiktokLanguage: string;
-	
 	    static createFrom(source: any = {}) {
 	        return new SetupSettings(source);
 	    }
-	
 	    constructor(source: any = {}) {
 	        if ('string' === typeof source) source = JSON.parse(source);
 	        this.tiktokUsername = source["tiktokUsername"];
@@ -749,6 +795,61 @@ export namespace domain {
 	        this.queueKeystrokesByScreen = source["queueKeystrokesByScreen"];
 	        this.tiktokLanguage = source["tiktokLanguage"];
 	    }
+	}
+	export class ShopProduct {
+	    id: number;
+	    slug: string;
+	    name: string;
+	    description: string;
+	    price: number;
+	    badge: string;
+	    deliveryMode: string;
+	    inStock: boolean;
+	    static createFrom(source: any = {}) {
+	        return new ShopProduct(source);
+	    }
+	    constructor(source: any = {}) {
+	        if ('string' === typeof source) source = JSON.parse(source);
+	        this.id = source["id"];
+	        this.slug = source["slug"];
+	        this.name = source["name"];
+	        this.description = source["description"];
+	        this.price = source["price"];
+	        this.badge = source["badge"];
+	        this.deliveryMode = source["deliveryMode"];
+	        this.inStock = source["inStock"];
+	    }
+	}
+	export class ShopCatalog {
+	    products: ShopProduct[];
+	    botUsername: string;
+	    paymentsReady: boolean;
+	    static createFrom(source: any = {}) {
+	        return new ShopCatalog(source);
+	    }
+	    constructor(source: any = {}) {
+	        if ('string' === typeof source) source = JSON.parse(source);
+	        this.products = this.convertValues(source["products"], ShopProduct);
+	        this.botUsername = source["botUsername"];
+	        this.paymentsReady = source["paymentsReady"];
+	    }
+		convertValues(a: any, classs: any, asMap: boolean = false): any {
+		    if (!a) {
+		        return a;
+		    }
+		    if (a.slice && a.map) {
+		        return (a as any[]).map(elem => this.convertValues(elem, classs));
+		    } else if ("object" === typeof a) {
+		        if (asMap) {
+		            for (const key of Object.keys(a)) {
+		                a[key] = new classs(a[key]);
+		            }
+		            return a;
+		        }
+		        return new classs(a);
+		    }
+		    return a;
+		}
 	}
 	export class SoundLibraryItem {
 	    id: string;
@@ -938,4 +1039,3 @@ export namespace updater {
 	}
 
 }
-

@@ -156,6 +156,11 @@ func (c *Client) Download(ctx context.Context, rawURL, directory string) (string
 	return assetName, nil
 }
 
+func (c *Client) ValidateAudioURL(rawURL string) error {
+	_, err := c.resolveAudioURL(rawURL)
+	return err
+}
+
 func (c *Client) fetchPage(ctx context.Context, endpoint *url.URL) ([]byte, string, int, error) {
 	req, err := http.NewRequestWithContext(ctx, http.MethodGet, endpoint.String(), nil)
 	if err != nil {

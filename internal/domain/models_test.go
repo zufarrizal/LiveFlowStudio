@@ -18,6 +18,29 @@ func TestOverlayEffectsContainsOnlyWidgetMedia(t *testing.T) {
 	}
 }
 
+func TestActionValidateAndActiveEffectsSupportTemporarilyDisabledEffects(t *testing.T) {
+	action := Action{
+		ID: "mixed", Name: "Mixed effects", Enabled: true,
+		Effects:         []EffectType{EffectPicture, EffectAudio, EffectMinecraft},
+		DisabledEffects: []EffectType{EffectPicture, EffectMinecraft},
+		Screen:          1, Duration: 5, Volume: 100,
+	}
+	if err := action.Validate(); err != nil {
+		t.Fatal(err)
+	}
+	if active := ActiveActionEffects(action); !reflect.DeepEqual(active, []EffectType{EffectAudio}) {
+		t.Fatalf("active effects=%v, want audio only", active)
+	}
+	action.DisabledEffects = append(action.DisabledEffects, EffectAudio)
+	if err := action.Validate(); err == nil || !strings.Contains(err.Error(), "at least one") {
+		t.Fatalf("all disabled effects should be rejected: %v", err)
+	}
+	action.DisabledEffects = []EffectType{EffectVideo}
+	if err := action.Validate(); err == nil || !strings.Contains(err.Error(), "not configured") {
+		t.Fatalf("unconfigured disabled effect should be rejected: %v", err)
+	}
+}
+
 func TestEventRuleValidateRejectsInvalidNumericConditions(t *testing.T) {
 	tests := []struct {
 		name      string

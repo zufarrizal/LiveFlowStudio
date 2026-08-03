@@ -24,12 +24,18 @@ export const overlayEffectTypes = new Set<EffectType>([
 
 export const usesOverlayScreen = (effects: EffectType[]) => effects.some((effect) => overlayEffectTypes.has(effect));
 
+export const activeActionEffects = (action: Pick<ActionItem, 'effects' | 'disabledEffects'>): EffectType[] => {
+  const disabled = new Set(action.disabledEffects || []);
+  return action.effects.filter((effect) => !disabled.has(effect));
+};
+
 export type ActionItem = {
   id: string;
   name: string;
   description: string;
   enabled: boolean;
   effects: EffectType[];
+  disabledEffects: EffectType[];
   screen: number;
   duration: number;
   volume: number;

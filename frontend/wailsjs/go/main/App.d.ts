@@ -5,11 +5,15 @@ import {updater} from '../models';
 
 export function AdjustGoal(arg1:string,arg2:string,arg3:number):Promise<domain.GoalOverlay>;
 
+export function CancelSettingsImport():Promise<void>;
+
 export function CheckForUpdates():Promise<updater.Info>;
 
 export function CheckTikTokUsernameAccess(arg1:string):Promise<domain.TikTokUsernameAccessResult>;
 
 export function ClearMonitor():Promise<void>;
+
+export function ConfirmSettingsImport():Promise<domain.ImportResult>;
 
 export function ConnectLive(arg1:string):Promise<void>;
 
@@ -43,11 +47,11 @@ export function GetKeystrokeSafetyStatus():Promise<domain.KeystrokeSafetyStatus>
 
 export function GetSetupSettings():Promise<domain.SetupSettings>;
 
+export function GetShopCatalog(arg1:boolean):Promise<domain.ShopCatalog>;
+
 export function GetTikTokEventCatalog():Promise<domain.TikTokEventCatalog>;
 
 export function GetTikTokProfile(arg1:string):Promise<domain.TikTokProfile>;
-
-export function ImportSettings():Promise<domain.ImportResult>;
 
 export function InstallDownloadedUpdate():Promise<void>;
 
@@ -74,6 +78,8 @@ export function LoadSoundPreview(arg1:string):Promise<string>;
 export function Login(arg1:string,arg2:string):Promise<domain.AuthState>;
 
 export function Logout():Promise<void>;
+
+export function PrepareSettingsImport():Promise<domain.ImportPreview>;
 
 export function RefreshTikTokEventCatalog():Promise<domain.TikTokEventCatalog>;
 

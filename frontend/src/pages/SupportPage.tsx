@@ -4,7 +4,7 @@ import {
   faArrowUpRightFromSquare, faBookOpen, faBug, faCloudArrowUp, faCodeBranch, faEnvelope,
   faGlobe, faHeart, faPuzzlePiece, faServer, faShieldHalved,
 } from '@fortawesome/free-solid-svg-icons';
-import {BrowserOpenURL} from '../../wailsjs/runtime/runtime';
+import {openExternal} from '../lib/externalLinks';
 
 const SUPPORT_EMAIL = 'zufarrizal24@gmail.com';
 const GITHUB_URL = 'https://github.com/zufarrizal';
@@ -12,14 +12,6 @@ const INSTAGRAM_URL = 'https://www.instagram.com/zufarrizal';
 const THREADS_URL = 'https://www.threads.com/@zufarrizal';
 const PORTFOLIO_URL = 'https://zufarrizal.github.io/zufarrizal/';
 const DONATION_URL = 'https://saweria.co/ZufarRizal';
-
-const openExternal = (url: string) => {
-  if ((window as typeof window & {runtime?: unknown}).runtime) {
-    BrowserOpenURL(url);
-    return;
-  }
-  window.open(url, '_blank', 'noopener,noreferrer');
-};
 
 export function SupportPage() {
   return (

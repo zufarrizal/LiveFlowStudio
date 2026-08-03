@@ -3,7 +3,7 @@ import {FontAwesomeIcon} from '@fortawesome/react-fontawesome';
 import {
   faBell, faBolt, faCalendarDays, faCircleQuestion, faComments, faGamepad, faGear, faHandshakeAngle,
   faHeadphones, faHouse, faLayerGroup, faMagnifyingGlass, faMusic, faRightFromBracket, faRotate,
-  faRobot, faUser,
+  faRobot, faStore, faUser,
 } from '@fortawesome/free-solid-svg-icons';
 import {productionModules, productionUI} from '../productionFeatures';
 import {scrollContainerToTop} from '../lib/smoothScroll';
@@ -21,6 +21,10 @@ type AppShellProps = {
   expiresAt?: string;
   onNavigate?: (module: string) => void;
   onLiveReconnect?: () => void;
+  giftCatalogLoading?: boolean;
+  giftCatalogCount?: number;
+  giftCatalogError?: string;
+  onGiftRefresh?: () => void;
   onLogout?: () => void;
 };
 
@@ -39,6 +43,7 @@ const allNavigationItems = [
   {label: 'Setup', icon: faGear, color: 'green'},
   {label: 'Overlays', icon: faLayerGroup, color: 'blue'},
   {label: 'Actions', icon: faBolt, color: 'violet'},
+  {label: 'Shop', icon: faStore, color: 'shop'},
   {label: 'Sounds', icon: faHeadphones, color: 'teal'},
   {label: 'Chat', icon: faComments, color: 'lime'},
   {label: 'Song', icon: faMusic, color: 'magenta'},
@@ -49,7 +54,7 @@ const allNavigationItems = [
 
 const nav = allNavigationItems.filter((item) => productionModules.has(item.label));
 
-export function AppShell({children, activeModule = 'Start', location = activeModule, live = false, username = '', nickname = '', avatarUrl = '', connecting = false, liveSupervisor = {state: 'monitoring', detail: 'Watching for LIVE'}, expiresAt, onNavigate, onLiveReconnect, onLogout}: AppShellProps) {
+export function AppShell({children, activeModule = 'Start', location = activeModule, live = false, username = '', nickname = '', avatarUrl = '', connecting = false, liveSupervisor = {state: 'monitoring', detail: 'Watching for LIVE'}, expiresAt, giftCatalogLoading = false, giftCatalogCount = 0, giftCatalogError = '', onNavigate, onLiveReconnect, onGiftRefresh, onLogout}: AppShellProps) {
   const activeNavigation = nav.find((item) => item.label === activeModule) || nav[0];
   const activeNavigationIndex = nav.findIndex((item) => item.label === activeModule);
   const liveStateLabel = live
@@ -91,6 +96,7 @@ export function AppShell({children, activeModule = 'Start', location = activeMod
         <div className="top-spacer">
           {trialCountdown && <div className="trial-countdown" title={trialExpiryTitle}><FontAwesomeIcon icon={faCalendarDays}/><span><small>Trial remaining</small><strong>{trialCountdown}</strong></span></div>}
           <button className={`live-connect-button ${live ? 'connected' : ''}`} disabled={connecting || !username} onClick={onLiveReconnect} title={liveSupervisor.detail} type="button"><FontAwesomeIcon icon={faRotate}/>{connecting ? 'Restarting...' : live ? 'Reconnect LIVE listener' : 'Check LIVE now'}</button>
+          <button className={`gift-refresh-button${giftCatalogError ? ' error' : ''}`} disabled={giftCatalogLoading || !username || !onGiftRefresh} onClick={onGiftRefresh} title={giftCatalogError || (giftCatalogCount > 0 ? `${giftCatalogCount} gifts loaded for @${username}` : `Load gifts for @${username}`)} type="button"><FontAwesomeIcon className={giftCatalogLoading ? 'spin' : ''} icon={faRotate}/><span>{giftCatalogLoading ? 'Refreshing...' : 'Refresh gifts'}</span></button>
           <button className="header-logout-button" onClick={onLogout} type="button"><FontAwesomeIcon icon={faRightFromBracket}/>Logout</button>
         </div>
         {productionUI.headerNotifications && <button className="top-icon" aria-label="Notifications" type="button"><FontAwesomeIcon icon={faBell}/></button>}

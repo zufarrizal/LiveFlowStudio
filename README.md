@@ -5,7 +5,7 @@
 ![Wails](https://img.shields.io/badge/Wails-v2-CB3837)
 ![React](https://img.shields.io/badge/React-TypeScript-149ECA?logo=react&logoColor=white)
 ![Repository](https://img.shields.io/badge/Repository-Private-24292F?logo=github)
-![Version](https://img.shields.io/badge/Version-1.1.9-38C8ED)
+![Version](https://img.shields.io/badge/Version-1.2.0-38C8ED)
 
 LiveFlow Studio adalah aplikasi desktop Windows untuk mengubah interaksi TikTok LIVE menjadi Action otomatis. Gift, follow, share, subscribe, komentar, dan event lain dapat menjalankan media overlay, audio lokal, perintah Minecraft, keystroke, dan Goal update.
 
@@ -13,12 +13,13 @@ Konfigurasi automasi disimpan secara lokal di SQLite. Event TikTok hanya diterim
 
 > Repository ini bersifat privat dan proprietary. Jangan membagikan source code, aplikasi Admin, credential, atau database pelanggan.
 
-Versi source yang sedang disiapkan adalah **LiveFlow Studio 1.1.9**. Rilis stabil publik tetap tersedia melalui [LiveFlowStudio-Releases](https://github.com/zufarrizal/LiveFlowStudio-Releases/releases/latest).
+Versi source yang sedang disiapkan adalah **LiveFlow Studio 1.2.0**. Rilis stabil publik tetap tersedia melalui [LiveFlowStudio-Releases](https://github.com/zufarrizal/LiveFlowStudio-Releases/releases/latest).
 
 ## Ringkasan fitur
 
 - Login invite-only menggunakan Supabase Auth dengan sesi aman di Windows Credential Manager.
 - Dashboard Start untuk melihat kesiapan backend, Actions, Events, Overlay Screens, dan aktivitas LIVE terbaru.
+- Shop read-only untuk melihat katalog Zal Digital, menghubungi Store Support, dan meneruskan pembelian ke bot Telegram; aplikasi tidak memproses pembayaran atau pengiriman produk.
 - TikTok username ditentukan oleh Admin dan dikunci untuk setiap akun.
 - Koneksi TikTok LIVE langsung melalui snapshot TikPirate `live-go` yang sudah dipin.
 - Auto-connect opsional memakai pemeriksaan status ringan dengan interval adaptif; polling berhenti sepenuhnya selama koneksi LIVE aktif dan dimulai kembali setelah LIVE berakhir.
@@ -41,7 +42,8 @@ Versi source yang sedang disiapkan adalah **LiveFlow Studio 1.1.9**. Rilis stabi
 - Integrasi lokal yang aktif pada rilis awal: Minecraft command dan keystroke.
 - Goal realtime untuk likes, followers, subscribers, shares, diamonds, gifts, dan nilai custom.
 - MyInstants Sound Library dengan preview, pencarian, dan penyimpanan audio lokal.
-- Import/export konfigurasi portabel lintas akun untuk Setup, preset aktif, Action, Event, Timer, Screen, Goal, Overlay Gallery, dan Event List Box tanpa membawa identitas, credential, atau progress sesi akun asal.
+- Tombol **Refresh gifts** pada header untuk memperbarui katalog TikTok yang dipakai bersama oleh Event Editor dan Event Simulator; refresh juga berjalan otomatis setelah import konfigurasi berhasil.
+- Import/export konfigurasi JSON portabel lintas akun untuk Setup, preset aktif, Action, Event, Timer, Screen, Goal, Overlay Gallery, dan Event List Box tanpa membawa identitas, credential, progress sesi, atau file audio akun asal; audio MyInstants yang belum tersedia dipulihkan otomatis saat import.
 - Aplikasi Admin terpisah untuk registrasi, edit akun, reset password, dan pengelolaan akses.
 - Pemeriksaan update otomatis melalui repository GitHub Release publik khusus binary. Installer selalu diverifikasi dengan SHA-256 dan hanya dijalankan setelah pengguna menekan tombol pemasangan.
 
@@ -152,7 +154,7 @@ Jaminan pipeline yang diperiksa oleh automated test:
 
 - Windows 10 atau Windows 11 64-bit (x64).
 - Microsoft Edge WebView2 Runtime; installer dapat memasangnya jika belum tersedia.
-- Koneksi internet untuk login, TikTok LIVE, gift catalog, cloud overlay, dan Sound Library.
+- Koneksi internet untuk login, TikTok LIVE, gift catalog, Shop, cloud overlay, dan Sound Library.
 - Akun LiveFlow yang sudah dibuat dan diaktifkan oleh Admin.
 - TikTok username yang sudah dipetakan ke akun tersebut.
 - Plugin/server yang kompatibel jika memakai Minecraft.
@@ -190,14 +192,20 @@ Semua pengaturan Setup memakai penyimpanan eksplisit. Perubahan belum tersimpan 
 
 Data lokal mengikuti akun Supabase yang sedang login. Pergantian TikTok username oleh Admin tidak membuat konfigurasi baru karena kepemilikan menggunakan `user_id` yang stabil. Jika akun Supabase lain login pada Windows profile yang sama, akun tersebut mendapatkan Setup, Goal, Screen, Timer, Actions, Events, dan credential integrasinya sendiri.
 
-### 4. Buat preset, Action, dan Event
+### 4. Lihat produk di Shop
+
+Halaman **Shop** mengambil katalog aktif dari `https://teleflow.liveflowstudio.workers.dev/api/store/catalog`. Pilih produk untuk melihat detail, harga, dan status stok. Klik **Buy on Telegram** untuk membuka bot checkout pada produk yang dipilih. Tombol **Store Support** di header Shop dan modal detail membuka bot yang sama tanpa memilih produk, sehingga pengguna dapat meminta bantuan sebelum melakukan pembelian.
+
+Shop hanya menampilkan katalog. LiveFlow Studio tidak menerima pembayaran, menyimpan data transaksi, atau mengirim file produk. Pemesanan, pembayaran, dan pengiriman tetap ditangani sepenuhnya oleh bot Telegram Zal Digital. Jika katalog tidak dapat dimuat, gunakan tombol **Retry** atau **Refresh products**; cache katalog terakhir yang valid dapat dipakai saat refresh sementara gagal.
+
+### 5. Buat preset, Action, dan Event
 
 Pada halaman **Actions**:
 
 1. Pilih preset atau klik **New** untuk membuat preset baru.
 2. Buat Action dan tentukan efek yang akan dijalankan.
 3. Buat Event, pilih trigger, lalu hubungkan Action.
-4. Aktifkan checkbox Action, Event, dan status Enabled.
+4. Aktifkan checkbox Action, Event, dan status Enabled. Durasi Action dapat diubah langsung dari tabel dengan Enter atau keluar dari input.
 5. Uji melalui **Event Simulator**.
 6. Periksa **Live Execution Log** untuk melihat lifecycle Action dan hasil setiap efek dari simulator maupun event LIVE.
 7. Gunakan **Audit Log** hanya untuk melihat maksimal 15 data mentah TikTok LIVE asli terbaru; event simulator memang tidak dimasukkan ke log ini.
@@ -205,13 +213,21 @@ Pada halaman **Actions**:
 
 Setiap akun dapat memiliki maksimal 10 preset. Action, Event, dan status Enabled dipisahkan untuk setiap preset. Preset terakhir tidak dapat dihapus.
 
+Ikon Animation, Picture/GIF, Sound, Video, dan YouTube pada tabel Action adalah toggle untuk efek yang sudah dikonfigurasi. Efek yang dinonaktifkan tetap menyimpan file serta pengaturannya dan dapat diaktifkan kembali tanpa membuka modal Edit. Efek baru tetap harus ditambahkan melalui modal Edit, dan minimal satu efek harus aktif; gunakan checkbox Action jika seluruh Action ingin dihentikan. Setiap perubahan inline disimpan ke SQLite per baris, dengan indikator loading dan rollback otomatis jika penyimpanan gagal.
+
 Pengaturan Event List Box juga mengikuti preset aktif. Tombol **Save settings** menyimpan daftar Event yang disembunyikan, jumlah kolom, dan pilihan background ke SQLite. Gambar yang diunduh berukuran 1920 × 1080, memuat empat baris per halaman, dan tidak dikirim ke Cloudflare, Supabase Storage, atau layanan lain.
 
-File konfigurasi dapat dipindahkan ke akun lain melalui **Export Settings** dan **Import Settings from file**. Format arsip v2 mencatat versi aplikasi dan mencakup Setup, preset aktif, Action, Event, Timer, Screen, konfigurasi serta nilai awal Goal, Goal Settings, Overlay Gallery, dan Event List Box. Progress Goal sesi, isi feed/ranking realtime, TikTok username, URL overlay akun, password integrasi, dan sesi login tidak ikut diekspor.
+File konfigurasi dapat dipindahkan ke akun lain melalui **Export Settings** dan **Import Settings from file**. Format arsip v2 mencatat versi aplikasi dan mencakup Setup, preset aktif, Action, Event, Timer, Screen, konfigurasi serta nilai awal Goal, Goal Settings, Overlay Gallery, dan Event List Box. Progress Goal sesi, isi feed/ranking realtime, TikTok username, URL overlay akun, password integrasi, sesi login, dan file audio tidak ikut diekspor.
 
-Saat import, identitas akun tujuan tetap dipertahankan dan ID Action, Event, serta Timer dibuat ulang beserta seluruh referensinya agar tidak bentrok dengan akun lain pada database lokal yang sama. Import mengganti konfigurasi pada preset aktif dan dibatasi maksimal 16 MB. Action Minecraft dan keystroke hasil import otomatis dinonaktifkan sampai diperiksa serta diaktifkan kembali oleh pengguna. File lama dengan `formatVersion: 1` tetap dapat diimpor; bagian Goal, Overlay Gallery, dan Event List Box milik akun tujuan dipertahankan karena belum tersedia dalam format lama.
+Saat file dipilih, modal preflight memvalidasi seluruh arsip dan menampilkan jumlah Action, Event, Timer, audio yang perlu diunduh, audio lokal yang dapat digunakan kembali, serta media Picture/GIF/Video yang hilang. Tahap ini belum mengubah database dan belum mengunduh audio. SHA-256 file dicatat agar file yang berubah setelah preflight ditolak.
 
-### 5. Watcher TikTok LIVE otomatis
+Setelah pengguna mengonfirmasi, identitas akun tujuan tetap dipertahankan dan ID Action, Event, serta Timer dibuat ulang beserta seluruh referensinya agar tidak bentrok dengan akun lain pada database lokal yang sama. Aplikasi membuat backup JSON otomatis di folder data `backups\automatic`, mematikan Actions global, serta membatalkan job Action aktif dan menunggu. Actions tetap nonaktif setelah import sampai pengguna meninjaunya dan mengaktifkannya kembali.
+
+Audio Action yang masih tersedia di folder lokal digunakan kembali; audio yang hilang diunduh otomatis dari `audioSourceURL` MyInstants sebelum konfigurasi diterapkan. URL di luar domain dan jalur media resmi MyInstants ditolak, SHA-256 audio diverifikasi jika tersedia dari export, setiap file dibatasi 12 MB, maksimal 100 audio unik dan 256 MB total per import, serta audio yang sama hanya diunduh sekali. Import dapat dibatalkan selama pemulihan audio; kegagalan validasi, download, checksum, atau pembatalan sebelum commit mempertahankan konfigurasi lama dan melakukan rollback file staged. Import JSON dibatasi maksimal 16 MB.
+
+File Picture/GIF dan Video tidak disertakan ke JSON. Jalur file dari komputer asal selalu dibuang; Action terkait otomatis dinonaktifkan jika aset content-addressed yang sama tidak tersedia pada komputer tujuan. Action Minecraft dan keystroke hasil import juga otomatis dinonaktifkan. Jika database sudah berhasil di-commit tetapi komponen runtime gagal dimuat ulang, modal melaporkannya sebagai peringatan bahwa konfigurasi telah tersimpan, bukan sebagai kegagalan import. File lama dengan `formatVersion: 1` tetap dapat diimpor; audio yang tidak memiliki file lokal maupun URL sumber MyInstants tidak dapat dipulihkan, sedangkan bagian Goal, Overlay Gallery, dan Event List Box milik akun tujuan dipertahankan karena belum tersedia dalam format lama.
+
+### 6. Watcher TikTok LIVE otomatis
 
 Setelah login berhasil, aplikasi langsung mengawasi username yang ditetapkan Admin. Tombol Connect tidak diperlukan. Status header menampilkan **Watching**, **Checking**, **Backoff**, atau **Connected**.
 
@@ -369,6 +385,7 @@ Tutup aplikasi sebelum menyalin folder tersebut untuk backup. Jangan membagikan 
 | TikTok connector | Pinned TikPirate `live-go` snapshot |
 | Authentication | Supabase Auth |
 | Session storage | Windows Credential Manager |
+| Product catalog | Zal Digital HTTPS catalog API + Telegram bot deep link |
 | Cloud overlay | Cloudflare Workers, Assets, Durable Objects, WebSocket |
 | Ikon UI | Lucide React dan Font Awesome |
 
@@ -499,11 +516,11 @@ SmartScreen ketika installer dijalankan. Jika suatu hari sertifikat code-signing
 script akan menandatangani release secara otomatis. `LIVEFLOW_SIGNING_TIMESTAMP_URL`
 bersifat opsional. Sertifikat dan password tidak boleh dimasukkan ke repository.
 
-Output versi `1.1.9`:
+Output versi `1.2.0`:
 
 ```text
-release\LiveFlowStudio-1.1.9\LiveFlowStudio-Setup-1.1.9-x64.exe
-release\LiveFlowStudio-1.1.9-windows-x64.zip
+release\LiveFlowStudio-1.2.0\LiveFlowStudio-Setup-1.2.0-x64.exe
+release\LiveFlowStudio-1.2.0-windows-x64.zip
 ```
 
 Baca [RELEASE_CHECKLIST.md](RELEASE_CHECKLIST.md) sebelum mengirim aplikasi kepada pembeli. Periksa checksum dan status `signed` pada manifest sebelum distribusi.

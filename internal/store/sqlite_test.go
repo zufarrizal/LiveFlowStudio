@@ -61,6 +61,47 @@ func TestStoreCRUDAndNoEventPersistenceTables(t *testing.T) {
 	}
 }
 
+func TestActionDisabledEffectsPersist(t *testing.T) {
+	ctx := context.Background()
+	repo, err := Open(filepath.Join(t.TempDir(), "disabled-effects.db"))
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer repo.Close()
+	action := domain.Action{
+		ID: "mixed-effects", Name: "Mixed effects", Enabled: true,
+		Effects:         []domain.EffectType{domain.EffectPicture, domain.EffectAudio},
+		DisabledEffects: []domain.EffectType{domain.EffectPicture},
+		Screen:          1, Duration: 9, Volume: 100,
+	}
+	if _, err := repo.SaveAction(ctx, action); err != nil {
+		t.Fatal(err)
+	}
+	loaded, err := repo.GetAction(ctx, action.ID)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if !reflect.DeepEqual(loaded.DisabledEffects, action.DisabledEffects) || loaded.Duration != 9 {
+		t.Fatalf("inline-edit fields did not persist: %+v", loaded)
+	}
+	archive, err := repo.ExportConfig(ctx)
+	if err != nil {
+		t.Fatal(err)
+	}
+	archive.AppVersion = "1.2.0-test"
+	archive.Actions[0].Duration = 14
+	if err := repo.ImportConfig(ctx, archive, domain.CapabilitySet{}); err != nil {
+		t.Fatal(err)
+	}
+	imported, err := repo.GetAction(ctx, action.ID)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if imported.Duration != 14 || !reflect.DeepEqual(imported.DisabledEffects, action.DisabledEffects) {
+		t.Fatalf("export/import did not retain inline-edit fields: %+v", imported)
+	}
+}
+
 func TestEventListBoxSettingsPersistPerPreset(t *testing.T) {
 	ctx := context.Background()
 	repo, err := Open(filepath.Join(t.TempDir(), "event-list-box.db"))

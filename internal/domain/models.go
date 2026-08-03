@@ -69,6 +69,7 @@ type Action struct {
 	Description     string                 `json:"description"`
 	Enabled         bool                   `json:"enabled"`
 	Effects         []EffectType           `json:"effects"`
+	DisabledEffects []EffectType           `json:"disabledEffects,omitempty"`
 	Screen          int                    `json:"screen"`
 	Duration        int                    `json:"duration"`
 	Volume          int                    `json:"volume"`
@@ -104,10 +105,28 @@ func (a *Action) Validate() error {
 	if len(a.Effects) == 0 {
 		return errors.New("at least one effect is required")
 	}
+	configuredEffects := make(map[EffectType]struct{}, len(a.Effects))
 	for _, effect := range a.Effects {
 		if _, ok := validEffects[effect]; !ok {
 			return fmt.Errorf("unsupported effect %q", effect)
 		}
+		if _, duplicate := configuredEffects[effect]; duplicate {
+			return fmt.Errorf("duplicate effect %q", effect)
+		}
+		configuredEffects[effect] = struct{}{}
+	}
+	disabledEffects := make(map[EffectType]struct{}, len(a.DisabledEffects))
+	for _, effect := range a.DisabledEffects {
+		if _, configured := configuredEffects[effect]; !configured {
+			return fmt.Errorf("disabled effect %q is not configured", effect)
+		}
+		if _, duplicate := disabledEffects[effect]; duplicate {
+			return fmt.Errorf("duplicate disabled effect %q", effect)
+		}
+		disabledEffects[effect] = struct{}{}
+	}
+	if len(disabledEffects) == len(configuredEffects) {
+		return errors.New("at least one configured effect must remain enabled")
 	}
 	if a.Screen < 1 || a.Screen > 8 {
 		return errors.New("overlay screen must be between 1 and 8")
@@ -122,6 +141,23 @@ func (a *Action) Validate() error {
 		return errors.New("cooldown values cannot be negative")
 	}
 	return nil
+}
+
+func ActiveActionEffects(action Action) []EffectType {
+	if len(action.DisabledEffects) == 0 {
+		return append([]EffectType(nil), action.Effects...)
+	}
+	disabled := make(map[EffectType]struct{}, len(action.DisabledEffects))
+	for _, effect := range action.DisabledEffects {
+		disabled[effect] = struct{}{}
+	}
+	result := make([]EffectType, 0, len(action.Effects)-len(disabled))
+	for _, effect := range action.Effects {
+		if _, excluded := disabled[effect]; !excluded {
+			result = append(result, effect)
+		}
+	}
+	return result
 }
 
 type AudienceType string
@@ -762,6 +798,23 @@ type TikTokProfile struct {
 	AvatarURL string `json:"avatarUrl"`
 }
 
+type ShopProduct struct {
+	ID           int    `json:"id"`
+	Slug         string `json:"slug"`
+	Name         string `json:"name"`
+	Description  string `json:"description"`
+	Price        int    `json:"price"`
+	Badge        string `json:"badge"`
+	DeliveryMode string `json:"deliveryMode"`
+	InStock      bool   `json:"inStock"`
+}
+
+type ShopCatalog struct {
+	Products      []ShopProduct `json:"products"`
+	BotUsername   string        `json:"botUsername"`
+	PaymentsReady bool          `json:"paymentsReady"`
+}
+
 const (
 	LegacyConfigArchiveFormatVersion  = 1
 	CurrentConfigArchiveFormatVersion = 2
@@ -784,16 +837,45 @@ type ConfigArchive struct {
 }
 
 type ImportResult struct {
-	Path           string `json:"path"`
-	FormatVersion  int    `json:"formatVersion"`
-	AppVersion     string `json:"appVersion"`
-	Actions        int    `json:"actions"`
-	EventRules     int    `json:"eventRules"`
-	Timers         int    `json:"timers"`
-	Screens        int    `json:"screens"`
-	Goals          int    `json:"goals"`
-	OverlayWidgets int    `json:"overlayWidgets"`
-	EventListBox   bool   `json:"eventListBox"`
+	Path                 string `json:"path"`
+	FormatVersion        int    `json:"formatVersion"`
+	AppVersion           string `json:"appVersion"`
+	Actions              int    `json:"actions"`
+	EventRules           int    `json:"eventRules"`
+	Timers               int    `json:"timers"`
+	Screens              int    `json:"screens"`
+	Goals                int    `json:"goals"`
+	OverlayWidgets       int    `json:"overlayWidgets"`
+	EventListBox         bool   `json:"eventListBox"`
+	AudioDownloaded      int    `json:"audioDownloaded"`
+	AudioReused          int    `json:"audioReused"`
+	MediaActionsDisabled int    `json:"mediaActionsDisabled"`
+	BackupPath           string `json:"backupPath"`
+	ConfigurationApplied bool   `json:"configurationApplied"`
+	RuntimeReady         bool   `json:"runtimeReady"`
+	RuntimeWarning       string `json:"runtimeWarning"`
+}
+
+type ImportPreview struct {
+	Path                 string   `json:"path"`
+	FileName             string   `json:"fileName"`
+	FileSHA256           string   `json:"fileSha256"`
+	FormatVersion        int      `json:"formatVersion"`
+	AppVersion           string   `json:"appVersion"`
+	Actions              int      `json:"actions"`
+	EventRules           int      `json:"eventRules"`
+	Timers               int      `json:"timers"`
+	AudioToDownload      int      `json:"audioToDownload"`
+	AudioReused          int      `json:"audioReused"`
+	MediaActionsDisabled int      `json:"mediaActionsDisabled"`
+	MissingMedia         []string `json:"missingMedia"`
+}
+
+type ImportProgress struct {
+	Stage   string `json:"stage"`
+	Current int    `json:"current"`
+	Total   int    `json:"total"`
+	Detail  string `json:"detail"`
 }
 
 func DefaultSetupSettings() SetupSettings {

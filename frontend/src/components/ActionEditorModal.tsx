@@ -1,6 +1,6 @@
 import {useCallback, useEffect, useRef, useState, type ReactNode} from 'react';
 import {actionEffectDefinitions, initializeActionEffectSettings, normalizeActionEffectSettings, validateActionEffectSettings} from '../domain/actionEffects';
-import {usesOverlayScreen} from '../types';
+import {activeActionEffects, usesOverlayScreen} from '../types';
 import type {ActionItem, EffectType} from '../types';
 import {ActionEffectConfig} from './action-effects/ActionEffectConfig';
 import {Modal} from './Modal';
@@ -13,6 +13,7 @@ const effects = actionEffectDefinitions.filter((effect) => productionActionEffec
 
 const blank = (): ActionItem => ({
   id: `action-${crypto.randomUUID()}`, name: '', description: '', enabled: true, effects: [],
+  disabledEffects: [],
   screen: 1, duration: 10, volume: 100,
   globalCooldown: 0, userCooldown: 0, fade: true, repeatGiftCombo: false,
   skipOnNext: false, effectSettings: {},
@@ -39,7 +40,7 @@ function EffectConfigReveal({active, children}: {active: boolean; children: Reac
 }
 
 export function ActionEditorModal({action, onClose, onSave}: Props) {
-  const [form, setForm] = useState<ActionItem>(() => action ? {...action, effects: [...action.effects], effectSettings: {...action.effectSettings}} : blank());
+  const [form, setForm] = useState<ActionItem>(() => action ? {...action, effects: [...action.effects], disabledEffects: [...(action.disabledEffects || [])], effectSettings: {...action.effectSettings}} : blank());
   const [soundLibraryOpen, setSoundLibraryOpen] = useState(false);
   const [saving, setSaving] = useState(false);
   const [selectingKeystroke, setSelectingKeystroke] = useState(false);
@@ -59,15 +60,20 @@ export function ActionEditorModal({action, onClose, onSave}: Props) {
     setForm((old) => {
       const selected = old.effects.includes(id);
       const effectSettings = selected ? {...(old.effectSettings ?? {})} : initializeActionEffectSettings(id, old.effectSettings ?? {});
-      return {...old, effects: selected ? old.effects.filter((effect) => effect !== id) : [...old.effects, id], effectSettings};
+      return {
+        ...old,
+        effects: selected ? old.effects.filter((effect) => effect !== id) : [...old.effects, id],
+        disabledEffects: (old.disabledEffects || []).filter((effect) => effect !== id),
+        effectSettings,
+      };
     });
   };
-  const usesOverlay = usesOverlayScreen(form.effects);
+  const usesOverlay = usesOverlayScreen(activeActionEffects(form));
   const save = async () => {
     setSaving(true);
     try {
       const effectSettings = normalizeActionEffectSettings(form.effects, settings);
-      await onSave({...form, name: form.name.trim(), effectSettings});
+      await onSave({...form, name: form.name.trim(), disabledEffects: (form.disabledEffects || []).filter((effect) => form.effects.includes(effect)), effectSettings});
     } finally {
       setSaving(false);
     }
@@ -82,7 +88,8 @@ export function ActionEditorModal({action, onClose, onSave}: Props) {
         <div className="effect-list">
           {effects.map((effect) => {
             const selected = form.effects.includes(effect.id);
-            return <div className={`effect-option${selected ? ' selected' : ''}`} key={effect.id}><label><input type="checkbox" checked={selected} onChange={() => toggle(effect.id)}/><span>{effect.label}</span></label><EffectConfigReveal active={selected}><ActionEffectConfig effect={effect.id} settings={settings} onPatch={patchSettings} onSettingChange={setSetting} onOpenSoundLibrary={() => setSoundLibraryOpen(true)} selectingKeystroke={selectingKeystroke} keystrokeHoldMs={keystrokeHoldMs} keystrokeHoldInvalid={keystrokeHoldInvalid} keystrokePressCount={keystrokePressCount} keystrokePressCountInvalid={keystrokePressCountInvalid} onSelectingKeystrokeChange={setSelectingKeystroke}/></EffectConfigReveal></div>;
+            const runtimeDisabled = selected && (form.disabledEffects || []).includes(effect.id);
+            return <div className={`effect-option${selected ? ' selected' : ''}${runtimeDisabled ? ' runtime-disabled' : ''}`} key={effect.id}><label><input type="checkbox" checked={selected} onChange={() => toggle(effect.id)}/><span>{effect.label}{runtimeDisabled && <small>Temporarily disabled in the Actions table</small>}</span></label><EffectConfigReveal active={selected}><ActionEffectConfig effect={effect.id} settings={settings} onPatch={patchSettings} onSettingChange={setSetting} onOpenSoundLibrary={() => setSoundLibraryOpen(true)} selectingKeystroke={selectingKeystroke} keystrokeHoldMs={keystrokeHoldMs} keystrokeHoldInvalid={keystrokeHoldInvalid} keystrokePressCount={keystrokePressCount} keystrokePressCountInvalid={keystrokePressCountInvalid} onSelectingKeystrokeChange={setSelectingKeystroke}/></EffectConfigReveal></div>;
           })}
         </div>
 
