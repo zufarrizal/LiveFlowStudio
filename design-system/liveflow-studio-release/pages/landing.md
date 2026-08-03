@@ -32,6 +32,7 @@ This page inherits `../MASTER.md` except for the rules below.
 - Heading: Fredoka, 600-700.
 - Body and controls: Nunito, 400-800.
 - Use rounded display type only for headings; keep technical and security content in Nunito or a system monospace stack.
+- Use `letter-spacing: 0` for every text style on this landing page.
 
 ## Layout
 
