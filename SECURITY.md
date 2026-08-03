@@ -31,6 +31,10 @@ The following controls are implemented for the desktop production boundary:
 - Existing installations must migrate saved credentials without silently losing them.
 - Configuration exports must never contain passwords, API keys, Supabase sessions, or other credentials.
 - Portable exports must omit the source TikTok username and public overlay URL. Import must preserve the destination account identity and remap Action, Event, and Timer IDs so one archive can be used by different accounts without cross-owner collisions.
+- Configuration exports must not embed audio files. MyInstants recovery URLs must use HTTPS and the approved MyInstants host/path before an import may access the network.
+- Validate the complete archive before downloading media or mutating SQLite. Enforce per-file, file-count, and aggregate download limits, and verify recorded SHA-256 values when available.
+- Stage downloaded audio and roll it back if validation, download, cancellation, or database replacement fails. Create an automatic local JSON backup before replacing the active preset configuration.
+- Imported Picture/GIF and Video paths from another computer must be discarded. Disable affected Actions when the matching content-addressed local asset is unavailable.
 - Minecraft and keystroke Actions imported from a file must remain disabled until the destination user reviews and explicitly re-enables them.
 - Configuration imports must ignore or reject credential fields from older or untrusted files.
 

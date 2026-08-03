@@ -13,6 +13,23 @@ if ($config.info.productVersion -ne $Version) {
     throw "Version mismatch: wails.json=$($config.info.productVersion), requested=$Version"
 }
 
+$releaseDocuments = @(
+    "EULA.txt",
+    "PRIVACY.txt",
+    "QUICK_START.txt",
+    "THIRD_PARTY_NOTICES.txt"
+)
+foreach ($documentName in $releaseDocuments) {
+    $documentPath = Join-Path $workspace "build\windows\installer\resources\$documentName"
+    if (-not (Test-Path -LiteralPath $documentPath -PathType Leaf)) {
+        throw "Dokumen release tidak ditemukan: $documentPath"
+    }
+    $documentContent = [System.IO.File]::ReadAllText($documentPath)
+    if ($documentContent -notmatch [regex]::Escape($Version)) {
+        throw "Dokumen release belum diperbarui untuk versi $Version`: $documentName"
+    }
+}
+
 $nsisCandidates = @(@(
     (Join-Path ${env:ProgramFiles(x86)} "NSIS\makensis.exe"),
     (Join-Path $env:ProgramFiles "NSIS\makensis.exe")

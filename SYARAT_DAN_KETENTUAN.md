@@ -1,53 +1,56 @@
 # Syarat dan Ketentuan LiveFlow Studio
 
-Terakhir diperbarui: 22 Juli 2026
+Terakhir diperbarui: 3 Agustus 2026
 
 ## 1. Ketergantungan pada layanan pihak ketiga
 
-LiveFlow Studio menggunakan layanan pihak ketiga untuk menyediakan sebagian fiturnya, termasuk TikTok, Supabase, Cloudflare Workers & Pages, OBS, Streamer.bot, Minecraft, MyInstants, dan Microsoft WebView2. Zufar Rizal tidak mengendalikan ketersediaan, batas penggunaan, kebijakan, API, harga, maupun perubahan teknis layanan-layanan tersebut.
+LiveFlow Studio menggunakan layanan pihak ketiga untuk menyediakan sebagian fiturnya, termasuk TikTok, Supabase, Cloudflare Workers, Telegram, GitHub, Saweria, OBS, Streamer.bot, Minecraft, MyInstants, dan Microsoft WebView2. Zufar Rizal tidak mengendalikan ketersediaan, batas penggunaan, kebijakan, API, harga, kuota, maupun perubahan teknis layanan tersebut.
 
-Gangguan, pembatasan, penangguhan, penghentian, atau perubahan pada layanan pihak ketiga dapat menyebabkan sebagian atau seluruh fitur LiveFlow Studio tidak tersedia. Ketersediaan layanan pihak ketiga tidak termasuk dalam jaminan uptime LiveFlow Studio.
+Gangguan, pembatasan, penangguhan, penghentian, atau perubahan layanan pihak ketiga dapat menyebabkan sebagian atau seluruh fitur LiveFlow Studio tidak tersedia. Ketersediaan layanan tersebut tidak termasuk dalam jaminan uptime LiveFlow Studio.
 
-## 2. Supabase Free
+## 2. Supabase
 
-Pada saat dokumen ini diperbarui, project pada paket Supabase Free dapat dipause setelah sekitar satu minggu tidak aktif. Ketika project dipause, pemeriksaan izin username, Supabase Auth, RPC, dan Supabase Realtime tidak dapat digunakan sampai pemilik project melakukan restore atau unpause melalui Supabase Dashboard.
+Supabase digunakan untuk autentikasi, pemeriksaan akun, dan layanan realtime tertentu. Project pada Free Plan yang menunjukkan aktivitas rendah dalam periode tujuh hari dapat dipause sesuai kebijakan Supabase. Project berbayar, kuota, backup, dan kebijakan restore mengikuti plan serta dokumentasi Supabase yang berlaku saat itu.
 
-Project Free yang telah dipause dapat direstorasi dalam jangka waktu yang ditentukan Supabase. Pada saat dokumen ini diperbarui, jangka waktu restore tersebut adalah 90 hari. Kebijakan dan jangka waktu ini dapat berubah sewaktu-waktu berdasarkan keputusan Supabase.
+Jika Supabase dipause atau mengalami gangguan, login, pemeriksaan izin akun, RPC, dan fitur realtime yang bergantung padanya dapat berhenti berfungsi sampai layanan pulih.
 
-Jika Supabase dipause atau mengalami gangguan, halaman Cloudflare Overlay masih dapat dibuka, tetapi halaman tersebut mungkin tidak dapat terhubung ke Realtime atau menerima Action dari aplikasi.
+Referensi resmi:
 
-Referensi kebijakan:
+- [Supabase billing and plans](https://supabase.com/docs/guides/platform/billing-on-supabase)
+- [Supabase production checklist](https://supabase.com/docs/guides/deployment/going-into-prod)
 
-- [Supabase Pricing](https://supabase.com/pricing)
-- [Supabase HTTP status codes](https://supabase.com/docs/guides/troubleshooting/http-status-codes)
-- [Supabase Free project retention update](https://supabase.com/changelog?next=Y3Vyc29yOnYyOpK0MjAyNC0wOC0wOVQwMjowNjowM1rOAGs8uQ%3D%3D&restPage=2)
+## 3. Cloudflare Workers
 
-## 3. Cloudflare Workers & Pages Free
+Cloudflare digunakan untuk overlay dan komunikasi realtime tertentu. Batas request, CPU, koneksi, build, dan resource lain mengikuti plan serta dokumentasi Cloudflare yang berlaku. Jika kuota tercapai atau deployment mengalami gangguan, overlay dapat gagal dimuat atau menerima pembaruan.
 
-Pada saat dokumen ini diperbarui, Cloudflare tidak mencantumkan kebijakan yang mempause deployment Workers atau Pages Free hanya karena tidak aktif. Deployment dapat tetap tersedia selama project dan akun Cloudflare tetap aktif, tidak dihapus, tidak dinonaktifkan, serta tetap mematuhi ketentuan Cloudflare.
-
-Permintaan yang hanya menyajikan Worker Static Assets dinyatakan gratis dan tidak dibatasi jumlah request. Jika sebuah request menjalankan kode Worker, batas paket Workers Free yang berlaku pada saat dokumen ini diperbarui adalah 100.000 request per hari dan 10 milidetik CPU per invocation. Kuota request direset setiap pukul 00:00 UTC. Jika batas tercapai, request Worker dapat gagal sampai kuota direset.
-
-Cloudflare Pages Free memiliki batas build bulanan dan batas teknis lainnya. Batas tersebut dapat berubah dan tidak menjamin layanan selalu tersedia tanpa gangguan.
-
-Referensi kebijakan:
+Referensi resmi:
 
 - [Cloudflare Workers limits](https://developers.cloudflare.com/workers/platform/limits/)
-- [Cloudflare Workers Static Assets billing and limitations](https://developers.cloudflare.com/workers/static-assets/billing-and-limitations/)
-- [Cloudflare Pages limits](https://developers.cloudflare.com/pages/platform/limits/)
+- [Cloudflare Static Assets billing and limitations](https://developers.cloudflare.com/workers/static-assets/billing-and-limitations/)
 
-## 4. Tanggung jawab operasional
+## 4. Shop dan Telegram
+
+Shop di LiveFlow Studio hanya menampilkan katalog Zal Digital. Pemesanan, pembayaran, refund, dukungan pelanggan, dan pengiriman produk berlangsung melalui bot Telegram atau kanal resmi Zal Digital. LiveFlow Studio tidak menyimpan detail pembayaran dan tidak menjamin ketersediaan Telegram.
+
+Harga, stok, isi produk, lisensi produk, serta ketentuan refund mengikuti informasi yang diberikan pada proses transaksi terkait.
+
+## 5. MyInstants dan konten pengguna
+
+Sound Library dan import konfigurasi dapat menghubungi MyInstants untuk mencari, preview, atau mengunduh audio. Pengguna bertanggung jawab memastikan penggunaan audio, gambar, video, komentar, dan media lain mematuhi hak cipta, aturan platform, serta izin yang diperlukan.
+
+## 6. Tanggung jawab operasional
 
 Pemilik atau administrator layanan bertanggung jawab untuk:
 
 - memantau status project Supabase dan Cloudflare;
-- melakukan restore atau unpause Supabase jika diperlukan;
-- memantau penggunaan dan batas kuota paket Free;
-- melakukan upgrade paket apabila kapasitas, stabilitas, atau jaminan ketersediaan yang lebih tinggi dibutuhkan; dan
-- memperbarui informasi kepada pengguna apabila kebijakan layanan pihak ketiga berubah.
+- memantau penggunaan dan batas kuota plan;
+- melakukan upgrade plan jika membutuhkan kapasitas atau ketersediaan lebih tinggi;
+- menjaga credential deployment dan signing di luar repository;
+- memperbarui informasi pengguna ketika kebijakan pihak ketiga berubah; dan
+- menguji integrasi penting sebelum mendistribusikan versi aplikasi baru.
 
-Penggunaan paket gratis untuk kebutuhan produksi merupakan keputusan dan tanggung jawab pemilik layanan. Zufar Rizal tidak menjamin bahwa paket gratis dari penyedia pihak ketiga akan tersedia selamanya, mempertahankan batas yang sama, atau sesuai untuk seluruh jumlah pengguna.
+Penggunaan paket gratis untuk produksi merupakan keputusan pemilik layanan. Zufar Rizal tidak menjamin paket gratis akan tersedia selamanya, mempertahankan batas yang sama, atau sesuai untuk seluruh jumlah pengguna.
 
-## 5. Perubahan ketentuan
+## 7. Perubahan ketentuan
 
-Syarat dan ketentuan ini dapat diperbarui untuk mengikuti perubahan fitur LiveFlow Studio, arsitektur layanan, peraturan, atau kebijakan penyedia pihak ketiga. Versi terbaru yang disediakan bersama aplikasi atau melalui kanal resmi Zufar Rizal menggantikan versi sebelumnya.
+Syarat dan ketentuan ini dapat diperbarui untuk mengikuti perubahan fitur, arsitektur, peraturan, atau kebijakan penyedia pihak ketiga. Versi terbaru yang disediakan bersama aplikasi atau melalui kanal resmi menggantikan versi sebelumnya.

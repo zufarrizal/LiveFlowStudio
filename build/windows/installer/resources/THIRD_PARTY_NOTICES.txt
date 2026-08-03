@@ -1,37 +1,49 @@
-LIVEFLOW STUDIO - THIRD-PARTY NOTICES
+LIVEFLOW STUDIO 1.2.0 - THIRD-PARTY NOTICES
 
-LiveFlow Studio menyertakan atau menggunakan komponen open-source berikut. Nama produk dan merek tetap milik pemiliknya masing-masing.
+Terakhir diperbarui: 3 Agustus 2026
 
-- PirateTok/live-go - 0BSD License - https://github.com/PirateTok/live-go
-- steampoweredtaco/gotiktoklive - MIT License - https://github.com/steampoweredtaco/gotiktoklive
-- Wails v2 - MIT License - https://github.com/wailsapp/wails
-- React dan React DOM - MIT License - https://github.com/facebook/react
-- Font Awesome Free - code MIT, icons CC BY 4.0, fonts SIL OFL 1.1 - https://fontawesome.com/license/free
+LiveFlow Studio menyertakan atau menggunakan komponen open-source dan runtime pihak ketiga berikut. Nama produk, merek, dan hak cipta tetap milik pemiliknya masing-masing.
+
+KOMPONEN UTAMA
+- PirateTok/live-go snapshot - 0BSD License - https://github.com/PirateTok/live-go
+- Wails v2.13.0 - MIT License - Copyright (c) Lea Anthony - https://github.com/wailsapp/wails
+- React dan React DOM 19 - MIT License - Copyright Meta Platforms, Inc. - https://github.com/facebook/react
+- Font Awesome Free 7 - code MIT, icons CC BY 4.0, fonts SIL OFL 1.1 - https://fontawesome.com/license/free
 - Lucide - ISC License - https://github.com/lucide-icons/lucide
 - Nunito font - SIL Open Font License 1.1 - https://fonts.google.com/specimen/Nunito
-- Gorilla WebSocket - BSD 2-Clause License - https://github.com/gorilla/websocket
-- Google UUID for Go - BSD 3-Clause License - https://github.com/google/uuid
-- modernc.org/sqlite dan dependensinya - lisensi permisif masing-masing - https://pkg.go.dev/modernc.org/sqlite
+- danieljoos/wincred v1.2.3 - MIT License - Copyright (c) 2014 Daniel Joos - https://github.com/danieljoos/wincred
+- Gorilla WebSocket v1.5.3 - BSD 2-Clause License - Copyright (c) 2013 The Gorilla WebSocket Authors - https://github.com/gorilla/websocket
+- Google UUID for Go v1.6.0 - BSD 3-Clause License - Copyright Google Inc. - https://github.com/google/uuid
+- refraction-networking/utls v1.8.2 - BSD 3-Clause License - Copyright The Go Authors and contributors - https://github.com/refraction-networking/utls
+- modernc.org/sqlite v1.54.0 dan dependensinya - lisensi permisif masing-masing - https://pkg.go.dev/modernc.org/sqlite
 - Google Protocol Buffers - BSD 3-Clause License - https://github.com/protocolbuffers/protobuf-go
+- Microsoft Edge WebView2 Runtime - Microsoft Software License Terms - https://developer.microsoft.com/microsoft-edge/webview2/
+
+LAYANAN EKSTERNAL
+TikTok, Saweria, Supabase, Cloudflare, Telegram, GitHub, MyInstants, OBS, Streamer.bot, dan Minecraft adalah layanan atau produk pihak ketiga. Penyebutan layanan tersebut tidak berarti adanya afiliasi, sponsor, atau dukungan resmi terhadap LiveFlow Studio.
 
 0BSD LICENSE
 
-Copyright (C) PirateTok contributors
+Permission to use, copy, modify, and/or distribute software licensed under the Zero-Clause BSD License for any purpose with or without fee is hereby granted.
 
-Permission to use, copy, modify, and/or distribute this software for any purpose with or without fee is hereby granted.
-
-THE SOFTWARE IS PROVIDED "AS IS" AND THE AUTHOR DISCLAIMS ALL WARRANTIES WITH REGARD TO THIS SOFTWARE INCLUDING ALL IMPLIED WARRANTIES OF MERCHANTABILITY AND FITNESS. IN NO EVENT SHALL THE AUTHOR BE LIABLE FOR ANY SPECIAL, DIRECT, INDIRECT, OR CONSEQUENTIAL DAMAGES OR ANY DAMAGES WHATSOEVER RESULTING FROM LOSS OF USE, DATA OR PROFITS, WHETHER IN AN ACTION OF CONTRACT, NEGLIGENCE OR OTHER TORTIOUS ACTION, ARISING OUT OF OR IN CONNECTION WITH THE USE OR PERFORMANCE OF THIS SOFTWARE.
+THE SOFTWARE IS PROVIDED "AS IS" AND THE AUTHOR DISCLAIMS ALL WARRANTIES WITH REGARD TO THIS SOFTWARE, INCLUDING ALL IMPLIED WARRANTIES OF MERCHANTABILITY AND FITNESS. IN NO EVENT SHALL THE AUTHOR BE LIABLE FOR ANY SPECIAL, DIRECT, INDIRECT, OR CONSEQUENTIAL DAMAGES OR ANY DAMAGES WHATSOEVER RESULTING FROM LOSS OF USE, DATA, OR PROFITS.
 
 MIT LICENSE
 
 Permission is hereby granted, free of charge, to any person obtaining a copy of software and associated documentation files licensed under the MIT License, to deal in the Software without restriction, including without limitation the rights to use, copy, modify, merge, publish, distribute, sublicense, and/or sell copies, subject to inclusion of the applicable copyright and permission notices.
 
-THE SOFTWARE IS PROVIDED "AS IS", WITHOUT WARRANTY OF ANY KIND, EXPRESS OR IMPLIED, INCLUDING BUT NOT LIMITED TO THE WARRANTIES OF MERCHANTABILITY, FITNESS FOR A PARTICULAR PURPOSE AND NONINFRINGEMENT. IN NO EVENT SHALL THE AUTHORS OR COPYRIGHT HOLDERS BE LIABLE FOR ANY CLAIM, DAMAGES OR OTHER LIABILITY ARISING FROM, OUT OF OR IN CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER DEALINGS IN THE SOFTWARE.
+THE SOFTWARE IS PROVIDED "AS IS", WITHOUT WARRANTY OF ANY KIND, EXPRESS OR IMPLIED, INCLUDING BUT NOT LIMITED TO THE WARRANTIES OF MERCHANTABILITY, FITNESS FOR A PARTICULAR PURPOSE AND NONINFRINGEMENT. IN NO EVENT SHALL THE AUTHORS OR COPYRIGHT HOLDERS BE LIABLE FOR ANY CLAIM, DAMAGES, OR OTHER LIABILITY.
+
+BSD 2-CLAUSE / BSD 3-CLAUSE
+
+Redistribution and use in source and binary forms, with or without modification, are permitted provided that the applicable copyright notice, conditions, and disclaimer are retained. Neither the copyright holder nor contributor names may be used to endorse derived products without specific prior written permission where required.
+
+THE SOFTWARE IS PROVIDED "AS IS" WITHOUT EXPRESS OR IMPLIED WARRANTIES. COPYRIGHT HOLDERS AND CONTRIBUTORS ARE NOT LIABLE FOR DIRECT, INDIRECT, INCIDENTAL, SPECIAL, EXEMPLARY, OR CONSEQUENTIAL DAMAGES ARISING FROM USE OF THE SOFTWARE.
 
 ISC LICENSE
 
-Permission to use, copy, modify, and/or distribute software licensed under the ISC License for any purpose with or without fee is hereby granted, provided that the applicable copyright notice and permission notice appear in all copies.
+Permission to use, copy, modify, and/or distribute software licensed under the ISC License for any purpose with or without fee is granted, provided that the applicable copyright notice and permission notice appear in all copies.
 
-THE SOFTWARE IS PROVIDED "AS IS" AND THE AUTHOR DISCLAIMS ALL WARRANTIES WITH REGARD TO THIS SOFTWARE INCLUDING ALL IMPLIED WARRANTIES OF MERCHANTABILITY AND FITNESS.
+THE SOFTWARE IS PROVIDED "AS IS" AND THE AUTHOR DISCLAIMS ALL WARRANTIES WITH REGARD TO THIS SOFTWARE, INCLUDING ALL IMPLIED WARRANTIES OF MERCHANTABILITY AND FITNESS.
 
-Untuk teks lisensi dan copyright lengkap setiap versi dependency, lihat repository upstream yang tercantum dan metadata module yang disertakan dalam binary. Zufar Rizal tidak mengklaim kepemilikan atas komponen pihak ketiga tersebut.
+Untuk teks lisensi dan copyright lengkap setiap versi dependency, lihat repository upstream, file license package, dan metadata module yang disertakan dalam proses build. Zufar Rizal tidak mengklaim kepemilikan atas komponen pihak ketiga tersebut.

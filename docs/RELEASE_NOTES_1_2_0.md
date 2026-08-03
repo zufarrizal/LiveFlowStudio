@@ -40,4 +40,10 @@ Versi 1.2.0 menambahkan katalog produk Zal Digital, kontrol Action yang lebih ce
 - Koneksi internet diperlukan ketika import harus memulihkan audio dari MyInstants.
 - Installer belum menggunakan sertifikat code-signing komersial. Windows dapat menampilkan **Unknown Publisher** atau peringatan SmartScreen; unduh hanya dari repository resmi dan cocokkan SHA-256.
 
+## Dokumen distribusi
+
+- EULA, Privacy Notice, Quick Start, dan Third-Party Notices telah diperbarui khusus untuk versi 1.2.0.
+- Dokumen menjelaskan Shop melalui Telegram, pemulihan audio MyInstants saat import, penyimpanan credential, layanan jaringan, update otomatis, dan batas tanggung jawab layanan pihak ketiga.
+- Keempat dokumen tersedia di dalam installer dan portable ZIP.
+
 Source code dan riwayat pengembangan disimpan di repository privat. Repository release publik hanya memuat binary Windows, manifest, checksum, README, dan catatan versi ini.

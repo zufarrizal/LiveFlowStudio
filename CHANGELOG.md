@@ -30,6 +30,7 @@ Belum ada perubahan setelah rilis 1.2.0.
 
 ### Changed
 
+- Dokumen EULA, Privacy, Quick Start, Third-Party Notices, dan syarat layanan diperbarui untuk fitur 1.2.0; release build kini menolak dokumen distribusi yang belum memuat versi aplikasi aktif.
 - Import konfigurasi yang berhasil otomatis memperbarui gift catalog agar Event Editor dan Event Simulator langsung memakai data TikTok terbaru.
 - Engine hanya merutekan efek Action yang sedang aktif. Status efek nonaktif disimpan di SQLite, ikut dalam export/import JSON, dan minimal satu efek harus tetap aktif pada setiap Action.
 - Import konfigurasi JSON kini memvalidasi seluruh arsip sebelum akses jaringan, memulihkan audio MyInstants melalui staged rollback tanpa menyertakan file audio pada export, membatasi maksimal 100 download/256 MB total, dan membedakan konfigurasi yang sudah tersimpan dari kegagalan reload runtime.
