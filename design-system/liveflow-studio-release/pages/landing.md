@@ -50,7 +50,7 @@ This page inherits `../MASTER.md` except for the rules below.
 - Scale hero typography and vertical spacing down on short viewports. Keep all essential content in normal flow; decorative floating chips must sit outside the app preview or be hidden when vertical space is limited.
 - Balance the hero headline and cap its responsive font size so meaningful phrases do not collapse into one-word lines on desktop and tablet widths.
 - On desktop, keep anchored content sections visually contained within a viewport where their content density allows it: use a balanced three-column Features grid and a split Download layout with packages and verification grouped together. On mobile, allow sections to grow in normal flow instead of overlapping content.
-- Keep capability cards on a consistent four-part hierarchy: icon and left-aligned category metadata, title, summary, then a vertical proof list. Category labels remain at least 11px and sit beside the icon. Use three columns only when card content remains readable, reduce to two columns on tablet widths, and one column on narrow screens.
+- Keep capability cards on a consistent four-part hierarchy: icon and left-aligned category metadata, title, summary, then a vertical proof list. Category labels remain at least 12px and sit beside the icon. Use three columns only when card content remains readable, reduce to two columns on tablet widths, and one column on narrow screens.
 - Hide the decorative product preview at widths up to 900px so the essential hero copy, actions, and trust strip remain inside the first viewport.
 
 ## Interaction Rules
