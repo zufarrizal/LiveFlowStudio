@@ -75,6 +75,7 @@ This page inherits `../MASTER.md` except for the rules below.
 - Dynamically rendered cards must enter from the same hidden state, use the same transform and easing, and follow the shared 55 ms stagger. Hover motion must not alternate direction between otherwise equivalent cards.
 - Equivalent capability cards keep the same playful hover response: lift, slight tilt, subtle scale, icon counter-rotation, and glow. Consistency means matching motion, not removing motion.
 - On narrow screens, keep footer navigation in a balanced two-column grid and separate the legal row with its own divider and wrapping; do not collapse every footer item into one long vertical stack.
+- On desktop and tablet, present all four footer links in one horizontal row instead of a stacked block on the right. Reserve the 2×2 link grid for narrow mobile screens only.
 - Every FAQ item under Good to Know receives the same horizontal slide-pop and shared 55 ms stagger whenever its category is rendered. Use an exclusive accessible accordion: exactly one answer stays open, opening another closes the previous answer, and both states transition smoothly over 320 ms.
 
 ## Information Architecture
