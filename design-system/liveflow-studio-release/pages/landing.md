@@ -45,6 +45,9 @@ This page inherits `../MASTER.md` except for the rules below.
 8. Requirements and installation guidance.
 9. FAQ and Telegram support CTA.
 
+- Every main section with an anchor ID uses a minimum height of one viewport (`100vh`, enhanced with `100dvh`) and may grow when its content needs more space.
+- The hero content aligns near the top of its viewport; the trust strip occupies the final row of `#top` instead of vertically centering the hero content.
+
 ## Interaction Rules
 
 - All interactive targets are at least 44px tall.
