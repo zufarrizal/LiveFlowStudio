@@ -49,6 +49,7 @@ This page inherits `../MASTER.md` except for the rules below.
 - Every main section with an anchor ID uses a minimum height of one viewport (`100vh`, enhanced with `100dvh`) and may grow when its content needs more space.
 - `#top` fills at least the visible viewport remaining below the sticky header (`100dvh - header height`) and grows when content cannot fit safely, so hero elements never overlap.
 - Scale hero typography and vertical spacing down on short viewports. Keep all essential content in normal flow; decorative floating chips must sit outside the app preview or be hidden when vertical space is limited.
+- Balance the hero headline and cap its responsive font size so meaningful phrases do not collapse into one-word lines on desktop and tablet widths.
 - Hide the decorative product preview at widths up to 900px so the essential hero copy, actions, and trust strip remain inside the first viewport.
 
 ## Interaction Rules
