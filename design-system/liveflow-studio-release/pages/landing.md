@@ -47,7 +47,7 @@ This page inherits `../MASTER.md` except for the rules below.
 9. FAQ and Telegram support CTA.
 
 - Every main section with an anchor ID uses a minimum height of one viewport (`100vh`, enhanced with `100dvh`) and may grow when its content needs more space.
-- `#top` is exactly one viewport high. Its hero content occupies the flexible first row and the trust strip occupies the final row.
+- `#top` occupies the visible viewport remaining below the sticky header (`100dvh - header height`). Its hero content occupies the flexible first row and the trust strip occupies the final row.
 - Hide the decorative product preview at widths up to 900px so the essential hero copy, actions, and trust strip remain inside the first viewport.
 
 ## Interaction Rules
