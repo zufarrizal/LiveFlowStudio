@@ -4,6 +4,10 @@ Perubahan penting LiveFlow Studio dicatat di file ini. Repository bersifat priva
 
 ## Unreleased
 
+Belum ada perubahan setelah rilis 1.2.0.
+
+## [1.2.0] - 2026-08-03
+
 ### Added
 
 - Tombol `Refresh gifts` pada header untuk memperbarui katalog TikTok dari halaman mana pun, lengkap dengan status loading, error, dan jumlah gift pada tooltip.

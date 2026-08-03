@@ -13,7 +13,7 @@ Konfigurasi automasi disimpan secara lokal di SQLite. Event TikTok hanya diterim
 
 > Repository ini bersifat privat dan proprietary. Jangan membagikan source code, aplikasi Admin, credential, atau database pelanggan.
 
-Versi source yang sedang disiapkan adalah **LiveFlow Studio 1.2.0**. Rilis stabil publik tetap tersedia melalui [LiveFlowStudio-Releases](https://github.com/zufarrizal/LiveFlowStudio-Releases/releases/latest).
+Versi source dan rilis stabil saat ini adalah **LiveFlow Studio 1.2.0**. Binary resmi tersedia melalui [LiveFlowStudio-Releases](https://github.com/zufarrizal/LiveFlowStudio-Releases/releases/latest).
 
 ## Ringkasan fitur
 
@@ -53,8 +53,9 @@ Source code tetap berada di repository privat. Pembeli menerima installer dari k
 
 Rilis stabil saat ini:
 
-- **Versi:** 1.1.9
+- **Versi:** 1.2.0
 - **Unduh:** [halaman release terbaru](https://github.com/zufarrizal/LiveFlowStudio-Releases/releases/latest)
+- **Catatan versi:** [LiveFlow Studio 1.2.0](docs/RELEASE_NOTES_1_2_0.md)
 - **Platform:** Windows 10/11 x64
 - **Verifikasi:** `SHA256SUMS.txt` dan `release-manifest.json` disertakan pada setiap release
 - **Catatan:** installer saat ini belum memakai sertifikat code-signing komersial sehingga Windows dapat menampilkan `Unknown Publisher`
