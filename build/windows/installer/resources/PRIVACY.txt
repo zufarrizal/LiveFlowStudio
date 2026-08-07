@@ -1,6 +1,6 @@
-LIVEFLOW STUDIO 1.2.0 - PEMBERITAHUAN PRIVASI
+LIVEFLOW STUDIO 1.2.1 - PEMBERITAHUAN PRIVASI
 
-Terakhir diperbarui: 3 Agustus 2026
+Terakhir diperbarui: 7 Agustus 2026
 
 1. RUANG LINGKUP
 Dokumen ini menjelaskan data yang diproses oleh aplikasi desktop LiveFlow Studio. Layanan pihak ketiga yang dibuka atau dihubungi aplikasi dapat memiliki kebijakan privasi sendiri.
@@ -21,6 +21,7 @@ Database utama adalah app.db. TikTok event mentah, Live Execution Log, dan state
 - Sound Library dapat menghubungi MyInstants untuk pencarian, preview, dan download audio yang dipilih Pengguna.
 - Saat import konfigurasi, audio MyInstants yang belum tersedia dapat diunduh otomatis dari URL sumber resmi yang tercatat di JSON setelah Pengguna menyetujui preflight.
 - Halaman Shop mengambil katalog dari endpoint Zal Digital. Menekan Buy on Telegram atau Store Support membuka Telegram; transaksi dan percakapan selanjutnya diproses oleh Telegram dan Zal Digital, bukan LiveFlow Studio.
+- Tombol Download AutoIt membuka halaman unduhan resmi AutoIt pada browser default. LiveFlow Studio tidak mengunduh, memasang, atau mengirim data konfigurasi Keystroke ke AutoIt.
 - Pemeriksaan update mengambil metadata dan installer dari repository GitHub Release resmi.
 - Penyedia jaringan dapat memproses alamat IP dan metadata koneksi sesuai kebijakan mereka sendiri.
 

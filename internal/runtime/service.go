@@ -52,6 +52,7 @@ const localAccountOwner = "local"
 type Options struct {
 	DatabasePath           string
 	OverlayAddress         string
+	ManualTestDelay        time.Duration
 	SupabaseURL            string
 	SupabasePublishableKey string
 	CloudOverlayURL        string
@@ -113,6 +114,8 @@ type Service struct {
 	saweriaGeneration  uint64
 	saweriaStatus      domain.SaweriaConnectionStatus
 	simulatedID        atomic.Int64
+	manualTestDelay    time.Duration
+	manualTestWait     func(context.Context, time.Duration) error
 	minecraftKey       string
 	integrationVault   localsecrets.Vault
 	integrationSecrets localsecrets.IntegrationCredentials
@@ -140,7 +143,7 @@ type Service struct {
 
 func New(parent context.Context, emit EmitFunc) (*Service, error) {
 	return NewWithOptions(parent, emit, Options{
-		SupabaseURL: accesscontrol.DefaultProjectURL, SupabasePublishableKey: accesscontrol.DefaultPublishableKey, CloudOverlayURL: cloudoverlay.DefaultBaseURL,
+		ManualTestDelay: 5 * time.Second, SupabaseURL: accesscontrol.DefaultProjectURL, SupabasePublishableKey: accesscontrol.DefaultPublishableKey, CloudOverlayURL: cloudoverlay.DefaultBaseURL,
 	})
 }
 
@@ -181,6 +184,7 @@ func NewWithOptions(parent context.Context, emit EmitFunc, options Options) (*Se
 	s := &Service{ctx: ctx, cancel: cancel, store: repo, ingest: make(chan domain.NormalizedEvent, 10000), emit: emit,
 		eventCatalog: emptyEventCatalog(), soundLibrary: soundLibraryClient, usernameAccess: usernameAccess, saweria: saweria.New(),
 		authRequired:       true,
+		manualTestDelay:    max(options.ManualTestDelay, 0),
 		keystrokeExecutor:  integrations.SimulateKeystroke,
 		integrationVault:   credentialVault,
 		integrationSecrets: integrationSecrets,
@@ -1110,6 +1114,9 @@ func (s *Service) DeleteAction(ctx context.Context, id string) error {
 }
 func (s *Service) ExecuteAction(ctx context.Context, id string) error {
 	if err := s.requireAuthorizedSession(); err != nil {
+		return err
+	}
+	if err := s.waitForManualTest(ctx); err != nil {
 		return err
 	}
 	event := domain.NormalizedEvent{
@@ -3102,6 +3109,11 @@ func (s *Service) Simulate(trigger domain.TriggerType, condition string) error {
 	if !runtimeCapabilities().Supports(trigger) && trigger != domain.TriggerFanSticker && trigger != domain.TriggerShopPurchase {
 		return fmt.Errorf("unsupported simulator trigger %q", trigger)
 	}
+	if trigger == domain.TriggerGiftSpecific {
+		if err := s.waitForManualTest(s.ctx); err != nil {
+			return err
+		}
+	}
 	id := -s.simulatedID.Add(1)
 	event := domain.NormalizedEvent{ProviderMessageID: id, SessionID: "simulator", ReceivedAt: time.Now().UTC(), Trigger: trigger, Simulated: true, User: domain.UserContext{ID: "simulated-user", UniqueID: "simulated_user", Nickname: "Simulated User", Follower: true, Subscriber: true, Moderator: true, Gifter: true, TeamLevel: 50}}
 	switch trigger {
@@ -3162,6 +3174,19 @@ func (s *Service) Simulate(trigger domain.TriggerType, condition string) error {
 	case <-s.ctx.Done():
 		return s.ctx.Err()
 	}
+}
+
+func (s *Service) waitForManualTest(ctx context.Context) error {
+	if s.manualTestDelay <= 0 {
+		return nil
+	}
+	if s.manualTestWait != nil {
+		return s.manualTestWait(ctx, s.manualTestDelay)
+	}
+	if waitForContext(ctx, s.manualTestDelay) {
+		return nil
+	}
+	return ctx.Err()
 }
 
 // simulatorGift resolves the transient TikTok catalog item selected by the UI.

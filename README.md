@@ -5,7 +5,7 @@
 ![Wails](https://img.shields.io/badge/Wails-v2-CB3837)
 ![React](https://img.shields.io/badge/React-TypeScript-149ECA?logo=react&logoColor=white)
 ![Repository](https://img.shields.io/badge/Repository-Private-24292F?logo=github)
-![Version](https://img.shields.io/badge/Version-1.2.0-38C8ED)
+![Version](https://img.shields.io/badge/Version-1.2.1-38C8ED)
 
 LiveFlow Studio adalah aplikasi desktop Windows untuk mengubah interaksi TikTok LIVE menjadi Action otomatis. Gift, follow, share, subscribe, komentar, dan event lain dapat menjalankan media overlay, audio lokal, perintah Minecraft, keystroke, dan Goal update.
 
@@ -13,7 +13,7 @@ Konfigurasi automasi disimpan secara lokal di SQLite. Event TikTok hanya diterim
 
 > Repository ini bersifat privat dan proprietary. Jangan membagikan source code, aplikasi Admin, credential, atau database pelanggan.
 
-Versi source dan rilis stabil saat ini adalah **LiveFlow Studio 1.2.0**. Binary resmi tersedia melalui [LiveFlowStudio-Releases](https://github.com/zufarrizal/LiveFlowStudio-Releases/releases/latest).
+Versi source dan rilis stabil saat ini adalah **LiveFlow Studio 1.2.1**. Binary resmi tersedia melalui [LiveFlowStudio-Releases](https://github.com/zufarrizal/LiveFlowStudio-Releases/releases/latest).
 
 ## Ringkasan fitur
 
@@ -30,6 +30,7 @@ Versi source dan rilis stabil saat ini adalah **LiveFlow Studio 1.2.0**. Binary 
 - Event List Box membuat gambar referensi PNG 1920 × 1080 dari Event pada preset aktif, sepenuhnya lokal tanpa cloud upload.
 - Setup, Goals, Screens, Overlay Gallery, Timers, preset, dan credential integrasi dipisahkan berdasarkan Supabase `user_id`.
 - Event Simulator menggunakan jalur backend yang sama dengan event TikTok asli.
+- Test Action dan simulasi gift memiliki jeda 5 detik dengan countdown agar pengguna sempat memindahkan fokus ke aplikasi target.
 - Audit Log realtime menampilkan 15 event TikTok terbaru hanya di memori, tanpa menyimpannya ke database atau file.
 - Live Execution Log menampilkan status 15 Action job terbaru beserta hasil setiap efeknya (`Queued`, `Running`, `Success`, `Failed`, atau `Cancelled`) hanya di memori.
 - Seluruh Action dan efek non-keystroke dapat dimulai bersamaan. Action yang mengandung keystroke memakai satu antrean global dan menunggu Action keystroke sebelumnya selesai.
@@ -53,9 +54,9 @@ Source code tetap berada di repository privat. Pembeli menerima installer dari k
 
 Rilis stabil saat ini:
 
-- **Versi:** 1.2.0
+- **Versi:** 1.2.1
 - **Unduh:** [halaman release terbaru](https://github.com/zufarrizal/LiveFlowStudio-Releases/releases/latest)
-- **Catatan versi:** [LiveFlow Studio 1.2.0](docs/RELEASE_NOTES_1_2_0.md)
+- **Catatan versi:** [LiveFlow Studio 1.2.1](docs/RELEASE_NOTES_1_2_1.md)
 - **Platform:** Windows 10/11 x64
 - **Verifikasi:** `SHA256SUMS.txt` dan `release-manifest.json` disertakan pada setiap release
 - **Catatan:** installer saat ini belum memakai sertifikat code-signing komersial sehingga Windows dapat menampilkan `Unknown Publisher`
@@ -159,6 +160,7 @@ Jaminan pipeline yang diperiksa oleh automated test:
 - Akun LiveFlow yang sudah dibuat dan diaktifkan oleh Admin.
 - TikTok username yang sudah dipetakan ke akun tersebut.
 - Plugin/server yang kompatibel jika memakai Minecraft.
+- [AutoIt](https://www.autoitscript.com/site/autoit/downloads/) yang sudah terpasang jika memakai Keystroke Action.
 
 ## Instalasi dan mulai menggunakan
 
@@ -298,6 +300,8 @@ Efek yang berjalan langsung di PC antara lain:
 - Minecraft command
 - Keystroke
 - Goal update
+
+Keystroke Action menampilkan tautan unduh AutoIt langsung pada editor. Instal AutoIt sebelum menguji atau menjalankan keystroke saat LIVE. Test Action dan simulasi gift menunggu 5 detik sehingga fokus dapat dipindahkan ke aplikasi target sebelum Action dijalankan.
 
 Placeholder Minecraft yang tersedia ditampilkan langsung di bawah input command, misalnya `{username}`, `{nickname}`, `{giftname}`, dan nilai event lainnya.
 
@@ -517,11 +521,11 @@ SmartScreen ketika installer dijalankan. Jika suatu hari sertifikat code-signing
 script akan menandatangani release secara otomatis. `LIVEFLOW_SIGNING_TIMESTAMP_URL`
 bersifat opsional. Sertifikat dan password tidak boleh dimasukkan ke repository.
 
-Output versi `1.2.0`:
+Output versi `1.2.1`:
 
 ```text
-release\LiveFlowStudio-1.2.0\LiveFlowStudio-Setup-1.2.0-x64.exe
-release\LiveFlowStudio-1.2.0-windows-x64.zip
+release\LiveFlowStudio-1.2.1\LiveFlowStudio-Setup-1.2.1-x64.exe
+release\LiveFlowStudio-1.2.1-windows-x64.zip
 ```
 
 Baca [RELEASE_CHECKLIST.md](RELEASE_CHECKLIST.md) sebelum mengirim aplikasi kepada pembeli. Periksa checksum dan status `signed` pada manifest sebelum distribusi.

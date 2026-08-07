@@ -1,7 +1,7 @@
 PERJANJIAN LISENSI PENGGUNA AKHIR (EULA)
-LIVEFLOW STUDIO 1.2.0
+LIVEFLOW STUDIO 1.2.1
 
-Terakhir diperbarui: 3 Agustus 2026
+Terakhir diperbarui: 7 Agustus 2026
 
 Perjanjian ini dibuat antara Zufar Rizal ("Pemberi Lisensi") dan pembeli atau pengguna LiveFlow Studio ("Pengguna"). Dengan memasang, menyalin, atau menggunakan aplikasi, Pengguna menyetujui ketentuan berikut.
 
@@ -18,7 +18,7 @@ Pengguna tidak boleh membagikan, menjual ulang, menyewakan, mempublikasikan, ata
 Pengguna bertanggung jawab meninjau setiap Action, Event, command Minecraft, keystroke, media, dan konfigurasi sebelum digunakan pada siaran nyata. Pengguna wajib memastikan automation tidak melanggar hukum, aturan platform, hak pihak lain, atau keamanan sistem yang terhubung. Action hasil import dapat dinonaktifkan otomatis dan harus ditinjau sebelum diaktifkan kembali.
 
 5. LAYANAN PIHAK KETIGA
-LiveFlow Studio berinteraksi dengan layanan atau perangkat lunak pihak ketiga, termasuk TikTok, Saweria, Supabase, Cloudflare, Telegram, GitHub, OBS, Streamer.bot, Minecraft, MyInstants, dan Microsoft WebView2. Pemberi Lisensi tidak mengendalikan ketersediaan, kebijakan, API, harga, kuota, maupun perubahan teknis layanan tersebut dan tidak menjamin integrasi akan selalu tersedia. Merek pihak ketiga tetap menjadi milik pemiliknya masing-masing.
+LiveFlow Studio berinteraksi dengan layanan atau perangkat lunak pihak ketiga, termasuk TikTok, Saweria, Supabase, Cloudflare, Telegram, GitHub, OBS, Streamer.bot, Minecraft, MyInstants, AutoIt, dan Microsoft WebView2. Pemberi Lisensi tidak mengendalikan ketersediaan, kebijakan, API, harga, kuota, maupun perubahan teknis layanan tersebut dan tidak menjamin integrasi akan selalu tersedia. AutoIt tidak dibundel atau dipasang otomatis; Pengguna yang memakai workflow Keystroke bertanggung jawab mengunduhnya dari situs resmi dan mematuhi ketentuan AutoIt. Merek pihak ketiga tetap menjadi milik pemiliknya masing-masing.
 
 6. SHOP DAN TRANSAKSI
 Halaman Shop hanya menampilkan katalog Zal Digital. Pemesanan, komunikasi dukungan, pembayaran, refund, dan pengiriman produk berlangsung di luar LiveFlow Studio melalui bot Telegram atau kanal resmi Zal Digital. Pembelian produk Shop tidak otomatis memperluas lisensi LiveFlow Studio dan tunduk pada ketentuan penjualan produk terkait.

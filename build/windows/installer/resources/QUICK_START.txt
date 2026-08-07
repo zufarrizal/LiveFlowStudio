@@ -1,16 +1,17 @@
-LIVEFLOW STUDIO 1.2.0 - PANDUAN MULAI
+LIVEFLOW STUDIO 1.2.1 - PANDUAN MULAI
 
-Terakhir diperbarui: 3 Agustus 2026
+Terakhir diperbarui: 7 Agustus 2026
 
 KEBUTUHAN
 - Windows 10 atau Windows 11 64-bit (x64).
 - Microsoft Edge WebView2 Runtime.
 - Koneksi internet untuk login, TikTok LIVE, Saweria, gift catalog, Shop, cloud overlay, dan Sound Library.
 - Akun LiveFlow Studio aktif yang sudah dibuat oleh Admin.
+- AutoIt yang sudah dipasang jika menggunakan Keystroke Action: https://www.autoitscript.com/site/autoit/downloads/
 
 1. INSTALASI ATAU PORTABLE
-- Installer: jalankan LiveFlowStudio-Setup-1.2.0-x64.exe, baca dan setujui EULA, lalu selesaikan instalasi.
-- Portable: ekstrak seluruh isi LiveFlowStudio-1.2.0-windows-x64.zip, lalu jalankan LiveFlowStudio.exe.
+- Installer: jalankan LiveFlowStudio-Setup-1.2.1-x64.exe, baca dan setujui EULA, lalu selesaikan instalasi.
+- Portable: ekstrak seluruh isi LiveFlowStudio-1.2.1-windows-x64.zip, lalu jalankan LiveFlowStudio.exe.
 - Jangan menjalankan aplikasi langsung dari dalam ZIP.
 - Cocokkan SHA-256 file dengan SHA256SUMS.txt sebelum menjalankan aplikasi.
 
@@ -32,6 +33,8 @@ KEBUTUHAN
 - Durasi dan status Action dapat diubah langsung dari tabel.
 - Ikon efek pada tabel dapat dipakai untuk mengaktifkan atau menonaktifkan efek yang sudah dikonfigurasi tanpa menghapus pengaturannya.
 - Gunakan Event Simulator sebelum dipakai pada LIVE sebenarnya.
+- Test Action dan simulasi Specific Gift menunggu lima detik. Gunakan countdown untuk memindahkan fokus ke aplikasi target sebelum Action berjalan.
+- Untuk Keystroke Action, instal AutoIt melalui tombol Download AutoIt pada editor atau halaman resmi sebelum melakukan pengujian.
 - Periksa Live Execution Log untuk melihat status eksekusi setiap efek.
 
 5. EXPORT DAN IMPORT KONFIGURASI
@@ -77,6 +80,7 @@ TROUBLESHOOTING
 - Saweria tidak connect: pastikan stream key benar dan sudah disimpan.
 - Overlay kosong: pastikan aplikasi tetap berjalan, login aktif, dan URL Browser Source berasal dari aplikasi.
 - Minecraft gagal: periksa address, port, credential, serta plugin/server yang digunakan.
+- Keystroke tidak berjalan: pastikan AutoIt sudah dipasang, Emergency Stop tidak aktif, dan Required foreground app sesuai aplikasi yang sedang difokuskan.
 
 DUKUNGAN
 Store Support: https://t.me/ZalDigitalBot

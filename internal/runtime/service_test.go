@@ -1394,6 +1394,47 @@ func TestServiceExecutesActionDirectly(t *testing.T) {
 	t.Fatal("direct Action execution was not recorded")
 }
 
+func TestManualTestDelayAppliesToActionPreviewAndGiftSimulation(t *testing.T) {
+	const wantedDelay = 5 * time.Second
+	service := newAuthorizedTestService(t, nil, func(options *Options) {
+		options.ManualTestDelay = wantedDelay
+	})
+	delays := make([]time.Duration, 0, 2)
+	service.manualTestWait = func(ctx context.Context, delay time.Duration) error {
+		if err := ctx.Err(); err != nil {
+			return err
+		}
+		delays = append(delays, delay)
+		return nil
+	}
+
+	action, err := service.SaveAction(context.Background(), domain.Action{
+		Name: "Delayed Preview", Enabled: true, Effects: []domain.EffectType{domain.EffectAlert},
+		Screen: 1, Duration: 1, Volume: 100,
+	})
+	if err != nil {
+		t.Fatal(err)
+	}
+	if err := service.ExecuteAction(context.Background(), action.ID); err != nil {
+		t.Fatal(err)
+	}
+	if err := service.Simulate(domain.TriggerGiftSpecific, "5655"); err != nil {
+		t.Fatal(err)
+	}
+	if err := service.Simulate(domain.TriggerFollow, ""); err != nil {
+		t.Fatal(err)
+	}
+
+	if len(delays) != 2 {
+		t.Fatalf("manual delay invoked %d times, want Action preview and gift simulation only", len(delays))
+	}
+	for index, delay := range delays {
+		if delay != wantedDelay {
+			t.Fatalf("manual delay %d = %s, want %s", index+1, delay, wantedDelay)
+		}
+	}
+}
+
 func TestSimulatedGiftExecutesMinecraftCommandEndToEnd(t *testing.T) {
 	commands := make(chan string, 2)
 	minecraftServer := httptest.NewServer(http.HandlerFunc(func(writer http.ResponseWriter, request *http.Request) {

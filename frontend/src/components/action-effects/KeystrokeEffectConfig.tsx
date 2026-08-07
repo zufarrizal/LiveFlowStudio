@@ -1,10 +1,13 @@
 import {useEffect} from 'react';
+import {Download} from 'lucide-react';
 import {useTransientMessage} from '../../hooks/useTransientMessage';
+import {openExternal} from '../../lib/externalLinks';
 import type {ActionItem} from '../../types';
 
 type EffectSettings = NonNullable<ActionItem['effectSettings']>;
 
 const modifierKeys = new Set(['Control', 'Alt', 'Shift', 'Meta']);
+const AUTOIT_DOWNLOAD_URL = 'https://www.autoitscript.com/site/autoit/downloads/';
 
 function recordedKeyName(event: KeyboardEvent): string | null {
   if (/^Key[A-Z]$/.test(event.code)) return event.code.slice(3);
@@ -69,6 +72,10 @@ export function KeystrokeEffectConfig({settings, selecting, holdMs, holdInvalid,
   }, [onSelectingChange, onSettingChange, selecting, setError]);
 
   return <div className="conditional-config keystroke-config"><div className="keystroke-fields">
+    <div className="keystroke-autoit-requirement" role="note">
+      <div><strong>AutoIt is required for Keystroke Actions</strong><small>Download and install AutoIt before testing keystrokes or using them during a LIVE session.</small></div>
+      <button onClick={() => openExternal(AUTOIT_DOWNLOAD_URL)} type="button"><Download size={15}/> Download AutoIt</button>
+    </div>
     <div className="keystroke-primary-field">
       <span>Keystrokes</span>
       <div className="keystroke-control-row">

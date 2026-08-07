@@ -47,10 +47,16 @@ const appShellSource = readFileSync(new URL('../src/components/AppShell.tsx', im
 const appSource = readFileSync(new URL('../src/App.tsx', import.meta.url), 'utf8');
 const setupSource = readFileSync(new URL('../src/pages/SetupPage.tsx', import.meta.url), 'utf8');
 const shopSource = readFileSync(new URL('../src/pages/ShopPage.tsx', import.meta.url), 'utf8');
+const keystrokeSource = readFileSync(new URL('../src/components/action-effects/KeystrokeEffectConfig.tsx', import.meta.url), 'utf8');
 assert.match(appShellSource, /Refresh gifts/);
 assert.match(appSource, /onConfigurationImported=\{tiktokCatalog\.refresh\}/);
+assert.match(appSource, /MANUAL_TEST_DELAY_SECONDS = 5/);
+assert.match(appSource, /trigger === 'gift-specific'/);
+assert.match(appSource, /simulationCountdown\.seconds/);
 assert.match(setupSource, /onConfigurationImported\(\)/);
 assert.match(shopSource, /Store Support/);
 assert.match(shopSource, /telegramBotURL/);
+assert.match(keystrokeSource, /AutoIt is required for Keystroke Actions/);
+assert.match(keystrokeSource, /https:\/\/www\.autoitscript\.com\/site\/autoit\/downloads\//);
 
-process.stdout.write('Catalog search, Saweria simulator, Shop Telegram checkout and support, inline Action, and gift refresh assertions passed.\n');
+process.stdout.write('Catalog search, simulator delay, AutoIt requirement, Shop Telegram checkout and support, inline Action, and gift refresh assertions passed.\n');

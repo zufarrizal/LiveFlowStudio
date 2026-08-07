@@ -4,7 +4,14 @@ Perubahan penting LiveFlow Studio dicatat di file ini. Repository bersifat priva
 
 ## Unreleased
 
-Belum ada perubahan setelah rilis 1.2.0.
+Belum ada perubahan setelah rilis 1.2.1.
+
+## [1.2.1] - 2026-08-07
+
+### Changed
+
+- Test Action dan simulasi Specific Gift kini menunggu 5 detik sebelum masuk ke pipeline, disertai countdown agar pengguna sempat memindahkan fokus ke aplikasi target.
+- Editor efek Keystroke kini menampilkan AutoIt sebagai kebutuhan wajib dan menyediakan tombol unduh langsung ke halaman resmi AutoIt.
 
 ## [1.2.0] - 2026-08-03
 

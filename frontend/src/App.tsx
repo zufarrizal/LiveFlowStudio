@@ -18,6 +18,7 @@ import {UpdateModal} from './components/UpdateModal';
 import {audienceLabels, triggerIcons, triggerLabels} from './domain/eventDefinitions';
 import {formatSaweriaAmount, isSaweriaTrigger, matchesSaweriaEventRule, parseSaweriaRule, saweriaSourceLabel, suggestedSaweriaTestAmount, type SaweriaSource} from './domain/saweriaRule';
 import {actionEffectDefinitions} from './domain/actionEffects';
+import {useCountdown} from './hooks/useCountdown';
 import {useTikTokCatalog, type TikTokCatalogController} from './hooks/useTikTokCatalog';
 import {useToasts} from './hooks/useToasts';
 import {copyToClipboard} from './lib/clipboard';
@@ -37,6 +38,8 @@ import {
 } from '../wailsjs/go/main/App';
 import {domain} from '../wailsjs/go/models';
 import {EventsOn} from '../wailsjs/runtime/runtime';
+
+const MANUAL_TEST_DELAY_SECONDS = 5;
 
 const fromBackendAction = (action: domain.Action): ActionItem => ({
   id: action.id, name: action.name, description: action.description, enabled: action.enabled,
@@ -217,6 +220,7 @@ function ActionsEventsPage({auditEvents, executionItems, notify, tiktokCatalog}:
   const [actionEditor, setActionEditor] = useState<ActionItem | 'new' | null>(null);
   const [duplicatingAction, setDuplicatingAction] = useState('');
   const [playingAction, setPlayingAction] = useState('');
+  const actionCountdown = useCountdown();
   const [savingActionRows, setSavingActionRows] = useState<Set<string>>(() => new Set());
   const savingActionRowsRef = useRef<Set<string>>(new Set());
   const [durationDrafts, setDurationDrafts] = useState<Record<string, string>>({});
@@ -226,6 +230,7 @@ function ActionsEventsPage({auditEvents, executionItems, notify, tiktokCatalog}:
   const [saweriaAmount, setSaweriaAmount] = useState(10000);
   const {catalog: simulatorCatalog, loading: catalogLoading, error: catalogError, refresh: refreshSimulatorCatalog} = tiktokCatalog;
   const [simulating, setSimulating] = useState('');
+  const simulationCountdown = useCountdown();
   const [keystrokeSafety, setKeystrokeSafety] = useState({stopped: false, active: 0, maxPressesPerMinute: 120});
   const overlaySettingsDirty = screens.some((screen) => savedQueueLimits[screen.id] !== screen.queueLimit);
   const activePreset = presets.find((preset) => preset.active);
@@ -583,12 +588,15 @@ function ActionsEventsPage({auditEvents, executionItems, notify, tiktokCatalog}:
   const playAction = async (action: ActionItem) => {
     if (playingAction || !hasWailsRuntime()) return;
     setPlayingAction(action.id);
+    actionCountdown.start(MANUAL_TEST_DELAY_SECONDS);
+    notify('Action test scheduled', `${action.name} starts in ${MANUAL_TEST_DELAY_SECONDS} seconds. Focus the target application now.`);
     try {
       await ExecuteAction(action.id);
       notify('Action queued', action.name);
     } catch (error) {
       notify('Action execution failed', error instanceof Error ? error.message : String(error));
     } finally {
+      actionCountdown.stop();
       setPlayingAction('');
     }
   };
@@ -623,7 +631,12 @@ function ActionsEventsPage({auditEvents, executionItems, notify, tiktokCatalog}:
   const copyUrl = async (screen: OverlayScreen) => {await copyToClipboard(overlayUrl(screen)); notify(`Screen ${screen.id} URL copied`, 'Paste it into OBS or LIVE Studio');};
   const simulate = async (trigger: TriggerType, condition: string, label: string) => {
     const simulationKey = `${trigger}:${condition}`;
+    const delayed = trigger === 'gift-specific';
     setSimulating(simulationKey);
+    if (delayed) {
+      simulationCountdown.start(MANUAL_TEST_DELAY_SECONDS);
+      notify('Gift simulation scheduled', `${label} starts in ${MANUAL_TEST_DELAY_SECONDS} seconds. Focus the target application now.`);
+    }
     try {
       if (!hasWailsRuntime()) throw new Error('Run the Wails desktop app to execute simulated events.');
       await SimulateEvent(trigger, condition);
@@ -631,6 +644,7 @@ function ActionsEventsPage({auditEvents, executionItems, notify, tiktokCatalog}:
     } catch (error) {
       notify(`${label} simulation failed`, error instanceof Error ? error.message : String(error));
     } finally {
+      simulationCountdown.stop();
       setSimulating('');
     }
   };
@@ -729,7 +743,7 @@ function ActionsEventsPage({auditEvents, executionItems, notify, tiktokCatalog}:
                   <td className="media-column"><InlineEffectToggle action={action} busy={rowBusy} effect="video" icon={faVideo} onToggle={(item, effect) => void toggleActionEffect(item, effect)}/></td>
                   <td className="media-column youtube-column"><InlineEffectToggle action={action} busy={rowBusy} effect="youtube" icon={faYoutube} onToggle={(item, effect) => void toggleActionEffect(item, effect)}/></td>
                   <td title={action.description}>{action.description}</td>
-                  <td><span className="row-buttons"><button className="row-play-button" aria-label={`Play ${action.name}`} disabled={rowBusy || !enabled || !action.enabled || Boolean(playingAction)} onClick={() => void playAction(action)} title="Play Action" type="button">{playingAction === action.id ? <LoaderCircle className="spin" size={15}/> : <FontAwesomeIcon icon={faPlay}/>}</button><button aria-label={`Edit ${action.name}`} disabled={rowBusy} onClick={() => setActionEditor(action)} type="button"><FontAwesomeIcon icon={faPen}/></button><button aria-label={`Duplicate ${action.name}`} disabled={rowBusy || Boolean(duplicatingAction)} onClick={() => void duplicateAction(action)} title="Duplicate Action" type="button">{duplicatingAction === action.id ? <LoaderCircle className="spin" size={15}/> : <FontAwesomeIcon icon={faClone}/>}</button><button aria-label={`Delete ${action.name}`} disabled={rowBusy} onClick={() => void deleteAction(action)} type="button"><FontAwesomeIcon icon={faTrashCan}/></button></span></td>
+                  <td><span className="row-buttons"><button className={`row-play-button${playingAction === action.id ? ' is-running' : ''}`} aria-label={playingAction === action.id && actionCountdown.seconds > 0 ? `Testing ${action.name} in ${actionCountdown.seconds} seconds` : `Test ${action.name}`} disabled={rowBusy || !enabled || !action.enabled || Boolean(playingAction)} onClick={() => void playAction(action)} title={playingAction === action.id && actionCountdown.seconds > 0 ? `Starts in ${actionCountdown.seconds} seconds` : 'Test Action (5-second delay)'} type="button">{playingAction === action.id ? actionCountdown.seconds > 0 ? <span className="action-test-countdown" aria-hidden="true">{actionCountdown.seconds}</span> : <LoaderCircle className="spin" size={15}/> : <FontAwesomeIcon icon={faPlay}/>}</button><button aria-label={`Edit ${action.name}`} disabled={rowBusy} onClick={() => setActionEditor(action)} type="button"><FontAwesomeIcon icon={faPen}/></button><button aria-label={`Duplicate ${action.name}`} disabled={rowBusy || Boolean(duplicatingAction)} onClick={() => void duplicateAction(action)} title="Duplicate Action" type="button">{duplicatingAction === action.id ? <LoaderCircle className="spin" size={15}/> : <FontAwesomeIcon icon={faClone}/>}</button><button aria-label={`Delete ${action.name}`} disabled={rowBusy} onClick={() => void deleteAction(action)} type="button"><FontAwesomeIcon icon={faTrashCan}/></button></span></td>
                 </tr>;
               })}</tbody>
             </table>
@@ -916,7 +930,7 @@ function ActionsEventsPage({auditEvents, executionItems, notify, tiktokCatalog}:
         <section className="reference-section simulator-section">
           <h2>Event Simulator</h2><p>Send a safe test signal through the same matcher and Action pipeline used by real TikTok LIVE or Saweria activity.</p>
           <div className="simulator-row"><button disabled={!enabled || Boolean(simulating)} onClick={() => void simulate('follow', '', 'Follow')} type="button">Test a follow</button><button disabled={!enabled || Boolean(simulating)} onClick={() => void simulate('share', '', 'Share')} type="button">Test a share</button><button disabled={!enabled || Boolean(simulating)} onClick={() => void simulate('subscribe', '', 'Subscribe / Super Fan')} type="button">Test a subscription</button><button disabled={!enabled || Boolean(simulating)} onClick={() => void simulate('likes', '15', '15 Likes')} type="button">Test 15 Likes</button></div>
-          <div className="gift-row"><CatalogItemSelect ariaLabel="Select gift" value={gift} items={simulatorGifts} placeholder={catalogLoading ? 'Loading gifts from TikTok...' : 'Select gift...'} disabled={catalogLoading} onChange={setGift}/><button className="refresh-catalog-button" disabled={catalogLoading || Boolean(simulating)} onClick={() => void refreshSimulatorCatalog()} type="button"><RefreshCw className={catalogLoading ? 'spin' : ''} size={15}/> Refresh gifts</button><button disabled={!enabled || !gift || catalogLoading || Boolean(simulating)} onClick={() => {const selected = simulatorGifts.find((item) => item.id === gift); void simulate('gift-specific', gift, `${selected?.name || gift} Gift`);}} type="button">Simulate Gift</button></div>
+          <div className="gift-row"><CatalogItemSelect ariaLabel="Select gift" value={gift} items={simulatorGifts} placeholder={catalogLoading ? 'Loading gifts from TikTok...' : 'Select gift...'} disabled={catalogLoading || Boolean(simulating)} onChange={setGift}/><button className="refresh-catalog-button" disabled={catalogLoading || Boolean(simulating)} onClick={() => void refreshSimulatorCatalog()} type="button"><RefreshCw className={catalogLoading ? 'spin' : ''} size={15}/> Refresh gifts</button><button aria-live="polite" className={simulating === `gift-specific:${gift}` ? 'simulation-countdown-button' : undefined} disabled={!enabled || !gift || catalogLoading || Boolean(simulating)} onClick={() => {const selected = simulatorGifts.find((item) => item.id === gift); void simulate('gift-specific', gift, `${selected?.name || gift} Gift`);}} title="Simulate the selected gift after a 5-second delay" type="button">{simulating === `gift-specific:${gift}` ? simulationCountdown.seconds > 0 ? `Simulating in ${simulationCountdown.seconds}s` : <><LoaderCircle className="spin" size={15}/> Simulating...</> : 'Simulate Gift'}</button></div>
           <div className="saweria-simulator-row"><label><span>Saweria amount (IDR)</span><input type="number" min="0" step="1000" value={saweriaAmount} onChange={(event) => setSaweriaAmount(Math.max(0, Number(event.target.value) || 0))}/></label><button disabled={!enabled || Boolean(simulating)} onClick={() => void simulateSaweria('alert')} title={`${sawariaMatchCounts.alert} active Event${sawariaMatchCounts.alert === 1 ? '' : 's'} match this test`} type="button"><FontAwesomeIcon icon={faMoneyBillWave}/> Test Donation</button><button disabled={!enabled || Boolean(simulating)} onClick={() => void simulateSaweria('mediashare')} title={`${sawariaMatchCounts.mediashare} active Event${sawariaMatchCounts.mediashare === 1 ? '' : 's'} match this test`} type="button"><FontAwesomeIcon icon={faPhotoFilm}/> Test MediaShare</button></div>
           <div className={`simulator-catalog-status${catalogError ? ' error' : ''}`}>{catalogError || (simulatorGifts.length > 0 ? `${simulatorGifts.length} gifts loaded for @${simulatorCatalog.username || 'unknown'} (${simulatorCatalog.online ? 'LIVE' : 'offline catalog'}), sorted from the lowest diamond value.` : 'No gifts loaded. Save a valid TikTok username on Setup, then refresh.')}</div>
           {!enabled && <div className="simulator-catalog-status error">Enable Actions before running the simulator.</div>}

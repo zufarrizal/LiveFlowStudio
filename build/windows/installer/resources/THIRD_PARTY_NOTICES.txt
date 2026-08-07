@@ -1,6 +1,6 @@
-LIVEFLOW STUDIO 1.2.0 - THIRD-PARTY NOTICES
+LIVEFLOW STUDIO 1.2.1 - THIRD-PARTY NOTICES
 
-Terakhir diperbarui: 3 Agustus 2026
+Terakhir diperbarui: 7 Agustus 2026
 
 LiveFlow Studio menyertakan atau menggunakan komponen open-source dan runtime pihak ketiga berikut. Nama produk, merek, dan hak cipta tetap milik pemiliknya masing-masing.
 
@@ -20,7 +20,7 @@ KOMPONEN UTAMA
 - Microsoft Edge WebView2 Runtime - Microsoft Software License Terms - https://developer.microsoft.com/microsoft-edge/webview2/
 
 LAYANAN EKSTERNAL
-TikTok, Saweria, Supabase, Cloudflare, Telegram, GitHub, MyInstants, OBS, Streamer.bot, dan Minecraft adalah layanan atau produk pihak ketiga. Penyebutan layanan tersebut tidak berarti adanya afiliasi, sponsor, atau dukungan resmi terhadap LiveFlow Studio.
+TikTok, Saweria, Supabase, Cloudflare, Telegram, GitHub, MyInstants, OBS, Streamer.bot, Minecraft, dan AutoIt adalah layanan atau produk pihak ketiga. AutoIt tidak dibundel dengan LiveFlow Studio dan harus diperoleh langsung dari https://www.autoitscript.com/site/autoit/downloads/ jika workflow Keystroke digunakan. Penyebutan layanan tersebut tidak berarti adanya afiliasi, sponsor, atau dukungan resmi terhadap LiveFlow Studio.
 
 0BSD LICENSE
 
