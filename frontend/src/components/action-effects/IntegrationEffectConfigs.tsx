@@ -28,11 +28,3 @@ export function VoicemodEffectConfig() {
 export function StreamerbotEffectConfig() {
   return <div className="conditional-config"><label>Streamer.bot Action<select><option>Select...</option></select></label></div>;
 }
-
-export function TimerControlEffectConfig() {
-  return <div className="conditional-config">
-    <label>Timer<select><option>Select...</option><option>Timer 1</option></select></label>
-    <label>Command<select><option>Start</option><option>Pause</option><option>Reset</option><option>Add time</option></select></label>
-    <label>Seconds<input type="number" defaultValue="0"/></label>
-  </div>;
-}

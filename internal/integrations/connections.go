@@ -256,13 +256,3 @@ func failed(result domain.ConnectionTestResult, started time.Time, err error) do
 	result.LatencyMS = time.Since(started).Milliseconds()
 	return result
 }
-
-func DecodeOBSMessage(data []byte) (int, error) {
-	var message struct {
-		Op int `json:"op"`
-	}
-	if err := json.Unmarshal(data, &message); err != nil {
-		return 0, err
-	}
-	return message.Op, nil
-}

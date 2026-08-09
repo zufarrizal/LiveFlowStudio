@@ -49,13 +49,6 @@ func (s *Store) migrateAccountScopedTables(ctx context.Context) error {
 			max_items INTEGER NOT NULL CHECK(max_items BETWEEN 1 AND 20), updated_at TEXT NOT NULL,
 			PRIMARY KEY(owner_id,kind)
 		)`,
-		`CREATE TABLE IF NOT EXISTS account_timers (
-			owner_id TEXT NOT NULL, id TEXT NOT NULL, active INTEGER NOT NULL,
-			interval_minutes INTEGER NOT NULL CHECK(interval_minutes > 0), action_id TEXT NOT NULL,
-			created_at TEXT NOT NULL, updated_at TEXT NOT NULL, PRIMARY KEY(owner_id,id),
-			FOREIGN KEY(action_id) REFERENCES actions(id) ON DELETE RESTRICT
-		)`,
-		`CREATE INDEX IF NOT EXISTS idx_account_timers_owner ON account_timers(owner_id,created_at)`,
 	}
 	for _, statement := range statements {
 		if _, err := s.db.ExecContext(ctx, statement); err != nil {
@@ -105,20 +98,14 @@ func (s *Store) migrateAccountScopedTables(ctx context.Context) error {
 		 SELECT 'local',metric,label,unit,title,current_value,target_value,target_value,1,when_reached,increase_by,action_id,style,appearance_json,hidden,updated_at FROM goal_overlays`,
 		`INSERT OR IGNORE INTO account_overlay_screens(owner_id,id,queue_limit,updated_at)
 		 SELECT 'local',id,queue_limit,updated_at FROM overlay_screens`,
-		`INSERT OR IGNORE INTO account_timers(owner_id,id,active,interval_minutes,action_id,created_at,updated_at)
-		 SELECT 'local',id,active,interval_minutes,action_id,created_at,updated_at FROM timers`,
 	}
 	for _, statement := range legacyCopies {
 		if _, err := tx.ExecContext(ctx, statement); err != nil {
 			return fmt.Errorf("migrate legacy account data: %w", err)
 		}
 	}
-	// Legacy timers would keep foreign-key references to Actions even though
-	// the runtime no longer reads that table. Setup is removed so credentials
-	// cannot remain in an obsolete unscoped row after vault migration.
-	if _, err := tx.ExecContext(ctx, `DELETE FROM timers`); err != nil {
-		return err
-	}
+	// Setup is removed so credentials cannot remain in an obsolete unscoped
+	// row after vault migration.
 	if _, err := tx.ExecContext(ctx, `DELETE FROM settings WHERE key='setup_settings'`); err != nil {
 		return err
 	}
@@ -203,7 +190,7 @@ func (s *Store) SetAccountOwner(ctx context.Context, ownerID string) (bool, erro
 			defer tx.Rollback()
 			// Preset-scoped Goals follow action_presets through their composite
 			// ON UPDATE CASCADE relationship below.
-			for _, table := range []string{"account_settings", "account_overlay_screens", "account_widget_overlays", "account_timers"} {
+			for _, table := range []string{"account_settings", "account_overlay_screens", "account_widget_overlays"} {
 				if _, err := tx.ExecContext(ctx, `UPDATE `+table+` SET owner_id=? WHERE owner_id=?`, ownerID, localPresetOwner); err != nil {
 					return false, err
 				}

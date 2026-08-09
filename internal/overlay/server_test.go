@@ -235,7 +235,7 @@ func TestWidgetRendersOnlyExplicitOverlayEffects(t *testing.T) {
 			t.Fatalf("widget is missing the %s overlay renderer", effect)
 		}
 	}
-	for _, localEffect := range []string{"audio", "tts", "chatbot", "obs-scene", "obs-source", "webhook", "minecraft", "keystroke", "third-party", "goal", "voicemod", "streamerbot", "timer-control"} {
+	for _, localEffect := range []string{"audio", "tts", "chatbot", "obs-scene", "obs-source", "webhook", "minecraft", "keystroke", "third-party", "goal", "voicemod", "streamerbot"} {
 		if strings.Contains(widgetHTML, "hasEffect(job,'"+localEffect+"')") {
 			t.Fatalf("PC-only effect %s is rendered by the overlay", localEffect)
 		}

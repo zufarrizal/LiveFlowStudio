@@ -1,6 +1,7 @@
 package domain
 
 import (
+	"encoding/json"
 	"errors"
 	"fmt"
 	"net/url"
@@ -12,31 +13,30 @@ import (
 type EffectType string
 
 const (
-	EffectAnimation    EffectType = "animation"
-	EffectPicture      EffectType = "picture"
-	EffectAudio        EffectType = "audio"
-	EffectVideo        EffectType = "video"
-	EffectYouTube      EffectType = "youtube"
-	EffectAlert        EffectType = "alert"
-	EffectTTS          EffectType = "tts"
-	EffectChatbot      EffectType = "chatbot"
-	EffectOBSScene     EffectType = "obs-scene"
-	EffectOBSSource    EffectType = "obs-source"
-	EffectWebhook      EffectType = "webhook"
-	EffectMinecraft    EffectType = "minecraft"
-	EffectKeystroke    EffectType = "keystroke"
-	EffectThirdParty   EffectType = "third-party"
-	EffectGoal         EffectType = "goal"
-	EffectVoicemod     EffectType = "voicemod"
-	EffectStreamerbot  EffectType = "streamerbot"
-	EffectTimerControl EffectType = "timer-control"
+	EffectAnimation   EffectType = "animation"
+	EffectPicture     EffectType = "picture"
+	EffectAudio       EffectType = "audio"
+	EffectVideo       EffectType = "video"
+	EffectYouTube     EffectType = "youtube"
+	EffectAlert       EffectType = "alert"
+	EffectTTS         EffectType = "tts"
+	EffectChatbot     EffectType = "chatbot"
+	EffectOBSScene    EffectType = "obs-scene"
+	EffectOBSSource   EffectType = "obs-source"
+	EffectWebhook     EffectType = "webhook"
+	EffectMinecraft   EffectType = "minecraft"
+	EffectKeystroke   EffectType = "keystroke"
+	EffectThirdParty  EffectType = "third-party"
+	EffectGoal        EffectType = "goal"
+	EffectVoicemod    EffectType = "voicemod"
+	EffectStreamerbot EffectType = "streamerbot"
 )
 
 var validEffects = map[EffectType]struct{}{
 	EffectAnimation: {}, EffectPicture: {}, EffectAudio: {}, EffectVideo: {}, EffectYouTube: {},
 	EffectAlert: {}, EffectTTS: {}, EffectChatbot: {}, EffectOBSScene: {}, EffectOBSSource: {},
 	EffectWebhook: {}, EffectMinecraft: {}, EffectKeystroke: {}, EffectThirdParty: {}, EffectGoal: {},
-	EffectVoicemod: {}, EffectStreamerbot: {}, EffectTimerControl: {},
+	EffectVoicemod: {}, EffectStreamerbot: {},
 }
 
 func IsOverlayEffect(effect EffectType) bool {
@@ -342,28 +342,6 @@ func validateSaweriaCondition(trigger TriggerType, condition string) error {
 		}
 	} else if len(parts) != 2 {
 		return errors.New("invalid Saweria amount condition")
-	}
-	return nil
-}
-
-type TimerRule struct {
-	ID        string    `json:"id"`
-	Active    bool      `json:"active"`
-	Interval  int       `json:"interval"`
-	ActionID  string    `json:"actionId"`
-	CreatedAt time.Time `json:"createdAt"`
-	UpdatedAt time.Time `json:"updatedAt"`
-}
-
-func (t *TimerRule) Validate() error {
-	if t.ID == "" {
-		return errors.New("timer id is required")
-	}
-	if t.Interval <= 0 {
-		return errors.New("timer interval must be greater than zero")
-	}
-	if t.ActionID == "" {
-		return errors.New("timer action is required")
 	}
 	return nil
 }
@@ -839,14 +817,16 @@ const (
 )
 
 type ConfigArchive struct {
-	FormatVersion  int                     `json:"formatVersion"`
-	AppVersion     string                  `json:"appVersion,omitempty"`
-	ExportedAt     time.Time               `json:"exportedAt"`
-	ActionsEnabled bool                    `json:"actionsEnabled"`
-	Setup          SetupSettings           `json:"setup"`
-	Actions        []Action                `json:"actions"`
-	EventRules     []EventRule             `json:"eventRules"`
-	Timers         []TimerRule             `json:"timers"`
+	FormatVersion  int           `json:"formatVersion"`
+	AppVersion     string        `json:"appVersion,omitempty"`
+	ExportedAt     time.Time     `json:"exportedAt"`
+	ActionsEnabled bool          `json:"actionsEnabled"`
+	Setup          SetupSettings `json:"setup"`
+	Actions        []Action      `json:"actions"`
+	EventRules     []EventRule   `json:"eventRules"`
+	// RetiredTimers keeps strict decoding compatible with exports created before
+	// repeating Timer Rules were removed. It is never exported or applied.
+	RetiredTimers  json.RawMessage         `json:"timers,omitempty"`
 	Screens        []OverlayScreen         `json:"screens"`
 	Goals          []GoalOverlay           `json:"goals,omitempty"`
 	GoalSettings   GoalSettings            `json:"goalSettings,omitempty"`
@@ -860,7 +840,6 @@ type ImportResult struct {
 	AppVersion           string `json:"appVersion"`
 	Actions              int    `json:"actions"`
 	EventRules           int    `json:"eventRules"`
-	Timers               int    `json:"timers"`
 	Screens              int    `json:"screens"`
 	Goals                int    `json:"goals"`
 	OverlayWidgets       int    `json:"overlayWidgets"`
@@ -883,7 +862,6 @@ type ImportPreview struct {
 	AppVersion           string   `json:"appVersion"`
 	Actions              int      `json:"actions"`
 	EventRules           int      `json:"eventRules"`
-	Timers               int      `json:"timers"`
 	AudioToDownload      int      `json:"audioToDownload"`
 	AudioReused          int      `json:"audioReused"`
 	MediaActionsDisabled int      `json:"mediaActionsDisabled"`

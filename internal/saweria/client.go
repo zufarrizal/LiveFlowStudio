@@ -30,16 +30,6 @@ type Client struct {
 
 func New() *Client { return &Client{endpoint: defaultEndpoint, dialer: browserCompatibleDialer()} }
 
-func NewConfigured(endpoint string, dialer *websocket.Dialer) *Client {
-	if strings.TrimSpace(endpoint) == "" {
-		endpoint = defaultEndpoint
-	}
-	if dialer == nil {
-		dialer = websocket.DefaultDialer
-	}
-	return &Client{endpoint: endpoint, dialer: dialer}
-}
-
 // Run keeps one Saweria stream open and normalizes both Alert donations and
 // MediaShare items from that same connection. Incoming activity stays in
 // memory and is sent directly to the runtime event pipeline.

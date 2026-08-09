@@ -3,7 +3,8 @@ param(
     [string]$Version,
     [string]$Repository = "zufarrizal/LiveFlowStudio-Releases",
     [string]$NotesFile,
-    [switch]$ManualBootstrapPrerelease
+    [switch]$ManualBootstrapPrerelease,
+    [switch]$AllowUnsignedBootstrapLatest
 )
 
 $ErrorActionPreference = "Stop"
@@ -15,6 +16,12 @@ if ([string]::IsNullOrWhiteSpace($Version)) {
 }
 if ($config.info.productVersion -ne $Version) {
     throw "Version mismatch: wails.json=$($config.info.productVersion), requested=$Version"
+}
+if ($ManualBootstrapPrerelease -and $AllowUnsignedBootstrapLatest) {
+    throw "ManualBootstrapPrerelease and AllowUnsignedBootstrapLatest cannot be combined."
+}
+if ($AllowUnsignedBootstrapLatest -and $Version -cne "1.3.0") {
+    throw "AllowUnsignedBootstrapLatest is a one-time owner-approved exception for version 1.3.0 only."
 }
 if ([string]::IsNullOrWhiteSpace($NotesFile)) {
     $NotesFile = Join-Path $workspace "docs\RELEASE_NOTES_$($Version.Replace('.', '_')).md"
@@ -131,6 +138,8 @@ try {
 if ([bool]$manifest.authenticodeSigned) {
     & (Join-Path $workspace "scripts\sign-windows.ps1") -FilePath $installerPath -VerifyOnly
     if ($LASTEXITCODE -ne 0) { throw "Authenticode installer verification gagal" }
+} elseif ($AllowUnsignedBootstrapLatest) {
+    Write-Warning "Owner-approved one-time unsigned bootstrap: publishing 1.3.0 as Latest. Legacy 1.2.1 clients cannot authenticate this transition with Ed25519."
 } elseif (-not $ManualBootstrapPrerelease) {
     throw "Stable latest release tanpa Authenticode dilarang untuk bootstrap dari 1.2.1. Konfigurasikan sertifikat atau gunakan -ManualBootstrapPrerelease agar updater lama tidak melihat release ini."
 }

@@ -8,6 +8,7 @@ Perubahan penting LiveFlow Studio dicatat di file ini. Repository bersifat priva
 
 ### Changed
 
+- Import konfigurasi sekarang menyinkronkan ulang pengaturan dan state Overlay Gallery ke runtime serta Cloud Overlay setelah database diganti.
 - Credential integrasi menjadi write-only pada batas backend/WebView. Setup hanya menerima status tersimpan, mempertahankan nilai lama saat input kosong, dan menyediakan penghapusan eksplisit.
 - LiveFlow Admin tidak lagi memakai atau menampilkan password default bersama; pembuatan dan reset akun mewajibkan password unik yang dimasukkan saat operasi.
 - Secret scan build release mencakup source termasuk test serta executable, installer, dan staging paket final; hanya dependency/generated directory dan lockfile yang dikecualikan dari scan source.
@@ -30,6 +31,14 @@ Perubahan penting LiveFlow Studio dicatat di file ini. Repository bersifat priva
 
 - Pesan login saat offline tidak lagi menampilkan URL project/endpoint Supabase; error transport kini memakai pesan publik tanpa detail request internal.
 - Goal Overlay, Goal Settings, progress, dan binding Action kini tersimpan terpisah untuk setiap preset Actions & Events; migrasi mempertahankan konfigurasi lama, switch cepat menolak write stale, export/import tidak dapat berpindah preset/account di tengah operasi, dan sesi LIVE baru mereset seluruh preset sesuai pengaturannya masing-masing.
+
+### Removed
+
+- Timer Rules, penyimpanan scheduler berulang, dan effect `Control Timer` dihapus karena tidak memiliki alur produk yang digunakan. Migrasi membersihkan tabel serta referensi lama, sedangkan arsip lama tetap dapat dibaca dengan mengabaikan data Timer.
+
+### Maintenance
+
+- CI sekarang menolak fungsi Go yang tidak terjangkau, file/export/dependency frontend yang tidak digunakan, serta variabel atau parameter TypeScript yang tidak digunakan.
 
 ## [1.2.1] - 2026-08-07
 

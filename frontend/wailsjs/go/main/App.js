@@ -18,10 +18,6 @@ export function CheckTikTokUsernameAccess(arg1) {
   return window['go']['main']['App']['CheckTikTokUsernameAccess'](arg1);
 }
 
-export function ClearMonitor() {
-  return window['go']['main']['App']['ClearMonitor']();
-}
-
 export function ConfirmSettingsImport() {
   return window['go']['main']['App']['ConfirmSettingsImport']();
 }
@@ -44,14 +40,6 @@ export function DeleteActionPreset(arg1) {
 
 export function DeleteEventRule(arg1) {
   return window['go']['main']['App']['DeleteEventRule'](arg1);
-}
-
-export function DeleteTimer(arg1) {
-  return window['go']['main']['App']['DeleteTimer'](arg1);
-}
-
-export function DisconnectLive() {
-  return window['go']['main']['App']['DisconnectLive']();
 }
 
 export function DownloadLatestUpdate() {
@@ -80,10 +68,6 @@ export function GetEventListBoxSettings() {
 
 export function GetGoalPresetSnapshot() {
   return window['go']['main']['App']['GetGoalPresetSnapshot']();
-}
-
-export function GetGoalSettings() {
-  return window['go']['main']['App']['GetGoalSettings']();
 }
 
 export function GetKeystrokeSafetyStatus() {
@@ -122,14 +106,6 @@ export function ListEventRules() {
   return window['go']['main']['App']['ListEventRules']();
 }
 
-export function ListGoals() {
-  return window['go']['main']['App']['ListGoals']();
-}
-
-export function ListMonitorItems() {
-  return window['go']['main']['App']['ListMonitorItems']();
-}
-
 export function ListOverlayScreens() {
   return window['go']['main']['App']['ListOverlayScreens']();
 }
@@ -140,10 +116,6 @@ export function ListOverlayWidgetStates() {
 
 export function ListOverlayWidgets() {
   return window['go']['main']['App']['ListOverlayWidgets']();
-}
-
-export function ListTimers() {
-  return window['go']['main']['App']['ListTimers']();
 }
 
 export function LoadSoundPreview(arg1) {
@@ -168,10 +140,6 @@ export function RefreshTikTokEventCatalog() {
 
 export function RenameActionPreset(arg1, arg2) {
   return window['go']['main']['App']['RenameActionPreset'](arg1, arg2);
-}
-
-export function ResetAllGoals(arg1) {
-  return window['go']['main']['App']['ResetAllGoals'](arg1);
 }
 
 export function ResolveEventListBoxImages(arg1) {
@@ -208,10 +176,6 @@ export function SaveOverlayWidget(arg1) {
 
 export function SaveSetupSettings(arg1) {
   return window['go']['main']['App']['SaveSetupSettings'](arg1);
-}
-
-export function SaveTimer(arg1) {
-  return window['go']['main']['App']['SaveTimer'](arg1);
 }
 
 export function SearchSoundLibrary(arg1) {

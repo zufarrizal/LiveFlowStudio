@@ -7,6 +7,7 @@
     "dev": "vite",
     "build": "tsc && vite build",
     "preview": "vite preview",
+    "check:unused": "knip --no-progress",
     "test:catalog-search": "node --experimental-strip-types tests/catalogSearch.test.mjs"
   },
   "dependencies": {
@@ -22,6 +23,7 @@
     "@types/react": "^19.1.0",
     "@types/react-dom": "^19.1.0",
     "@vitejs/plugin-react": "^6.0.4",
+    "knip": "6.32.0",
     "typescript": "^7.0.2",
     "vite": "^8.1.5"
   }

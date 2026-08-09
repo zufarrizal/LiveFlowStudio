@@ -33,10 +33,6 @@ func TestStoreCRUDAndNoEventPersistenceTables(t *testing.T) {
 	if _, err := repo.SaveEventRule(ctx, rule, capabilities); err != nil {
 		t.Fatal(err)
 	}
-	timer := domain.TimerRule{ID: "timer-1", Active: true, Interval: 5, ActionID: action.ID}
-	if _, err := repo.SaveTimer(ctx, timer); err != nil {
-		t.Fatal(err)
-	}
 	if err := repo.DeleteAction(ctx, action.ID); err == nil {
 		t.Fatal("expected referenced action deletion to fail")
 	}
@@ -47,8 +43,8 @@ func TestStoreCRUDAndNoEventPersistenceTables(t *testing.T) {
 	defer rows.Close()
 	allowed := map[string]bool{
 		"settings": true, "action_presets": true, "actions": true, "event_rules": true,
-		"timers": true, "overlay_screens": true, "goal_overlays": true, "event_list_box_settings": true,
-		"account_settings": true, "account_goal_overlays": true, "preset_goal_settings": true, "account_overlay_screens": true, "account_widget_overlays": true, "account_timers": true,
+		"overlay_screens": true, "goal_overlays": true, "event_list_box_settings": true,
+		"account_settings": true, "account_goal_overlays": true, "preset_goal_settings": true, "account_overlay_screens": true, "account_widget_overlays": true,
 	}
 	for rows.Next() {
 		var name string
@@ -754,7 +750,7 @@ func TestLiveSessionIDIsScopedPerAccount(t *testing.T) {
 	}
 }
 
-func TestAccountScopeIsolatesSetupGoalsScreensTimersAndPresets(t *testing.T) {
+func TestAccountScopeIsolatesSetupGoalsScreensAndPresets(t *testing.T) {
 	repo, err := Open(filepath.Join(t.TempDir(), "account-scope.db"))
 	if err != nil {
 		t.Fatal(err)
@@ -773,25 +769,21 @@ func TestAccountScopeIsolatesSetupGoalsScreensTimersAndPresets(t *testing.T) {
 	if err := repo.SetOverlayQueueLimit(ctx, 1, 7); err != nil {
 		t.Fatal(err)
 	}
-	actionOne, err := repo.SaveAction(ctx, domain.Action{ID: "account-one-action", Name: "Account One Action", Enabled: true, Effects: []domain.EffectType{domain.EffectAlert}, Screen: 1, Duration: 1, Volume: 100})
+	_, err = repo.SaveAction(ctx, domain.Action{ID: "account-one-action", Name: "Account One Action", Enabled: true, Effects: []domain.EffectType{domain.EffectAlert}, Screen: 1, Duration: 1, Volume: 100})
 	if err != nil {
 		t.Fatal(err)
 	}
-	if _, err := repo.SaveTimer(ctx, domain.TimerRule{ID: "account-one-timer", Active: true, Interval: 5, ActionID: actionOne.ID}); err != nil {
-		t.Fatal(err)
-	}
-
 	adopted, err := repo.SetAccountOwner(ctx, "supabase-user-1")
 	if err != nil || !adopted {
 		t.Fatalf("first account did not adopt legacy workspace: adopted=%v err=%v", adopted, err)
 	}
-	assertAccountScope(t, repo, "127.0.0.11", 11, 7, "account-one-action", "account-one-timer")
+	assertAccountScope(t, repo, "127.0.0.11", 11, 7, "account-one-action")
 
 	adopted, err = repo.SetAccountOwner(ctx, "supabase-user-2")
 	if err != nil || adopted {
 		t.Fatalf("second account unexpectedly adopted legacy workspace: adopted=%v err=%v", adopted, err)
 	}
-	assertAccountScope(t, repo, "127.0.0.1", 0, 5, "", "")
+	assertAccountScope(t, repo, "127.0.0.1", 0, 5, "")
 	setupTwo := domain.DefaultSetupSettings()
 	setupTwo.MinecraftAddress = "127.0.0.12"
 	if _, err := repo.SaveSetupSettings(ctx, setupTwo); err != nil {
@@ -803,19 +795,16 @@ func TestAccountScopeIsolatesSetupGoalsScreensTimersAndPresets(t *testing.T) {
 	if err := repo.SetOverlayQueueLimit(ctx, 1, 9); err != nil {
 		t.Fatal(err)
 	}
-	actionTwo, err := repo.SaveAction(ctx, domain.Action{ID: "account-two-action", Name: "Account Two Action", Enabled: true, Effects: []domain.EffectType{domain.EffectAlert}, Screen: 1, Duration: 1, Volume: 100})
+	_, err = repo.SaveAction(ctx, domain.Action{ID: "account-two-action", Name: "Account Two Action", Enabled: true, Effects: []domain.EffectType{domain.EffectAlert}, Screen: 1, Duration: 1, Volume: 100})
 	if err != nil {
 		t.Fatal(err)
 	}
-	if _, err := repo.SaveTimer(ctx, domain.TimerRule{ID: "account-two-timer", Active: true, Interval: 6, ActionID: actionTwo.ID}); err != nil {
-		t.Fatal(err)
-	}
-	assertAccountScope(t, repo, "127.0.0.12", 22, 9, "account-two-action", "account-two-timer")
+	assertAccountScope(t, repo, "127.0.0.12", 22, 9, "account-two-action")
 
 	if _, err := repo.SetAccountOwner(ctx, "supabase-user-1"); err != nil {
 		t.Fatal(err)
 	}
-	assertAccountScope(t, repo, "127.0.0.11", 11, 7, "account-one-action", "account-one-timer")
+	assertAccountScope(t, repo, "127.0.0.11", 11, 7, "account-one-action")
 }
 
 func TestAccountScopeMigrationPreservesLegacySetupForFirstAccount(t *testing.T) {
@@ -874,7 +863,7 @@ func TestAccountScopeMigrationPreservesLegacySetupForFirstAccount(t *testing.T) 
 	}
 }
 
-func assertAccountScope(t *testing.T, repo *Store, minecraftAddress string, likes int64, queueLimit int, actionID, timerID string) {
+func assertAccountScope(t *testing.T, repo *Store, minecraftAddress string, likes int64, queueLimit int, actionID string) {
 	t.Helper()
 	ctx := context.Background()
 	settings, err := repo.SetupSettings(ctx)
@@ -899,17 +888,6 @@ func assertAccountScope(t *testing.T, repo *Store, minecraftAddress string, like
 		}
 	} else if len(actions) != 1 || actions[0].ID != actionID {
 		t.Fatalf("unexpected scoped Actions: %+v", actions)
-	}
-	timers, err := repo.ListTimers(ctx)
-	if err != nil {
-		t.Fatal(err)
-	}
-	if timerID == "" {
-		if len(timers) != 0 {
-			t.Fatalf("expected no scoped Timers, got %+v", timers)
-		}
-	} else if len(timers) != 1 || timers[0].ID != timerID {
-		t.Fatalf("unexpected scoped Timers: %+v", timers)
 	}
 }
 
@@ -1140,14 +1118,11 @@ func TestConfigArchiveRoundTripAndValidation(t *testing.T) {
 	if _, err := repo.SaveEventRule(ctx, rule, capabilities); err != nil {
 		t.Fatal(err)
 	}
-	if _, err := repo.SaveTimer(ctx, domain.TimerRule{ID: "timer", Active: true, Interval: 5, ActionID: action.ID}); err != nil {
-		t.Fatal(err)
-	}
 	archive, err := repo.ExportConfig(ctx)
 	if err != nil {
 		t.Fatal(err)
 	}
-	if archive.FormatVersion != domain.CurrentConfigArchiveFormatVersion || len(archive.Actions) != 1 || len(archive.EventRules) != 1 || len(archive.Timers) != 1 || len(archive.Screens) != 8 || len(archive.Goals) != 9 || len(archive.OverlayWidgets) != 4 {
+	if archive.FormatVersion != domain.CurrentConfigArchiveFormatVersion || len(archive.Actions) != 1 || len(archive.EventRules) != 1 || len(archive.Screens) != 8 || len(archive.Goals) != 9 || len(archive.OverlayWidgets) != 4 {
 		t.Fatalf("unexpected archive: %+v", archive)
 	}
 	archive.AppVersion = "1.1.5-test"

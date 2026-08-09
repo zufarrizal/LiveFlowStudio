@@ -13,6 +13,14 @@ Versi 1.3.0 memusatkan peningkatan keamanan distribusi dan autentikasi, sekaligu
 - Export tetap membawa konfigurasi preset aktif tanpa identitas internal preset atau progress sesi; import memasukkannya ke preset tujuan yang sedang aktif dan me-remap referensi Action.
 - Export dan import menahan pergantian preset/account selama snapshot atau apply; import ditolak jika preset berubah setelah layar preflight dikonfirmasi.
 
+## Penyederhanaan Actions & Events
+
+- Timer Rules dan effect `Control Timer` dihapus karena tidak memiliki alur produk yang digunakan secara lengkap.
+- Migrasi menghapus tabel Timer lama, mempertahankan Action yang masih memiliki effect lain, dan membersihkan referensi Event/Goal ke Action khusus Timer.
+- Arsip konfigurasi lama dengan field `timers` tetap dapat dibaca; data Timer diabaikan tanpa menggagalkan import.
+- Import sekarang menyinkronkan ulang pengaturan dan state Overlay Gallery ke runtime serta Cloud Overlay setelah database diganti.
+- CI menolak fungsi Go yang tidak terjangkau, file/export/dependency frontend yang tidak digunakan, serta variabel atau parameter TypeScript yang tidak digunakan.
+
 ## Keamanan autentikasi dan data sensitif
 
 - Login sekarang gagal tertutup ketika koneksi tidak tersedia dan tidak lagi menampilkan URL endpoint Supabase pada pesan error.
@@ -34,7 +42,7 @@ Versi 1.3.0 memusatkan peningkatan keamanan distribusi dan autentikasi, sekaligu
 
 ## Upgrade bootstrap dari 1.2.1
 
-Versi 1.2.1 belum memiliki verifier Ed25519. Karena paket 1.3.0 ini belum memiliki Authenticode dari sertifikat komersial, jangan gunakan tombol update otomatis 1.2.1 untuk transisi pertama.
+Versi 1.2.1 belum memiliki verifier Ed25519. Walaupun 1.3.0 dipublikasikan sebagai Latest atas persetujuan owner, paket ini belum memiliki Authenticode dari sertifikat komersial; tombol update otomatis 1.2.1 tidak dapat mengautentikasi transisi pertama dengan Ed25519.
 
 1. Unduh 1.3.0 hanya dari repository resmi `zufarrizal/LiveFlowStudio-Releases`.
 2. Cocokkan SHA-256 installer atau ZIP dengan `SHA256SUMS.txt` melalui kanal resmi owner.

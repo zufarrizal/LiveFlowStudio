@@ -28,10 +28,9 @@ import {SetupPage} from './pages/SetupPage';
 import {ShopPage} from './pages/ShopPage';
 import {StartPage} from './pages/StartPage';
 import {SupportPage} from './pages/SupportPage';
-import {initialScreens, initialTimers} from './mockData';
-import type {ActionEffectExecutionItem, ActionExecutionItem, ActionExecutionStatus, ActionItem, ActionPreset, AudienceType, AuthState, EffectType, EventRule, OverlayScreen, SetupSettings, TikTokAuditEvent, TikTokEventCatalog, TimerRule, TriggerType, UpdateInfo} from './types';
+import {initialScreens} from './mockData';
+import type {ActionEffectExecutionItem, ActionExecutionItem, ActionExecutionStatus, ActionItem, ActionPreset, AudienceType, AuthState, EffectType, EventRule, OverlayScreen, SetupSettings, TikTokAuditEvent, TikTokEventCatalog, TriggerType, UpdateInfo} from './types';
 import {activeActionEffects, usesOverlayScreen} from './types';
-import {productionUI} from './productionFeatures';
 import {
   CheckForUpdates, ConnectLive, CreateActionPreset, DeleteAction, DeleteActionPreset, DeleteEventRule, DownloadLatestUpdate, GetAuthState, GetBackendStatus, GetKeystrokeSafetyStatus, GetSetupSettings,
   ExecuteAction, GetTikTokProfile, InstallDownloadedUpdate, ListActionPresets, ListActions, ListEventRules, ListOverlayScreens, Login, Logout, RenameActionPreset, SaveAction, SaveEventRule,
@@ -214,7 +213,6 @@ function ActionsEventsPage({auditEvents, executionItems, notify, tiktokCatalog}:
   const [screens, setScreens] = useState<OverlayScreen[]>(initialScreens);
   const [savedQueueLimits, setSavedQueueLimits] = useState<Record<number, number>>(() => queueLimitsByScreen(initialScreens));
   const [savingOverlaySettings, setSavingOverlaySettings] = useState(false);
-  const [timers, setTimers] = useState<TimerRule[]>(initialTimers);
   const [loadingConfiguration, setLoadingConfiguration] = useState(hasWailsRuntime());
   const [actionSearch, setActionSearch] = useState('');
   const [eventSearch, setEventSearch] = useState('');
@@ -292,20 +290,6 @@ function ActionsEventsPage({auditEvents, executionItems, notify, tiktokCatalog}:
     ...event.allActionIds.map(actionName),
     ...event.randomActionIds.map((id) => `${actionName(id)} (random)`),
   ].join(', ');
-  const addTimer = () => {
-    setTimers((current) => [
-      ...current,
-      {id: crypto.randomUUID(), active: true, interval: 5, actionId: ''},
-    ]);
-  };
-  const updateTimer = (id: string, changes: Partial<TimerRule>) => {
-    setTimers((current) => current.map((timer) => (
-      timer.id === id ? {...timer, ...changes} : timer
-    )));
-  };
-  const deleteTimer = (id: string) => {
-    setTimers((current) => current.filter((timer) => timer.id !== id));
-  };
   const eventTrigger = (event: EventRule) => {
     if (event.trigger === 'gift-specific') {
       const selectedGift = giftForCondition(event.condition);
@@ -852,81 +836,6 @@ function ActionsEventsPage({auditEvents, executionItems, notify, tiktokCatalog}:
           <p>Paste each permanent LiveFlow URL into your streaming software, then choose how many visual jobs that screen may hold.</p>
           <div className="data-grid overlay-table"><table><thead><tr><th>Visual output</th><th>Permanent LiveFlow URL</th><th>Queue capacity</th><th>Connection state</th></tr></thead><tbody>{screens.map((screen) => <tr key={screen.id}><td>Screen {screen.id}</td><td><button className="url-button" disabled={!screen.url || loadingConfiguration} onClick={() => copyUrl(screen)} title="Copy URL" type="button">{overlayUrl(screen)} <Clipboard size={13}/></button></td><td><input aria-label={`Screen ${screen.id} queue length`} type="number" min="0" max="1000" step="1" value={screen.queueLimit} onChange={(e) => updateQueue(screen.id, Number(e.target.value))}/></td><td><span className={`screen-status ${screen.status}`}>{screenStatusLabel(screen)}</span></td></tr>)}</tbody></table></div>
         </section>
-
-        {productionUI.timerRules && (
-          <section className="reference-section">
-            <h2>Timer</h2>
-            <p>Schedule an Action to repeat at a fixed interval while LiveFlow Studio is connected.</p>
-            <p>The schedule begins with the LIVE connection and stops when that room ends.</p>
-            <div className="grid-toolbar">
-              <button className="create-button" onClick={addTimer} type="button">
-                <Plus size={20}/>
-                Add schedule
-              </button>
-            </div>
-            <div className="data-grid timer-grid">
-              <table>
-                <thead>
-                  <tr>
-                    <th/>
-                    <th>Enabled</th>
-                    <th>Repeat every (minutes)</th>
-                    <th>Assigned Action</th>
-                    <th/>
-                  </tr>
-                </thead>
-                <tbody>
-                  {timers.map((timer) => (
-                    <tr key={timer.id}>
-                      <td/>
-                      <td>
-                        <input
-                          aria-label="Timer active"
-                          checked={timer.active}
-                          onChange={(event) => updateTimer(timer.id, {active: event.target.checked})}
-                          type="checkbox"
-                        />
-                      </td>
-                      <td>
-                        <input
-                          aria-label="Timer interval"
-                          min="1"
-                          onChange={(event) => updateTimer(timer.id, {interval: Number(event.target.value)})}
-                          type="number"
-                          value={timer.interval}
-                        />
-                      </td>
-                      <td>
-                        <select
-                          onChange={(event) => updateTimer(timer.id, {actionId: event.target.value})}
-                          value={timer.actionId}
-                        >
-                          <option value="">Choose an Action...</option>
-                          {actions.map((action) => (
-                            <option key={action.id} value={action.id}>{action.name}</option>
-                          ))}
-                        </select>
-                      </td>
-                      <td>
-                        <button
-                          aria-label="Delete timer"
-                          className="table-delete"
-                          onClick={() => deleteTimer(timer.id)}
-                          type="button"
-                        >
-                          <Trash2 size={15}/>
-                        </button>
-                      </td>
-                    </tr>
-                  ))}
-                </tbody>
-              </table>
-              {!timers.length && (
-                <div className="grid-empty small-empty">No repeating schedules in this preset</div>
-              )}
-            </div>
-          </section>
-        )}
 
         <section className="reference-section simulator-section">
           <h2>Event Simulator</h2><p>Send a safe test signal through the same matcher and Action pipeline used by real TikTok LIVE or Saweria activity.</p>

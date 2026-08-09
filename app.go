@@ -285,15 +285,6 @@ func requireCurrentLiveAssignment(requestedUsername string, state domain.AuthSta
 	}
 	return assignedUsername, nil
 }
-func (a *App) DisconnectLive() error {
-	service, err := a.service()
-	if err != nil {
-		return err
-	}
-	service.DisconnectLive()
-	return nil
-}
-
 func (a *App) ListActions() ([]domain.Action, error) {
 	service, err := a.service()
 	if err != nil {
@@ -513,28 +504,6 @@ func (a *App) DeleteEventRule(id string) error {
 	return service.DeleteEventRule(a.ctx, id)
 }
 
-func (a *App) ListTimers() ([]domain.TimerRule, error) {
-	service, err := a.service()
-	if err != nil {
-		return nil, err
-	}
-	return service.ListTimers(a.ctx)
-}
-func (a *App) SaveTimer(timer domain.TimerRule) (domain.TimerRule, error) {
-	service, err := a.service()
-	if err != nil {
-		return timer, err
-	}
-	return service.SaveTimer(a.ctx, timer)
-}
-func (a *App) DeleteTimer(id string) error {
-	service, err := a.service()
-	if err != nil {
-		return err
-	}
-	return service.DeleteTimer(a.ctx, id)
-}
-
 func (a *App) ListOverlayScreens() ([]domain.OverlayScreen, error) {
 	service, err := a.service()
 	if err != nil {
@@ -548,14 +517,6 @@ func (a *App) SetOverlayQueueLimit(screen, limit int) error {
 		return err
 	}
 	return service.SetOverlayQueueLimit(a.ctx, screen, limit)
-}
-
-func (a *App) ListGoals() ([]domain.GoalOverlay, error) {
-	service, err := a.service()
-	if err != nil {
-		return nil, err
-	}
-	return service.ListGoals(a.ctx)
 }
 
 func (a *App) GetGoalPresetSnapshot() (domain.GoalPresetSnapshot, error) {
@@ -606,14 +567,6 @@ func (a *App) SaveGoal(goal domain.GoalOverlay) (domain.GoalOverlay, error) {
 	return service.SaveGoal(a.ctx, goal)
 }
 
-func (a *App) GetGoalSettings() (domain.GoalSettings, error) {
-	service, err := a.service()
-	if err != nil {
-		return domain.GoalSettings{}, err
-	}
-	return service.GoalSettings(a.ctx)
-}
-
 func (a *App) SaveGoalSettings(settings domain.GoalSettings) (domain.GoalSettings, error) {
 	service, err := a.service()
 	if err != nil {
@@ -628,14 +581,6 @@ func (a *App) AdjustGoal(presetID, metric, operation string, value int64) (domai
 		return domain.GoalOverlay{}, err
 	}
 	return service.AdjustGoal(a.ctx, domain.GoalAdjustment{PresetID: presetID, Metric: domain.GoalMetric(metric), Operation: operation, Value: value})
-}
-
-func (a *App) ResetAllGoals(presetID string) ([]domain.GoalOverlay, error) {
-	service, err := a.service()
-	if err != nil {
-		return nil, err
-	}
-	return service.ResetAllGoals(a.ctx, presetID)
 }
 
 func (a *App) TestGoal(presetID, metric string) error {
@@ -653,22 +598,6 @@ func (a *App) SimulateEvent(trigger, condition string) error {
 	}
 	return service.Simulate(domain.TriggerType(trigger), condition)
 }
-func (a *App) ListMonitorItems() ([]domain.MonitorItem, error) {
-	service, err := a.service()
-	if err != nil {
-		return nil, err
-	}
-	return service.MonitorItems(), nil
-}
-func (a *App) ClearMonitor() error {
-	service, err := a.service()
-	if err != nil {
-		return err
-	}
-	service.ClearMonitor()
-	return nil
-}
-
 func (a *App) GetSetupSettings() (domain.SetupSettings, error) {
 	service, err := a.service()
 	if err != nil {

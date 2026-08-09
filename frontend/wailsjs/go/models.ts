@@ -380,7 +380,6 @@ export namespace domain {
 	    appVersion: string;
 	    actions: number;
 	    eventRules: number;
-	    timers: number;
 	    audioToDownload: number;
 	    audioReused: number;
 	    mediaActionsDisabled: number;
@@ -400,7 +399,6 @@ export namespace domain {
 	        this.appVersion = source["appVersion"];
 	        this.actions = source["actions"];
 	        this.eventRules = source["eventRules"];
-	        this.timers = source["timers"];
 	        this.audioToDownload = source["audioToDownload"];
 	        this.audioReused = source["audioReused"];
 	        this.mediaActionsDisabled = source["mediaActionsDisabled"];
@@ -413,7 +411,6 @@ export namespace domain {
 	    appVersion: string;
 	    actions: number;
 	    eventRules: number;
-	    timers: number;
 	    screens: number;
 	    goals: number;
 	    overlayWidgets: number;
@@ -437,7 +434,6 @@ export namespace domain {
 	        this.appVersion = source["appVersion"];
 	        this.actions = source["actions"];
 	        this.eventRules = source["eventRules"];
-	        this.timers = source["timers"];
 	        this.screens = source["screens"];
 	        this.goals = source["goals"];
 	        this.overlayWidgets = source["overlayWidgets"];
@@ -466,47 +462,6 @@ export namespace domain {
 	        this.active = source["active"];
 	        this.maxPressesPerMinute = source["maxPressesPerMinute"];
 	    }
-	}
-	export class MonitorItem {
-	    id: string;
-	    kind: string;
-	    title: string;
-	    detail: string;
-	    status: string;
-	    // Go type: time
-	    createdAt: any;
-
-	    static createFrom(source: any = {}) {
-	        return new MonitorItem(source);
-	    }
-
-	    constructor(source: any = {}) {
-	        if ('string' === typeof source) source = JSON.parse(source);
-	        this.id = source["id"];
-	        this.kind = source["kind"];
-	        this.title = source["title"];
-	        this.detail = source["detail"];
-	        this.status = source["status"];
-	        this.createdAt = this.convertValues(source["createdAt"], null);
-	    }
-
-		convertValues(a: any, classs: any, asMap: boolean = false): any {
-		    if (!a) {
-		        return a;
-		    }
-		    if (a.slice && a.map) {
-		        return (a as any[]).map(elem => this.convertValues(elem, classs));
-		    } else if ("object" === typeof a) {
-		        if (asMap) {
-		            for (const key of Object.keys(a)) {
-		                a[key] = new classs(a[key]);
-		            }
-		            return a;
-		        }
-		        return new classs(a);
-		    }
-		    return a;
-		}
 	}
 	export class OverlayScreen {
 	    id: number;
@@ -936,48 +891,6 @@ export namespace domain {
 	        this.allowed = source["allowed"];
 	        this.message = source["message"];
 	    }
-	}
-	export class TimerRule {
-	    id: string;
-	    active: boolean;
-	    interval: number;
-	    actionId: string;
-	    // Go type: time
-	    createdAt: any;
-	    // Go type: time
-	    updatedAt: any;
-
-	    static createFrom(source: any = {}) {
-	        return new TimerRule(source);
-	    }
-
-	    constructor(source: any = {}) {
-	        if ('string' === typeof source) source = JSON.parse(source);
-	        this.id = source["id"];
-	        this.active = source["active"];
-	        this.interval = source["interval"];
-	        this.actionId = source["actionId"];
-	        this.createdAt = this.convertValues(source["createdAt"], null);
-	        this.updatedAt = this.convertValues(source["updatedAt"], null);
-	    }
-
-		convertValues(a: any, classs: any, asMap: boolean = false): any {
-		    if (!a) {
-		        return a;
-		    }
-		    if (a.slice && a.map) {
-		        return (a as any[]).map(elem => this.convertValues(elem, classs));
-		    } else if ("object" === typeof a) {
-		        if (asMap) {
-		            for (const key of Object.keys(a)) {
-		                a[key] = new classs(a[key]);
-		            }
-		            return a;
-		        }
-		        return new classs(a);
-		    }
-		    return a;
-		}
 	}
 
 }

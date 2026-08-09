@@ -97,11 +97,6 @@ func (s *Store) migrate(ctx context.Context) error {
 			priority INTEGER NOT NULL DEFAULT 0,
 			created_at TEXT NOT NULL, updated_at TEXT NOT NULL
 		)`,
-		`CREATE TABLE IF NOT EXISTS timers (
-			id TEXT PRIMARY KEY, active INTEGER NOT NULL, interval_minutes INTEGER NOT NULL CHECK(interval_minutes > 0),
-			action_id TEXT NOT NULL, created_at TEXT NOT NULL, updated_at TEXT NOT NULL,
-			FOREIGN KEY(action_id) REFERENCES actions(id) ON DELETE RESTRICT
-		)`,
 		`CREATE TABLE IF NOT EXISTS overlay_screens (
 			id INTEGER PRIMARY KEY CHECK(id BETWEEN 1 AND 8), queue_limit INTEGER NOT NULL CHECK(queue_limit BETWEEN 0 AND 1000), updated_at TEXT NOT NULL
 		)`,
@@ -159,7 +154,10 @@ func (s *Store) migrate(ctx context.Context) error {
 	if err := s.migrateRemovedPointsSystem(ctx); err != nil {
 		return err
 	}
-	return s.migrateDisabledActionEffects(ctx)
+	if err := s.migrateDisabledActionEffects(ctx); err != nil {
+		return err
+	}
+	return s.migrateRetiredTimers(ctx)
 }
 
 func (s *Store) migrateDisabledActionEffects(ctx context.Context) error {
@@ -368,13 +366,6 @@ func (s *Store) SaveAction(ctx context.Context, action domain.Action) (domain.Ac
 }
 
 func (s *Store) DeleteAction(ctx context.Context, id string) error {
-	var refs int
-	if err := s.db.QueryRowContext(ctx, `SELECT COUNT(*) FROM account_timers WHERE owner_id=? AND action_id=?`, s.presetOwnerID(), id).Scan(&refs); err != nil {
-		return err
-	}
-	if refs > 0 {
-		return errors.New("action is referenced by a timer")
-	}
 	rules, err := s.ListEventRules(ctx)
 	if err != nil {
 		return err
@@ -475,55 +466,6 @@ func (s *Store) DeleteEventRule(ctx context.Context, id string) error {
 		return err
 	}
 	result, err := s.db.ExecContext(ctx, `DELETE FROM event_rules WHERE id=? AND preset_id=?`, id, presetID)
-	if err != nil {
-		return err
-	}
-	n, _ := result.RowsAffected()
-	if n == 0 {
-		return sql.ErrNoRows
-	}
-	return nil
-}
-
-func (s *Store) ListTimers(ctx context.Context) ([]domain.TimerRule, error) {
-	rows, err := s.db.QueryContext(ctx, `SELECT id,active,interval_minutes,action_id,created_at,updated_at FROM account_timers WHERE owner_id=? ORDER BY created_at`, s.presetOwnerID())
-	if err != nil {
-		return nil, err
-	}
-	defer rows.Close()
-	result := make([]domain.TimerRule, 0)
-	for rows.Next() {
-		var timer domain.TimerRule
-		var active int
-		var created, updated string
-		if err := rows.Scan(&timer.ID, &active, &timer.Interval, &timer.ActionID, &created, &updated); err != nil {
-			return nil, err
-		}
-		timer.Active = active != 0
-		timer.CreatedAt, timer.UpdatedAt = parseStamp(created), parseStamp(updated)
-		result = append(result, timer)
-	}
-	return result, rows.Err()
-}
-
-func (s *Store) SaveTimer(ctx context.Context, timer domain.TimerRule) (domain.TimerRule, error) {
-	if err := timer.Validate(); err != nil {
-		return timer, err
-	}
-	if _, err := s.GetAction(ctx, timer.ActionID); err != nil {
-		return timer, fmt.Errorf("timer action: %w", err)
-	}
-	now := time.Now().UTC()
-	if timer.CreatedAt.IsZero() {
-		timer.CreatedAt = now
-	}
-	timer.UpdatedAt = now
-	ownerID := s.presetOwnerID()
-	_, err := s.db.ExecContext(ctx, `INSERT INTO account_timers(owner_id,id,active,interval_minutes,action_id,created_at,updated_at) VALUES(?,?,?,?,?,?,?) ON CONFLICT(owner_id,id) DO UPDATE SET active=excluded.active,interval_minutes=excluded.interval_minutes,action_id=excluded.action_id,updated_at=excluded.updated_at`, ownerID, timer.ID, boolInt(timer.Active), timer.Interval, timer.ActionID, stamp(timer.CreatedAt), stamp(timer.UpdatedAt))
-	return timer, err
-}
-func (s *Store) DeleteTimer(ctx context.Context, id string) error {
-	result, err := s.db.ExecContext(ctx, `DELETE FROM account_timers WHERE owner_id=? AND id=?`, s.presetOwnerID(), id)
 	if err != nil {
 		return err
 	}
@@ -837,9 +779,6 @@ func (s *Store) ExportConfig(ctx context.Context) (domain.ConfigArchive, error) 
 	if archive.EventRules, err = s.ListEventRules(ctx); err != nil {
 		return archive, err
 	}
-	if archive.Timers, err = s.ListTimers(ctx); err != nil {
-		return archive, err
-	}
 	if archive.Screens, err = s.ListOverlayScreens(ctx); err != nil {
 		return archive, err
 	}
@@ -924,15 +863,6 @@ func (s *Store) importConfig(ctx context.Context, archive domain.ConfigArchive, 
 			if _, exists := actionIDs[actionID]; !exists {
 				return fmt.Errorf("event rule %q references missing action %q", rule.ID, actionID)
 			}
-		}
-	}
-	for index := range archive.Timers {
-		timer := &archive.Timers[index]
-		if err := timer.Validate(); err != nil {
-			return fmt.Errorf("timer %d: %w", index+1, err)
-		}
-		if _, exists := actionIDs[timer.ActionID]; !exists {
-			return fmt.Errorf("timer %q references missing action %q", timer.ID, timer.ActionID)
 		}
 	}
 	screenIDs := map[int]struct{}{}
@@ -1023,9 +953,6 @@ func (s *Store) importConfig(ctx context.Context, archive domain.ConfigArchive, 
 		return err
 	}
 	defer tx.Rollback()
-	if _, err := tx.ExecContext(ctx, `DELETE FROM account_timers WHERE owner_id=?`, ownerID); err != nil {
-		return err
-	}
 	for _, statement := range []string{`DELETE FROM event_rules WHERE preset_id=?`, `DELETE FROM actions WHERE preset_id=?`} {
 		if _, err := tx.ExecContext(ctx, statement, presetID); err != nil {
 			return err
@@ -1052,15 +979,6 @@ func (s *Store) importConfig(ctx context.Context, archive domain.ConfigArchive, 
 		allJSON, _ := marshal(rule.AllActionIDs)
 		randomJSON, _ := marshal(rule.RandomActionIDs)
 		if _, err := tx.ExecContext(ctx, `INSERT INTO event_rules(id,preset_id,active,audience,audience_value,trigger,condition_value,all_action_ids_json,random_action_ids_json,team_level,priority,created_at,updated_at) VALUES(?,?,?,?,?,?,?,?,?,?,?,?,?)`, rule.ID, presetID, boolInt(rule.Active), rule.Audience, rule.AudienceValue, rule.Trigger, rule.Condition, allJSON, randomJSON, rule.TeamLevel, rule.Priority, stamp(rule.CreatedAt), stamp(rule.UpdatedAt)); err != nil {
-			return err
-		}
-	}
-	for _, timer := range archive.Timers {
-		if timer.CreatedAt.IsZero() {
-			timer.CreatedAt = now
-		}
-		timer.UpdatedAt = now
-		if _, err := tx.ExecContext(ctx, `INSERT INTO account_timers(owner_id,id,active,interval_minutes,action_id,created_at,updated_at) VALUES(?,?,?,?,?,?,?)`, ownerID, timer.ID, boolInt(timer.Active), timer.Interval, timer.ActionID, stamp(timer.CreatedAt), stamp(timer.UpdatedAt)); err != nil {
 			return err
 		}
 	}

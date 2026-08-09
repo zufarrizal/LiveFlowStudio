@@ -259,7 +259,6 @@ func (s *Service) runLiveConnector(ctx context.Context, done chan struct{}, user
 	if realtime != nil {
 		realtime.SetUsername(setupUsername)
 	}
-	s.timers.SetLive(false)
 	if ctx.Err() == nil {
 		s.publish("live.status", tiktok.Lifecycle{
 			State:  "monitoring",
@@ -295,9 +294,6 @@ func (s *Service) disconnectLiveConnector() {
 		case <-done:
 		case <-time.After(2 * time.Second):
 		}
-	}
-	if s.timers != nil {
-		s.timers.SetLive(false)
 	}
 	s.resetActionSession()
 }

@@ -14,7 +14,7 @@ import (
 const removedPointsSystemMarker = "removed_points_system_v1"
 
 // migrateRemovedPointsSystem removes the retired Points feature while keeping
-// all unrelated Actions, Events, presets, timers, Goals, and Setup values.
+// all unrelated Actions, Events, presets, Goals, and Setup values.
 func (s *Store) migrateRemovedPointsSystem(ctx context.Context) error {
 	var marker string
 	err := s.db.QueryRowContext(ctx, `SELECT value FROM settings WHERE key=?`, removedPointsSystemMarker).Scan(&marker)

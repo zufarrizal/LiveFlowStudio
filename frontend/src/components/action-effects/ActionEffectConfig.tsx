@@ -2,7 +2,7 @@ import type {ReactNode} from 'react';
 import {productionUI} from '../../productionFeatures';
 import type {ActionItem, EffectType} from '../../types';
 import {GoalEffectConfig, MinecraftEffectConfig, WebhookEffectConfig} from './CommandEffectConfigs';
-import {OBSSceneEffectConfig, OBSSourceEffectConfig, StreamerbotEffectConfig, ThirdPartyEffectConfig, TimerControlEffectConfig, VoicemodEffectConfig} from './IntegrationEffectConfigs';
+import {OBSSceneEffectConfig, OBSSourceEffectConfig, StreamerbotEffectConfig, ThirdPartyEffectConfig, VoicemodEffectConfig} from './IntegrationEffectConfigs';
 import {KeystrokeEffectConfig} from './KeystrokeEffectConfig';
 import {AudioEffectConfig, LocalMediaEffectConfig} from './MediaEffectConfigs';
 import {AlertEffectConfig, AnimationEffectConfig, ChatbotEffectConfig, TTSEffectConfig, YouTubeEffectConfig} from './VisualTextEffectConfigs';
@@ -42,7 +42,6 @@ const effectConfigRenderers: Record<EffectType, EffectConfigRenderer> = {
   goal: ({settings, onSettingChange}) => <GoalEffectConfig settings={settings} onSettingChange={onSettingChange}/>,
   voicemod: () => <VoicemodEffectConfig/>,
   streamerbot: () => <StreamerbotEffectConfig/>,
-  'timer-control': () => <TimerControlEffectConfig/>,
 };
 
 export function ActionEffectConfig({effect, ...context}: EffectConfigContext & {effect: EffectType}) {

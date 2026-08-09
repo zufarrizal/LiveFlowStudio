@@ -1979,9 +1979,6 @@ func TestImportSettingsAcrossAccountsPreservesTargetIdentityAndRemapsIDs(t *test
 	}); err != nil {
 		t.Fatal(err)
 	}
-	if _, err := service.SaveTimer(ctx, domain.TimerRule{Active: true, Interval: 5, ActionID: sourceAction.ID}); err != nil {
-		t.Fatal(err)
-	}
 	exportPath, err := service.ExportSettings(ctx, filepath.Join(directory, "portable.json"), "1.1.5-test")
 	if err != nil {
 		t.Fatal(err)
@@ -2000,7 +1997,7 @@ func TestImportSettingsAcrossAccountsPreservesTargetIdentityAndRemapsIDs(t *test
 	if err != nil {
 		t.Fatal(err)
 	}
-	if result.Actions != 1 || result.EventRules != 1 || result.Timers != 1 {
+	if result.Actions != 1 || result.EventRules != 1 {
 		t.Fatalf("unexpected import result: %+v", result)
 	}
 
@@ -2022,11 +2019,6 @@ func TestImportSettingsAcrossAccountsPreservesTargetIdentityAndRemapsIDs(t *test
 	if err != nil || len(loadedRules) != 1 || len(loadedRules[0].AllActionIDs) != 1 || loadedRules[0].AllActionIDs[0] != loadedActions[0].ID {
 		t.Fatalf("import did not remap Event Action references: rules=%+v err=%v", loadedRules, err)
 	}
-	loadedTimers, err := service.ListTimers(ctx)
-	if err != nil || len(loadedTimers) != 1 || loadedTimers[0].ActionID != loadedActions[0].ID {
-		t.Fatalf("import did not remap Timer Action references: timers=%+v err=%v", loadedTimers, err)
-	}
-
 	if _, err := service.store.SetAccountOwner(ctx, "owner-a"); err != nil {
 		t.Fatal(err)
 	}

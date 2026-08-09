@@ -13,7 +13,7 @@ Konfigurasi automasi disimpan secara lokal di SQLite. Event TikTok hanya diterim
 
 > Repository ini bersifat privat dan proprietary. Jangan membagikan source code, aplikasi Admin, credential, atau database pelanggan.
 
-Versi source terbaru adalah **LiveFlow Studio 1.3.0**. Karena transisi pertama dari 1.2.1 belum memiliki Authenticode, paket 1.3.0 disiapkan sebagai manual-bootstrap prerelease dan tidak menggantikan endpoint stable `latest` sampai jalur bootstrap bertandatangan tersedia.
+Versi source terbaru adalah **LiveFlow Studio 1.3.0** dan dipublikasikan melalui kanal stable `latest`. Paket belum memiliki Authenticode; pengguna 1.2.1 tetap disarankan melakukan instalasi manual dari repository resmi dan memverifikasi SHA-256 untuk transisi pertama.
 
 ## Ringkasan fitur
 
@@ -28,7 +28,7 @@ Versi source terbaru adalah **LiveFlow Studio 1.3.0**. Karena transisi pertama d
 - Actions & Events tersimpan di SQLite dan langsung digunakan oleh rule engine Go.
 - Maksimal 10 preset Actions, Events, dan Goal Overlay untuk setiap akun Supabase.
 - Event List Box membuat gambar referensi PNG 1920 × 1080 dari Event pada preset aktif, sepenuhnya lokal tanpa cloud upload.
-- Setup, Goals, Screens, Overlay Gallery, Timers, preset, dan credential integrasi dipisahkan berdasarkan Supabase `user_id`.
+- Setup, Goals, Screens, Overlay Gallery, preset, dan credential integrasi dipisahkan berdasarkan Supabase `user_id`.
 - Event Simulator menggunakan jalur backend yang sama dengan event TikTok asli.
 - Test Action dan simulasi gift memiliki jeda 5 detik dengan countdown agar pengguna sempat memindahkan fokus ke aplikasi target.
 - Audit Log realtime menampilkan 15 event TikTok terbaru hanya di memori, tanpa menyimpannya ke database atau file.
@@ -44,7 +44,7 @@ Versi source terbaru adalah **LiveFlow Studio 1.3.0**. Karena transisi pertama d
 - Goal realtime untuk likes, followers, subscribers, shares, diamonds, gifts, dan nilai custom.
 - MyInstants Sound Library dengan preview, pencarian, dan penyimpanan audio lokal.
 - Tombol **Refresh gifts** pada header untuk memperbarui katalog TikTok yang dipakai bersama oleh Event Editor dan Event Simulator; refresh juga berjalan otomatis setelah import konfigurasi berhasil.
-- Import/export konfigurasi JSON portabel lintas akun untuk Setup, preset aktif, Action, Event, Timer, Screen, Goal, Overlay Gallery, dan Event List Box tanpa membawa identitas, credential, progress sesi, atau file audio akun asal; audio MyInstants yang belum tersedia dipulihkan otomatis saat import.
+- Import/export konfigurasi JSON portabel lintas akun untuk Setup, preset aktif, Action, Event, Screen, Goal, Overlay Gallery, dan Event List Box tanpa membawa identitas, credential, progress sesi, atau file audio akun asal; audio MyInstants yang belum tersedia dipulihkan otomatis saat import.
 - Aplikasi Admin terpisah untuk registrasi, edit akun, reset password, dan pengelolaan akses.
 - Pemeriksaan update otomatis melalui repository GitHub Release publik khusus binary. Metadata release diverifikasi dengan signature Ed25519, installer diverifikasi dengan SHA-256, dan pemasangan tetap memerlukan persetujuan pengguna.
 
@@ -55,8 +55,8 @@ Source code tetap berada di repository privat. Pembeli menerima installer dari k
 Rilis stabil saat ini:
 
 - **Versi:** 1.3.0
-- **Unduh manual 1.3.0:** [halaman release 1.3.0](https://github.com/zufarrizal/LiveFlowStudio-Releases/releases/tag/v1.3.0)
-- **Stable latest untuk updater lama:** [LiveFlow Studio 1.2.1](https://github.com/zufarrizal/LiveFlowStudio-Releases/releases/latest)
+- **Latest:** [LiveFlow Studio 1.3.0](https://github.com/zufarrizal/LiveFlowStudio-Releases/releases/latest)
+- **Halaman versi:** [v1.3.0](https://github.com/zufarrizal/LiveFlowStudio-Releases/releases/tag/v1.3.0)
 - **Catatan versi:** [LiveFlow Studio 1.3.0](docs/RELEASE_NOTES_1_3_0.md)
 - **Platform:** Windows 10/11 x64
 - **Verifikasi rilis 1.3.0:** `release-manifest.json`, `release-manifest-signatures.json`, dan `SHA256SUMS.txt` wajib tersedia bersama
@@ -109,7 +109,6 @@ Fitur berikut masih disembunyikan pada rilis produksi awal. Struktur frontend, m
 - Third-Party Action
 - Set Voicemod Voice
 - Streamer.bot Action
-- Timer Rules dan Control Timer
 - Action Fade-In/Out
 - Skip on next action
 
@@ -195,7 +194,7 @@ Pada halaman **Setup**:
 
 Semua pengaturan Setup memakai penyimpanan eksplisit. Credential yang sudah tersimpan tidak pernah dikirim kembali ke WebView: kolom password/key tetap kosong dan hanya menampilkan status tersimpan. Biarkan kolom kosong untuk mempertahankan nilai lama, masukkan nilai baru untuk menggantinya, atau gunakan **Remove saved credential/key** lalu **Save settings** untuk menghapusnya.
 
-Data lokal mengikuti akun Supabase yang sedang login. Pergantian TikTok username oleh Admin tidak membuat konfigurasi baru karena kepemilikan menggunakan `user_id` yang stabil. Jika akun Supabase lain login pada Windows profile yang sama, akun tersebut mendapatkan Setup, Goal, Screen, Timer, Actions, Events, dan credential integrasinya sendiri.
+Data lokal mengikuti akun Supabase yang sedang login. Pergantian TikTok username oleh Admin tidak membuat konfigurasi baru karena kepemilikan menggunakan `user_id` yang stabil. Jika akun Supabase lain login pada Windows profile yang sama, akun tersebut mendapatkan Setup, Goal, Screen, Actions, Events, dan credential integrasinya sendiri.
 
 ### 4. Lihat produk di Shop
 
@@ -222,11 +221,11 @@ Ikon Animation, Picture/GIF, Sound, Video, dan YouTube pada tabel Action adalah 
 
 Pengaturan Event List Box juga mengikuti preset aktif. Tombol **Save settings** menyimpan daftar Event yang disembunyikan, jumlah kolom, dan pilihan background ke SQLite. Gambar yang diunduh berukuran 1920 × 1080, memuat empat baris per halaman, dan tidak dikirim ke Cloudflare, Supabase Storage, atau layanan lain.
 
-File konfigurasi dapat dipindahkan ke akun lain melalui **Export Settings** dan **Import Settings from file**. Format arsip v2 mencatat versi aplikasi dan mencakup Setup, preset aktif, Action, Event, Timer, Screen, konfigurasi serta nilai awal Goal, Goal Settings, Overlay Gallery, dan Event List Box. Progress Goal sesi, isi feed/ranking realtime, TikTok username, URL overlay akun, password integrasi, sesi login, dan file audio tidak ikut diekspor.
+File konfigurasi dapat dipindahkan ke akun lain melalui **Export Settings** dan **Import Settings from file**. Format arsip v2 mencatat versi aplikasi dan mencakup Setup, preset aktif, Action, Event, Screen, konfigurasi serta nilai awal Goal, Goal Settings, Overlay Gallery, dan Event List Box. Progress Goal sesi, isi feed/ranking realtime, TikTok username, URL overlay akun, password integrasi, sesi login, dan file audio tidak ikut diekspor. File lama yang masih memiliki field `timers` tetap dapat diimpor; data Timer lama diabaikan dan Action khusus Timer dibersihkan karena fitur tersebut telah dihentikan.
 
-Saat file dipilih, modal preflight memvalidasi seluruh arsip dan menampilkan jumlah Action, Event, Timer, audio yang perlu diunduh, audio lokal yang dapat digunakan kembali, serta media Picture/GIF/Video yang hilang. Tahap ini belum mengubah database dan belum mengunduh audio. SHA-256 file dicatat agar file yang berubah setelah preflight ditolak.
+Saat file dipilih, modal preflight memvalidasi seluruh arsip dan menampilkan jumlah Action, Event, audio yang perlu diunduh, audio lokal yang dapat digunakan kembali, serta media Picture/GIF/Video yang hilang. Tahap ini belum mengubah database dan belum mengunduh audio. SHA-256 file dicatat agar file yang berubah setelah preflight ditolak.
 
-Setelah pengguna mengonfirmasi, identitas akun tujuan tetap dipertahankan dan ID Action, Event, serta Timer dibuat ulang beserta seluruh referensinya agar tidak bentrok dengan akun lain pada database lokal yang sama. Aplikasi membuat backup JSON otomatis di folder data `backups\automatic`, mematikan Actions global, serta membatalkan job Action aktif dan menunggu. Actions tetap nonaktif setelah import sampai pengguna meninjaunya dan mengaktifkannya kembali.
+Setelah pengguna mengonfirmasi, identitas akun tujuan tetap dipertahankan dan ID Action serta Event dibuat ulang beserta seluruh referensinya agar tidak bentrok dengan akun lain pada database lokal yang sama. Aplikasi membuat backup JSON otomatis di folder data `backups\automatic`, mematikan Actions global, serta membatalkan job Action aktif dan menunggu. Actions tetap nonaktif setelah import sampai pengguna meninjaunya dan mengaktifkannya kembali.
 
 Audio Action yang masih tersedia di folder lokal digunakan kembali; audio yang hilang diunduh otomatis dari `audioSourceURL` MyInstants sebelum konfigurasi diterapkan. URL di luar domain dan jalur media resmi MyInstants ditolak, SHA-256 audio diverifikasi jika tersedia dari export, setiap file dibatasi 12 MB, maksimal 100 audio unik dan 256 MB total per import, serta audio yang sama hanya diunduh sekali. Import dapat dibatalkan selama pemulihan audio; kegagalan validasi, download, checksum, atau pembatalan sebelum commit mempertahankan konfigurasi lama dan melakukan rollback file staged. Import JSON dibatasi maksimal 16 MB.
 
@@ -356,7 +355,7 @@ Dokumentasi implementasi overlay selengkapnya tersedia di [overlay.md](overlay.m
 |---|---|---:|
 | Login session | Windows Credential Manager | Ya |
 | Password OBS/Streamer.bot dan Minecraft ServerTap key | Windows Credential Manager | Ya |
-| Setup, Actions, Events, preset, timer, goal, dan widget settings | SQLite lokal | Ya |
+| Setup, Actions, Events, preset, goal, dan widget settings | SQLite lokal | Ya |
 | Audio, Picture/GIF, video, dan gift icon | Folder media lokal | Ya |
 | Supabase user dan mapping TikTok username | Supabase Auth/database | Ya |
 | Audit Log event TikTok terbaru (maks. 15) | Memori aplikasi | Tidak |
@@ -446,9 +445,11 @@ Jalankan seluruh pengujian:
 ```powershell
 go test ./...
 go vet ./...
+.\scripts\check-dead-code.ps1
 
 cd frontend
 npm ci
+npm run check:unused
 npm run build
 cd ..
 
@@ -588,9 +589,9 @@ Admin, sesi Supabase, atau credential integrasi pelanggan.
 > sebagai reinstall manual melalui kanal owner yang autentik dengan checksum terverifikasi.
 > Jangan mengandalkan updater 1.2.1 untuk mengautentikasi transisi pertama. Setelah binary
 > hardened terpasang, release berikutnya wajib melalui rantai Ed25519 ini.
-> Tanpa Authenticode, publish 1.3.0 hanya boleh memakai
-> `publish-github-release.ps1 -ManualBootstrapPrerelease`; mode ini tidak mengubah endpoint
-> `releases/latest`, sehingga updater 1.2.1 tidak menawarkan bootstrap unsigned tersebut.
+> Publish stable 1.3.0 tanpa Authenticode memakai pengecualian owner satu kali
+> `publish-github-release.ps1 -AllowUnsignedBootstrapLatest`. Pengecualian ini tidak berlaku
+> untuk versi lain dan tidak mengubah rekomendasi instalasi manual bagi pengguna 1.2.1.
 
 Output versi `1.3.0`:
 

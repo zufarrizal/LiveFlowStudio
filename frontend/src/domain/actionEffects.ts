@@ -58,7 +58,6 @@ export const actionEffectDefinitions: ActionEffectDefinition[] = [
   {id: 'goal', label: 'Adjust a Custom Goal'},
   {id: 'voicemod', label: 'Change the Voicemod Voice'},
   {id: 'streamerbot', label: 'Run a Streamer.bot Action'},
-  {id: 'timer-control', label: 'Change a Timer'},
 ];
 
 const definitionByID = new Map(actionEffectDefinitions.map((definition) => [definition.id, definition]));

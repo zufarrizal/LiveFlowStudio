@@ -12,8 +12,6 @@ export function CheckForUpdates():Promise<updater.Info>;
 
 export function CheckTikTokUsernameAccess(arg1:string):Promise<domain.TikTokUsernameAccessResult>;
 
-export function ClearMonitor():Promise<void>;
-
 export function ConfirmSettingsImport():Promise<domain.ImportResult>;
 
 export function ConnectLive(arg1:string):Promise<void>;
@@ -25,10 +23,6 @@ export function DeleteAction(arg1:string):Promise<void>;
 export function DeleteActionPreset(arg1:string):Promise<void>;
 
 export function DeleteEventRule(arg1:string):Promise<void>;
-
-export function DeleteTimer(arg1:string):Promise<void>;
-
-export function DisconnectLive():Promise<void>;
 
 export function DownloadLatestUpdate():Promise<updater.Info>;
 
@@ -43,8 +37,6 @@ export function GetBackendStatus():Promise<main.PublicBackendStatus>;
 export function GetEventListBoxSettings():Promise<domain.EventListBoxSettings>;
 
 export function GetGoalPresetSnapshot():Promise<domain.GoalPresetSnapshot>;
-
-export function GetGoalSettings():Promise<domain.GoalSettings>;
 
 export function GetKeystrokeSafetyStatus():Promise<domain.KeystrokeSafetyStatus>;
 
@@ -64,17 +56,11 @@ export function ListActions():Promise<Array<domain.Action>>;
 
 export function ListEventRules():Promise<Array<domain.EventRule>>;
 
-export function ListGoals():Promise<Array<domain.GoalOverlay>>;
-
-export function ListMonitorItems():Promise<Array<domain.MonitorItem>>;
-
 export function ListOverlayScreens():Promise<Array<domain.OverlayScreen>>;
 
 export function ListOverlayWidgetStates():Promise<Array<domain.OverlayWidgetState>>;
 
 export function ListOverlayWidgets():Promise<Array<domain.OverlayWidgetSettings>>;
-
-export function ListTimers():Promise<Array<domain.TimerRule>>;
 
 export function LoadSoundPreview(arg1:string):Promise<string>;
 
@@ -87,8 +73,6 @@ export function PrepareSettingsImport():Promise<domain.ImportPreview>;
 export function RefreshTikTokEventCatalog():Promise<domain.TikTokEventCatalog>;
 
 export function RenameActionPreset(arg1:string,arg2:string):Promise<domain.ActionPreset>;
-
-export function ResetAllGoals(arg1:string):Promise<Array<domain.GoalOverlay>>;
 
 export function ResolveEventListBoxImages(arg1:Array<string>):Promise<Record<string, string>>;
 
@@ -107,8 +91,6 @@ export function SaveGoalSettings(arg1:domain.GoalSettings):Promise<domain.GoalSe
 export function SaveOverlayWidget(arg1:domain.OverlayWidgetSettings):Promise<domain.OverlayWidgetSettings>;
 
 export function SaveSetupSettings(arg1:domain.SetupSettings):Promise<domain.SetupSettings>;
-
-export function SaveTimer(arg1:domain.TimerRule):Promise<domain.TimerRule>;
 
 export function SearchSoundLibrary(arg1:string):Promise<Array<domain.SoundLibraryItem>>;
 

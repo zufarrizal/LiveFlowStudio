@@ -20,7 +20,7 @@
 - Uji Action dengan lebih dari satu efek: kegagalan satu efek harus terlihat jelas dan tidak boleh menghentikan efek lain.
 - Putuskan Cloudflare sementara untuk memastikan retry overlay dibatasi tiga kali; pastikan pergantian room membatalkan retry sesi lama.
 - Uji bahwa Specific Gift mengalahkan Minimum coin, hanya satu Event gift menang, dan priority memilih satu rule dalam kategori yang sama.
-- Export dari akun A lalu import ke akun B; pastikan `appVersion` sesuai versi build, format arsip terbaru dipakai, username/URL/credential akun B tidak berubah, dan referensi Action/Event/Timer/Goal/Event List Box tetap valid.
+- Export dari akun A lalu import ke akun B; pastikan `appVersion` sesuai versi build, format arsip terbaru dipakai, username/URL/credential akun B tidak berubah, dan referensi Action/Event/Goal/Event List Box tetap valid. Uji juga satu arsip lama yang memiliki field `timers`; data tersebut harus diabaikan tanpa merusak referensi lain.
 - Pastikan Goal, Goal Settings, Overlay Gallery, dan Event List Box dipulihkan, tetapi progress Goal sesi tidak ikut. Uji juga satu file lama `formatVersion: 1` agar tetap dapat diimpor tanpa menimpa konfigurasi overlay baru.
 - Uji Gift Feed, Chat, Top Gifter, dan Top Liker melalui tombol Test serta event LIVE nyata; pastikan state session direset saat LIVE baru dimulai.
 - Pastikan media dari pengujian tidak ikut dalam installer.
@@ -62,11 +62,13 @@ Manifest signing tetap wajib. Build lokal memakai credential
 field manifest menggunakan schema v1 flat, `channel: stable`, sequence SemVer yang
 benar, nama/ukuran/hash lowercase installer dan ZIP portable yang aktual, serta timestamp UTC.
 
-Untuk release bootstrap pertama dari 1.2.1, Authenticode valid wajib digunakan. Jika
-sertifikat belum tersedia, jangan gunakan auto-updater lama: kirim reinstall manual lewat
-kanal owner yang autentik dan verifikasi checksum di luar repository release. Publish
-manual harus memakai `-ManualBootstrapPrerelease` agar endpoint `releases/latest` tetap
-menunjuk 1.2.1 dan updater lama tidak menawarkan paket unsigned tersebut.
+Untuk release bootstrap pertama dari 1.2.1, Authenticode valid tetap menjadi pilihan
+utama. Jika sertifikat belum tersedia, kirim reinstall manual lewat kanal owner yang
+autentik dan verifikasi checksum di luar repository release. Mode aman default memakai
+`-ManualBootstrapPrerelease`. Khusus 1.3.0, owner telah menyetujui pengecualian satu kali
+`-AllowUnsignedBootstrapLatest`; script menolak switch tersebut untuk versi lain. Walaupun
+1.3.0 menjadi Latest, pengguna 1.2.1 tetap diarahkan melakukan instalasi manual karena
+updater lama belum dapat mengautentikasi signature Ed25519.
 
 ## Aktivasi pembeli
 

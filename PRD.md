@@ -11,7 +11,7 @@
 
 ## 1. Ringkasan
 
-Produk yang akan dibuat adalah rule engine untuk TikTok LIVE yang mengubah event penonton menjadi satu atau lebih respons otomatis. Respons dapat berupa media di overlay OBS/LIVE Studio, suara dan TTS, pesan chatbot, kontrol OBS, webhook, perintah aplikasi eksternal, perubahan goal, hingga kontrol timer.
+Produk yang akan dibuat adalah rule engine untuk TikTok LIVE yang mengubah event penonton menjadi satu atau lebih respons otomatis. Respons dapat berupa media di overlay OBS/LIVE Studio, suara dan TTS, pesan chatbot, kontrol OBS, webhook, perintah aplikasi eksternal, dan perubahan goal.
 
 Model mental utamanya:
 
@@ -25,13 +25,12 @@ TikTok LIVE event
   -> status, log, serta acknowledgement
 ```
 
-Sistem terdiri dari lima modul yang terlihat dalam satu halaman:
+Sistem terdiri dari empat modul yang terlihat dalam satu halaman:
 
 1. **Actions** — mendefinisikan apa yang terjadi.
 2. **Events** — mendefinisikan siapa dan event apa yang memicu Action.
 3. **Overlay Screen Settings** — menyediakan delapan browser-source dengan antrean independen.
-4. **Timer** — menjalankan Action secara periodik selama streamer live.
-5. **Event Simulator** — mengirim event sintetis untuk pengujian.
+4. **Event Simulator** — mengirim event sintetis untuk pengujian.
 
 Dokumen ini mendeskripsikan implementasi mandiri dengan kesetaraan fungsi. Nama, merek, source code, aset media, dan pustaka animasi milik produk referensi tidak boleh disalin tanpa izin.
 
@@ -58,7 +57,7 @@ Dokumen ini mendeskripsikan implementasi mandiri dengan kesetaraan fungsi. Nama,
 
 ### Streamer
 
-Membuat Action, Event, Timer, mengatur overlay, dan memantau sesi live.
+Membuat Action dan Event, mengatur overlay, serta memantau sesi live.
 
 ### Moderator/Operator
 
@@ -90,11 +89,11 @@ Keputusan berikut bersifat mengikat untuk implementasi pertama:
 |---|---|
 | Bentuk aplikasi | Native desktop app, Windows sebagai target utama. |
 | Desktop framework | **Wails v2**. Lifecycle, native window, menu, dialog, dan binding frontend dikelola Wails. |
-| Backend/runtime | **Go 1.23+**. Seluruh koneksi TikTok, rule engine, queue, timer, integrasi lokal, dan persistence adapter berada di Go. |
+| Backend/runtime | **Go 1.23+**. Seluruh koneksi TikTok, rule engine, queue, integrasi lokal, dan persistence adapter berada di Go. |
 | Frontend | React + TypeScript + Vite di dalam Wails WebView2. Frontend hanya presentation layer dan memanggil Go bindings. |
 | TikTok connector | Snapshot Go TikPirate di `third_party/live-go` (`github.com/PirateTok/live-go`), dibungkus adapter internal dan dipin ke commit yang sudah diuji. |
 | Authentication | **Supabase Auth saja**. Tidak memakai Supabase Database, Storage, Realtime, atau Edge Functions. |
-| Local database | **SQLite lokal** sebagai persistence konfigurasi Actions, Rules, Timer, dan settings. |
+| Local database | **SQLite lokal** sebagai persistence konfigurasi Actions, Rules, dan settings. |
 | Media | File lokal di application data directory; SQLite hanya menyimpan metadata dan relative path. |
 | Runtime event bus | Go channels internal dengan bounded queues dan backpressure terukur. |
 | Event retention | **Tidak ada.** Event TikTok hanya berada di memori selama receive, normalize, match, dan execute, lalu dibuang. |
@@ -120,7 +119,7 @@ OBS/LIVE Studio browser source on 127.0.0.1
 ```
 
 - Supabase hanya menerima request autentikasi dan refresh session.
-- Tidak ada raw event, normalized event, execution result, Action, Event Rule, Timer, media, atau overlay status yang dikirim ke Supabase.
+- Tidak ada raw event, normalized event, execution result, Action, Event Rule, media, atau overlay status yang dikirim ke Supabase.
 - Event tidak ditulis ke SQLite, file log, analytics payload, crash report, atau storage lain.
 - Setelah Action selesai dijadwalkan/dieksekusi, object event dan context turunannya dilepas dari memori.
 - Event deduplication, first activity, top gifter, role cache, cooldown, dan gift-combo state adalah state memori per live session dan hilang ketika sesi/app berakhir.
@@ -169,7 +168,7 @@ Halaman harus menyediakan:
 - Tabel dengan kolom: Name, Screen, Duration, Animation, Picture, Sound, Video, Description, serta kontrol edit/hapus.
 - Empty state ketika belum ada Action.
 - Konfirmasi sebelum penghapusan.
-- Peringatan referensi jika Action masih dipakai Event atau Timer.
+- Peringatan referensi jika Action masih dipakai Event atau Goal.
 
 ### 5.1.2 Editor Action
 
@@ -202,7 +201,6 @@ Satu Action boleh memilih beberapa jenis efek berikut secara bersamaan:
 | Control Custom Goal | Pilih salah satu custom goal, operasi, dan nilai. Nilai awal yang teramati: Custom Goal 1, Increase Progress by, 1. |
 | Set Voicemod Voice | Pilih voice, durasi penggunaan voice, dan Test. |
 | Streamer.bot Action | Pilih Action yang tersedia dari Streamer.bot. |
-| Control Timer | Pilih operasi timer dan nilai durasi. Detail operasi harus mengikuti kemampuan modul timer lokal. |
 
 Catatan implementasi: pilihan efek adalah **multi-select**, bukan satu dropdown eksklusif. Semua efek yang dipilih merupakan satu macro dan menerima event context yang sama.
 
@@ -340,19 +338,7 @@ Aturan:
 - Desktop mengirim satu snapshot seluruh Goal melalui Supabase Realtime topic `goals:<username>` dengan event `goals.state`, segera setelah perubahan dan sebagai heartbeat setiap 15 detik.
 - Cloudflare Worker hanya merender metric yang terdapat pada URL. Supabase tidak menyimpan event maupun riwayat progres Goal.
 
-## 5.4 Timer
-
-- Tombol **Create new Timer** membuat row inline yang dapat diedit.
-- Field: Active, Interval (minutes), dan Action to execute.
-- Default teramati: Active = true, Interval = 5 menit, Action = belum dipilih.
-- Timer mulai ketika status sesi berubah menjadi live.
-- Timer berhenti ketika sesi live berakhir dan direset untuk sesi berikutnya.
-- Hanya satu Action dipilih untuk setiap Timer.
-- Interval wajib lebih dari 0.
-- Timer tidak boleh tersimpan tanpa Action.
-- Saat koneksi terputus sementara, timer tidak melakukan catch-up burst. Jadwal berikutnya dihitung setelah koneksi pulih.
-
-## 5.5 Event Simulator
+## 5.4 Event Simulator
 
 Simulator harus menyediakan:
 
@@ -439,7 +425,7 @@ TikPirate/live-go membuat channel `events.Event` berbuffer 256. `connection.proc
 - Jika ingest queue penuh, catat dropped count, trigger warning kritis, dan prioritaskan lifecycle/Control/Gift di atas viewer-count telemetry.
 - TikPirate melakukan stale detection dan reconnect internal dengan exponential backoff hingga `MaxRetries`; `DeviceBlockedError` merotasi TTWID dan User-Agent dengan jeda pendek.
 - Ketika channel ditutup setelah retry habis, supervisor aplikasi membuat `golive.Client` baru memakai exponential backoff + full jitter dan session generation baru.
-- `events.EventLiveEnded` menghentikan timer, menutup live session, membatalkan reconnect, dan membersihkan gift/like/role state dari memori.
+- `events.EventLiveEnded` menutup live session, membatalkan reconnect, dan membersihkan gift/like/role state dari memori.
 
 ### 7.5 Template variables
 
@@ -494,7 +480,7 @@ Effect menggunakan tagged union:
 }
 ```
 
-`type` yang wajib: `animation`, `picture_gif`, `audio`, `video_file`, `youtube`, `alert`, `tts`, `chatbot_message`, `obs_scene`, `obs_source`, `webhook`, `minecraft_command`, `keystrokes`, `third_party`, `custom_goal`, `voicemod_voice`, `streamerbot_action`, `timer_control`.
+`type` yang wajib: `animation`, `picture_gif`, `audio`, `video_file`, `youtube`, `alert`, `tts`, `chatbot_message`, `obs_scene`, `obs_source`, `webhook`, `minecraft_command`, `keystrokes`, `third_party`, `custom_goal`, `voicemod_voice`, `streamerbot_action`.
 
 ### 8.3 EventRule
 
@@ -532,20 +518,7 @@ Effect menggunakan tagged union:
 }
 ```
 
-### 8.5 TimerRule
-
-```json
-{
-  "id": "tmr_uuid",
-  "workspace_id": "ws_uuid",
-  "active": true,
-  "interval_minutes": 5,
-  "action_id": "act_uuid",
-  "next_run_at": null
-}
-```
-
-### 8.6 NormalizedEvent
+### 8.5 NormalizedEvent
 
 **Lifetime:** transient/in-memory only. Object dibuat oleh normalizer, dipakai rule engine dan executor, lalu dibuang. Dilarang memasukkannya ke repository interface.
 
@@ -567,7 +540,7 @@ Effect menggunakan tagged union:
 }
 ```
 
-### 8.7 Schema SQLite lokal
+### 8.6 Schema SQLite lokal
 
 Tabel yang boleh ada:
 
@@ -580,7 +553,6 @@ Tabel yang boleh ada:
 | `event_rules` | Audience type/config, trigger type/config, active, priority, version. Nama tabel adalah konfigurasi rule, bukan event history. |
 | `event_rule_actions` | Join table dengan mode `all/random`. |
 | `overlay_screens` | Screen 1–8, max queue, overflow policy. |
-| `timer_rules` | Active, interval, action reference. |
 | `media_assets` | Relative local path, MIME, size, checksum, duration, processing status. |
 | `animation_assets` | Metadata katalog aset lokal berlisensi. |
 | `points_accounts` | TikTok user ID, current balance, level, version, updated timestamp; tanpa riwayat event. |
@@ -592,7 +564,7 @@ Constraint minimum:
 
 - Unique `lower(name)` untuk Action dalam namespace user lokal.
 - Unique `screen_number` dan check screen 1–8.
-- Check queue length 0–1000, cooldown >= 0, duration > 0, interval > 0.
+- Check queue length 0–1000, cooldown >= 0, dan duration > 0.
 - `action_effects.config_json` selalu divalidasi kembali di Go berdasarkan effect type.
 - `points_accounts` unique berdasarkan numeric TikTok user ID.
 - Foreign key diaktifkan dan mutation konfigurasi memakai transaksi SQLite.
@@ -704,7 +676,6 @@ Config.Load / Export / Import
 Actions.List / Create / Update / Delete / Test
 EventRules.List / Create / Update / Delete
 OverlayScreens.List / UpdateQueueLimit / CopyURL / RotateToken
-Timers.List / Create / Update / Delete
 Simulator.Emit
 Live.Connect / Disconnect / Status / Capabilities
 Media.Upload / List / Delete / Preload
@@ -790,11 +761,6 @@ Gunakan OS single-instance mutex agar dua proses aplikasi pada mesin yang sama t
 - Event/domain runtime type tidak boleh diterima oleh repository SQLite API.
 - Supabase Database URL, database password, dan `service_role` key pada environment/binary desktop merupakan build failure karena tidak dibutuhkan.
 
-### Timer
-
-- Interval > 0 dan dibatasi agar tidak menjadi flood. Rekomendasi minimum produksi: 0,1 menit atau 6 detik.
-- Action wajib dan harus enabled.
-
 ## 11. Error Handling dan Recovery
 
 - Form menampilkan error inline dan tidak menutup editor saat Save gagal.
@@ -839,7 +805,6 @@ Gunakan OS single-instance mutex agar dua proses aplikasi pada mesin yang sama t
 - Konfigurasi persisten di SQLite; event queue tidak persisten.
 - Target crash-free live session minimal 99,5% pada versi production.
 - Heartbeat overlay 10 detik; status stale setelah 30 detik tanpa heartbeat.
-- Tidak ada burst timer setelah reconnect.
 - TikPirate menangani reconnect WSS internal sampai `MaxRetries`; supervisor aplikasi memakai exponential backoff + full jitter dan membuat `golive.Client` baru setelah channel ditutup.
 - Event history (`ConnectorEvent.IsHistory`) tidak pernah menjalankan Action.
 - Gangguan Supabase Auth tidak menghentikan Action yang sedang dieksekusi. Connect baru dan akses akun memerlukan session valid; refresh failure ditampilkan tanpa menyimpan event.
@@ -935,13 +900,6 @@ Metrik inti: events/minute, rule matches, executions, success rate, queue reject
 - Pending/failed events tidak dipulihkan setelah restart.
 - Memory profiling test memastikan event context tidak disimpan oleh subscriber/listener setelah job selesai.
 
-### Timer
-
-- Timer default baru aktif dengan interval 5 menit.
-- Timer mulai hanya ketika live dan berhenti ketika live selesai.
-- Reconnect tidak mengeksekusi interval yang terlewat sebagai burst.
-- Timer tidak dapat disimpan tanpa Action.
-
 ### Simulator
 
 - Follow, Share, Subscribe/Super Fan, 15 Likes, dan selected Gift dapat disimulasikan.
@@ -962,7 +920,6 @@ Metrik inti: events/minute, rule matches, executions, success rate, queue reject
 | Media | Gambar, GIF, audio, video, YouTube invalid/removed, autoplay restriction. |
 | Templates | Semua token, token hilang, Unicode/emoji, HTML injection, panjang maksimum. |
 | Integrations | Online/offline, timeout, revoked permission, duplicate retry, emergency stop. |
-| Timer | Start/stop live, reconnect, edit saat berjalan, delete, clock drift. |
 | Simulator | Side-effect guard, normal rule path, logs, cooldown behavior. |
 | Connector | History, provider MsgID duplicate, full channel, dropped counter, disconnect, reconnect exhausted, stream ended, device blocked, unknown protobuf. |
 | Supabase Auth | Login, refresh, expiry, logout, credential vault, dan verifikasi tidak ada pemanggilan produk Supabase lain. |
@@ -982,7 +939,7 @@ Metrik inti: events/minute, rule matches, executions, success rate, queue reject
 - Managed local media store, export/import konfigurasi, dan per-auth-user data isolation.
 - In-memory event pipeline, queue, dedupe, cooldown, role cache, serta Live Monitor tanpa event persistence.
 - Delapan overlay screens melalui localhost server, queue, session token, status realtime.
-- Timer dan Event Simulator.
+- Event Simulator.
 - In-memory Live Monitor dan emergency stop.
 
 ### Phase 2 — Integrations
@@ -990,7 +947,7 @@ Metrik inti: events/minute, rule matches, executions, success rate, queue reject
 - Chatbot, OBS scene/source, webhook.
 - Local companion pairing dan permission model.
 - Minecraft, keystrokes, Voicemod, Streamer.bot.
-- Third-party adapter framework, custom goals, dan timer control.
+- Third-party adapter framework dan custom goals.
 - Stabilkan Subscribe dan subscriber emote dengan replay fixtures; lanjutkan riset discriminator fan-club sticker dan bukti transaksi Shop purchase jika data WebCast dapat diperoleh secara stabil dan legal.
 
 ### Phase 3 — Hardening
@@ -1009,15 +966,14 @@ Observasi tanpa akun LIVE/integrasi aktif tidak dapat membuka pilihan dinamis te
 1. Provider dan daftar category pada Third-Party Action.
 2. Arti dua slider TTS dan nilai/rentang persisnya.
 3. Mode Activate OBS Source: show, hide, toggle, atau timed activation.
-4. Daftar operasi Control Timer dan semantik dua nilai durasinya.
-5. Durasi dan restore behavior Set Voicemod Voice.
-6. Definisi waktu Top Gifter.
-7. Semantik TikTok “First user activity”.
-8. Fixture dan discriminator yang stabil untuk membedakan subscriber emote dari fan-club sticker; TikPirate sudah memancarkan `EventEmoteChat`, tetapi semantik fan sticker belum tervalidasi.
-9. Batas file, codec, transcode, dan retensi media.
-10. Apakah satu Action perlu urutan Effect eksplisit atau semua Effect berjalan bersamaan.
-11. Apakah optional TikTok session cookie diperlukan untuk room terbatas/18+, serta UX penyimpanannya di OS credential vault tanpa pernah memasukkannya ke log.
-12. Retensi media lokal dan kebijakan backup konfigurasi.
+4. Durasi dan restore behavior Set Voicemod Voice.
+5. Definisi waktu Top Gifter.
+6. Semantik TikTok “First user activity”.
+7. Fixture dan discriminator yang stabil untuk membedakan subscriber emote dari fan-club sticker; TikPirate sudah memancarkan `EventEmoteChat`, tetapi semantik fan sticker belum tervalidasi.
+8. Batas file, codec, transcode, dan retensi media.
+9. Apakah satu Action perlu urutan Effect eksplisit atau semua Effect berjalan bersamaan.
+10. Apakah optional TikTok session cookie diperlukan untuk room terbatas/18+, serta UX penyimpanannya di OS credential vault tanpa pernah memasukkannya ke log.
+11. Retensi media lokal dan kebijakan backup konfigurasi.
 13. Kebijakan ketika akun yang sama menjalankan channel sama di dua perangkat, karena Supabase hanya Auth dan tidak dipakai untuk coordination.
 14. Bukti payload transaksi untuk trigger TikTok Shop purchase; `EventOecLiveShopping` saat ini hanya berisi metadata product/shopping dan tidak boleh dianggap sebagai purchase.
 

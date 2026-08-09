@@ -186,7 +186,7 @@
     {
       "category": "data",
       "question": "Can a configuration be imported into another account?",
-      "answer": "Yes. Import preserves the destination identity and remaps Action, Event, and Timer IDs with their references. It creates an automatic backup, disables global Actions, and leaves sensitive imported Actions disabled until reviewed."
+      "answer": "Yes. Import preserves the destination identity and remaps Action and Event IDs with their references. It creates an automatic backup, disables global Actions, and leaves sensitive imported Actions disabled until reviewed. Older Timer data is safely ignored."
     },
     {
       "category": "updates",

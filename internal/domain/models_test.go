@@ -10,7 +10,7 @@ func TestOverlayEffectsContainsOnlyWidgetMedia(t *testing.T) {
 	all := []EffectType{
 		EffectAnimation, EffectPicture, EffectAudio, EffectVideo, EffectYouTube, EffectAlert,
 		EffectTTS, EffectChatbot, EffectOBSScene, EffectOBSSource, EffectWebhook, EffectMinecraft,
-		EffectKeystroke, EffectThirdParty, EffectGoal, EffectVoicemod, EffectStreamerbot, EffectTimerControl,
+		EffectKeystroke, EffectThirdParty, EffectGoal, EffectVoicemod, EffectStreamerbot,
 	}
 	want := []EffectType{EffectAnimation, EffectPicture, EffectVideo, EffectYouTube, EffectAlert}
 	if got := OverlayEffects(all); !reflect.DeepEqual(got, want) {

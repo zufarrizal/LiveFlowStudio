@@ -34,7 +34,6 @@ export const productionUI = {
   setupStreamerbot: false,
   setupDebug: false,
   setupLocalization: false,
-  timerRules: false,
   actionFade: false,
   actionSkipOnNext: false,
   animationLibrary: false,

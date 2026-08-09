@@ -73,6 +73,10 @@ jobs:
       - name: Scan Go call graph for vulnerabilities
         run: go run golang.org/x/vuln/cmd/govulncheck@v1.6.0 ./...
 
+      - name: Check application dead code
+        shell: powershell
+        run: .\scripts\check-dead-code.ps1
+
       - name: Install NSIS
         shell: powershell
         run: choco install nsis --version=3.12.0 --yes --no-progress

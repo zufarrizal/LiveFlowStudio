@@ -54,6 +54,10 @@ jobs:
         working-directory: frontend
         run: npm run build
 
+      - name: Check frontend unused code
+        working-directory: frontend
+        run: npm run check:unused
+
       - name: Install Admin frontend dependencies
         working-directory: admin-app/frontend
         run: npm ci
@@ -99,6 +103,10 @@ jobs:
 
       - name: Vet application
         run: go vet ./...
+
+      - name: Check application dead code
+        shell: powershell
+        run: .\scripts\check-dead-code.ps1
 
       - name: Scan Go call graph for vulnerabilities
         run: go run golang.org/x/vuln/cmd/govulncheck@v1.6.0 ./...

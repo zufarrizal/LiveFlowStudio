@@ -259,7 +259,7 @@ export function SetupPage({accountEmail, assignedUsername, live, connecting, liv
       const extras = result.formatVersion >= 2
         ? `, ${result.goals} goals, and ${result.overlayWidgets} overlay widgets`
         : '';
-      const summary = `${result.actions} actions, ${result.eventRules} events, ${result.timers} timers${extras} loaded${source}. Actions remain disabled.${setupWarning}`;
+      const summary = `${result.actions} actions and ${result.eventRules} events${extras} loaded${source}. Actions remain disabled.${setupWarning}`;
       const warning = !result.runtimeReady || Boolean(setupWarning);
       setImportDialog({status: warning ? 'warning' : 'success', stage: warning ? 'warning' : 'complete', detail: warning ? `${summary} ${result.runtimeWarning || ''}`.trim() : summary, current: result.audioDownloaded, total: result.audioDownloaded, result});
       notify(warning ? 'Settings imported with a warning' : 'Settings imported', summary);
@@ -341,7 +341,7 @@ function ImportConfigurationModal({state, onCancel, onConfirm, onClose}: {state:
   return <Modal className={`config-import-modal ${state.status}`} closeDisabled={running || selecting} footer={footer} onClose={preflight ? onCancel : onClose} title={title}>
     {preflight && state.preview ? <>
       <div className="config-import-status preflight"><span className="config-import-icon"><ShieldCheck size={25}/></span><div><strong>{state.preview.fileName}</strong><p>Format {state.preview.formatVersion}{state.preview.appVersion ? ` · LiveFlow Studio ${state.preview.appVersion}` : ''}</p></div></div>
-      <div className="config-import-preview-grid"><span><small>ACTIONS</small><strong>{state.preview.actions}</strong></span><span><small>EVENTS</small><strong>{state.preview.eventRules}</strong></span><span><small>TIMERS</small><strong>{state.preview.timers}</strong></span><span><small>AUDIO DOWNLOADS</small><strong>{state.preview.audioToDownload}</strong></span></div>
+      <div className="config-import-preview-grid"><span><small>ACTIONS</small><strong>{state.preview.actions}</strong></span><span><small>EVENTS</small><strong>{state.preview.eventRules}</strong></span><span><small>AUDIO DOWNLOADS</small><strong>{state.preview.audioToDownload}</strong></span></div>
       <div className="config-import-notes"><p><Check size={15}/>An automatic JSON backup will be created before existing data is replaced.</p><p><ShieldCheck size={15}/>Global Actions will be disabled and running or queued Action jobs will be cancelled.</p><p><Download size={15}/>{state.preview.audioToDownload} missing MyInstants audio file{state.preview.audioToDownload === 1 ? '' : 's'} will be downloaded; {state.preview.audioReused} local file{state.preview.audioReused === 1 ? '' : 's'} can be reused.</p></div>
       {state.preview.mediaActionsDisabled > 0 && <div className="config-import-missing"><strong><AlertTriangle size={15}/>{state.preview.mediaActionsDisabled} Action{state.preview.mediaActionsDisabled === 1 ? '' : 's'} will be disabled because local media is missing</strong><ul>{(state.preview.missingMedia || []).map((item) => <li key={item}>{item}</li>)}</ul></div>}
       <small className="config-import-safety">Only the active preset is replaced. Account identity, credentials, and LIVE activity are not imported.</small>

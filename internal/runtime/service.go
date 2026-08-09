@@ -30,7 +30,6 @@ import (
 	"LiveFlowStudio/internal/soundlibrary"
 	"LiveFlowStudio/internal/store"
 	"LiveFlowStudio/internal/tiktok"
-	"LiveFlowStudio/internal/timers"
 	"github.com/google/uuid"
 )
 
@@ -79,7 +78,6 @@ type Service struct {
 	actionDispatcher   *actionDispatcher
 	tiktok             *tiktok.Adapter
 	saweria            *saweria.Client
-	timers             *timers.Manager
 	ingest             chan domain.NormalizedEvent
 	emit               EmitFunc
 	mu                 sync.RWMutex
@@ -312,11 +310,6 @@ func NewWithOptions(parent context.Context, emit EmitFunc, options Options) (*Se
 	// authenticated Supabase assignment has been verified.
 	s.engine.SetEnabled(false)
 	s.tiktok = tiktok.New(s.handleLifecycle)
-	s.timers = timers.New(repo, s.engine, s.monitor)
-	if err := s.timers.Reload(ctx); err != nil {
-		s.Close()
-		return nil, err
-	}
 	s.runBackground(s.ingestLoop)
 	s.runBackground(s.goalBroadcastLoop)
 	startupUsername := strings.TrimSpace(strings.TrimPrefix(strings.TrimSpace(setup.TikTokUsername), "@"))
@@ -524,9 +517,6 @@ func (s *Service) Close() error {
 	s.stopSaweria()
 	s.cancel()
 	s.DisconnectLive()
-	if s.timers != nil {
-		s.timers.Close()
-	}
 	ctx, cancel := context.WithTimeout(context.Background(), 3*time.Second)
 	defer cancel()
 	var errs []error
@@ -567,7 +557,6 @@ func (s *Service) handleLifecycle(lifecycle tiktok.Lifecycle) {
 			s.sessionID = ""
 		}
 	}
-	live := s.live
 	s.mu.Unlock()
 	if lifecycle.State == "connected" {
 		storedSession, sessionErr := s.store.LiveSessionID(s.ctx)
@@ -638,7 +627,6 @@ func (s *Service) handleLifecycle(lifecycle tiktok.Lifecycle) {
 	} else if lifecycle.State == "disconnected" || lifecycle.State == "error" {
 		s.requestGoalBroadcast()
 	}
-	s.timers.SetLive(live)
 	status := "neutral"
 	if lifecycle.State == "connected" {
 		status = "success"
@@ -1235,26 +1223,6 @@ func (s *Service) DeleteEventRule(ctx context.Context, id string) error {
 		return err
 	}
 	return s.refreshEngine(ctx)
-}
-
-func (s *Service) ListTimers(ctx context.Context) ([]domain.TimerRule, error) {
-	return s.store.ListTimers(ctx)
-}
-func (s *Service) SaveTimer(ctx context.Context, timer domain.TimerRule) (domain.TimerRule, error) {
-	if timer.ID == "" {
-		timer.ID = uuid.NewString()
-	}
-	saved, err := s.store.SaveTimer(ctx, timer)
-	if err == nil {
-		err = s.timers.Reload(ctx)
-	}
-	return saved, err
-}
-func (s *Service) DeleteTimer(ctx context.Context, id string) error {
-	if err := s.store.DeleteTimer(ctx, id); err != nil {
-		return err
-	}
-	return s.timers.Reload(ctx)
 }
 
 func (s *Service) Enqueue(job domain.ExecutionJob) error {
@@ -2276,7 +2244,6 @@ func (s *Service) SetOverlayQueueLimit(ctx context.Context, id, limit int) error
 }
 
 func (s *Service) MonitorItems() []domain.MonitorItem { return s.monitor.List() }
-func (s *Service) ClearMonitor()                      { s.monitor.Clear() }
 
 const maxKeystrokePressesPerMinute = 120
 
@@ -2397,22 +2364,6 @@ func remapImportedArchiveIDs(archive *domain.ConfigArchive) error {
 		}
 	}
 
-	timerIDs := make(map[string]struct{}, len(archive.Timers))
-	for index := range archive.Timers {
-		timer := &archive.Timers[index]
-		oldID := timer.ID
-		if strings.TrimSpace(oldID) == "" {
-			return fmt.Errorf("timer %d: timer id is required", index+1)
-		}
-		if _, exists := timerIDs[oldID]; exists {
-			return fmt.Errorf("duplicate timer id %q", oldID)
-		}
-		timerIDs[oldID] = struct{}{}
-		if _, exists := actionIDs[timer.ActionID]; !exists {
-			return fmt.Errorf("timer %q references missing action %q", oldID, timer.ActionID)
-		}
-	}
-
 	for index := range archive.Actions {
 		archive.Actions[index].ID = actionIDs[archive.Actions[index].ID]
 	}
@@ -2425,10 +2376,6 @@ func remapImportedArchiveIDs(archive *domain.ConfigArchive) error {
 		for actionIndex, actionID := range rule.RandomActionIDs {
 			rule.RandomActionIDs[actionIndex] = actionIDs[actionID]
 		}
-	}
-	for index := range archive.Timers {
-		archive.Timers[index].ID = uuid.NewString()
-		archive.Timers[index].ActionID = actionIDs[archive.Timers[index].ActionID]
 	}
 	if archive.FormatVersion >= domain.CurrentConfigArchiveFormatVersion {
 		for index := range archive.Goals {
@@ -2592,11 +2539,6 @@ func (s *Service) switchIntegrationCredentialOwner(ownerID string, adoptLocal bo
 func (s *Service) reloadAccountScopedRuntime(ctx context.Context) error {
 	if err := s.refreshEngine(ctx); err != nil {
 		return err
-	}
-	if s.timers != nil {
-		if err := s.timers.Reload(ctx); err != nil {
-			return err
-		}
 	}
 	screens, err := s.store.ListOverlayScreens(ctx)
 	if err != nil {

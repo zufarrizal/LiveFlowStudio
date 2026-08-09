@@ -11,7 +11,7 @@ Dokumen ini hanya menyimpan pekerjaan yang belum selesai. Temuan yang sudah dite
 | Sedang | Pindahkan adapter model Wails dari `App.tsx` | Frontend utama |
 | Sedang | Satukan default konfigurasi frontend | Setup, Goals, Overlay Gallery |
 | Sedang | Perluas pemakaian `useAsyncAction` | `App.tsx`, Setup, dan modal sederhana |
-| Rendah | Selesaikan helper scanner SQLite | Events, Timers, dan Presets |
+| Rendah | Selesaikan helper scanner SQLite | Events dan Presets |
 | Rendah | Evaluasi helper mutasi + refresh engine | Runtime service |
 
 ## 1. Adapter model Wails masih berada di App.tsx
@@ -44,12 +44,11 @@ Jangan memaksa operasi auth, koneksi LIVE, atau media upload ke helper jika life
 
 ## 4. Helper scanner SQLite baru diterapkan sebagian
 
-Scanner bersama sudah tersedia untuk Actions, Goals, dan Overlay Widgets. Pembacaan Events, Timers, dan Action Presets masih melakukan `Scan`, konversi boolean, dan parsing waktu langsung di loop.
+Scanner bersama sudah tersedia untuk Actions, Goals, dan Overlay Widgets. Pembacaan Events dan Action Presets masih melakukan `Scan`, konversi boolean, dan parsing waktu langsung di loop.
 
 Tambahkan helper sempit:
 
 - `scanEventRule`
-- `scanTimer`
 - `scanActionPreset`
 
 Hindari generic repository berbasis reflection. Struktur query dan pesan error SQL harus tetap mudah dibaca.

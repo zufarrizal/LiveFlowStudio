@@ -15,10 +15,9 @@ export type EffectType =
   | 'third-party'
   | 'goal'
   | 'voicemod'
-  | 'streamerbot'
-  | 'timer-control';
+  | 'streamerbot';
 
-export const overlayEffectTypes = new Set<EffectType>([
+const overlayEffectTypes = new Set<EffectType>([
   'animation', 'picture', 'video', 'youtube', 'alert',
 ]);
 
@@ -214,8 +213,8 @@ export type OverlayScreen = {
   url: string;
 };
 
-export type GoalMetric = 'likes' | 'shares' | 'follows' | 'viewers' | 'coins' | 'subscribers' | 'custom1' | 'custom2' | 'custom3';
-export type GoalCompletion = 'keep' | 'increase' | 'double' | 'hide';
+type GoalMetric = 'likes' | 'shares' | 'follows' | 'viewers' | 'coins' | 'subscribers' | 'custom1' | 'custom2' | 'custom3';
+type GoalCompletion = 'keep' | 'increase' | 'double' | 'hide';
 
 export type GoalAppearance = {
   font: string;
@@ -290,22 +289,6 @@ export type OverlayWidgetState = {
   kind: OverlayWidgetKind;
   active: boolean;
   entries: OverlayWidgetEntry[];
-};
-
-export type TimerRule = {
-  id: string;
-  active: boolean;
-  interval: number;
-  actionId: string;
-};
-
-export type ActivityItem = {
-  id: string;
-  kind: 'event' | 'action' | 'system';
-  title: string;
-  detail: string;
-  status: 'success' | 'neutral' | 'warning';
-  time: string;
 };
 
 export type ToastItem = {

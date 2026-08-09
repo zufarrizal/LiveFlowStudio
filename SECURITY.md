@@ -23,7 +23,7 @@ The following controls are implemented for the desktop production boundary:
 - TikTok connection, event simulation, Actions execution, overlay publishing, and Goal mutation fail closed until an authenticated assignment is configured.
 - `get_my_tiktok_username()` requires an active `liveflow_accounts` record with a non-expired `expires_at` value.
 - `anon` has no access to `liveflow_accounts`; authenticated users have read-only access to their own non-secret assignment columns through an owner-scoped RLS policy, while all client writes remain denied. The application RPCs run as `SECURITY INVOKER` under those same restrictions.
-- Local Setup, Goals, Screens, Timers, Action presets, Events, and integration credentials are isolated by immutable Supabase `user_id`; changing a TikTok username does not change ownership.
+- Local Setup, Goals, Screens, Action presets, Events, and integration credentials are isolated by immutable Supabase `user_id`; changing a TikTok username does not change ownership.
 - Every update release requires an Ed25519 signature over the exact UTF-8 release manifest. The signed contract binds the installer and portable ZIP names, sizes, and SHA-256 digests. The updater and publisher trust only the embedded production keyring and fail closed on a missing, unknown, malformed, or invalid signature.
 - Release builds separately support optional Authenticode signing through a certificate in the Windows certificate store. The manifest records `authenticodeSigned`, while Ed25519 manifest signing remains mandatory even for an installer that Windows reports as Unknown Publisher.
 
@@ -35,7 +35,7 @@ The following controls are implemented for the desktop production boundary:
 - Keep an encrypted owner-controlled backup created during the key ceremony. The command intentionally has no private-key export operation; a locally generated credential relies on encrypted Windows/DPAPI system backup.
 - Rotate with an overlap window: ship the new public key alongside the old key first, create a dual-signature transition envelope with `sign --append`, move the signer only after that version is available, and retire the old key only after unsupported older clients are outside the update path.
 - Version 1.2.1 predates manifest signatures. Its first hardened successor must be Authenticode-signed or delivered as a manual reinstall over an authenticated owner channel with an independently verified checksum; only later updates can rely on Ed25519 end to end.
-- When Authenticode is unavailable, the manual bootstrap must be published as a GitHub prerelease rather than `latest`, so version 1.2.1 cannot discover and execute the unsigned package through its legacy updater.
+- When Authenticode is unavailable, the default policy publishes the manual bootstrap as a GitHub prerelease so version 1.2.1 cannot discover it through the legacy updater. Version 1.3.0 has a one-time, owner-approved `AllowUnsignedBootstrapLatest` exception because the installation base is still controlled and small; users upgrading from 1.2.1 must still prefer a manual authenticated download with independently verified checksum. The exception is hard-coded to 1.3.0 and must not apply to later versions.
 - Signing-key bootstrap, backup, loss, or rotation does not change customer login passwords, Admin passwords, Supabase sessions, or saved integration credentials.
 
 ### 1. Protect local integration credentials and configuration exports
@@ -45,7 +45,7 @@ The following controls are implemented for the desktop production boundary:
 - Existing installations must migrate saved credentials without silently losing them.
 - Saved integration credentials are write-only at the desktop boundary: the WebView receives configured flags, never decrypted values. Empty fields preserve existing values and clearing requires an explicit action.
 - Configuration exports must never contain passwords, API keys, Supabase sessions, or other credentials.
-- Portable exports must omit the source TikTok username and public overlay URL. Import must preserve the destination account identity and remap Action, Event, and Timer IDs so one archive can be used by different accounts without cross-owner collisions.
+- Portable exports must omit the source TikTok username and public overlay URL. Import must preserve the destination account identity and remap Action and Event IDs so one archive can be used by different accounts without cross-owner collisions. Retired Timer data from older archives is ignored and sanitized.
 - Configuration exports must not embed audio files. MyInstants recovery URLs must use HTTPS and the approved MyInstants host/path before an import may access the network.
 - Validate the complete archive before downloading media or mutating SQLite. Enforce per-file, file-count, and aggregate download limits, and verify recorded SHA-256 values when available.
 - Stage downloaded audio and roll it back if validation, download, cancellation, or database replacement fails. Create an automatic local JSON backup before replacing the active preset configuration.

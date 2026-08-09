@@ -460,7 +460,6 @@ func validImportArchive(t *testing.T, service *Service) domain.ConfigArchive {
 	archive.AppVersion = "1.2.0-test"
 	archive.Actions = nil
 	archive.EventRules = nil
-	archive.Timers = nil
 	return archive
 }
 
