@@ -12,6 +12,8 @@ The following work is required before the first commercial production release. I
 
 Implementation status: completed and verified in the local source on 2026-08-09. Cloudflare production receives the publisher-lifetime enforcement only after the updated Worker is explicitly deployed.
 
+Build and CI require Go `1.25.12` or newer so shipped binaries do not use the vulnerable standard-library revisions rejected by `govulncheck`.
+
 ## Commercial authorization boundary
 
 The following controls are implemented for the desktop production boundary:

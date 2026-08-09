@@ -19,6 +19,7 @@ Perubahan penting LiveFlow Studio dicatat di file ini. Repository bersifat priva
 
 ### Security
 
+- Minimum Go toolchain dinaikkan ke `1.25.12` agar build dan CI memakai standard library yang telah menutup kerentanan yang terdeteksi `govulncheck`.
 - Otorisasi desktop kini fail-closed tanpa toleransi offline; logout tetap membersihkan runtime walaupun penghapusan Credential Manager gagal.
 - Publisher Cloud Overlay kedaluwarsa server-side setelah lima menit dan wajib melewati verifikasi Supabase lagi.
 - URL, authorization header, cookie, bearer/JWT, Supabase key, assignment credential, dan path diagnostik disanitasi sebelum masuk ke UI, status realtime, Live Execution Log, atau monitor in-memory.
