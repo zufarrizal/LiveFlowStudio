@@ -9,6 +9,7 @@ import (
 	"time"
 
 	"LiveFlowStudio/internal/domain"
+	"LiveFlowStudio/internal/redact"
 	golive "github.com/PirateTok/live-go"
 	"github.com/PirateTok/live-go/events"
 	"github.com/PirateTok/live-go/helpers"
@@ -384,7 +385,7 @@ func safeError(err error) string {
 	if err == nil {
 		return ""
 	}
-	text := err.Error()
+	text := redact.Diagnostic(err.Error())
 	if len(text) > 180 {
 		text = text[:180]
 	}

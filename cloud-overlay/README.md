@@ -49,7 +49,7 @@ GET /<username>/media/video/<asset-id>
 GET /<username>/media/picture/<asset-id>
 ```
 
-The publisher route requires `Authorization: Bearer <Supabase access token>`. The desktop app supplies it automatically after login. Supabase JWT verification and the authenticated username-mapping RPC are the only publisher authorization path. Subscriber routes do not expose publisher credentials, and a newly connected publisher replaces the previous publisher for that username.
+The publisher route requires `Authorization: Bearer <Supabase access token>`. The desktop app supplies it automatically after login. Supabase JWT verification and the authenticated username-mapping RPC are the only publisher authorization path. Subscriber routes do not expose publisher credentials, and a newly connected publisher replaces the previous publisher for that username. Each accepted publisher connection has a Worker-controlled five-minute deadline; the desktop reconnects before that deadline to reauthorize, while public subscriber connections remain unaffected.
 
 Publisher messages currently supported by the Durable Object are:
 

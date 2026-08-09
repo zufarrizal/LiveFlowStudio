@@ -5,14 +5,14 @@ import {GetShopCatalog} from '../../wailsjs/go/main/App';
 import {domain} from '../../wailsjs/go/models';
 import {Modal} from '../components/Modal';
 import {openExternal} from '../lib/externalLinks';
+import {publicErrorMessage} from '../lib/publicErrors';
 import {telegramBotURL, telegramProductURL} from '../lib/telegramLinks';
 import './ShopPage.css';
 
 const rupiah = new Intl.NumberFormat('id-ID', {style: 'currency', currency: 'IDR', maximumFractionDigits: 0});
 
 const cleanError = (error: unknown): string => {
-  const message = error instanceof Error ? error.message : String(error || '');
-  return message.replace(/^Error:\s*/i, '').trim() || 'The Zal Digital catalog could not be loaded.';
+	return publicErrorMessage(error, 'The Zal Digital catalog could not be loaded.');
 };
 
 function purchaseLabel(product: domain.ShopProduct, ready: boolean, botUsername: string): string {

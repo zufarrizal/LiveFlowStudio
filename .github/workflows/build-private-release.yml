@@ -18,34 +18,73 @@ jobs:
 
     steps:
       - name: Checkout
-        uses: actions/checkout@v7
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7
 
       - name: Set up Go
-        uses: actions/setup-go@v7
+        uses: actions/setup-go@b7ad1dad31e06c5925ef5d2fc7ad053ef454303e # v7
         with:
           go-version-file: go.mod
           cache: true
 
       - name: Set up Node.js
-        uses: actions/setup-node@v7
+        uses: actions/setup-node@820762786026740c76f36085b0efc47a31fe5020 # v7
         with:
           node-version: 24
           cache: npm
           cache-dependency-path: frontend/package-lock.json
 
+      - name: Audit locked JavaScript dependencies
+        shell: powershell
+        run: |
+          foreach ($workspace in @("frontend", "admin-app/frontend", "cloud-overlay")) {
+            Push-Location $workspace
+            try {
+              npm audit --audit-level=moderate
+              if ($LASTEXITCODE -ne 0) {
+                throw "Dependency audit failed in $workspace."
+              }
+            } finally {
+              Pop-Location
+            }
+          }
+          Push-Location "examples/saweria-event-demo"
+          try {
+            corepack pnpm@11.20.0 audit --audit-level=moderate
+            if ($LASTEXITCODE -ne 0) {
+              throw "Dependency audit failed in examples/saweria-event-demo."
+            }
+          } finally {
+            Pop-Location
+          }
+
+      - name: Vet Go modules
+        shell: powershell
+        run: |
+          go vet ./...
+          if ($LASTEXITCODE -ne 0) { throw "Application vet failed." }
+          Push-Location "third_party/live-go"
+          try {
+            go vet ./...
+            if ($LASTEXITCODE -ne 0) { throw "Vendored TikTok connector vet failed." }
+          } finally {
+            Pop-Location
+          }
+
+      - name: Scan Go call graph for vulnerabilities
+        run: go run golang.org/x/vuln/cmd/govulncheck@v1.6.0 ./...
+
       - name: Install NSIS
         shell: powershell
-        run: choco install nsis --yes --no-progress
+        run: choco install nsis --version=3.12.0 --yes --no-progress
 
       - name: Build release package
         shell: powershell
         run: .\scripts\build-release.ps1 -Version "${{ inputs.version }}"
 
       - name: Upload private release artifact
-        uses: actions/upload-artifact@v7
+        uses: actions/upload-artifact@043fb46d1a93c77aae656e7c1c64a875d1fc6a0a # v7
         with:
           name: LiveFlowStudio-${{ inputs.version }}-windows-x64
           path: release/LiveFlowStudio-${{ inputs.version }}-windows-x64.zip
           if-no-files-found: error
           retention-days: 30
-

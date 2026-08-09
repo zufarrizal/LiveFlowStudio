@@ -8,6 +8,7 @@ import {GetBackendStatus, ListActionPresets, ListActions, ListEventRules, ListOv
 import {EventsOn} from '../../wailsjs/runtime/runtime';
 import type {ActionExecutionItem, TikTokAuditEvent} from '../types';
 import {hasWailsRuntime} from '../lib/wailsRuntime';
+import {redactSensitiveText} from '../lib/publicErrors';
 
 type StartSnapshot = {
   ready: boolean;
@@ -154,14 +155,14 @@ export function StartPage({live, connecting, username, nickname, avatarUrl, auth
           <span><FontAwesomeIcon icon={faSatelliteDish}/></span>
           <div><h3>{live ? 'LiveFlow is linked to the room' : 'Watching for the next room'}</h3><p>{live ? 'Incoming activity now flows through the selected preset and its active rules.' : 'The watcher starts after login and attaches automatically as soon as the assigned account goes LIVE.'}</p></div>
         </div>
-        <button className={`start-connect-button${live ? ' connected' : ''}`} disabled={connecting || !username} onClick={onLiveReconnect} title={liveSupervisor.detail} type="button"><FontAwesomeIcon icon={faRotate}/>{connecting ? 'Restarting...' : live ? 'Reconnect LIVE listener' : 'Check LIVE now'}</button>
+        <button className={`start-connect-button${live ? ' connected' : ''}`} disabled={connecting || !username} onClick={onLiveReconnect} title={redactSensitiveText(liveSupervisor.detail)} type="button"><FontAwesomeIcon icon={faRotate}/>{connecting ? 'Restarting...' : live ? 'Reconnect LIVE listener' : 'Check LIVE now'}</button>
       </section>
 
       <section className="start-status-grid modern-reveal delay-one">
         <article><span className="start-status-icon good"><FontAwesomeIcon icon={faDatabase}/></span><div><small>LOCAL DATABASE</small><strong>{loading ? 'Checking...' : snapshot.ready ? 'Ready' : 'Unavailable'}</strong><p>{snapshot.ready ? 'Workspace data is available' : 'Local service did not respond'}</p></div></article>
         <article><span className={`start-status-icon${snapshot.actionsEnabled ? ' good' : ''}`}><FontAwesomeIcon icon={faBolt}/></span><div><small>ACTION ENGINE</small><strong>{snapshot.actionCount} active</strong><p>{snapshot.presetName}</p></div></article>
         <article><span className="start-status-icon overlay"><FontAwesomeIcon icon={faLayerGroup}/></span><div><small>OVERLAY SCREENS</small><strong>{snapshot.overlayReady} ready</strong><p>{snapshot.overlayTotal} visual lanes available</p></div></article>
-        <article><span className={`start-status-icon${live ? ' good' : ''}`}><FontAwesomeIcon icon={faSatelliteDish}/></span><div><small>LIVE SESSION</small><strong>{watcherStatus}</strong><p>{username ? liveSupervisor.detail || `Watching @${username}` : 'TikTok username not set'}</p></div></article>
+        <article><span className={`start-status-icon${live ? ' good' : ''}`}><FontAwesomeIcon icon={faSatelliteDish}/></span><div><small>LIVE SESSION</small><strong>{watcherStatus}</strong><p>{username ? redactSensitiveText(liveSupervisor.detail) || `Watching @${username}` : 'TikTok username not set'}</p></div></article>
       </section>
 
       <section className="start-columns modern-reveal delay-two">

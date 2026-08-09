@@ -13,6 +13,7 @@ import (
 	"time"
 
 	"LiveFlowStudio/internal/domain"
+	"LiveFlowStudio/internal/redact"
 	"github.com/google/uuid"
 	"github.com/gorilla/websocket"
 )
@@ -564,6 +565,7 @@ func (p *RealtimePublisher) publisherURL(username string) string {
 }
 
 func (p *RealtimePublisher) setConnectionStatus(connected bool, username, detail string) {
+	detail = redact.Diagnostic(detail)
 	p.mu.Lock()
 	changed := !p.statusReported || p.connected != connected
 	p.connected = connected

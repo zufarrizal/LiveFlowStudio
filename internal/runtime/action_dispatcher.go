@@ -12,6 +12,7 @@ import (
 
 	"LiveFlowStudio/internal/apperrors"
 	"LiveFlowStudio/internal/domain"
+	"LiveFlowStudio/internal/redact"
 )
 
 const (
@@ -253,7 +254,7 @@ func (d *actionDispatcher) report(job domain.ExecutionJob, status domain.ActionE
 		ActionName:  job.Name,
 		Status:      status,
 		Target:      actionExecutionTargetLabel(job),
-		Detail:      detail,
+		Detail:      redact.Diagnostic(detail),
 		EffectTypes: append([]domain.EffectType(nil), job.Effects...),
 		CreatedAt:   createdAt,
 		UpdatedAt:   time.Now().UTC(),

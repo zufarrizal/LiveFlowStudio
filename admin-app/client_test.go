@@ -30,7 +30,7 @@ func TestListUsersCombinesAuthAndAccountMappings(t *testing.T) {
 	}))
 	defer server.Close()
 
-	client := &adminClient{projectURL: server.URL, secretKey: "sb_secret_test", httpClient: server.Client()}
+	client := &adminClient{projectURL: server.URL, secretKey: "sb_secret_test", httpClient: server.Client()} // secret-scan: allow-test-fixture
 	users, err := client.listUsers(context.Background())
 	if err != nil {
 		t.Fatal(err)
@@ -54,7 +54,7 @@ func TestListUsersMarksExpiredAccount(t *testing.T) {
 	}))
 	defer server.Close()
 
-	client := &adminClient{projectURL: server.URL, secretKey: "sb_secret_test", httpClient: server.Client()}
+	client := &adminClient{projectURL: server.URL, secretKey: "sb_secret_test", httpClient: server.Client()} // secret-scan: allow-test-fixture
 	users, err := client.listUsers(context.Background())
 	if err != nil {
 		t.Fatal(err)
@@ -81,8 +81,8 @@ func TestCreateUserRollsBackAuthUserWhenMappingFails(t *testing.T) {
 	}))
 	defer server.Close()
 
-	client := &adminClient{projectURL: server.URL, secretKey: "sb_secret_test", httpClient: server.Client()}
-	_, err := client.createUser(context.Background(), CreateAdminUserInput{Email: "new@example.com", Password: "password123", TikTokUsername: "waletagensi"})
+	client := &adminClient{projectURL: server.URL, secretKey: "sb_secret_test", httpClient: server.Client()}                                                  // secret-scan: allow-test-fixture
+	_, err := client.createUser(context.Background(), CreateAdminUserInput{Email: "new@example.com", Password: "password123", TikTokUsername: "waletagensi"}) // secret-scan: allow-test-fixture
 	if err == nil || !authDeleted {
 		t.Fatalf("expected mapping error and Auth rollback, got err=%v authDeleted=%v", err, authDeleted)
 	}
@@ -115,8 +115,8 @@ func TestCreateUserWritesAuthAndAccountMapping(t *testing.T) {
 	}))
 	defer server.Close()
 
-	client := &adminClient{projectURL: server.URL, secretKey: "sb_secret_test", httpClient: server.Client()}
-	created, err := client.createUser(context.Background(), CreateAdminUserInput{Email: "buyer@example.com", Password: "Live@3Flow", TikTokUsername: "@WaletAgensi", TrialDays: 7})
+	client := &adminClient{projectURL: server.URL, secretKey: "sb_secret_test", httpClient: server.Client()}                                                                                  // secret-scan: allow-test-fixture
+	created, err := client.createUser(context.Background(), CreateAdminUserInput{Email: "buyer@example.com", Password: "unique-test-password", TikTokUsername: "@WaletAgensi", TrialDays: 7}) // secret-scan: allow-test-fixture
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -131,7 +131,7 @@ func TestUpdateUserUpdatesAuthAndAccountMapping(t *testing.T) {
 		password     string
 		wantPassword bool
 	}{
-		{name: "custom password", password: "Changed@123", wantPassword: true},
+		{name: "custom password", password: "Changed@123", wantPassword: true}, // secret-scan: allow-test-fixture
 		{name: "keep password", password: "", wantPassword: false},
 	} {
 		t.Run(test.name, func(t *testing.T) {
@@ -155,7 +155,7 @@ func TestUpdateUserUpdatesAuthAndAccountMapping(t *testing.T) {
 			}))
 			defer server.Close()
 
-			client := &adminClient{projectURL: server.URL, secretKey: "sb_secret_test", httpClient: server.Client()}
+			client := &adminClient{projectURL: server.URL, secretKey: "sb_secret_test", httpClient: server.Client()} // secret-scan: allow-test-fixture
 			err := client.updateUser(context.Background(), UpdateAdminUserInput{
 				ID: "user-1", Email: " Buyer@Example.com ", Password: test.password,
 				TikTokUsername: "@WaletAgensi", Active: true,
@@ -186,7 +186,7 @@ func TestDeleteUserReliesOnAccountCascade(t *testing.T) {
 	}))
 	defer server.Close()
 
-	client := &adminClient{projectURL: server.URL, secretKey: "sb_secret_test", httpClient: server.Client()}
+	client := &adminClient{projectURL: server.URL, secretKey: "sb_secret_test", httpClient: server.Client()} // secret-scan: allow-test-fixture
 	if err := client.deleteUser(context.Background(), "user-1"); err != nil {
 		t.Fatal(err)
 	}

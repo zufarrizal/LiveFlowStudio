@@ -3,6 +3,7 @@ import {readFileSync} from 'node:fs';
 import {searchCatalogItems} from '../src/lib/catalogSearch.ts';
 import {matchesSaweriaEventRule, suggestedSaweriaTestAmount} from '../src/domain/saweriaRule.ts';
 import {telegramBotURL, telegramProductURL} from '../src/lib/telegramLinks.ts';
+import {publicErrorMessage, redactDiagnosticText, redactSensitiveText} from '../src/lib/publicErrors.ts';
 import {activeActionEffects} from '../src/types.ts';
 
 const items = [
@@ -40,12 +41,24 @@ assert.equal(telegramProductURL('@ZalDigitalBot', 12), 'https://t.me/ZalDigitalB
 assert.equal(telegramProductURL('https://example.com', 12), '');
 assert.equal(telegramProductURL('ZalDigitalBot', 0), '');
 
+const leakedTransportError = 'Post "https://private-project.example/auth?access_token=top-secret": dial tcp: no such host';
+const publicTransportError = publicErrorMessage(leakedTransportError);
+assert.equal(publicTransportError, 'The service could not be reached. Check your internet connection and try again.');
+assert.doesNotMatch(publicTransportError, /private-project|top-secret|https:\/\//);
+const redactedCredentialError = redactSensitiveText('Bearer eyJabc.def.ghi api_key=sb_secret_example');
+assert.doesNotMatch(redactedCredentialError, /eyJabc|sb_secret_example/);
+const redactedHeaders = redactSensitiveText("Authorization: Basic dXNlcjpwYXNz\nCookie: session=customer-cookie\nsession_token='token with spaces'");
+assert.doesNotMatch(redactedHeaders, /dXNlcjpwYXNz|customer-cookie|token with spaces/);
+assert.match(redactSensitiveText(String.raw`Export saved to C:\Users\Customer\Documents\LiveFlow.json`), /C:\\Users\\Customer/);
+assert.doesNotMatch(redactDiagnosticText(String.raw`open C:\Users\Customer\AppData\Local\LiveFlowStudio\app.db: denied`), /Customer|AppData/);
+
 assert.deepEqual(activeActionEffects({effects: ['picture', 'audio', 'video'], disabledEffects: ['picture', 'video']}), ['audio']);
 assert.deepEqual(activeActionEffects({effects: ['audio'], disabledEffects: []}), ['audio']);
 
 const appShellSource = readFileSync(new URL('../src/components/AppShell.tsx', import.meta.url), 'utf8');
 const appSource = readFileSync(new URL('../src/App.tsx', import.meta.url), 'utf8');
 const setupSource = readFileSync(new URL('../src/pages/SetupPage.tsx', import.meta.url), 'utf8');
+const adminAppSource = readFileSync(new URL('../../admin-app/frontend/src/App.tsx', import.meta.url), 'utf8');
 const shopSource = readFileSync(new URL('../src/pages/ShopPage.tsx', import.meta.url), 'utf8');
 const keystrokeSource = readFileSync(new URL('../src/components/action-effects/KeystrokeEffectConfig.tsx', import.meta.url), 'utf8');
 assert.match(appShellSource, /Refresh gifts/);
@@ -54,6 +67,10 @@ assert.match(appSource, /MANUAL_TEST_DELAY_SECONDS = 5/);
 assert.match(appSource, /trigger === 'gift-specific'/);
 assert.match(appSource, /simulationCountdown\.seconds/);
 assert.match(setupSource, /onConfigurationImported\(\)/);
+assert.match(setupSource, /Remove saved key/);
+assert.match(setupSource, /Saved securely/);
+assert.doesNotMatch(adminAppSource, /Live@3Flow|defaultUserPassword/);
+assert.match(adminAppSource, /Set a unique replacement password/);
 assert.match(shopSource, /Store Support/);
 assert.match(shopSource, /telegramBotURL/);
 assert.match(keystrokeSource, /AutoIt is required for Keystroke Actions/);

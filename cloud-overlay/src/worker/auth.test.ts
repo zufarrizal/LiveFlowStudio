@@ -30,7 +30,7 @@ describe('publisher authentication', () => {
     expect(fetchMock).toHaveBeenNthCalledWith(1, 'https://project.supabase.co/auth/v1/user', {
       method: 'GET',
       headers: {
-        apikey: 'publishable-key',
+        apikey: 'publishable-key', // secret-scan: allow-test-fixture
         Authorization: 'Bearer access-token',
       },
     });

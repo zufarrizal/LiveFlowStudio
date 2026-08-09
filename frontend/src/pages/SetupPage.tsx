@@ -13,6 +13,7 @@ import {
 import {domain} from '../../wailsjs/go/models';
 import {EventsOn} from '../../wailsjs/runtime/runtime';
 import {hasWailsRuntime} from '../lib/wailsRuntime';
+import {publicErrorMessage, redactSensitiveText} from '../lib/publicErrors';
 import {scrollElementIntoView} from '../lib/smoothScroll';
 import {productionSetupSections, productionUI} from '../productionFeatures';
 import {SectionSidebar, type SectionSidebarGroup, type SectionSidebarItem} from '../components/SectionSidebar';
@@ -43,10 +44,10 @@ type ImportDialogState = {
 
 const defaults: SetupSettings = {
   tiktokUsername: '', autoConnectTikTokLive: true,
-  saweriaStreamKey: '',
-  obsAddress: '127.0.0.1', obsPort: 4455, obsPassword: '', streamerbotAddress: '127.0.0.1',
-  streamerbotPort: 8080, streamerbotEndpoint: '/', streamerbotPassword: '', minecraftPlayer: '@a',
-  minecraftAddress: '127.0.0.1', minecraftPort: 4567, minecraftKey: '', useLocalizedGiftNames: true,
+  saweriaStreamKey: '', saweriaStreamKeyConfigured: false, clearSaweriaStreamKey: false,
+  obsAddress: '127.0.0.1', obsPort: 4455, obsPassword: '', obsPasswordConfigured: false, clearObsPassword: false,
+  streamerbotAddress: '127.0.0.1', streamerbotPort: 8080, streamerbotEndpoint: '/', streamerbotPassword: '', streamerbotPasswordConfigured: false, clearStreamerbotPassword: false, minecraftPlayer: '@a',
+  minecraftAddress: '127.0.0.1', minecraftPort: 4567, minecraftKey: '', minecraftKeyConfigured: false, clearMinecraftKey: false, useLocalizedGiftNames: true,
   publicOverlayURL: '',
   useDisplayNames: true, processFirstEmoteOnly: true, queueKeystrokesByScreen: true,
   tiktokLanguage: 'en-US',
@@ -72,9 +73,10 @@ function ToggleRow({checked, label, onChange, children}: {checked: boolean; labe
   return <div className="setup-toggle-row"><label className="setup-check"><input type="checkbox" checked={checked} onChange={(event) => onChange(event.target.checked)}/><span><Check size={15}/></span><strong>{label}</strong></label>{children}</div>;
 }
 
-function ConnectionFields({kind, address, port, onAddress, onPort, password, onPassword, onTest, testing, extraField}: {
+function ConnectionFields({kind, address, port, onAddress, onPort, password, onPassword, credentialConfigured, clearCredential, onClearCredential, onTest, testing, extraField}: {
   kind: string; address: string; port: number; onAddress: (value: string) => void; onPort: (value: number) => void;
-  password: string; onPassword: (value: string) => void; onTest: () => void; testing: boolean; extraField?: ReactNode;
+  password: string; onPassword: (value: string) => void; credentialConfigured: boolean; clearCredential: boolean;
+  onClearCredential: (clear: boolean) => void; onTest: () => void; testing: boolean; extraField?: ReactNode;
 }) {
   const [showPassword, setShowPassword] = useState(false);
   const credentialLabel = kind === 'Minecraft' ? 'ServerTap Key' : 'Password';
@@ -82,7 +84,7 @@ function ConnectionFields({kind, address, port, onAddress, onPort, password, onP
   return <div className="connection-fields">
     <label><span>IP / Address</span><input value={address} onChange={(event) => onAddress(event.target.value)} placeholder="127.0.0.1"/></label>
     <label><span>Port</span><input type="number" min="1" max="65535" value={port} onChange={(event) => onPort(Number(event.target.value))}/></label>
-    <label><span>{credentialLabel}</span><span className="password-input"><input type={showPassword ? 'text' : 'password'} value={password} onChange={(event) => onPassword(event.target.value)} placeholder={credentialPlaceholder}/><button aria-label={`${showPassword ? 'Hide' : 'Show'} ${kind} credential`} onClick={() => setShowPassword((value) => !value)} type="button">{showPassword ? <EyeOff size={16}/> : <Eye size={16}/>}</button></span><small>LiveFlow Studio writes this value to local SQLite only after Save settings is pressed.</small></label>
+    <label><span>{credentialLabel}</span><span className="password-input"><input autoComplete="new-password" type={showPassword ? 'text' : 'password'} value={password} onChange={(event) => {onPassword(event.target.value); if (event.target.value) onClearCredential(false);}} placeholder={credentialConfigured && !clearCredential ? 'Saved securely — enter only to replace' : credentialPlaceholder}/><button aria-label={`${showPassword ? 'Hide' : 'Show'} ${kind} credential`} onClick={() => setShowPassword((value) => !value)} type="button">{showPassword ? <EyeOff size={16}/> : <Eye size={16}/>}</button></span><small>{clearCredential ? 'The saved credential will be removed when you save.' : credentialConfigured ? 'A credential is saved securely. Leave this field blank to keep it.' : 'No credential is currently saved.'} {(credentialConfigured || clearCredential) && <button className="credential-clear-button" onClick={() => onClearCredential(!clearCredential)} type="button">{clearCredential ? 'Keep saved credential' : 'Remove saved credential'}</button>}</small></label>
     {extraField && <div className="connection-extra-field">{extraField}</div>}
     <button className="secondary-button" disabled={testing} onClick={onTest} type="button">{testing ? <LoaderCircle className="spin" size={16}/> : <Wifi size={16}/>} Test Connection</button>
   </div>;
@@ -119,7 +121,7 @@ export function SetupPage({accountEmail, assignedUsername, live, connecting, liv
           setSettings(loaded); setSavedSettings(loaded);
         }
       } catch (error) {
-        if (!cancelled) notify('Setup could not be loaded', String(error));
+        if (!cancelled) notify('Setup could not be loaded', publicErrorMessage(error));
       } finally {
         if (!cancelled) setLoading(false);
       }
@@ -149,7 +151,7 @@ export function SetupPage({accountEmail, assignedUsername, live, connecting, liv
     void CheckTikTokUsernameAccess(storedUsername).then((result) => {
       if (!cancelled) setUsernameAccess({state: result.allowed ? 'allowed' : 'denied', message: result.message});
     }).catch((error) => {
-      if (!cancelled) setUsernameAccess({state: 'error', message: String(error)});
+      if (!cancelled) setUsernameAccess({state: 'error', message: publicErrorMessage(error)});
     });
     return () => {cancelled = true;};
   }, [storedUsername]);
@@ -181,9 +183,9 @@ export function SetupPage({accountEmail, assignedUsername, live, connecting, liv
       }
       notify('Settings saved', 'All Setup changes were saved explicitly.');
     } catch (error) {
-      const message = String(error);
+      const message = publicErrorMessage(error);
       if (settings.tiktokUsername.trim()) setUsernameAccess({state: message.toLowerCase().includes('not allowed') ? 'denied' : 'error', message});
-      notify('Settings were not saved', String(error));
+      notify('Settings were not saved', message);
     } finally {setSaving(false);}
   };
 
@@ -222,7 +224,7 @@ export function SetupPage({accountEmail, assignedUsername, live, connecting, liv
           ? await TestStreamerbotConnection(settings.streamerbotAddress, settings.streamerbotPort, settings.streamerbotEndpoint)
           : await TestMinecraftConnection(settings.minecraftAddress, settings.minecraftPort, settings.minecraftKey);
       notify(result.success ? `${name} connected` : `${name} connection failed`, `${result.message} (${result.latencyMs} ms)`);
-    } catch (error) {notify(`${name} connection failed`, String(error));}
+    } catch (error) {notify(`${name} connection failed`, publicErrorMessage(error));}
     finally {setTesting('');}
   };
   const scrollToSection = (id: string) => {
@@ -237,7 +239,7 @@ export function SetupPage({accountEmail, assignedUsername, live, connecting, liv
       if (!preview.path) {setImportDialog(null); return;}
       setImportDialog({status: 'preflight', stage: 'ready', detail: 'Review what will change before importing.', current: 0, total: preview.audioToDownload, preview});
     } catch (error) {
-      const detail = String(error).replace(/^Error:\s*/i, '').trim() || 'The configuration could not be inspected.';
+      const detail = publicErrorMessage(error, 'The configuration could not be inspected.');
       setImportDialog({status: 'error', stage: 'failed', detail, current: 0, total: 0});
     }
   };
@@ -251,7 +253,7 @@ export function SetupPage({accountEmail, assignedUsername, live, connecting, liv
         const loaded = {...defaults, ...stored} as SetupSettings;
         setSettings(loaded); setSavedSettings(loaded);
       } catch (error) {
-        setupWarning = ` The Setup screen could not refresh: ${String(error).replace(/^Error:\s*/i, '')}`;
+        setupWarning = ` The Setup screen could not refresh: ${publicErrorMessage(error)}`;
       }
       const source = result.appVersion ? ` from LiveFlow Studio ${result.appVersion}` : '';
       const extras = result.formatVersion >= 2
@@ -261,9 +263,9 @@ export function SetupPage({accountEmail, assignedUsername, live, connecting, liv
       const warning = !result.runtimeReady || Boolean(setupWarning);
       setImportDialog({status: warning ? 'warning' : 'success', stage: warning ? 'warning' : 'complete', detail: warning ? `${summary} ${result.runtimeWarning || ''}`.trim() : summary, current: result.audioDownloaded, total: result.audioDownloaded, result});
       notify(warning ? 'Settings imported with a warning' : 'Settings imported', summary);
-      void onConfigurationImported().catch((error) => notify('Gift catalog refresh failed', String(error).replace(/^Error:\s*/i, '')));
+      void onConfigurationImported().catch((error) => notify('Gift catalog refresh failed', publicErrorMessage(error)));
     } catch (error) {
-      const detail = String(error).replace(/^Error:\s*/i, '').trim() || 'The configuration could not be imported.';
+      const detail = publicErrorMessage(error, 'The configuration could not be imported.');
       const cancelled = /context canceled|cancelled|canceled/i.test(detail);
       setImportDialog((current) => ({status: cancelled ? 'cancelled' : 'error', stage: cancelled ? 'cancelled' : 'failed', detail: cancelled ? 'The import was cancelled before the configuration was replaced.' : detail, current: 0, total: 0, preview: current?.preview}));
     }
@@ -279,7 +281,7 @@ export function SetupPage({accountEmail, assignedUsername, live, connecting, liv
     try {
       const path = await ExportSettings();
       if (path) notify('Settings exported', path);
-    } catch (error) {notify('Export failed', String(error));}
+    } catch (error) {notify('Export failed', publicErrorMessage(error));}
   };
 
   return <>
@@ -296,15 +298,15 @@ export function SetupPage({accountEmail, assignedUsername, live, connecting, liv
         <header className="setup-heading"><div><h1>Setup</h1><p>Connect the services and local tools used by your LiveFlow workspace.</p></div><button className="save-settings-button" disabled={!dirty || saving || loading} onClick={save} type="button">{saving ? <LoaderCircle className="spin" size={17}/> : <Save size={17}/>}Save settings</button></header>
 
         {loading ? <div className="setup-loading"><LoaderCircle className="spin"/>Loading configuration...</div> : <>
-          <section className="setup-card" id="setup-connect"><div className="setup-connect-grid"><div className="tiktok-name-field"><label><span>Authorized TikTok account <em>(Managed by Admin)</em></span><input readOnly value={settings.tiktokUsername} placeholder="Assigned @username"/></label><div className={`username-access ${usernameChanged ? 'unknown' : usernameAccess.state}`}>{usernameChanged || usernameAccess.state === 'unknown' ? <CircleHelp size={15}/> : usernameAccess.state === 'checking' ? <LoaderCircle className="spin" size={15}/> : usernameAccess.state === 'allowed' ? <ShieldCheck size={15}/> : <AlertTriangle size={15}/>}<span>{usernameChanged ? 'LiveFlow Studio is applying the latest account assignment.' : usernameAccess.message}</span></div></div><button className={`secondary-button live-button ${live ? 'connected' : ''}`} disabled={connecting} onClick={restartLiveWatcher} title={liveSupervisor.detail} type="button">{connecting ? <LoaderCircle className="spin" size={16}/> : <RefreshCw size={16}/>}{connecting ? 'Restarting...' : live ? 'Reconnect LIVE listener' : 'Check LIVE now'}</button></div><div className="integration-note"><Wifi size={20}/><span><strong>{live ? 'Connected to the LIVE room.' : liveSupervisor.state === 'backoff' ? 'Watcher is cooling down after TikTok throttled a check.' : liveSupervisor.state === 'checking' ? 'Checking the assigned account now.' : 'LIVE watcher is active.'}</strong> {liveSupervisor.detail || 'It starts automatically after login and connects when the assigned account goes LIVE.'}</span></div></section>
+          <section className="setup-card" id="setup-connect"><div className="setup-connect-grid"><div className="tiktok-name-field"><label><span>Authorized TikTok account <em>(Managed by Admin)</em></span><input readOnly value={settings.tiktokUsername} placeholder="Assigned @username"/></label><div className={`username-access ${usernameChanged ? 'unknown' : usernameAccess.state}`}>{usernameChanged || usernameAccess.state === 'unknown' ? <CircleHelp size={15}/> : usernameAccess.state === 'checking' ? <LoaderCircle className="spin" size={15}/> : usernameAccess.state === 'allowed' ? <ShieldCheck size={15}/> : <AlertTriangle size={15}/>}<span>{usernameChanged ? 'LiveFlow Studio is applying the latest account assignment.' : redactSensitiveText(usernameAccess.message)}</span></div></div><button className={`secondary-button live-button ${live ? 'connected' : ''}`} disabled={connecting} onClick={restartLiveWatcher} title={redactSensitiveText(liveSupervisor.detail)} type="button">{connecting ? <LoaderCircle className="spin" size={16}/> : <RefreshCw size={16}/>}{connecting ? 'Restarting...' : live ? 'Reconnect LIVE listener' : 'Check LIVE now'}</button></div><div className="integration-note"><Wifi size={20}/><span><strong>{live ? 'Connected to the LIVE room.' : liveSupervisor.state === 'backoff' ? 'Watcher is cooling down after TikTok throttled a check.' : liveSupervisor.state === 'checking' ? 'Checking the assigned account now.' : 'LIVE watcher is active.'}</strong> {redactSensitiveText(liveSupervisor.detail) || 'It starts automatically after login and connects when the assigned account goes LIVE.'}</span></div></section>
 
-          <section className="setup-card" id="setup-saweria"><h2>Saweria Events</h2><p>Use one stream key for both Donation Alert and MediaShare. LiveFlow opens one lightweight realtime connection, separates both event types, and reconnects automatically.</p><div className="saweria-setup-grid"><label className="saweria-key-field"><span>Saweria stream key</span><span className="password-input"><input autoComplete="off" type={showSaweriaKey ? 'text' : 'password'} value={settings.saweriaStreamKey} onChange={(event) => patch('saweriaStreamKey', event.target.value)} placeholder="Paste the streamKey value from a Saweria overlay URL"/><button aria-label={`${showSaweriaKey ? 'Hide' : 'Show'} Saweria stream key`} onClick={() => setShowSaweriaKey((value) => !value)} type="button">{showSaweriaKey ? <EyeOff size={16}/> : <Eye size={16}/>}</button></span><small>Find it after <strong>streamKey=</strong> in either Saweria Alert or MediaShare overlay URL. It is saved per LiveFlow account in Windows Credential Manager, never exported, and never written to SQLite.</small></label><div className="saweria-status-panel"><div className="saweria-status-title"><BadgeDollarSign size={20}/><strong>Realtime listeners</strong></div><div className="saweria-status-row"><span>Donation Alert</span><em className={`saweria-state ${saweriaStatus.state}`}><span/>{saweriaStatus.connected ? 'Connected' : saweriaStatus.configured ? saweriaStatus.state : 'Disabled'}</em></div><div className="saweria-status-row"><span>MediaShare</span><em className={`saweria-state ${saweriaStatus.state}`}><span/>{saweriaStatus.connected ? 'Connected' : saweriaStatus.configured ? saweriaStatus.state : 'Disabled'}</em></div><small>{saweriaStatus.detail}</small></div></div><div className="integration-note"><Wifi size={20}/><span>No Start button is needed. An empty saved key disables Saweria; a saved key starts automatically after login and reconnects when needed.</span></div></section>
+          <section className="setup-card" id="setup-saweria"><h2>Saweria Events</h2><p>Use one stream key for both Donation Alert and MediaShare. LiveFlow opens one lightweight realtime connection, separates both event types, and reconnects automatically.</p><div className="saweria-setup-grid"><label className="saweria-key-field"><span>Saweria stream key</span><span className="password-input"><input autoComplete="new-password" type={showSaweriaKey ? 'text' : 'password'} value={settings.saweriaStreamKey} onChange={(event) => {patch('saweriaStreamKey', event.target.value); if (event.target.value) patch('clearSaweriaStreamKey', false);}} placeholder={settings.saweriaStreamKeyConfigured && !settings.clearSaweriaStreamKey ? 'Saved securely — enter only to replace' : 'Paste the streamKey value from a Saweria overlay URL'}/><button aria-label={`${showSaweriaKey ? 'Hide' : 'Show'} Saweria stream key`} onClick={() => setShowSaweriaKey((value) => !value)} type="button">{showSaweriaKey ? <EyeOff size={16}/> : <Eye size={16}/>}</button></span><small>Find it after <strong>streamKey=</strong> in either Saweria Alert or MediaShare overlay URL. {settings.clearSaweriaStreamKey ? 'The saved key will be removed when you save.' : settings.saweriaStreamKeyConfigured ? 'A key is saved securely; leave this field blank to keep it.' : 'No key is currently saved.'} {(settings.saweriaStreamKeyConfigured || settings.clearSaweriaStreamKey) && <button className="credential-clear-button" onClick={() => patch('clearSaweriaStreamKey', !settings.clearSaweriaStreamKey)} type="button">{settings.clearSaweriaStreamKey ? 'Keep saved key' : 'Remove saved key'}</button>}</small></label><div className="saweria-status-panel"><div className="saweria-status-title"><BadgeDollarSign size={20}/><strong>Realtime listeners</strong></div><div className="saweria-status-row"><span>Donation Alert</span><em className={`saweria-state ${saweriaStatus.state}`}><span/>{saweriaStatus.connected ? 'Connected' : saweriaStatus.configured ? saweriaStatus.state : 'Disabled'}</em></div><div className="saweria-status-row"><span>MediaShare</span><em className={`saweria-state ${saweriaStatus.state}`}><span/>{saweriaStatus.connected ? 'Connected' : saweriaStatus.configured ? saweriaStatus.state : 'Disabled'}</em></div><small>{redactSensitiveText(saweriaStatus.detail)}</small></div></div><div className="integration-note"><Wifi size={20}/><span>No Start button is needed. Use Remove saved key and Save settings to disable Saweria explicitly.</span></div></section>
 
-          {productionUI.setupOBS && <section className="setup-card" id="setup-obs"><h2>OBS Connection</h2><p>Give LiveFlow Actions permission to change scenes and control sources in OBS.</p><p>Use OBS 28 or newer and turn on its WebSocket server from Tools → WebSocket Server Settings.</p><ConnectionFields kind="OBS" address={settings.obsAddress} port={settings.obsPort} onAddress={(value) => patch('obsAddress', value)} onPort={(value) => patch('obsPort', value)} password={settings.obsPassword} onPassword={(value) => patch('obsPassword', value)} onTest={() => testConnection('OBS')} testing={testing === 'OBS'}/></section>}
+          {productionUI.setupOBS && <section className="setup-card" id="setup-obs"><h2>OBS Connection</h2><p>Give LiveFlow Actions permission to change scenes and control sources in OBS.</p><p>Use OBS 28 or newer and turn on its WebSocket server from Tools → WebSocket Server Settings.</p><ConnectionFields kind="OBS" address={settings.obsAddress} port={settings.obsPort} onAddress={(value) => patch('obsAddress', value)} onPort={(value) => patch('obsPort', value)} password={settings.obsPassword} onPassword={(value) => patch('obsPassword', value)} credentialConfigured={settings.obsPasswordConfigured} clearCredential={settings.clearObsPassword} onClearCredential={(value) => patch('clearObsPassword', value)} onTest={() => testConnection('OBS')} testing={testing === 'OBS'}/></section>}
 
-          {productionUI.setupStreamerbot && <section className="setup-card" id="setup-streamerbot"><h2>Streamer.bot Connection</h2><p>Forward matched LiveFlow Events to automations managed by Streamer.bot.</p><p>Enable the Streamer.bot WebSocket server from its Servers/Clients section before testing.</p><ConnectionFields kind="Streamer.bot" address={settings.streamerbotAddress} port={settings.streamerbotPort} onAddress={(value) => patch('streamerbotAddress', value)} onPort={(value) => patch('streamerbotPort', value)} password={settings.streamerbotPassword} onPassword={(value) => patch('streamerbotPassword', value)} onTest={() => testConnection('Streamer.bot')} testing={testing === 'Streamer.bot'} extraField={<label><span>Endpoint</span><input value={settings.streamerbotEndpoint} onChange={(event) => patch('streamerbotEndpoint', event.target.value)} placeholder="/"/></label>}/></section>}
+          {productionUI.setupStreamerbot && <section className="setup-card" id="setup-streamerbot"><h2>Streamer.bot Connection</h2><p>Forward matched LiveFlow Events to automations managed by Streamer.bot.</p><p>Enable the Streamer.bot WebSocket server from its Servers/Clients section before testing.</p><ConnectionFields kind="Streamer.bot" address={settings.streamerbotAddress} port={settings.streamerbotPort} onAddress={(value) => patch('streamerbotAddress', value)} onPort={(value) => patch('streamerbotPort', value)} password={settings.streamerbotPassword} onPassword={(value) => patch('streamerbotPassword', value)} credentialConfigured={settings.streamerbotPasswordConfigured} clearCredential={settings.clearStreamerbotPassword} onClearCredential={(value) => patch('clearStreamerbotPassword', value)} onTest={() => testConnection('Streamer.bot')} testing={testing === 'Streamer.bot'} extraField={<label><span>Endpoint</span><input value={settings.streamerbotEndpoint} onChange={(event) => patch('streamerbotEndpoint', event.target.value)} placeholder="/"/></label>}/></section>}
 
-          <section className="setup-card" id="setup-minecraft"><h2>Minecraft Connection</h2><p>Route Action commands into a compatible Minecraft world or server.</p><div className="integration-note"><Gamepad2 size={22}/><span>Choose one command bridge for a session: either the local client mod or the server plugin.</span><ExternalLink size={16}/></div><ConnectionFields kind="Minecraft" address={settings.minecraftAddress} port={settings.minecraftPort} onAddress={(value) => patch('minecraftAddress', value)} onPort={(value) => patch('minecraftPort', value)} password={settings.minecraftKey} onPassword={(value) => patch('minecraftKey', value)} onTest={() => testConnection('Minecraft')} testing={testing === 'Minecraft'} extraField={<label><span>Command target</span><input value={settings.minecraftPlayer} onChange={(event) => patch('minecraftPlayer', event.target.value)} placeholder="@a"/><small>Server plugins use this value as the player context, including its original letter case.</small></label>}/></section>
+          <section className="setup-card" id="setup-minecraft"><h2>Minecraft Connection</h2><p>Route Action commands into a compatible Minecraft world or server.</p><div className="integration-note"><Gamepad2 size={22}/><span>Choose one command bridge for a session: either the local client mod or the server plugin.</span><ExternalLink size={16}/></div><ConnectionFields kind="Minecraft" address={settings.minecraftAddress} port={settings.minecraftPort} onAddress={(value) => patch('minecraftAddress', value)} onPort={(value) => patch('minecraftPort', value)} password={settings.minecraftKey} onPassword={(value) => patch('minecraftKey', value)} credentialConfigured={settings.minecraftKeyConfigured} clearCredential={settings.clearMinecraftKey} onClearCredential={(value) => patch('clearMinecraftKey', value)} onTest={() => testConnection('Minecraft')} testing={testing === 'Minecraft'} extraField={<label><span>Command target</span><input value={settings.minecraftPlayer} onChange={(event) => patch('minecraftPlayer', event.target.value)} placeholder="@a"/><small>Server plugins use this value as the player context, including its original letter case.</small></label>}/></section>
 
           <section className="setup-card" id="setup-account"><h2>Account access</h2><div className="account-placeholder"><ShieldCheck size={32}/><div><strong>{accountEmail}</strong><p>Admin has linked this login to TikTok @{assignedUsername}. Windows Credential Manager protects the saved session on this computer.</p></div><button className="secondary-button" onClick={() => void onLogout()} type="button"><LogOut size={16}/>Logout</button></div></section>
 
@@ -346,7 +348,7 @@ function ImportConfigurationModal({state, onCancel, onConfirm, onClose}: {state:
     </> : <>
     <div className={`config-import-status ${state.status}`}>
       <span className="config-import-icon">{running || selecting ? <LoaderCircle className="spin" size={24}/> : state.status === 'success' ? <Check size={25}/> : <AlertTriangle size={25}/>}</span>
-      <div><strong>{running || selecting ? state.detail : state.status === 'success' ? 'Your configuration is ready.' : state.status === 'warning' ? 'Your configuration was saved.' : state.status === 'cancelled' ? 'No configuration data was replaced.' : 'The configuration was not imported.'}</strong>{!running && !selecting && <p>{state.detail}</p>}</div>
+      <div><strong>{running || selecting ? redactSensitiveText(state.detail) : state.status === 'success' ? 'Your configuration is ready.' : state.status === 'warning' ? 'Your configuration was saved.' : state.status === 'cancelled' ? 'No configuration data was replaced.' : 'The configuration was not imported.'}</strong>{!running && !selecting && <p>{redactSensitiveText(state.detail)}</p>}</div>
     </div>
     {running && <><div className="config-import-progress" aria-label="Import progress" aria-valuemax={100} aria-valuemin={0} aria-valuenow={progress} role="progressbar"><span style={{width: `${progress}%`}}/></div>{state.total > 0 && <small className="config-import-count">Audio {state.current} of {state.total}</small>}</>}
     {successful && state.result && <><div className="config-import-audio-summary"><span><small>DOWNLOADED FROM MYINSTANTS</small><strong>{state.result.audioDownloaded}</strong></span><span><small>REUSED FROM THIS COMPUTER</small><strong>{state.result.audioReused}</strong></span></div><small className="config-import-backup">Automatic backup: {state.result.backupPath}</small></>}

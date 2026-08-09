@@ -4,7 +4,25 @@ Perubahan penting LiveFlow Studio dicatat di file ini. Repository bersifat priva
 
 ## Unreleased
 
-Belum ada perubahan setelah rilis 1.2.1.
+### Fixed
+
+- Pesan login saat offline tidak lagi menampilkan URL project/endpoint Supabase; error transport kini memakai pesan publik tanpa detail request internal.
+
+### Changed
+
+- Credential integrasi menjadi write-only pada batas backend/WebView. Setup hanya menerima status tersimpan, mempertahankan nilai lama saat input kosong, dan menyediakan penghapusan eksplisit.
+- LiveFlow Admin tidak lagi memakai atau menampilkan password default bersama; pembuatan dan reset akun mewajibkan password unik yang dimasukkan saat operasi.
+- Secret scan build release mencakup source termasuk test serta executable, installer, dan staging paket final; hanya dependency/generated directory dan lockfile yang dikecualikan dari scan source.
+- Build frontend memisahkan React, library ikon, dan dependency vendor umum menjadi chunk stabil; dokumentasi build memakai script yang mem-pin Wails CLI sesuai `go.mod`.
+- Dependency rentan pada frontend, Admin, Cloud Overlay, dan demo Saweria diperbarui; Dependabot dan CI sekarang mencakup seluruh workspace.
+- GitHub Actions dan tool installer build dipin ke versi/commit tetap untuk mengurangi risiko supply-chain.
+
+### Security
+
+- Otorisasi desktop kini fail-closed tanpa toleransi offline; logout tetap membersihkan runtime walaupun penghapusan Credential Manager gagal.
+- Publisher Cloud Overlay kedaluwarsa server-side setelah lima menit dan wajib melewati verifikasi Supabase lagi.
+- URL, authorization header, cookie, bearer/JWT, Supabase key, assignment credential, dan path diagnostik disanitasi sebelum masuk ke UI, status realtime, Live Execution Log, atau monitor in-memory.
+- DTO publik Wails tidak lagi mengirim Supabase user ID, path database, alamat overlay lokal, atau session ID runtime yang tidak diperlukan frontend.
 
 ## [1.2.1] - 2026-08-07
 

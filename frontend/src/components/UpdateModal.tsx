@@ -1,5 +1,6 @@
 import {Download, LoaderCircle, ShieldCheck} from 'lucide-react';
 import type {UpdateInfo} from '../types';
+import {redactSensitiveText} from '../lib/publicErrors';
 import {Modal} from './Modal';
 
 type UpdateModalProps = {
@@ -36,7 +37,7 @@ export function UpdateModal({info, busy, error, onClose, onDownload, onInstall}:
       <h4>Yang baru</h4>
       <pre>{info.notes || 'Pembaruan stabil terbaru untuk LiveFlow Studio.'}</pre>
     </section>
-    {error && <p className="update-error" role="alert">{error}</p>}
+	{error && <p className="update-error" role="alert">{redactSensitiveText(error)}</p>}
     {info.downloaded && !error && <p className="update-ready">Unduhan selesai dan terverifikasi. Aplikasi akan ditutup setelah installer dibuka.</p>}
   </Modal>;
 }

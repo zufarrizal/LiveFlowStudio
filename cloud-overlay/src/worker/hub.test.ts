@@ -1,11 +1,17 @@
-import {describe, expect, it} from 'vitest';
-import {LiveFlowUserHub} from './hub';
+import {afterEach, describe, expect, it, vi} from 'vitest';
+import {LiveFlowUserHub, publisherConnectionLifetimeMs} from './hub';
+
+const activePublisherAttachment = () => ({role: 'publisher', expiresAt: Number.MAX_SAFE_INTEGER});
+
+afterEach(() => {
+  vi.restoreAllMocks();
+});
 
 describe('LiveFlow media relay', () => {
   it('relays a ranged video request through the active publisher', async () => {
     let hub: LiveFlowUserHub;
     const publisher = {
-      deserializeAttachment: () => ({role: 'publisher'}),
+      deserializeAttachment: activePublisherAttachment,
       send: (encoded: string) => {
         const request = JSON.parse(encoded) as {type: string; requestId: string; range: string};
         expect(request.type).toBe('media.request');
@@ -41,7 +47,7 @@ describe('LiveFlow media relay', () => {
     let hub: LiveFlowUserHub;
     const requests: Array<{requestId: string; kind: string; range: string}> = [];
     const publisher = {
-      deserializeAttachment: () => ({role: 'publisher'}),
+      deserializeAttachment: activePublisherAttachment,
       send: (encoded: string) => {
         const request = JSON.parse(encoded) as {requestId: string; kind: string; range: string};
         requests.push(request);
@@ -65,12 +71,119 @@ describe('LiveFlow media relay', () => {
     ]);
     expect(new TextDecoder().decode(await response.arrayBuffer())).toBe('GIF89a');
   });
+
+  it('rejects media requests through an expired publisher connection', async () => {
+    const closes: Array<[number, string]> = [];
+    const publisher = {
+      deserializeAttachment: () => ({role: 'publisher', expiresAt: 999}),
+      close: (code: number, reason: string) => closes.push([code, reason]),
+    };
+    vi.spyOn(Date, 'now').mockReturnValue(1_000);
+    const state = {getWebSockets: (tag: string) => tag === 'publisher' ? [publisher] : []};
+    const hub = new LiveFlowUserHub(state as unknown as DurableObjectState);
+    const asset = `${'d'.repeat(64)}.mp4`;
+
+    const response = await hub.fetch(new Request(`https://overlay.example/waletagensi/media/video/${asset}`));
+
+    expect(response.status).toBe(503);
+    expect(closes).toEqual([[1008, 'Publisher authorization expired; reconnect.']]);
+  });
+});
+
+describe('LiveFlow publisher connection lifetime', () => {
+  it('stores a server deadline and gives a reconnect a fresh five-minute lifetime', async () => {
+    type Attachment = {role: 'publisher'; expiresAt: number};
+    type TestSocket = {
+      attachment?: Attachment;
+      closes: Array<[number, string]>;
+      deserializeAttachment: () => Attachment | undefined;
+      serializeAttachment: (attachment: Attachment) => void;
+      send: () => void;
+      close: (code: number, reason: string) => void;
+    };
+    let publishers: TestSocket[] = [];
+    const makeSocket = (): TestSocket => {
+      const socket: TestSocket = {
+        closes: [],
+        deserializeAttachment: () => socket.attachment,
+        serializeAttachment: (attachment) => { socket.attachment = attachment; },
+        send: () => undefined,
+        close: (code, reason) => {
+          socket.closes.push([code, reason]);
+          publishers = publishers.filter((candidate) => candidate !== socket);
+        },
+      };
+      return socket;
+    };
+    const state = {
+      getWebSockets: (tag: string) => tag === 'publisher' ? publishers : [],
+      acceptWebSocket: (socket: TestSocket, tags: string[]) => {
+        if (tags.includes('publisher')) publishers.push(socket);
+      },
+    };
+    const hub = new LiveFlowUserHub(state as unknown as DurableObjectState);
+    const acceptPublisher = (socket: TestSocket) => (
+      hub as unknown as {acceptSocket: (socket: WebSocket, route: {kind: 'publisher'; username: string}) => Promise<void>}
+    ).acceptSocket(socket as unknown as WebSocket, {kind: 'publisher', username: 'waletagensi'});
+    const first = makeSocket();
+    vi.spyOn(Date, 'now').mockReturnValue(1_000_000);
+
+    await acceptPublisher(first);
+    expect(first.attachment).toEqual({role: 'publisher', expiresAt: 1_000_000 + publisherConnectionLifetimeMs});
+
+    vi.mocked(Date.now).mockReturnValue(1_240_000);
+    const replacement = makeSocket();
+    await acceptPublisher(replacement);
+
+    expect(first.closes).toEqual([[1012, 'Publisher replaced by a new connection.']]);
+    expect(replacement.attachment).toEqual({role: 'publisher', expiresAt: 1_240_000 + publisherConnectionLifetimeMs});
+  });
+
+  it.each([
+    ['heartbeat', {type: 'ping'}],
+    ['publisher message', {type: 'widget.config', widget: {kind: 'chat', active: true}}],
+  ])('closes an expired publisher before processing its %s', (_label, payload) => {
+    const sent: string[] = [];
+    const closes: Array<[number, string]> = [];
+    const publisher = {
+      deserializeAttachment: () => ({role: 'publisher', expiresAt: 1_000}),
+      send: (message: string) => sent.push(message),
+      close: (code: number, reason: string) => closes.push([code, reason]),
+    };
+    vi.spyOn(Date, 'now').mockReturnValue(1_000);
+    const hub = new LiveFlowUserHub({} as DurableObjectState);
+
+    hub.webSocketMessage(publisher as unknown as WebSocket, JSON.stringify(payload));
+
+    expect(sent).toEqual([]);
+    expect(closes).toEqual([[1008, 'Publisher authorization expired; reconnect.']]);
+  });
+
+  it('keeps subscriber heartbeats independent from the publisher lifetime', () => {
+    const sent: Array<Record<string, unknown>> = [];
+    const closes: Array<[number, string]> = [];
+    const subscriber = {
+      deserializeAttachment: () => ({role: 'goal', metric: 'likes'}),
+      send: (message: string) => sent.push(JSON.parse(message) as Record<string, unknown>),
+      close: (code: number, reason: string) => closes.push([code, reason]),
+    };
+    vi.spyOn(Date, 'now').mockReturnValue(Number.MAX_SAFE_INTEGER);
+    const hub = new LiveFlowUserHub({} as DurableObjectState);
+
+    hub.webSocketMessage(subscriber as unknown as WebSocket, JSON.stringify({type: 'ping'}));
+
+    expect(sent).toEqual([{type: 'pong'}]);
+    expect(closes).toEqual([]);
+  });
 });
 
 describe('LiveFlow Screen status', () => {
   it('forwards browser playback state to the publisher', () => {
     const publisherMessages: Array<Record<string, unknown>> = [];
-    const publisher = {send: (message: string) => publisherMessages.push(JSON.parse(message) as Record<string, unknown>)};
+    const publisher = {
+      deserializeAttachment: activePublisherAttachment,
+      send: (message: string) => publisherMessages.push(JSON.parse(message) as Record<string, unknown>),
+    };
     let attachment = {role: 'screen', screen: 3, status: 'ready', queueDepth: 0};
     const screen = {
       deserializeAttachment: () => attachment,
@@ -94,7 +207,7 @@ describe('LiveFlow publisher target validation', () => {
     const subscriber = (target: keyof typeof messages) => ({
       send: (message: string) => messages[target].push(JSON.parse(message) as Record<string, unknown>),
     });
-    const publisher = {deserializeAttachment: () => ({role: 'publisher'})};
+    const publisher = {deserializeAttachment: activePublisherAttachment};
     const sockets: Record<string, unknown[]> = {
       'screen:3': [subscriber('screen')], 'goal:likes': [subscriber('goal')], 'widget:chat': [subscriber('widget')],
     };
@@ -136,7 +249,7 @@ describe('LiveFlow TikTok room isolation', () => {
     const screenMessages: Array<Record<string, unknown>> = [];
     const publisherMessages: Array<Record<string, unknown>> = [];
     const publisher = {
-      deserializeAttachment: () => ({role: 'publisher'}),
+      deserializeAttachment: activePublisherAttachment,
       send: (message: string) => publisherMessages.push(JSON.parse(message) as Record<string, unknown>),
     };
     const sockets: Record<string, unknown[]> = {
@@ -216,7 +329,7 @@ describe('LiveFlow gallery widgets', () => {
     const subscriber = (target: keyof typeof messages) => ({
       send: (message: string) => messages[target].push(JSON.parse(message) as Record<string, unknown>),
     });
-    const publisher = {deserializeAttachment: () => ({role: 'publisher'})};
+    const publisher = {deserializeAttachment: activePublisherAttachment};
     const sockets: Record<string, unknown[]> = {
       'widget:chat': [subscriber('chat')],
       'widget:gift-feed': [subscriber('gift')],
@@ -259,7 +372,7 @@ describe('LiveFlow gallery widgets', () => {
     const stored = new Map<string, unknown>();
     const chatMessages: Array<Record<string, unknown>> = [];
     const chatSubscriber = {send: (message: string) => chatMessages.push(JSON.parse(message) as Record<string, unknown>)};
-    const publisher = {deserializeAttachment: () => ({role: 'publisher'})};
+    const publisher = {deserializeAttachment: activePublisherAttachment};
     const state = {
       storage: {
         get: (key: string) => Promise.resolve(stored.get(key)),
@@ -292,7 +405,7 @@ describe('LiveFlow gallery widgets', () => {
   it('stores non-font appearance settings in the widget state', async () => {
     const stored = new Map<string, unknown>();
     const messages: Array<Record<string, unknown>> = [];
-    const publisher = {deserializeAttachment: () => ({role: 'publisher'})};
+    const publisher = {deserializeAttachment: activePublisherAttachment};
     const state = {
       storage: {
         get: (key: string) => Promise.resolve(stored.get(key)),
@@ -320,7 +433,7 @@ describe('LiveFlow gallery widgets', () => {
   it('replaces top-gifter with the current TikTok ranking snapshot', async () => {
     const stored = new Map<string, unknown>();
     const messages: Array<Record<string, unknown>> = [];
-    const publisher = {deserializeAttachment: () => ({role: 'publisher'})};
+    const publisher = {deserializeAttachment: activePublisherAttachment};
     const state = {
       storage: {
         get: (key: string) => Promise.resolve(stored.get(key)),

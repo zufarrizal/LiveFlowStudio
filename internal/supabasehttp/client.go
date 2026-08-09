@@ -8,6 +8,8 @@ import (
 	"io"
 	"net/http"
 	"strings"
+
+	"LiveFlowStudio/internal/redact"
 )
 
 type HTTPError struct {
@@ -15,8 +17,25 @@ type HTTPError struct {
 	Detail     string
 }
 
+// ContactError preserves the underlying transport error for classification
+// while preventing net/http from exposing the request URL to the UI.
+type ContactError struct {
+	ContactName string
+	Err         error
+}
+
+func (e *ContactError) Error() string {
+	contactName := strings.TrimSpace(e.ContactName)
+	if contactName == "" {
+		contactName = "The requested service"
+	}
+	return contactName + " is unavailable. Check your internet connection and try again."
+}
+
+func (e *ContactError) Unwrap() error { return e.Err }
+
 func (e *HTTPError) Error() string {
-	return fmt.Sprintf("Supabase returned HTTP %d: %s", e.StatusCode, e.Detail)
+	return fmt.Sprintf("Supabase returned HTTP %d: %s", e.StatusCode, redact.Diagnostic(e.Detail))
 }
 
 const defaultMaxResponseBytes int64 = 256 << 10
@@ -74,7 +93,7 @@ func DoJSON(ctx context.Context, client *http.Client, method, endpoint string, p
 		if contactName == "" {
 			contactName = "Supabase"
 		}
-		return fmt.Errorf("contact %s: %w", contactName, err)
+		return &ContactError{ContactName: contactName, Err: err}
 	}
 	defer response.Body.Close()
 
@@ -90,7 +109,7 @@ func DoJSON(ctx context.Context, client *http.Client, method, endpoint string, p
 		return err
 	}
 	if response.StatusCode < http.StatusOK || response.StatusCode >= http.StatusMultipleChoices {
-		return &HTTPError{StatusCode: response.StatusCode, Detail: errorDetail(responseBody, options.ErrorFields)}
+		return &HTTPError{StatusCode: response.StatusCode, Detail: redact.Diagnostic(errorDetail(responseBody, options.ErrorFields))}
 	}
 	if output != nil && len(bytes.TrimSpace(responseBody)) > 0 {
 		if err := json.Unmarshal(responseBody, output); err != nil {

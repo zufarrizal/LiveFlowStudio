@@ -10,10 +10,10 @@ Owner-only local Go/Wails application for managing LiveFlow Studio access in Sup
 - create permanent access or a trial account with a configurable duration in days;
 - edit the Auth email, TikTok username, active status, and optional custom password;
 - show and extend account expiration while keeping permanent accounts without a countdown;
-- reset a user password to `Live@3Flow` after confirmation;
+- reset a user password to a unique value entered for that operation;
 - permanently delete a user; the account mapping is removed by the database cascade.
 
-The application never returns the saved secret to the frontend and does not write it to SQLite, files, logs, source code, or generated builds. This executable is an owner tool and must never be sent to a buyer.
+The application never returns the saved Supabase secret to the frontend and does not write it to SQLite, files, logs, source code, or generated builds. Account passwords have no shared default, are entered explicitly for create/reset operations, and are never repeated in notifications. This executable is an owner tool and must never be sent to a buyer.
 
 ## Run in development
 
@@ -24,11 +24,12 @@ go run github.com/wailsapp/wails/v2/cmd/wails@v2.13.0 dev
 
 ## Portable build
 
+Run from the repository root:
+
 ```powershell
-cd admin-app
-go run github.com/wailsapp/wails/v2/cmd/wails@v2.13.0 build -platform windows/amd64
+.\scripts\build-common.ps1 -Target Admin
 ```
 
-The executable is written to `build\bin\LiveFlowAdmin.exe`.
+The pinned build script uses Wails CLI `v2.13.0`. The executable is written to `admin-app\build\bin\LiveFlowAdmin.exe`.
 
 On first launch, use the project URL and a dedicated secret key from Supabase Dashboard > Project Settings > API Keys. The existing `liveflow_accounts` table and `get_my_tiktok_username()` function must already be installed from `../supabase/auth.sql`.

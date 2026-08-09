@@ -47,17 +47,15 @@ type Client struct {
 	publishableKey string
 	httpClient     *http.Client
 	vault          SessionVault
+	authorize      func(SessionUpdate) error
 	onChange       func(SessionUpdate)
 
-	opMu           sync.Mutex
-	mu             sync.RWMutex
-	session        *session
-	state          domain.AuthState
-	lastVerifiedAt time.Time
-	cancel         context.CancelFunc
+	opMu    sync.Mutex
+	mu      sync.RWMutex
+	session *session
+	state   domain.AuthState
+	cancel  context.CancelFunc
 }
-
-const authorizationGracePeriod = 15 * time.Minute
 
 func New(projectURL, publishableKey string, vault SessionVault) (*Client, error) {
 	projectURL = strings.TrimRight(strings.TrimSpace(projectURL), "/")
@@ -80,6 +78,10 @@ func New(projectURL, publishableKey string, vault SessionVault) (*Client, error)
 }
 
 func (c *Client) SetOnChange(handler func(SessionUpdate)) { c.onChange = handler }
+
+// SetAuthorizationGuard installs the final backend authorization check that
+// must succeed before an authorized state becomes observable to callers.
+func (c *Client) SetAuthorizationGuard(handler func(SessionUpdate) error) { c.authorize = handler }
 
 func (c *Client) Start(parent context.Context) {
 	ctx, cancel := context.WithCancel(parent)
@@ -152,8 +154,8 @@ func (c *Client) SignIn(ctx context.Context, email, password string) (domain.Aut
 	}, &loggedIn); err != nil {
 		return domain.AuthState{}, err
 	}
-	if loggedIn.AccessToken == "" || loggedIn.RefreshToken == "" || loggedIn.User.ID == "" {
-		return domain.AuthState{}, errors.New("Supabase returned an incomplete login session")
+	if err := validateSession(&loggedIn); err != nil {
+		return domain.AuthState{}, err
 	}
 	c.normalizeSession(&loggedIn)
 	if err := c.saveSession(&loggedIn); err != nil {
@@ -188,13 +190,13 @@ func (c *Client) SignOut(ctx context.Context) error {
 	c.opMu.Lock()
 	defer c.opMu.Unlock()
 	current := c.currentSession()
+	c.setState(nil, domain.AuthState{Message: "You have been signed out."})
 	if current != nil && current.AccessToken != "" {
 		_ = c.request(ctx, http.MethodPost, "/auth/v1/logout", current.AccessToken, nil, nil)
 	}
 	if err := c.vault.Delete(); err != nil {
 		return fmt.Errorf("delete Windows credential: %w", err)
 	}
-	c.setState(nil, domain.AuthState{Message: "You have been signed out."})
 	return nil
 }
 
@@ -221,8 +223,12 @@ func (c *Client) refreshAndResolve(ctx context.Context, onlyIfNeeded bool) (doma
 				"refresh_token": current.RefreshToken,
 			}, &refreshed); err != nil {
 				if current.ExpiresAt > time.Now().Unix() && isTransientSupabaseError(err) {
-					return c.CachedState(), nil
+					return c.setState(current, unverifiedState(current, err)), nil
 				}
+				_ = c.vault.Delete()
+				return c.setState(nil, domain.AuthState{Message: "Your session expired. Please sign in again."}), nil
+			}
+			if err := validateSession(&refreshed); err != nil {
 				_ = c.vault.Delete()
 				return c.setState(nil, domain.AuthState{Message: "Your session expired. Please sign in again."}), nil
 			}
@@ -244,21 +250,8 @@ func (c *Client) resolveState(ctx context.Context, current *session) (domain.Aut
 		TikTokUsername: normalizeUsername(access.TikTokUsername), Expired: access.Expired, ExpiresAt: access.ExpiresAt,
 	}
 	if err != nil {
-		c.mu.RLock()
-		cached := c.state
-		lastVerifiedAt := c.lastVerifiedAt
-		c.mu.RUnlock()
-		if isTransientSupabaseError(err) && cached.Authorized && cached.UserID == current.User.ID &&
-			!lastVerifiedAt.IsZero() && time.Since(lastVerifiedAt) <= authorizationGracePeriod {
-			cached.Message = "Account access is temporarily using the last verified authorization."
-			return c.setState(current, cached), nil
-		}
-		state.Message = "Signed in, but account access could not be verified: " + err.Error()
-		return c.setState(current, state), nil
+		return c.setState(current, unverifiedState(current, err)), nil
 	}
-	c.mu.Lock()
-	c.lastVerifiedAt = time.Now().UTC()
-	c.mu.Unlock()
 	state.Authorized = access.Active && !access.Expired && state.TikTokUsername != ""
 	if state.Authorized {
 		if state.ExpiresAt != nil {
@@ -285,7 +278,8 @@ func isTransientSupabaseError(err error) bool {
 	if errors.As(err, &httpErr) {
 		return httpErr.StatusCode == http.StatusTooManyRequests || httpErr.StatusCode >= http.StatusInternalServerError
 	}
-	return strings.Contains(err.Error(), "contact Supabase Auth:")
+	var contactErr *supabasehttp.ContactError
+	return errors.As(err, &contactErr)
 }
 
 func (c *Client) liveFlowAccess(ctx context.Context, current *session) (accountAccess, error) {
@@ -313,6 +307,26 @@ func (c *Client) normalizeSession(value *session) {
 		value.ExpiresAt = time.Now().Add(time.Duration(value.ExpiresIn) * time.Second).Unix()
 	}
 	value.SavedAt = time.Now().UTC()
+}
+
+func validateSession(value *session) error {
+	if value == nil || value.AccessToken == "" || value.RefreshToken == "" || value.User.ID == "" {
+		return errors.New("Supabase returned an incomplete authentication session")
+	}
+	return nil
+}
+
+func unverifiedState(current *session, err error) domain.AuthState {
+	state := domain.AuthState{Message: "Signed in, but account access could not be verified."}
+	if current != nil {
+		state.Authenticated = true
+		state.UserID = current.User.ID
+		state.Email = current.User.Email
+	}
+	if err != nil {
+		state.Message += " " + err.Error()
+	}
+	return state
 }
 
 func (c *Client) saveSession(value *session) error {
@@ -343,15 +357,30 @@ func (c *Client) setSession(value *session) {
 }
 
 func (c *Client) setState(value *session, state domain.AuthState) domain.AuthState {
+	update := SessionUpdate{State: state}
+	if value != nil {
+		update.AccessToken = value.AccessToken
+	}
+	if state.Authorized && c.authorize != nil {
+		// Store a fail-closed intermediate state while the backend performs
+		// its independent token and assignment verification.
+		pending := state
+		pending.Authorized = false
+		c.mu.Lock()
+		c.session = value
+		c.state = pending
+		c.mu.Unlock()
+		if err := c.authorize(update); err != nil {
+			state.Authorized = false
+			state.Message = err.Error()
+		}
+		update.State = state
+	}
 	c.mu.Lock()
 	c.session = value
 	c.state = state
 	c.mu.Unlock()
 	if c.onChange != nil {
-		update := SessionUpdate{State: state}
-		if value != nil {
-			update.AccessToken = value.AccessToken
-		}
 		c.onChange(update)
 	}
 	return state

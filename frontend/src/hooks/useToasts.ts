@@ -1,5 +1,6 @@
 import {useCallback, useEffect, useRef, useState} from 'react';
 import type {ToastItem} from '../types';
+import {redactDiagnosticText} from '../lib/publicErrors';
 
 const toastDurationMS = 3000;
 
@@ -15,7 +16,7 @@ export function useToasts() {
   }, []);
 
   const notify = useCallback((title: string, detail: string) => {
-    const toast = {id: crypto.randomUUID(), title, detail};
+    const toast = {id: crypto.randomUUID(), title: redactDiagnosticText(title), detail: redactDiagnosticText(detail)};
     setToasts((current) => [...current, toast]);
     timers.current.set(toast.id, window.setTimeout(() => dismiss(toast.id), toastDurationMS));
   }, [dismiss]);

@@ -31,21 +31,26 @@ $resolvedFile = (Resolve-Path -LiteralPath $FilePath).Path
 $signTool = Find-SignTool
 
 if (-not $VerifyOnly) {
-    $certificatePath = [Environment]::GetEnvironmentVariable("LIVEFLOW_SIGNING_PFX", "Process")
-    $certificatePassword = [Environment]::GetEnvironmentVariable("LIVEFLOW_SIGNING_PFX_PASSWORD", "Process")
+    $certificateThumbprint = [Environment]::GetEnvironmentVariable("LIVEFLOW_SIGNING_CERT_THUMBPRINT", "Process")
     $timestampURL = [Environment]::GetEnvironmentVariable("LIVEFLOW_SIGNING_TIMESTAMP_URL", "Process")
     if ([string]::IsNullOrWhiteSpace($timestampURL)) {
         $timestampURL = "http://timestamp.digicert.com"
     }
-    if ([string]::IsNullOrWhiteSpace($certificatePath) -or -not (Test-Path -LiteralPath $certificatePath)) {
-        throw "LIVEFLOW_SIGNING_PFX harus menunjuk ke file sertifikat .pfx yang valid."
+    if ([string]::IsNullOrWhiteSpace($certificateThumbprint)) {
+        throw "LIVEFLOW_SIGNING_CERT_THUMBPRINT belum diatur. Import sertifikat code-signing ke CurrentUser\\My terlebih dahulu."
     }
-    if ([string]::IsNullOrWhiteSpace($certificatePassword)) {
-        throw "LIVEFLOW_SIGNING_PFX_PASSWORD belum diatur."
+    $certificateThumbprint = ($certificateThumbprint -replace '\s', '').ToUpperInvariant()
+    if ($certificateThumbprint -notmatch '^[A-F0-9]{40,64}$') {
+        throw "LIVEFLOW_SIGNING_CERT_THUMBPRINT tidak valid."
+    }
+    $certificate = Get-Item -LiteralPath "Cert:\CurrentUser\My\$certificateThumbprint" -ErrorAction SilentlyContinue
+    if (-not $certificate -or -not $certificate.HasPrivateKey) {
+        throw "Sertifikat code-signing dengan private key tidak ditemukan di CurrentUser\\My."
     }
 
-    & $signTool sign /fd SHA256 /f $certificatePath /p $certificatePassword /tr $timestampURL /td SHA256 $resolvedFile
-    $certificatePassword = $null
+    # Using the certificate store keeps the PFX password out of process command
+    # lines, logs, and local process-inspection tools.
+    & $signTool sign /fd SHA256 /sha1 $certificateThumbprint /s My /tr $timestampURL /td SHA256 $resolvedFile
     if ($LASTEXITCODE -ne 0) {
         throw "Authenticode signing gagal: $resolvedFile"
     }

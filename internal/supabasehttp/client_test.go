@@ -3,11 +3,18 @@ package supabasehttp
 import (
 	"context"
 	"encoding/json"
+	"errors"
 	"net/http"
 	"net/http/httptest"
 	"strings"
 	"testing"
 )
+
+type roundTripFunc func(*http.Request) (*http.Response, error)
+
+func (function roundTripFunc) RoundTrip(request *http.Request) (*http.Response, error) {
+	return function(request)
+}
 
 func TestDoJSONAppliesCallerPolicyAndDecodesResponse(t *testing.T) {
 	server := httptest.NewServer(http.HandlerFunc(func(writer http.ResponseWriter, request *http.Request) {
@@ -30,7 +37,7 @@ func TestDoJSONAppliesCallerPolicyAndDecodesResponse(t *testing.T) {
 
 	var output map[string]string
 	err := DoJSON(context.Background(), server.Client(), http.MethodPost, server.URL, map[string]string{"name": "LiveFlow"}, &output, Options{
-		APIKey: "publishable", BearerToken: "access-token", UserAgent: "LiveFlowStudio/test",
+		APIKey: "publishable", BearerToken: "access-token", UserAgent: "LiveFlowStudio/test", // secret-scan: allow-test-fixture
 		ExtraHeaders: map[string]string{"Prefer": "return=minimal"},
 	})
 	if err != nil || output["status"] != "ok" {
@@ -61,5 +68,42 @@ func TestDoJSONPreservesRawProblemWhenNoFieldsAreConfigured(t *testing.T) {
 	err := DoJSON(context.Background(), server.Client(), http.MethodGet, server.URL, nil, nil, Options{})
 	if err == nil || !strings.Contains(err.Error(), "HTTP 409: assignment mismatch") {
 		t.Fatalf("unexpected raw error: %v", err)
+	}
+}
+
+func TestDoJSONTransportErrorDoesNotExposeEndpoint(t *testing.T) {
+	client := &http.Client{Transport: roundTripFunc(func(*http.Request) (*http.Response, error) {
+		return nil, errors.New("network offline")
+	})}
+	err := DoJSON(context.Background(), client, http.MethodPost, "https://private-project.example/auth/v1/token?grant_type=password", nil, nil, Options{ContactName: "Supabase Auth"})
+	if err == nil {
+		t.Fatal("expected transport error")
+	}
+	for _, leaked := range []string{"https://", "private-project", "/auth/v1/token", "grant_type"} {
+		if strings.Contains(err.Error(), leaked) {
+			t.Fatalf("transport error exposed %q: %v", leaked, err)
+		}
+	}
+	var contactErr *ContactError
+	if !errors.As(err, &contactErr) || !strings.Contains(err.Error(), "internet connection") {
+		t.Fatalf("transport error lost its safe classification: %T %v", err, err)
+	}
+}
+
+func TestDoJSONRedactsSensitiveHTTPErrorDetail(t *testing.T) {
+	server := httptest.NewServer(http.HandlerFunc(func(writer http.ResponseWriter, _ *http.Request) {
+		writer.WriteHeader(http.StatusBadRequest)
+		_, _ = writer.Write([]byte(`{"error":"callback https://private.example/path?access_token=secret-token Bearer eyJabc.def.ghi"}`))
+	}))
+	defer server.Close()
+
+	err := DoJSON(context.Background(), server.Client(), http.MethodGet, server.URL, nil, nil, Options{ErrorFields: []string{"error"}})
+	if err == nil {
+		t.Fatal("expected HTTP error")
+	}
+	for _, leaked := range []string{"private.example", "secret-token", "eyJabc.def.ghi"} {
+		if strings.Contains(err.Error(), leaked) {
+			t.Fatalf("HTTP error exposed %q: %v", leaked, err)
+		}
 	}
 }

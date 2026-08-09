@@ -5,6 +5,7 @@ import (
 	"time"
 
 	"LiveFlowStudio/internal/domain"
+	"LiveFlowStudio/internal/redact"
 	"github.com/google/uuid"
 )
 
@@ -23,7 +24,7 @@ func New(limit int, push func(domain.MonitorItem)) *Monitor {
 }
 
 func (m *Monitor) Add(kind, title, detail, status string) {
-	item := domain.MonitorItem{ID: uuid.NewString(), Kind: kind, Title: title, Detail: detail, Status: status, CreatedAt: time.Now().UTC()}
+	item := domain.MonitorItem{ID: uuid.NewString(), Kind: kind, Title: title, Detail: redact.Diagnostic(detail), Status: status, CreatedAt: time.Now().UTC()}
 	m.mu.Lock()
 	m.items = append([]domain.MonitorItem{item}, m.items...)
 	if len(m.items) > m.limit {

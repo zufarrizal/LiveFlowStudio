@@ -12,6 +12,7 @@ import (
 	"path/filepath"
 	"strings"
 	"sync"
+	"time"
 
 	"LiveFlowStudio/internal/accesscontrol"
 	"LiveFlowStudio/internal/auth"
@@ -38,6 +39,27 @@ type App struct {
 	importCancel      context.CancelFunc
 }
 
+// PublicAuthState is the least-privilege authentication view exposed to the
+// WebView. The immutable Supabase user ID remains backend-only.
+type PublicAuthState struct {
+	Authenticated  bool       `json:"authenticated"`
+	Authorized     bool       `json:"authorized"`
+	Email          string     `json:"email"`
+	TikTokUsername string     `json:"tiktokUsername"`
+	Message        string     `json:"message"`
+	Expired        bool       `json:"expired"`
+	ExpiresAt      *time.Time `json:"expiresAt"`
+}
+
+// PublicBackendStatus omits filesystem paths, local endpoints, session IDs,
+// and internal capability/queue metadata that the production UI does not use.
+type PublicBackendStatus struct {
+	Ready          bool                           `json:"ready"`
+	Live           bool                           `json:"live"`
+	ActionsEnabled bool                           `json:"actionsEnabled"`
+	Saweria        domain.SaweriaConnectionStatus `json:"saweria"`
+}
+
 func NewApp() *App { return &App{shop: shop.New(), updates: updater.New(configuredProductVersion())} }
 
 func (a *App) startup(ctx context.Context) {
@@ -50,19 +72,24 @@ func (a *App) startup(ctx context.Context) {
 		// licensing authority with an attacker-controlled project.
 		authClient, err = auth.New(accesscontrol.DefaultProjectURL, accesscontrol.DefaultPublishableKey, nil)
 		if err == nil {
-			authClient.SetOnChange(func(update auth.SessionUpdate) {
+			authClient.SetAuthorizationGuard(func(update auth.SessionUpdate) error {
 				state := update.State
-				if state.Authorized && update.AccessToken != "" {
-					if configureErr := service.ConfigureCloudAuth(ctx, update.AccessToken, state.UserID, state.TikTokUsername); configureErr != nil {
-						state.Authorized = false
-						state.Message = "Account is valid, but the application could not be configured: " + configureErr.Error()
-					} else if cleanupErr := a.updates.CleanupAfterSuccessfulLogin(); cleanupErr != nil {
-						log.Printf("LiveFlow Studio update cleanup will retry after the next successful login: %v", cleanupErr)
-					}
-				} else {
+				if update.AccessToken == "" {
+					return errors.New("Account is valid, but the authenticated session is incomplete.")
+				}
+				if configureErr := service.ConfigureCloudAuth(ctx, update.AccessToken, state.UserID, state.TikTokUsername); configureErr != nil {
+					return fmt.Errorf("Account is valid, but the application could not be configured: %w", configureErr)
+				}
+				if cleanupErr := a.updates.CleanupAfterSuccessfulLogin(); cleanupErr != nil {
+					log.Printf("LiveFlow Studio update cleanup will retry after the next successful login: %v", cleanupErr)
+				}
+				return nil
+			})
+			authClient.SetOnChange(func(update auth.SessionUpdate) {
+				if !update.State.Authorized {
 					service.ClearCloudAuth(ctx)
 				}
-				wailsruntime.EventsEmit(ctx, "auth.updated", state)
+				wailsruntime.EventsEmit(ctx, "auth.updated", publicAuthState(update.State))
 			})
 			authClient.Start(ctx)
 		}
@@ -125,20 +152,22 @@ func (a *App) authClient() (*auth.Client, error) {
 	return a.auth, nil
 }
 
-func (a *App) GetAuthState() (domain.AuthState, error) {
+func (a *App) GetAuthState() (PublicAuthState, error) {
 	client, err := a.authClient()
 	if err != nil {
-		return domain.AuthState{}, err
+		return PublicAuthState{}, err
 	}
-	return client.Restore(a.ctx)
+	state, err := client.Restore(a.ctx)
+	return publicAuthState(state), err
 }
 
-func (a *App) Login(email, password string) (domain.AuthState, error) {
+func (a *App) Login(email, password string) (PublicAuthState, error) {
 	client, err := a.authClient()
 	if err != nil {
-		return domain.AuthState{}, err
+		return PublicAuthState{}, err
 	}
-	return client.SignIn(a.ctx, email, password)
+	state, err := client.SignIn(a.ctx, email, password)
+	return publicAuthState(state), err
 }
 
 func (a *App) Logout() error {
@@ -196,12 +225,26 @@ func (a *App) InstallDownloadedUpdate() error {
 	return nil
 }
 
-func (a *App) GetBackendStatus() (domain.BackendStatus, error) {
+func (a *App) GetBackendStatus() (PublicBackendStatus, error) {
 	service, err := a.service()
 	if err != nil {
-		return domain.BackendStatus{}, err
+		return PublicBackendStatus{}, err
 	}
-	return service.Status(a.ctx)
+	status, err := service.Status(a.ctx)
+	return publicBackendStatus(status), err
+}
+
+func publicAuthState(state domain.AuthState) PublicAuthState {
+	return PublicAuthState{
+		Authenticated: state.Authenticated, Authorized: state.Authorized, Email: state.Email,
+		TikTokUsername: state.TikTokUsername, Message: state.Message, Expired: state.Expired, ExpiresAt: state.ExpiresAt,
+	}
+}
+
+func publicBackendStatus(status domain.BackendStatus) PublicBackendStatus {
+	return PublicBackendStatus{
+		Ready: status.Ready, Live: status.Live, ActionsEnabled: status.ActionsEnabled, Saweria: status.Saweria,
+	}
 }
 func (a *App) ConnectLive(username string) error {
 	client, err := a.authClient()

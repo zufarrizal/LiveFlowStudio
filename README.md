@@ -189,9 +189,9 @@ Pada halaman **Setup**:
 - masukkan Saweria stream key jika Donation Alert atau MediaShare akan dipakai;
 - konfigurasi Minecraft jika dibutuhkan;
 - klik **Test Connection** untuk memeriksa koneksi;
-- klik **Save settings** untuk menyimpan perubahan ke SQLite.
+- klik **Save settings** untuk menyimpan konfigurasi non-rahasia ke SQLite dan credential integrasi ke Windows Credential Manager.
 
-Semua pengaturan Setup memakai penyimpanan eksplisit. Perubahan belum tersimpan sebelum tombol **Save settings** ditekan.
+Semua pengaturan Setup memakai penyimpanan eksplisit. Credential yang sudah tersimpan tidak pernah dikirim kembali ke WebView: kolom password/key tetap kosong dan hanya menampilkan status tersimpan. Biarkan kolom kosong untuk mempertahankan nilai lama, masukkan nilai baru untuk menggantinya, atau gunakan **Remove saved credential/key** lalu **Save settings** untuk menghapusnya.
 
 Data lokal mengikuti akun Supabase yang sedang login. Pergantian TikTok username oleh Admin tidak membuat konfigurasi baru karena kepemilikan menggunakan `user_id` yang stabil. Jika akun Supabase lain login pada Windows profile yang sama, akun tersebut mendapatkan Setup, Goal, Screen, Timer, Actions, Events, dan credential integrasinya sendiri.
 
@@ -249,7 +249,7 @@ Gift catalog dimuat saat aplikasi dibuka atau ketika pengguna meminta refresh. U
 - Satu stream key Saweria dipakai untuk menerima Donation Alert dan MediaShare.
 - Stream key diambil dari nilai setelah `streamKey=` pada URL overlay Alert atau MediaShare milik streamer.
 - Stream key disimpan per akun di Windows Credential Manager, tidak ditulis ke SQLite, dan tidak ikut saat export konfigurasi.
-- Koneksi Saweria mulai otomatis setelah key disimpan dan pengguna login; kolom yang dikosongkan lalu disimpan akan menonaktifkannya.
+- Koneksi Saweria mulai otomatis setelah key disimpan dan pengguna login; gunakan **Remove saved key** lalu **Save settings** untuk menonaktifkannya.
 - Event dapat memilih **Saweria Alert**, **Saweria MediaShare**, atau keduanya, kemudian difilter berdasarkan nominal bebas, minimum, tepat, atau rentang.
 - Satu data Saweria hanya memilih satu rule Saweria pemenang agar Action tidak dieksekusi dua kali.
 - Data yang diterima hanya diproses di memori dan dapat dilihat sementara melalui Audit Log.
@@ -477,8 +477,10 @@ release\LiveFlowStudio-<version>-windows-x64.zip
 Build portable Windows x64:
 
 ```powershell
-go run github.com/wailsapp/wails/v2/cmd/wails@v2.13.0 build -platform windows/amd64 -trimpath
+.\scripts\build-common.ps1 -Target Portable
 ```
+
+Script build mem-pin Wails CLI `v2.13.0` agar generator binding dan dependency Go selalu memakai versi yang sama.
 
 Output:
 
@@ -515,11 +517,11 @@ Script release akan:
 
 Secara default script menghasilkan installer unsigned dan manifest mencatat
 `signed: false`. Windows dapat menampilkan `Unknown Publisher` atau peringatan
-SmartScreen ketika installer dijalankan. Jika suatu hari sertifikat code-signing
-`.pfx` tersedia, isi `LIVEFLOW_SIGNING_PFX` dan
-`LIVEFLOW_SIGNING_PFX_PASSWORD` hanya di environment lokal/CI yang aman;
-script akan menandatangani release secara otomatis. `LIVEFLOW_SIGNING_TIMESTAMP_URL`
-bersifat opsional. Sertifikat dan password tidak boleh dimasukkan ke repository.
+SmartScreen ketika installer dijalankan. Jika sertifikat code-signing tersedia,
+import sertifikat beserta private key ke `Cert:\CurrentUser\My`, lalu isi
+`LIVEFLOW_SIGNING_CERT_THUMBPRINT` dengan thumbprint sertifikat tersebut. Script
+tidak menerima password PFX melalui command line. `LIVEFLOW_SIGNING_TIMESTAMP_URL`
+bersifat opsional. Sertifikat dan private key tidak boleh dimasukkan ke repository.
 
 Output versi `1.2.1`:
 
@@ -548,8 +550,7 @@ Jalankan atau jalankan ulang [supabase/auth.sql](supabase/auth.sql) melalui Supa
 Build aplikasi Admin:
 
 ```powershell
-cd admin-app
-go run github.com/wailsapp/wails/v2/cmd/wails@v2.13.0 build -platform windows/amd64 -trimpath
+.\scripts\build-common.ps1 -Target Admin
 ```
 
 Output berada di `admin-app\build\bin\LiveFlowAdmin.exe`. Supabase secret dimasukkan oleh owner saat pertama kali digunakan dan disimpan di Windows Credential Manager. Jangan pernah membagikan aplikasi Admin atau secret tersebut kepada pembeli.
@@ -566,7 +567,7 @@ Root directory: cloud-overlay
 Build non-production branches: disabled (disarankan)
 ```
 
-Worker memvalidasi access token Supabase dan mapping username sebelum menerima publisher WebSocket. Tidak ada fallback publisher token; Supabase Auth adalah satu-satunya jalur autentikasi publisher. Durable Object meneruskan Screen, Goal, dan Widget session realtime tanpa membuat tabel histori event.
+Worker memvalidasi access token Supabase dan mapping username sebelum menerima publisher WebSocket. Tidak ada fallback publisher token; Supabase Auth adalah satu-satunya jalur autentikasi publisher. Koneksi publisher kedaluwarsa dari sisi Worker setelah lima menit dan harus melewati handshake Supabase lagi. Durable Object meneruskan Screen, Goal, dan Widget session realtime tanpa membuat tabel histori event.
 
 Jangan menaruh Supabase `service_role`, database password, TikTok cookies, atau token pelanggan di Worker maupun source code.
 
@@ -625,9 +626,10 @@ Jangan menaruh Supabase `service_role`, database password, TikTok cookies, atau 
 - Supabase digunakan untuk Auth dan mapping akun, bukan sebagai database event aplikasi.
 - Supabase Storage tidak digunakan untuk media overlay lokal.
 - Cloud publisher memakai access token Supabase yang berumur pendek.
+- Otorisasi desktop fail-closed tanpa grace period offline; kegagalan verifikasi menghentikan LIVE runtime dan publisher.
 - Overlay URL tidak membawa token rahasia.
 - Server media lokal hanya bind ke `127.0.0.1`.
-- Source release dipindai untuk pola privileged key sebelum installer dibuat.
+- Source, executable, installer, dan staging ZIP dipindai untuk pola privileged key sebelum paket rilis dibuat.
 
 Lihat [SECURITY.md](SECURITY.md), [SYARAT_DAN_KETENTUAN.md](SYARAT_DAN_KETENTUAN.md), dan [build/windows/installer/resources/PRIVACY.txt](build/windows/installer/resources/PRIVACY.txt) untuk kebijakan lebih lanjut.
 

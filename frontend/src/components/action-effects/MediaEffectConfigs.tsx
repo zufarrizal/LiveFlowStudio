@@ -1,6 +1,7 @@
 import {useState} from 'react';
 import {SelectPictureFile, SelectVideoFile} from '../../../wailsjs/go/main/App';
 import {useTransientMessage} from '../../hooks/useTransientMessage';
+import {publicErrorMessage} from '../../lib/publicErrors';
 import type {ActionItem} from '../../types';
 
 type EffectSettings = NonNullable<ActionItem['effectSettings']>;
@@ -38,7 +39,7 @@ export function LocalMediaEffectConfig({kind, settings, onPatch}: {
       const name = selectedPath.split(/[\\/]/).pop() || selectedPath;
       onPatch({[definition.sourceKey]: selectedPath, [definition.nameKey]: name, [definition.assetKey]: ''});
     } catch (selectError) {
-      setError(selectError instanceof Error ? selectError.message : String(selectError));
+      setError(publicErrorMessage(selectError, 'The media file could not be selected.'));
     } finally {
       setSelecting(false);
     }

@@ -9,6 +9,7 @@ import {triggerIcons, triggerLabels} from '../domain/eventDefinitions';
 import {formatSaweriaAmount, formatSaweriaVisualAmount, isSaweriaTrigger, parseSaweriaRule, saweriaSourceLabel} from '../domain/saweriaRule';
 import {createEventListBoxPNG, type EventListBoxExportItem} from '../lib/eventListBoxExport';
 import {hasWailsRuntime} from '../lib/wailsRuntime';
+import {publicErrorMessage} from '../lib/publicErrors';
 import type {ActionItem, EventListBoxSettings, EventRule, TikTokCatalogItem, TikTokEventCatalog} from '../types';
 
 type Props = {
@@ -147,7 +148,7 @@ export function EventListBox({presetId, events, actions, catalog, loading, notif
       setSettings(loaded);
       setSavedSettings(loaded);
     }).catch((error) => {
-      if (!cancelled) notify('Event List Box could not be loaded', error instanceof Error ? error.message : String(error));
+      if (!cancelled) notify('Event List Box could not be loaded', publicErrorMessage(error));
     }).finally(() => {
       if (!cancelled) setLoadingSettings(false);
     });
@@ -187,7 +188,7 @@ export function EventListBox({presetId, events, actions, catalog, loading, notif
           if (!cancelled) setPreviewDataURL(dataURL);
         })
         .catch((error) => {
-          if (!cancelled) setPreviewError(error instanceof Error ? error.message : String(error));
+          if (!cancelled) setPreviewError(publicErrorMessage(error, 'The Event List Box preview could not be generated.'));
         })
         .finally(() => {
           if (!cancelled) setPreviewing(false);

@@ -3,11 +3,39 @@ package auth
 import (
 	"context"
 	"encoding/json"
+	"errors"
 	"net/http"
 	"net/http/httptest"
+	"strings"
 	"testing"
 	"time"
+
+	"LiveFlowStudio/internal/domain"
 )
+
+type deleteFailVault struct {
+	SessionVault
+}
+
+func (deleteFailVault) Delete() error { return errors.New("credential store is unavailable") }
+
+func TestClientOfflineSignInDoesNotExposeProjectURL(t *testing.T) {
+	server := httptest.NewTLSServer(http.HandlerFunc(func(http.ResponseWriter, *http.Request) {}))
+	client, err := New(server.URL, "publishable-test", NewMemoryVault())
+	if err != nil {
+		t.Fatal(err)
+	}
+	client.httpClient = server.Client()
+	server.Close()
+
+	_, err = client.SignIn(context.Background(), "buyer@example.com", "password")
+	if err == nil {
+		t.Fatal("expected offline sign-in error")
+	}
+	if strings.Contains(err.Error(), server.URL) || strings.Contains(err.Error(), "/auth/v1/token") || !strings.Contains(err.Error(), "internet connection") {
+		t.Fatalf("offline sign-in error was not safe: %v", err)
+	}
+}
 
 func TestClientSignsInResolvesUsernameAndRestoresSession(t *testing.T) {
 	server := httptest.NewTLSServer(http.HandlerFunc(func(writer http.ResponseWriter, request *http.Request) {
@@ -91,7 +119,7 @@ func TestClientRefreshesExpiredSessionAndSignsOut(t *testing.T) {
 
 	vault := NewMemoryVault()
 	expired := session{
-		AccessToken: "access-old", RefreshToken: "refresh-old", ExpiresAt: time.Now().Add(-time.Minute).Unix(),
+		AccessToken: "access-old", RefreshToken: "refresh-old", ExpiresAt: time.Now().Add(-time.Minute).Unix(), // secret-scan: allow-test-fixture
 		User: authUser{ID: "user-2", Email: "user@example.com"},
 	}
 	encoded, _ := json.Marshal(expired)
@@ -113,6 +141,103 @@ func TestClientRefreshesExpiredSessionAndSignsOut(t *testing.T) {
 	}
 	if _, err := vault.Load(); err != ErrSessionNotFound {
 		t.Fatalf("credential was not deleted: %v", err)
+	}
+}
+
+func TestClientSignOutClearsRuntimeStateWhenVaultDeleteFails(t *testing.T) {
+	vault := deleteFailVault{SessionVault: NewMemoryVault()}
+	client, err := New("https://example.invalid", "publishable-test", vault)
+	if err != nil {
+		t.Fatal(err)
+	}
+	client.setState(&session{User: authUser{ID: "user-logout", Email: "buyer@example.com"}}, domain.AuthState{
+		Authenticated: true,
+		Authorized:    true,
+		UserID:        "user-logout",
+	})
+	var emitted SessionUpdate
+	client.SetOnChange(func(update SessionUpdate) { emitted = update })
+
+	err = client.SignOut(context.Background())
+	if err == nil || !strings.Contains(err.Error(), "delete Windows credential") {
+		t.Fatalf("expected credential deletion error, got %v", err)
+	}
+	if state := client.CachedState(); state.Authenticated || state.Authorized || state.UserID != "" {
+		t.Fatalf("logout failure left cached authorization active: %+v", state)
+	}
+	if client.currentSession() != nil {
+		t.Fatal("logout failure left the runtime session active")
+	}
+	if emitted.State.Authenticated || emitted.State.Authorized || emitted.AccessToken != "" {
+		t.Fatalf("logout failure emitted an active session: %+v", emitted)
+	}
+}
+
+func TestClientRejectsIncompleteRefreshSession(t *testing.T) {
+	server := httptest.NewTLSServer(http.HandlerFunc(func(writer http.ResponseWriter, request *http.Request) {
+		if request.URL.Path != "/auth/v1/token" {
+			http.NotFound(writer, request)
+			return
+		}
+		_ = json.NewEncoder(writer).Encode(map[string]interface{}{
+			"access_token": "access-new",
+			"expires_in":   3600,
+			"user":         map[string]interface{}{"id": "user-refresh", "email": "buyer@example.com"},
+		})
+	}))
+	defer server.Close()
+
+	vault := NewMemoryVault()
+	encoded, _ := json.Marshal(session{
+		AccessToken: "access-old", RefreshToken: "refresh-old", ExpiresAt: time.Now().Add(-time.Minute).Unix(), // secret-scan: allow-test-fixture
+		User: authUser{ID: "user-refresh", Email: "buyer@example.com"},
+	})
+	_ = vault.Save(encoded)
+	client, err := New(server.URL, "publishable-test", vault)
+	if err != nil {
+		t.Fatal(err)
+	}
+	client.httpClient = server.Client()
+
+	state, err := client.Restore(context.Background())
+	if err != nil {
+		t.Fatal(err)
+	}
+	if state.Authenticated || state.Authorized || client.currentSession() != nil {
+		t.Fatalf("incomplete refresh response remained active: %+v", state)
+	}
+	if _, err := vault.Load(); !errors.Is(err, ErrSessionNotFound) {
+		t.Fatalf("invalid refreshed credential was not deleted: %v", err)
+	}
+}
+
+func TestClientAuthorizationGuardFailureIsCachedAndEmittedFailClosed(t *testing.T) {
+	client, err := New("https://example.invalid", "publishable-test", NewMemoryVault())
+	if err != nil {
+		t.Fatal(err)
+	}
+	client.SetAuthorizationGuard(func(update SessionUpdate) error {
+		if update.AccessToken != "access" || update.State.UserID != "user-config" {
+			t.Fatalf("guard received the wrong session update: %+v", update)
+		}
+		return errors.New("backend configuration failed")
+	})
+	var emitted SessionUpdate
+	client.SetOnChange(func(update SessionUpdate) { emitted = update })
+
+	state := client.setState(&session{AccessToken: "access", User: authUser{ID: "user-config"}}, domain.AuthState{
+		Authenticated: true,
+		Authorized:    true,
+		UserID:        "user-config",
+	})
+	if state.Authorized || !strings.Contains(state.Message, "backend configuration failed") {
+		t.Fatalf("guard failure was returned as authorized: %+v", state)
+	}
+	if cached := client.CachedState(); cached.Authorized || cached.Message != state.Message {
+		t.Fatalf("guard failure was not stored atomically: %+v", cached)
+	}
+	if emitted.State.Authorized || emitted.State.Message != state.Message {
+		t.Fatalf("guard failure emitted an authorized state: %+v", emitted)
 	}
 }
 
@@ -206,7 +331,7 @@ func TestClientRevalidateAppliesAdminUsernameReassignment(t *testing.T) {
 	}
 }
 
-func TestClientKeepsLastVerifiedAuthorizationDuringTemporarySupabaseFailure(t *testing.T) {
+func TestClientFailsClosedDuringTemporarySupabaseFailure(t *testing.T) {
 	available := true
 	server := httptest.NewTLSServer(http.HandlerFunc(func(writer http.ResponseWriter, request *http.Request) {
 		switch request.URL.Path {
@@ -235,8 +360,11 @@ func TestClientKeepsLastVerifiedAuthorizationDuringTemporarySupabaseFailure(t *t
 	}
 	available = false
 	state, err = client.Revalidate(context.Background())
-	if err != nil || !state.Authorized || state.TikTokUsername != "waletagensi" {
-		t.Fatalf("temporary outage revoked a verified account: state=%+v err=%v", state, err)
+	if err != nil || !state.Authenticated || state.Authorized || state.TikTokUsername != "" {
+		t.Fatalf("temporary outage did not fail closed: state=%+v err=%v", state, err)
+	}
+	if cached := client.CachedState(); cached.Authorized {
+		t.Fatalf("temporary outage left cached authorization active: %+v", cached)
 	}
 }
 

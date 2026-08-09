@@ -7,6 +7,7 @@ import {
 } from '@fortawesome/free-solid-svg-icons';
 import {productionModules, productionUI} from '../productionFeatures';
 import {scrollContainerToTop} from '../lib/smoothScroll';
+import {redactSensitiveText} from '../lib/publicErrors';
 
 type AppShellProps = {
   children: ReactNode;
@@ -95,7 +96,7 @@ export function AppShell({children, activeModule = 'Start', location = activeMod
         <div className="top-location"><span className={`top-location-icon ${activeNavigation.color}`}><FontAwesomeIcon icon={activeNavigation.icon}/></span><strong>{activeModule}</strong><span>/</span><span>{location}</span></div>
         <div className="top-spacer">
           {trialCountdown && <div className="trial-countdown" title={trialExpiryTitle}><FontAwesomeIcon icon={faCalendarDays}/><span><small>Trial remaining</small><strong>{trialCountdown}</strong></span></div>}
-          <button className={`live-connect-button ${live ? 'connected' : ''}`} disabled={connecting || !username} onClick={onLiveReconnect} title={liveSupervisor.detail} type="button"><FontAwesomeIcon icon={faRotate}/>{connecting ? 'Restarting...' : live ? 'Reconnect LIVE listener' : 'Check LIVE now'}</button>
+          <button className={`live-connect-button ${live ? 'connected' : ''}`} disabled={connecting || !username} onClick={onLiveReconnect} title={redactSensitiveText(liveSupervisor.detail)} type="button"><FontAwesomeIcon icon={faRotate}/>{connecting ? 'Restarting...' : live ? 'Reconnect LIVE listener' : 'Check LIVE now'}</button>
           <button className={`gift-refresh-button${giftCatalogError ? ' error' : ''}`} disabled={giftCatalogLoading || !username || !onGiftRefresh} onClick={onGiftRefresh} title={giftCatalogError || (giftCatalogCount > 0 ? `${giftCatalogCount} gifts loaded for @${username}` : `Load gifts for @${username}`)} type="button"><FontAwesomeIcon className={giftCatalogLoading ? 'spin' : ''} icon={faRotate}/><span>{giftCatalogLoading ? 'Refreshing...' : 'Refresh gifts'}</span></button>
           <button className="header-logout-button" onClick={onLogout} type="button"><FontAwesomeIcon icon={faRightFromBracket}/>Logout</button>
         </div>

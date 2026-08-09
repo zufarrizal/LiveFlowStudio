@@ -4,7 +4,7 @@ import {parseWorkerWebSocketRoute, type WorkerWebSocketRoute} from './route';
 import {decodeMediaData, parseWorkerMediaRoute, type MediaResponseMessage, type WorkerMediaRoute} from './media';
 
 type SocketAttachment =
-  | {role: 'publisher'}
+  | {role: 'publisher'; expiresAt: number}
   | {role: 'goal'; metric: GoalMetric}
   | {role: 'widget'; widget: WidgetKind}
   | {role: 'screen'; screen: number; status: ScreenRuntimeStatus; queueDepth: number};
@@ -28,6 +28,9 @@ type PendingMediaRequest = {resolve: (response: MediaResponseMessage | null) => 
 type MediaChunk = {message: MediaResponseMessage; bytes: Uint8Array};
 
 const maximumPictureBytes = 25 * 1024 * 1024;
+export const publisherConnectionLifetimeMs = 5 * 60 * 1000;
+const publisherExpiredCloseCode = 1008;
+const publisherExpiredCloseReason = 'Publisher authorization expired; reconnect.';
 
 function jsonMessage(value: unknown): string {
   return JSON.stringify(value);
@@ -135,6 +138,7 @@ export class LiveFlowUserHub implements DurableObject {
 
   webSocketMessage(socket: WebSocket, message: string | ArrayBuffer): void | Promise<void> {
     const attachment = socket.deserializeAttachment() as SocketAttachment | null;
+    if (attachment?.role === 'publisher' && !this.publisherIsActive(socket, attachment)) return;
     if (typeof message !== 'string') {
       socket.send(jsonMessage({type: 'error', code: 'binary_not_supported_yet'}));
       return;
@@ -183,7 +187,10 @@ export class LiveFlowUserHub implements DurableObject {
         existing.close(1012, 'Publisher replaced by a new connection.');
       }
       this.state.acceptWebSocket(socket, ['publisher']);
-      socket.serializeAttachment({role: 'publisher'} satisfies SocketAttachment);
+      socket.serializeAttachment({
+        role: 'publisher',
+        expiresAt: Date.now() + publisherConnectionLifetimeMs,
+      } satisfies SocketAttachment);
       socket.send(jsonMessage({type: 'publisher.ready'}));
       for (let screen = 1; screen <= 8; screen += 1) this.notifyScreenStatus(screen);
       return;
@@ -529,6 +536,7 @@ export class LiveFlowUserHub implements DurableObject {
     }
     const message = jsonMessage({type: 'screen.status', screen, status, queueDepth, subscribers: subscribers.length});
     for (const publisher of this.state.getWebSockets('publisher')) {
+      if (!this.publisherIsActive(publisher)) continue;
       try {
         publisher.send(message);
       } catch {
@@ -541,7 +549,7 @@ export class LiveFlowUserHub implements DurableObject {
     if (request.method !== 'GET' && request.method !== 'HEAD') {
       return new Response('Method not allowed.', {status: 405, headers: {Allow: 'GET, HEAD'}});
     }
-    const publisher = this.state.getWebSockets('publisher')[0];
+    const publisher = this.activePublisher();
     if (!publisher) return new Response('The LiveFlow Studio publisher is offline.', {status: 503});
 
     if (route.kind === 'picture' && !request.headers.has('Range')) {
@@ -603,6 +611,9 @@ export class LiveFlowUserHub implements DurableObject {
   }
 
   private async requestMediaChunk(publisher: WebSocket, route: WorkerMediaRoute, range: string): Promise<MediaChunk | Response> {
+    if (!this.publisherIsActive(publisher)) {
+      return new Response('The LiveFlow Studio publisher is offline.', {status: 503});
+    }
 
     const requestId = crypto.randomUUID();
     const reply = new Promise<MediaResponseMessage | null>((resolve) => {
@@ -646,6 +657,20 @@ export class LiveFlowUserHub implements DurableObject {
     const body = new ArrayBuffer(bytes.byteLength);
     new Uint8Array(body).set(bytes);
     return new Response(method === 'HEAD' ? null : body, {status: response.status, headers});
+  }
+
+  private activePublisher(): WebSocket | undefined {
+    return this.state.getWebSockets('publisher').find((publisher) => this.publisherIsActive(publisher));
+  }
+
+  private publisherIsActive(
+    socket: WebSocket,
+    attachment = socket.deserializeAttachment() as SocketAttachment | null,
+  ): boolean {
+    if (attachment?.role !== 'publisher') return false;
+    if (Number.isFinite(attachment.expiresAt) && Date.now() < attachment.expiresAt) return true;
+    socket.close(publisherExpiredCloseCode, publisherExpiredCloseReason);
+    return false;
   }
 
   private acceptMediaResponse(payload: Record<string, unknown>): void {

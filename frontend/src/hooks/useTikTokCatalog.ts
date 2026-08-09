@@ -3,6 +3,7 @@ import {GetTikTokEventCatalog, RefreshTikTokEventCatalog} from '../../wailsjs/go
 import {EventsOn} from '../../wailsjs/runtime/runtime';
 import {emptyTikTokCatalog, normaliseTikTokCatalog} from '../domain/tiktokCatalog';
 import {hasWailsRuntime} from '../lib/wailsRuntime';
+import {publicErrorMessage} from '../lib/publicErrors';
 import type {TikTokEventCatalog} from '../types';
 import {useTransientMessage} from './useTransientMessage';
 
@@ -35,7 +36,7 @@ export function useTikTokCatalog(enabled: boolean): TikTokCatalogController {
       if (active.current && version === requestVersion.current) setCatalog(loaded);
     } catch (loadError) {
       if (active.current && version === requestVersion.current) {
-        setError(loadError instanceof Error ? loadError.message : String(loadError));
+        setError(publicErrorMessage(loadError, 'The TikTok gift catalog could not be loaded.'));
       }
     } finally {
       if (active.current && version === requestVersion.current) setLoading(false);

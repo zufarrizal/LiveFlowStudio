@@ -42,8 +42,9 @@ binary, dan membuat checksum SHA-256. Sebelum publish, buka arsip dan pastikan
 `LiveFlowStudio.exe` berada langsung di dalam ZIP; ZIP tidak boleh hanya berisi
 installer. Tanpa konfigurasi sertifikat, release dibuat
 unsigned dan `release-manifest.json` mencatat `signed: false`. Jika
-`LIVEFLOW_SIGNING_PFX` dan `LIVEFLOW_SIGNING_PFX_PASSWORD` tersedia, script akan
-menandatangani release secara otomatis dan memverifikasi Authenticode.
+`LIVEFLOW_SIGNING_CERT_THUMBPRINT` menunjuk sertifikat code-signing dengan private
+key di `Cert:\CurrentUser\My`, script akan menandatangani release secara otomatis
+dan memverifikasi Authenticode tanpa menaruh password PFX pada command line.
 
 ## Aktivasi pembeli
 

@@ -751,26 +751,34 @@ type AuthState struct {
 }
 
 type SetupSettings struct {
-	TikTokUsername          string `json:"tiktokUsername"`
-	AutoConnectTikTokLive   bool   `json:"autoConnectTikTokLive"`
-	SaweriaStreamKey        string `json:"saweriaStreamKey"`
-	OBSAddress              string `json:"obsAddress"`
-	OBSPort                 int    `json:"obsPort"`
-	OBSPassword             string `json:"obsPassword"`
-	StreamerbotAddress      string `json:"streamerbotAddress"`
-	StreamerbotPort         int    `json:"streamerbotPort"`
-	StreamerbotEndpoint     string `json:"streamerbotEndpoint"`
-	StreamerbotPassword     string `json:"streamerbotPassword"`
-	MinecraftPlayer         string `json:"minecraftPlayer"`
-	MinecraftAddress        string `json:"minecraftAddress"`
-	MinecraftPort           int    `json:"minecraftPort"`
-	MinecraftKey            string `json:"minecraftKey"`
-	PublicOverlayURL        string `json:"publicOverlayURL"`
-	UseLocalizedGiftNames   bool   `json:"useLocalizedGiftNames"`
-	UseDisplayNames         bool   `json:"useDisplayNames"`
-	ProcessFirstEmoteOnly   bool   `json:"processFirstEmoteOnly"`
-	QueueKeystrokesByScreen bool   `json:"queueKeystrokesByScreen"`
-	TikTokLanguage          string `json:"tiktokLanguage"`
+	TikTokUsername                string `json:"tiktokUsername"`
+	AutoConnectTikTokLive         bool   `json:"autoConnectTikTokLive"`
+	SaweriaStreamKey              string `json:"saweriaStreamKey"`
+	SaweriaStreamKeyConfigured    bool   `json:"saweriaStreamKeyConfigured"`
+	ClearSaweriaStreamKey         bool   `json:"clearSaweriaStreamKey"`
+	OBSAddress                    string `json:"obsAddress"`
+	OBSPort                       int    `json:"obsPort"`
+	OBSPassword                   string `json:"obsPassword"`
+	OBSPasswordConfigured         bool   `json:"obsPasswordConfigured"`
+	ClearOBSPassword              bool   `json:"clearObsPassword"`
+	StreamerbotAddress            string `json:"streamerbotAddress"`
+	StreamerbotPort               int    `json:"streamerbotPort"`
+	StreamerbotEndpoint           string `json:"streamerbotEndpoint"`
+	StreamerbotPassword           string `json:"streamerbotPassword"`
+	StreamerbotPasswordConfigured bool   `json:"streamerbotPasswordConfigured"`
+	ClearStreamerbotPassword      bool   `json:"clearStreamerbotPassword"`
+	MinecraftPlayer               string `json:"minecraftPlayer"`
+	MinecraftAddress              string `json:"minecraftAddress"`
+	MinecraftPort                 int    `json:"minecraftPort"`
+	MinecraftKey                  string `json:"minecraftKey"`
+	MinecraftKeyConfigured        bool   `json:"minecraftKeyConfigured"`
+	ClearMinecraftKey             bool   `json:"clearMinecraftKey"`
+	PublicOverlayURL              string `json:"publicOverlayURL"`
+	UseLocalizedGiftNames         bool   `json:"useLocalizedGiftNames"`
+	UseDisplayNames               bool   `json:"useDisplayNames"`
+	ProcessFirstEmoteOnly         bool   `json:"processFirstEmoteOnly"`
+	QueueKeystrokesByScreen       bool   `json:"queueKeystrokesByScreen"`
+	TikTokLanguage                string `json:"tiktokLanguage"`
 }
 
 type ConnectionTestResult struct {

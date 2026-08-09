@@ -25,6 +25,7 @@ import (
 	"LiveFlowStudio/internal/mediaassets"
 	"LiveFlowStudio/internal/monitor"
 	"LiveFlowStudio/internal/overlay"
+	"LiveFlowStudio/internal/redact"
 	"LiveFlowStudio/internal/saweria"
 	"LiveFlowStudio/internal/soundlibrary"
 	"LiveFlowStudio/internal/store"
@@ -2395,11 +2396,41 @@ func remapImportedArchiveIDs(archive *domain.ConfigArchive) error {
 	return nil
 }
 
-func applyIntegrationCredentials(settings *domain.SetupSettings, credentials localsecrets.IntegrationCredentials) {
-	settings.OBSPassword = credentials.OBSPassword
-	settings.StreamerbotPassword = credentials.StreamerbotPassword
-	settings.MinecraftKey = credentials.MinecraftKey
-	settings.SaweriaStreamKey = credentials.SaweriaStreamKey
+func applyIntegrationCredentialStatus(settings *domain.SetupSettings, credentials localsecrets.IntegrationCredentials) {
+	clearIntegrationCredentials(settings)
+	settings.OBSPasswordConfigured = credentials.OBSPassword != ""
+	settings.StreamerbotPasswordConfigured = credentials.StreamerbotPassword != ""
+	settings.MinecraftKeyConfigured = credentials.MinecraftKey != ""
+	settings.SaweriaStreamKeyConfigured = credentials.SaweriaStreamKey != ""
+	settings.ClearOBSPassword = false
+	settings.ClearStreamerbotPassword = false
+	settings.ClearMinecraftKey = false
+	settings.ClearSaweriaStreamKey = false
+}
+
+func mergedIntegrationCredentials(settings domain.SetupSettings, current localsecrets.IntegrationCredentials) localsecrets.IntegrationCredentials {
+	updates := credentialsFromSetup(settings)
+	if updates.OBSPassword != "" {
+		current.OBSPassword = updates.OBSPassword
+	} else if settings.ClearOBSPassword {
+		current.OBSPassword = ""
+	}
+	if updates.StreamerbotPassword != "" {
+		current.StreamerbotPassword = updates.StreamerbotPassword
+	} else if settings.ClearStreamerbotPassword {
+		current.StreamerbotPassword = ""
+	}
+	if updates.MinecraftKey != "" {
+		current.MinecraftKey = updates.MinecraftKey
+	} else if settings.ClearMinecraftKey {
+		current.MinecraftKey = ""
+	}
+	if updates.SaweriaStreamKey != "" {
+		current.SaweriaStreamKey = updates.SaweriaStreamKey
+	} else if settings.ClearSaweriaStreamKey {
+		current.SaweriaStreamKey = ""
+	}
+	return current
 }
 
 func migrateIntegrationCredentials(ctx context.Context, repo *store.Store, vault localsecrets.Vault, ownerID string) (localsecrets.IntegrationCredentials, error) {
@@ -2446,10 +2477,11 @@ func (s *Service) saveSetupSettings(ctx context.Context, settings domain.SetupSe
 	if err := settings.Validate(); err != nil {
 		return settings, err
 	}
-	credentials := credentialsFromSetup(settings)
 	s.credentialMu.RLock()
 	ownerID := s.credentialOwner
+	currentCredentials := s.integrationSecrets
 	s.credentialMu.RUnlock()
+	credentials := mergedIntegrationCredentials(settings, currentCredentials)
 	if err := s.integrationVault.Save(ownerID, credentials); err != nil {
 		return settings, fmt.Errorf("save integration credentials in Windows Credential Manager: %w", err)
 	}
@@ -2457,12 +2489,12 @@ func (s *Service) saveSetupSettings(ctx context.Context, settings domain.SetupSe
 	s.integrationSecrets = credentials
 	s.credentialMu.Unlock()
 	redacted := settings
-	clearIntegrationCredentials(&redacted)
+	applyIntegrationCredentialStatus(&redacted, localsecrets.IntegrationCredentials{})
 	saved, err := s.store.SaveSetupSettings(ctx, redacted)
 	if err != nil {
 		return settings, err
 	}
-	applyIntegrationCredentials(&saved, credentials)
+	applyIntegrationCredentialStatus(&saved, credentials)
 	return saved, nil
 }
 
@@ -2554,7 +2586,7 @@ func (s *Service) SetupSettings(ctx context.Context) (domain.SetupSettings, erro
 	s.credentialMu.RLock()
 	secrets := s.integrationSecrets
 	s.credentialMu.RUnlock()
-	applyIntegrationCredentials(&settings, secrets)
+	applyIntegrationCredentialStatus(&settings, secrets)
 	settings.AutoConnectTikTokLive = true
 	return settings, nil
 }
@@ -2659,7 +2691,10 @@ func (s *Service) ConfigureCloudAuth(ctx context.Context, accessToken, userID, u
 		s.publish("overlay.status", screen)
 	}
 	configured = true
-	s.configureSaweria(saved.SaweriaStreamKey)
+	s.credentialMu.RLock()
+	saweriaStreamKey := s.integrationSecrets.SaweriaStreamKey
+	s.credentialMu.RUnlock()
+	s.configureSaweria(saweriaStreamKey)
 	if identityChanged {
 		s.resumeAutoLiveMonitoring(0)
 	} else {
@@ -2735,7 +2770,10 @@ func (s *Service) SaveSetupSettings(ctx context.Context, settings domain.SetupSe
 		}
 		s.requestGoalBroadcast()
 		s.resumeAutoLiveMonitoring(0)
-		s.configureSaweria(saved.SaweriaStreamKey)
+		s.credentialMu.RLock()
+		saweriaStreamKey := s.integrationSecrets.SaweriaStreamKey
+		s.credentialMu.RUnlock()
+		s.configureSaweria(saweriaStreamKey)
 	}
 	return saved, err
 }
@@ -2786,6 +2824,11 @@ func (s *Service) requireTikTokUsernameAccess(ctx context.Context, username stri
 }
 
 func (s *Service) TestOBSConnection(ctx context.Context, address string, port int, password string) domain.ConnectionTestResult {
+	if strings.TrimSpace(password) == "" {
+		s.credentialMu.RLock()
+		password = s.integrationSecrets.OBSPassword
+		s.credentialMu.RUnlock()
+	}
 	result := integrations.TestOBS(ctx, address, port, password)
 	s.monitor.Add("integration", "OBS connection test", result.Message, connectionStatus(result.Success))
 	return result
@@ -2798,6 +2841,11 @@ func (s *Service) TestStreamerbotConnection(ctx context.Context, address string,
 }
 
 func (s *Service) TestMinecraftConnection(ctx context.Context, address string, port int, password string) domain.ConnectionTestResult {
+	if strings.TrimSpace(password) == "" {
+		s.credentialMu.RLock()
+		password = s.integrationSecrets.MinecraftKey
+		s.credentialMu.RUnlock()
+	}
 	result := integrations.TestMinecraft(ctx, address, port, password)
 	if result.Success {
 		s.mu.Lock()
@@ -2858,7 +2906,7 @@ func (s *Service) publishActionEffect(job domain.ExecutionJob, index int, effect
 		Label:       actionEffectLabel(effect),
 		Status:      status,
 		Target:      actionEffectTargetLabel(job, effect),
-		Detail:      detail,
+		Detail:      redact.Diagnostic(detail),
 		UpdatedAt:   time.Now().UTC(),
 	})
 }
@@ -2915,7 +2963,9 @@ func (s *Service) executeSingleEffect(ctx context.Context, job domain.ExecutionJ
 			key := s.minecraftKey
 			s.mu.RUnlock()
 			if key == "" {
-				key = strings.TrimSpace(settings.MinecraftKey)
+				s.credentialMu.RLock()
+				key = s.integrationSecrets.MinecraftKey
+				s.credentialMu.RUnlock()
 			}
 			if key == "" {
 				return apperrors.Wrap(apperrors.Configuration, "Minecraft ServerTap key", errors.New("save the key in Setup or test the connection first"))

@@ -20,16 +20,16 @@ jobs:
 
     steps:
       - name: Checkout
-        uses: actions/checkout@v7
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7
 
       - name: Set up Go
-        uses: actions/setup-go@v7
+        uses: actions/setup-go@b7ad1dad31e06c5925ef5d2fc7ad053ef454303e # v7
         with:
           go-version-file: go.mod
           cache: true
 
       - name: Set up Node.js
-        uses: actions/setup-node@v7
+        uses: actions/setup-node@820762786026740c76f36085b0efc47a31fe5020 # v7
         with:
           node-version: 24
           cache: npm
@@ -42,6 +42,14 @@ jobs:
         working-directory: frontend
         run: npm ci
 
+      - name: Audit frontend dependencies
+        working-directory: frontend
+        run: npm audit --audit-level=moderate
+
+      - name: Test frontend catalog search
+        working-directory: frontend
+        run: npm run test:catalog-search
+
       - name: Build frontend
         working-directory: frontend
         run: npm run build
@@ -49,6 +57,10 @@ jobs:
       - name: Install Admin frontend dependencies
         working-directory: admin-app/frontend
         run: npm ci
+
+      - name: Audit Admin frontend dependencies
+        working-directory: admin-app/frontend
+        run: npm audit --audit-level=moderate
 
       - name: Build Admin frontend
         working-directory: admin-app/frontend
@@ -58,6 +70,10 @@ jobs:
         working-directory: cloud-overlay
         run: npm ci
 
+      - name: Audit Cloud Overlay dependencies
+        working-directory: cloud-overlay
+        run: npm audit --audit-level=moderate
+
       - name: Test Cloud Overlay
         working-directory: cloud-overlay
         run: npm test
@@ -66,9 +82,31 @@ jobs:
         working-directory: cloud-overlay
         run: npm run build
 
+      - name: Install Saweria demo dependencies
+        working-directory: examples/saweria-event-demo
+        run: corepack pnpm@11.20.0 install --frozen-lockfile --ignore-scripts
+
+      - name: Audit Saweria demo dependencies
+        working-directory: examples/saweria-event-demo
+        run: corepack pnpm@11.20.0 audit --audit-level=moderate
+
+      - name: Check Saweria demo JavaScript
+        working-directory: examples/saweria-event-demo
+        run: corepack pnpm@11.20.0 run check
+
       - name: Test application
         run: go test ./...
+
+      - name: Vet application
+        run: go vet ./...
+
+      - name: Scan Go call graph for vulnerabilities
+        run: go run golang.org/x/vuln/cmd/govulncheck@v1.6.0 ./...
 
       - name: Test vendored TikTok connector
         working-directory: third_party/live-go
         run: go test ./...
+
+      - name: Vet vendored TikTok connector
+        working-directory: third_party/live-go
+        run: go vet ./...

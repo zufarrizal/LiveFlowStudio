@@ -861,11 +861,11 @@ func TestSetupSettingsRoundTripsEveryFrontendField(t *testing.T) {
 		TikTokUsername:          "creator",
 		OBSAddress:              "localhost",
 		OBSPort:                 4456,
-		OBSPassword:             "obs-secret",
+		OBSPassword:             "obs-secret", // secret-scan: allow-test-fixture
 		StreamerbotAddress:      "127.0.0.1",
 		StreamerbotPort:         8081,
 		StreamerbotEndpoint:     "/ws",
-		StreamerbotPassword:     "streamer-secret",
+		StreamerbotPassword:     "streamer-secret", // secret-scan: allow-test-fixture
 		MinecraftPlayer:         "@p",
 		MinecraftAddress:        "localhost",
 		MinecraftPort:           4568,

@@ -22,6 +22,7 @@ import {useCountdown} from './hooks/useCountdown';
 import {useTikTokCatalog, type TikTokCatalogController} from './hooks/useTikTokCatalog';
 import {useToasts} from './hooks/useToasts';
 import {copyToClipboard} from './lib/clipboard';
+import {publicErrorMessage} from './lib/publicErrors';
 import {hasWailsRuntime} from './lib/wailsRuntime';
 import {SetupPage} from './pages/SetupPage';
 import {ShopPage} from './pages/ShopPage';
@@ -1015,7 +1016,7 @@ function ActionsEventsPage({auditEvents, executionItems, notify, tiktokCatalog}:
 function App() {
   const desktopRuntime = hasWailsRuntime();
   const [authState, setAuthState] = useState<AuthState>({
-    authenticated: !desktopRuntime, authorized: !desktopRuntime, userId: '', email: '', tiktokUsername: '',
+    authenticated: !desktopRuntime, authorized: !desktopRuntime, email: '', tiktokUsername: '',
     message: desktopRuntime ? 'Checking your saved session...' : '', expired: false,
   });
   const [authLoading, setAuthLoading] = useState(desktopRuntime);
@@ -1049,7 +1050,7 @@ function App() {
     void GetAuthState().then((state) => {
       if (!cancelled) setAuthState(state);
     }).catch((error) => {
-      if (!cancelled) setAuthState({authenticated: false, authorized: false, userId: '', email: '', tiktokUsername: '', message: String(error), expired: false});
+      if (!cancelled) setAuthState({authenticated: false, authorized: false, email: '', tiktokUsername: '', message: publicErrorMessage(error, 'Saved login could not be checked.'), expired: false});
     }).finally(() => {
       if (!cancelled) setAuthLoading(false);
     });
@@ -1069,7 +1070,7 @@ function App() {
           setUpdateInfo(info);
         }
       } catch (error) {
-        console.warn('LiveFlow Studio update check failed', error);
+        console.warn('LiveFlow Studio update check failed:', publicErrorMessage(error));
       } finally {
         updateCheckInFlight.current = false;
       }
@@ -1097,7 +1098,7 @@ function App() {
     setAuthLoading(true);
     try {
       await Logout();
-      setAuthState({authenticated: false, authorized: false, userId: '', email: '', tiktokUsername: '', message: 'You have been signed out.', expired: false});
+      setAuthState({authenticated: false, authorized: false, email: '', tiktokUsername: '', message: 'You have been signed out.', expired: false});
       setLive(false);
       setProfile({username: '', nickname: '', avatarUrl: ''});
       setAuditEvents([]);
@@ -1118,7 +1119,7 @@ function App() {
         setProfile({username: loaded.username || clean, nickname: loaded.nickname || '', avatarUrl: loaded.avatarUrl || ''});
       }
     } catch (error) {
-      console.error(`TikTok profile for @${clean} could not be loaded`, error);
+      console.error(`TikTok profile for @${clean} could not be loaded:`, publicErrorMessage(error));
     }
   }, []);
 
@@ -1132,7 +1133,7 @@ function App() {
         ? {state: 'connected', detail: `Connected to @${settings.tiktokUsername}`}
         : {state: 'monitoring', detail: `Watching @${settings.tiktokUsername} for the next LIVE room`});
       void refreshProfile(settings.tiktokUsername);
-    }).catch((error) => console.error('Shared application layout could not be initialised', error));
+    }).catch((error) => console.error('Shared application layout could not be initialised:', publicErrorMessage(error)));
     const cancelSetup = EventsOn('setup.updated', (settings: SetupSettings) => void refreshProfile(settings.tiktokUsername));
     const cancelLive = EventsOn('live.status', (status: {state?: string; detail?: string}) => {
       const state = status.state || 'monitoring';
@@ -1204,7 +1205,7 @@ function App() {
       setUpdateInfo(info);
       notify('Update siap dipasang', `LiveFlow Studio ${info.latestVersion} sudah diunduh dan diverifikasi.`);
     } catch (error) {
-      setUpdateError(error instanceof Error ? error.message : String(error));
+      setUpdateError(publicErrorMessage(error));
     } finally {
       setUpdateBusy(null);
     }
@@ -1216,7 +1217,7 @@ function App() {
     try {
       await InstallDownloadedUpdate();
     } catch (error) {
-      setUpdateError(error instanceof Error ? error.message : String(error));
+      setUpdateError(publicErrorMessage(error));
       setUpdateBusy(null);
     }
   }, []);
@@ -1239,7 +1240,7 @@ function App() {
       audio.addEventListener('ended', release);
       audio.addEventListener('error', release);
       void audio.play().catch((error) => {
-        console.error('Local audio playback failed', error);
+        console.error('Local audio playback failed:', publicErrorMessage(error));
         release();
       });
     });
@@ -1256,7 +1257,7 @@ function App() {
 
   const location = module === 'Actions' ? 'Actions & Events' : module === 'Overlays' ? overlayLocation : module;
   const page = module === 'Start'
-    ? <StartPage auditEvents={auditEvents} authorized={authState.authorized} avatarUrl={profile.avatarUrl} connecting={connecting} executionItems={executionItems} live={live} liveSupervisor={liveSupervisor} nickname={profile.nickname} onLiveReconnect={() => void restartLiveSupervisor().catch((error) => console.error('TikTok LIVE watcher restart failed', error))} username={profile.username}/>
+    ? <StartPage auditEvents={auditEvents} authorized={authState.authorized} avatarUrl={profile.avatarUrl} connecting={connecting} executionItems={executionItems} live={live} liveSupervisor={liveSupervisor} nickname={profile.nickname} onLiveReconnect={() => void restartLiveSupervisor().catch((error) => console.error('TikTok LIVE watcher restart failed:', publicErrorMessage(error)))} username={profile.username}/>
     : module === 'Setup'
     ? <SetupPage accountEmail={authState.email} assignedUsername={authState.tiktokUsername} connecting={connecting} live={live} liveSupervisor={liveSupervisor} notify={notify} onConfigurationImported={tiktokCatalog.refresh} onLiveReconnect={restartLiveSupervisor} onLogout={logout} onSettingsSaved={(settings) => void refreshProfile(settings.tiktokUsername)}/>
     : module === 'Actions'
@@ -1272,7 +1273,7 @@ function App() {
   if (authLoading || !authState.authorized) return <LoginPage loading={authLoading} onLogin={login} onLogout={logout} state={authState}/>;
 
   return <>
-    <AppShell activeModule={module} avatarUrl={profile.avatarUrl} connecting={connecting} expiresAt={authState.expiresAt} giftCatalogCount={tiktokCatalog.catalog.gifts.length} giftCatalogError={tiktokCatalog.error} giftCatalogLoading={tiktokCatalog.loading} live={live} liveSupervisor={liveSupervisor} location={location} nickname={profile.nickname} onGiftRefresh={() => void tiktokCatalog.refresh()} onLiveReconnect={() => void restartLiveSupervisor().catch((error) => console.error('TikTok LIVE watcher restart failed', error))} onLogout={() => void logout()} onNavigate={setModule} username={profile.username}>{page}</AppShell>
+    <AppShell activeModule={module} avatarUrl={profile.avatarUrl} connecting={connecting} expiresAt={authState.expiresAt} giftCatalogCount={tiktokCatalog.catalog.gifts.length} giftCatalogError={tiktokCatalog.error} giftCatalogLoading={tiktokCatalog.loading} live={live} liveSupervisor={liveSupervisor} location={location} nickname={profile.nickname} onGiftRefresh={() => void tiktokCatalog.refresh()} onLiveReconnect={() => void restartLiveSupervisor().catch((error) => console.error('TikTok LIVE watcher restart failed:', publicErrorMessage(error)))} onLogout={() => void logout()} onNavigate={setModule} username={profile.username}>{page}</AppShell>
     <ToastStack items={toasts} onDismiss={dismissToast}/>
     {updateInfo?.available && <UpdateModal busy={updateBusy} error={updateError} info={updateInfo} onClose={() => setUpdateInfo(null)} onDownload={() => void downloadUpdate()} onInstall={() => void installUpdate()}/>}
   </>;

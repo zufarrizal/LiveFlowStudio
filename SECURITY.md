@@ -10,7 +10,7 @@ The Supabase publishable key used by the desktop application is not a privileged
 
 The following work is required before the first commercial production release. Implement it in this order and verify each item independently.
 
-Implementation status: completed and verified in source on 2026-07-19. Cloudflare production receives the Worker authorization change after the updated main branch is deployed.
+Implementation status: completed and verified in the local source on 2026-08-09. Cloudflare production receives the publisher-lifetime enforcement only after the updated Worker is explicitly deployed.
 
 ## Commercial authorization boundary
 
@@ -22,13 +22,14 @@ The following controls are implemented for the desktop production boundary:
 - `get_my_tiktok_username()` requires an active `liveflow_accounts` record with a non-expired `expires_at` value.
 - `anon` has no access to `liveflow_accounts`; authenticated users have read-only access to their own non-secret assignment columns through an owner-scoped RLS policy, while all client writes remain denied. The application RPCs run as `SECURITY INVOKER` under those same restrictions.
 - Local Setup, Goals, Screens, Timers, Action presets, Events, and integration credentials are isolated by immutable Supabase `user_id`; changing a TikTok username does not change ownership.
-- Release builds support optional Authenticode signing when a certificate is configured. Unsigned releases are clearly marked in the release manifest, and signing material must remain outside the repository.
+- Release builds support optional Authenticode signing through a certificate in the Windows certificate store. Unsigned releases are clearly marked in the release manifest, and signing material must remain outside the repository.
 
 ### 1. Protect local integration credentials and configuration exports
 
 - Move the OBS password, Streamer.bot password, and Minecraft ServerTap key out of SQLite and into Windows Credential Manager.
 - Keep only non-sensitive integration settings such as address, port, endpoint, and player selector in SQLite.
 - Existing installations must migrate saved credentials without silently losing them.
+- Saved integration credentials are write-only at the desktop boundary: the WebView receives configured flags, never decrypted values. Empty fields preserve existing values and clearing requires an explicit action.
 - Configuration exports must never contain passwords, API keys, Supabase sessions, or other credentials.
 - Portable exports must omit the source TikTok username and public overlay URL. Import must preserve the destination account identity and remap Action, Event, and Timer IDs so one archive can be used by different accounts without cross-owner collisions.
 - Configuration exports must not embed audio files. MyInstants recovery URLs must use HTTPS and the approved MyInstants host/path before an import may access the network.
@@ -38,11 +39,18 @@ The following controls are implemented for the desktop production boundary:
 - Minecraft and keystroke Actions imported from a file must remain disabled until the destination user reviews and explicitly re-enables them.
 - Configuration imports must ignore or reject credential fields from older or untrusted files.
 
+### Error and diagnostic disclosure
+
+- Transport failures exposed to the UI use a typed public error and never include request URLs, endpoint paths, query parameters, headers, absolute private paths, or credentials.
+- User-visible toasts, authentication state, realtime status, execution details, and the in-memory monitor apply centralized URL, authorization header, cookie, token, key, and diagnostic-path redaction as a final safety boundary.
+- Public Wails responses expose only UI-required auth and backend status fields; internal user IDs, database paths, overlay addresses, and runtime session IDs remain in Go.
+- LiveFlow Admin requires a unique password for every create/reset operation and never embeds or displays a shared default password.
+
 ### 2. Revalidate account authorization and revoke access promptly
 
 - Recheck the authenticated user's active TikTok username assignment with Supabase periodically, not only when the access token is close to refresh.
-- When an account is disabled, deleted, expired, reassigned, or cannot be verified beyond a short failure tolerance, disconnect TikTok LIVE and the Cloudflare publisher and block backend operations.
-- An already-open Cloudflare publisher connection must not remain authorized indefinitely after account access is revoked.
+- When an account is disabled, deleted, expired, reassigned, or cannot be verified, immediately disconnect TikTok LIVE and the Cloudflare publisher and block backend operations. Production authorization has no offline grace period.
+- A Cloudflare publisher connection expires server-side after five minutes and must reconnect through the Supabase verification handshake.
 - Remove the `app_metadata.tiktok_username` fallback so licensing fails closed when the authoritative RPC cannot be verified.
 
 ### 3. Add safety controls for Simulate Keystrokes

@@ -4,6 +4,7 @@ import {Pause, Play, Search} from 'lucide-react';
 import {LoadSoundPreview, SearchSoundLibrary} from '../../wailsjs/go/main/App';
 import type {SoundLibraryItem} from '../types';
 import {useTransientMessage} from '../hooks/useTransientMessage';
+import {publicErrorMessage} from '../lib/publicErrors';
 import {Modal} from './Modal';
 
 type Props = {
@@ -32,7 +33,7 @@ export function SoundLibraryModal({selectedURL, onClose, onSelect}: Props) {
       if (!found?.length) setError(term ? 'No sounds found. Try a different keyword.' : 'Trending sounds are currently unavailable.');
     } catch (loadError) {
       setItems([]);
-      setError(loadError instanceof Error ? loadError.message : String(loadError));
+      setError(publicErrorMessage(loadError, 'The sound library could not be loaded.'));
     } finally {
       setLoading(false);
     }
@@ -80,7 +81,7 @@ export function SoundLibraryModal({selectedURL, onClose, onSelect}: Props) {
       await audio.play();
     } catch (previewError) {
       setPlayingURL('');
-      setError(previewError instanceof Error ? previewError.message : String(previewError));
+      setError(publicErrorMessage(previewError, 'Preview could not be played.'));
     } finally {
       setPreviewLoadingURL('');
     }

@@ -315,7 +315,6 @@ export type ToastItem = {
 export type AuthState = {
   authenticated: boolean;
   authorized: boolean;
-  userId: string;
   email: string;
   tiktokUsername: string;
   message: string;
@@ -339,17 +338,25 @@ export type SetupSettings = {
   tiktokUsername: string;
   autoConnectTikTokLive: boolean;
   saweriaStreamKey: string;
+  saweriaStreamKeyConfigured: boolean;
+  clearSaweriaStreamKey: boolean;
   obsAddress: string;
   obsPort: number;
   obsPassword: string;
+  obsPasswordConfigured: boolean;
+  clearObsPassword: boolean;
   streamerbotAddress: string;
   streamerbotPort: number;
   streamerbotEndpoint: string;
   streamerbotPassword: string;
+  streamerbotPasswordConfigured: boolean;
+  clearStreamerbotPassword: boolean;
   minecraftPlayer: string;
   minecraftAddress: string;
   minecraftPort: number;
   minecraftKey: string;
+  minecraftKeyConfigured: boolean;
+  clearMinecraftKey: boolean;
   publicOverlayURL: string;
   useLocalizedGiftNames: boolean;
   useDisplayNames: boolean;

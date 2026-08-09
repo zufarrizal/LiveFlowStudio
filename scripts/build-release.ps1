@@ -42,17 +42,8 @@ if (-not (Get-Command makensis.exe -ErrorAction SilentlyContinue)) {
     throw "NSIS tidak ditemukan. Install dengan: winget install NSIS.NSIS --silent"
 }
 
-$signingCertificate = [Environment]::GetEnvironmentVariable("LIVEFLOW_SIGNING_PFX", "Process")
-$signingPassword = [Environment]::GetEnvironmentVariable("LIVEFLOW_SIGNING_PFX_PASSWORD", "Process")
-$signingConfigured = -not [string]::IsNullOrWhiteSpace($signingCertificate) -and
-    -not [string]::IsNullOrWhiteSpace($signingPassword)
-$signingPartiallyConfigured = -not $signingConfigured -and (
-    -not [string]::IsNullOrWhiteSpace($signingCertificate) -or
-    -not [string]::IsNullOrWhiteSpace($signingPassword)
-)
-if ($signingPartiallyConfigured) {
-    throw "Konfigurasi signing tidak lengkap. Isi LIVEFLOW_SIGNING_PFX dan LIVEFLOW_SIGNING_PFX_PASSWORD sekaligus, atau kosongkan keduanya untuk build unsigned."
-}
+$signingThumbprint = [Environment]::GetEnvironmentVariable("LIVEFLOW_SIGNING_CERT_THUMBPRINT", "Process")
+$signingConfigured = -not [string]::IsNullOrWhiteSpace($signingThumbprint)
 if (-not $signingConfigured) {
     Write-Warning "Sertifikat code-signing tidak dikonfigurasi. Release akan dibuat unsigned dan Windows dapat menampilkan Unknown Publisher/SmartScreen."
 }
@@ -92,11 +83,24 @@ try {
         }
     }
 
-    $secretScan = & rg -n "sb_secret_|service_role|SUPABASE_SERVICE_ROLE|postgres(?:ql)?://" internal frontend/src app.go main.go wails.json 2>$null
-    if ($LASTEXITCODE -eq 0) {
+    $credentialRegex = 'sb_secret_[A-Za-z0-9_-]{16,}|SUPABASE_SERVICE_ROLE\s*[:=]|postgres(?:ql)?://|-----BEGIN (?:RSA |EC |OPENSSH )?PRIVATE KEY-----|github_pat_[A-Za-z0-9_]{20,}|gh[pousr]_[A-Za-z0-9]{20,}|(?i)(?:password|secret|access[_-]?token|refresh[_-]?token|api[_-]?key)\w*\s*(?:=|:)\s*(?:\x22[^\x22]{8,}\x22|\x27[^\x27]{8,}\x27)'
+    $scanFixture = [System.IO.Path]::GetTempFileName()
+    try {
+        $fixtureValue = [string]::Concat("api", "_key=", [char]34, "fixture-value-12345", [char]34)
+        [System.IO.File]::WriteAllText($scanFixture, $fixtureValue)
+        & rg --quiet -- $credentialRegex $scanFixture
+        if ($LASTEXITCODE -ne 0) { throw "Secret scan self-test gagal" }
+    } finally {
+        if (Test-Path -LiteralPath $scanFixture) { Remove-Item -LiteralPath $scanFixture -Force }
+    }
+    $rawSecretScan = @(& rg -n --hidden --no-ignore --glob '!.git/**' --glob '!build/**' --glob '!release/**' --glob '!**/node_modules/**' --glob '!**/dist/**' --glob '!**/package-lock.json' --glob '!**/pnpm-lock.yaml' -- $credentialRegex . 2>$null)
+    $secretScanExitCode = $LASTEXITCODE
+    $secretScan = $rawSecretScan |
+        Where-Object { $_ -notmatch 'secret-scan:\s*allow-test-fixture' }
+    if ($secretScan.Count -gt 0) {
         throw "Potensi secret production ditemukan:`n$($secretScan -join [Environment]::NewLine)"
     }
-    if ($LASTEXITCODE -gt 1) { throw "Secret scan gagal" }
+    if ($secretScanExitCode -gt 1) { throw "Secret scan gagal" }
 
     & (Join-Path $workspace "scripts\build-common.ps1") -Target ReleaseWails
 
@@ -174,6 +178,16 @@ try {
     Copy-Item -LiteralPath "build\windows\installer\resources\PRIVACY.txt" -Destination $portableDirectory
     Copy-Item -LiteralPath "build\windows\installer\resources\EULA.txt" -Destination $portableDirectory
     Copy-Item -LiteralPath "build\windows\installer\resources\THIRD_PARTY_NOTICES.txt" -Destination $portableDirectory
+
+    # Scan final executable and staged release contents separately because the
+    # production-source scan intentionally excludes generated build folders.
+    $artifactCredentialRegex = 'sb_secret_[A-Za-z0-9_-]{16,}|postgres(?:ql)?://|-----BEGIN (?:RSA |EC |OPENSSH )?PRIVATE KEY-----|github_pat_[A-Za-z0-9_]{20,}|gh[pousr]_[A-Za-z0-9]{20,}'
+    $artifactSecretScan = & rg -a -l --no-ignore $artifactCredentialRegex $binary $generatedInstaller $releaseDirectory $portableDirectory 2>$null
+    if ($LASTEXITCODE -eq 0) {
+        throw "Potensi privileged secret ditemukan pada artefak final: $($artifactSecretScan -join ', ')"
+    }
+    if ($LASTEXITCODE -gt 1) { throw "Secret scan artefak final gagal" }
+
     $portableHash = Get-FileHash -Algorithm SHA256 -LiteralPath $portableBinary
     "$($portableHash.Hash.ToLowerInvariant())  LiveFlowStudio.exe" |
         Set-Content -LiteralPath (Join-Path $portableDirectory "SHA256SUMS.txt") -Encoding ascii

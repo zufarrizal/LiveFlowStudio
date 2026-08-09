@@ -1556,8 +1556,8 @@ func TestIntegrationCredentialsMigrateOutOfSQLiteAndExports(t *testing.T) {
 		t.Fatal(err)
 	}
 	settings := domain.DefaultSetupSettings()
-	settings.OBSPassword = "obs-secret"
-	settings.StreamerbotPassword = "streamer-secret"
+	settings.OBSPassword = "obs-secret"              // secret-scan: allow-test-fixture
+	settings.StreamerbotPassword = "streamer-secret" // secret-scan: allow-test-fixture
 	settings.MinecraftKey = "minecraft-secret"
 	settings.SaweriaStreamKey = "saweria-secret"
 	if _, err := repository.SaveSetupSettings(context.Background(), settings); err != nil {
@@ -1574,8 +1574,13 @@ func TestIntegrationCredentialsMigrateOutOfSQLiteAndExports(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	if loaded.OBSPassword != "obs-secret" || loaded.StreamerbotPassword != "streamer-secret" || loaded.MinecraftKey != "minecraft-secret" || loaded.SaweriaStreamKey != "saweria-secret" {
-		t.Fatalf("migrated credentials were not available: %+v", loaded)
+	if loaded.OBSPassword != "" || loaded.StreamerbotPassword != "" || loaded.MinecraftKey != "" || loaded.SaweriaStreamKey != "" ||
+		!loaded.OBSPasswordConfigured || !loaded.StreamerbotPasswordConfigured || !loaded.MinecraftKeyConfigured || !loaded.SaweriaStreamKeyConfigured {
+		t.Fatalf("migrated credentials were exposed or not marked configured: %+v", loaded)
+	}
+	migrated, err := vault.Load(localAccountOwner)
+	if err != nil || migrated.OBSPassword != "obs-secret" || migrated.StreamerbotPassword != "streamer-secret" || migrated.MinecraftKey != "minecraft-secret" || migrated.SaweriaStreamKey != "saweria-secret" {
+		t.Fatalf("migrated credentials were not available to the backend: credentials=%+v err=%v", migrated, err)
 	}
 
 	reopened, err := store.Open(databasePath)
@@ -1603,6 +1608,43 @@ func TestIntegrationCredentialsMigrateOutOfSQLiteAndExports(t *testing.T) {
 		if strings.Contains(string(exported), secret) {
 			t.Fatalf("configuration export leaked %q", secret)
 		}
+	}
+}
+
+func TestSetupCredentialsAreWriteOnlyPreservedAndExplicitlyCleared(t *testing.T) {
+	vault := localsecrets.NewMemoryVault()
+	service := newAuthorizedTestService(t, nil, func(options *Options) {
+		options.IntegrationVault = vault
+	})
+	settings := domain.DefaultSetupSettings()
+	settings.OBSPassword = "write-only-obs" // secret-scan: allow-test-fixture
+	settings.MinecraftKey = "write-only-minecraft"
+	saved, err := service.SaveSetupSettings(context.Background(), settings)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if saved.OBSPassword != "" || saved.MinecraftKey != "" || !saved.OBSPasswordConfigured || !saved.MinecraftKeyConfigured {
+		t.Fatalf("save response exposed credentials or omitted status: %+v", saved)
+	}
+
+	saved.OBSAddress = "127.0.0.2"
+	preserved, err := service.SaveSetupSettings(context.Background(), saved)
+	if err != nil {
+		t.Fatal(err)
+	}
+	credentials, err := vault.Load(localAccountOwner)
+	if err != nil || credentials.OBSPassword != "write-only-obs" || credentials.MinecraftKey != "write-only-minecraft" || !preserved.OBSPasswordConfigured || !preserved.MinecraftKeyConfigured {
+		t.Fatalf("blank write-only fields did not preserve credentials: response=%+v credentials=%+v err=%v", preserved, credentials, err)
+	}
+
+	preserved.ClearMinecraftKey = true
+	cleared, err := service.SaveSetupSettings(context.Background(), preserved)
+	if err != nil {
+		t.Fatal(err)
+	}
+	credentials, err = vault.Load(localAccountOwner)
+	if err != nil || credentials.OBSPassword != "write-only-obs" || credentials.MinecraftKey != "" || !cleared.OBSPasswordConfigured || cleared.MinecraftKeyConfigured || cleared.ClearMinecraftKey {
+		t.Fatalf("explicit clear did not remove only the selected credential: response=%+v credentials=%+v err=%v", cleared, credentials, err)
 	}
 }
 
@@ -1646,7 +1688,7 @@ func TestAuthenticatedAccountsUseSeparateSetupGoalsScreensAndCredentials(t *test
 		t.Fatal(err)
 	}
 	settingsOne.OBSAddress = "127.0.0.11"
-	settingsOne.OBSPassword = "one-obs-secret"
+	settingsOne.OBSPassword = "one-obs-secret" // secret-scan: allow-test-fixture
 	settingsOne.MinecraftKey = "one-minecraft-secret"
 	if _, err := service.SaveSetupSettings(context.Background(), settingsOne); err != nil {
 		t.Fatal(err)
@@ -1666,7 +1708,7 @@ func TestAuthenticatedAccountsUseSeparateSetupGoalsScreensAndCredentials(t *test
 	if err != nil {
 		t.Fatal(err)
 	}
-	if settingsTwo.TikTokUsername != "creator_two" || settingsTwo.OBSAddress != "127.0.0.1" || settingsTwo.OBSPassword != "" || settingsTwo.MinecraftKey != "" {
+	if settingsTwo.TikTokUsername != "creator_two" || settingsTwo.OBSAddress != "127.0.0.1" || settingsTwo.OBSPasswordConfigured || settingsTwo.MinecraftKeyConfigured {
 		t.Fatalf("second account inherited first Setup or credentials: %+v", settingsTwo)
 	}
 	goalsTwo, err := service.ListGoals(context.Background())
@@ -1683,7 +1725,7 @@ func TestAuthenticatedAccountsUseSeparateSetupGoalsScreensAndCredentials(t *test
 	}
 
 	settingsTwo.OBSAddress = "127.0.0.12"
-	settingsTwo.OBSPassword = "two-obs-secret"
+	settingsTwo.OBSPassword = "two-obs-secret" // secret-scan: allow-test-fixture
 	if _, err := service.SaveSetupSettings(context.Background(), settingsTwo); err != nil {
 		t.Fatal(err)
 	}
@@ -1695,8 +1737,12 @@ func TestAuthenticatedAccountsUseSeparateSetupGoalsScreensAndCredentials(t *test
 	if err != nil {
 		t.Fatal(err)
 	}
-	if restoredOne.TikTokUsername != "creator_one" || restoredOne.OBSAddress != "127.0.0.11" || restoredOne.OBSPassword != "one-obs-secret" || restoredOne.MinecraftKey != "one-minecraft-secret" {
+	if restoredOne.TikTokUsername != "creator_one" || restoredOne.OBSAddress != "127.0.0.11" || restoredOne.OBSPassword != "" || restoredOne.MinecraftKey != "" || !restoredOne.OBSPasswordConfigured || !restoredOne.MinecraftKeyConfigured {
 		t.Fatalf("first account Setup or credentials were not restored: %+v", restoredOne)
+	}
+	credentialsOne, err := vault.Load("user-one")
+	if err != nil || credentialsOne.OBSPassword != "one-obs-secret" || credentialsOne.MinecraftKey != "one-minecraft-secret" {
+		t.Fatalf("first account credentials were not isolated in the vault: credentials=%+v err=%v", credentialsOne, err)
 	}
 	goalsOne, err := service.ListGoals(context.Background())
 	if err != nil {
