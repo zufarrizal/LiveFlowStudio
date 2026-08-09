@@ -181,6 +181,10 @@ func (s *Store) activePresetID(ctx context.Context) (string, error) {
 	return s.ensureOwnerPreset(ctx, s.presetOwnerID())
 }
 
+func (s *Store) ActiveActionPresetID(ctx context.Context) (string, error) {
+	return s.activePresetID(ctx)
+}
+
 // SetActionPresetOwner switches preset scope to the authenticated Supabase user.
 // Legacy local data is adopted by the first authenticated account that has no presets.
 func (s *Store) SetActionPresetOwner(ctx context.Context, ownerID string) error {
@@ -197,10 +201,18 @@ func (s *Store) SetActionPresetOwner(ctx context.Context, ownerID string) error 
 			return err
 		}
 	}
-	if _, err := s.ensureOwnerPreset(ctx, ownerID); err != nil {
+	presetID, err := s.ensureOwnerPreset(ctx, ownerID)
+	if err != nil {
 		return err
 	}
 	s.setPresetOwnerID(ownerID)
+	presetScopedGoals, err := s.tableHasColumn(ctx, "account_goal_overlays", "preset_id")
+	if err != nil {
+		return err
+	}
+	if presetScopedGoals {
+		return ensurePresetGoalDefaults(ctx, s.db, ownerID, presetID)
+	}
 	return nil
 }
 
@@ -259,6 +271,9 @@ func (s *Store) CreateActionPreset(ctx context.Context, name string) (domain.Act
 	_, err = tx.ExecContext(ctx, `INSERT INTO action_presets(id,owner_id,name,active,actions_enabled,created_at,updated_at) VALUES(?,?,?,0,1,?,?)`, id, ownerID, name, stamp(now), stamp(now))
 	if err != nil {
 		return domain.ActionPreset{}, fmt.Errorf("create preset: %w", err)
+	}
+	if err := ensurePresetGoalDefaults(ctx, tx, ownerID, id); err != nil {
+		return domain.ActionPreset{}, fmt.Errorf("create preset Goal defaults: %w", err)
 	}
 	if err := tx.Commit(); err != nil {
 		return domain.ActionPreset{}, err

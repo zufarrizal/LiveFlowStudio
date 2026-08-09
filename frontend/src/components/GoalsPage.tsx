@@ -1,7 +1,7 @@
 import {useEffect, useMemo, useRef, useState, type CSSProperties} from 'react';
 import {ChevronLeft, ChevronRight, GalleryHorizontalEnd, LoaderCircle, Save, Target} from 'lucide-react';
 import {EventsOn} from '../../wailsjs/runtime/runtime';
-import {AdjustGoal, GetGoalSettings, ListActions, ListGoals, SaveGoal, SaveGoalSettings, TestGoal} from '../../wailsjs/go/main/App';
+import {AdjustGoal, GetGoalPresetSnapshot, SaveGoal, SaveGoalSettings, TestGoal} from '../../wailsjs/go/main/App';
 import {domain} from '../../wailsjs/go/models';
 import {useAsyncAction} from '../hooks/useAsyncAction';
 import {copyToClipboard} from '../lib/clipboard';
@@ -12,7 +12,7 @@ import {OverlayCardHeading, OverlayColorField, OverlayModalFooter, OverlayURLCon
 import {OverlayGallery} from './OverlayGallery';
 import {SectionSidebar, type SectionSidebarGroup} from './SectionSidebar';
 
-const emptySettings: GoalSettings = {resetCustomOnConnect: true, pollMode: false};
+const emptySettings: GoalSettings = {presetId: '', resetCustomOnConnect: true, pollMode: false};
 const isCustom = (goal: GoalOverlay) => goal.metric.startsWith('custom');
 const overlayNavigationGroups: SectionSidebarGroup[] = [
   {
@@ -66,9 +66,17 @@ export function GoalsPage({notify, onLocationChange}: {notify: (title: string, d
   const [activeCategory, setActiveCategory] = useState<'gallery' | 'goals'>('gallery');
   const [activeOverlayItem, setActiveOverlayItem] = useState('widget-gift-feed');
   const dirtyGoalFields = useRef(new Map<string, Set<keyof GoalOverlay>>());
+  const presetIdRef = useRef('');
+  const reloadGeneration = useRef(0);
 
   const reload = async () => {
-    const [loadedGoals, loadedSettings, loadedActions] = await Promise.all([ListGoals(), GetGoalSettings(), ListActions()]);
+    const generation = ++reloadGeneration.current;
+    const snapshot = await GetGoalPresetSnapshot();
+    if (generation !== reloadGeneration.current) return;
+    const loadedGoals = snapshot.goals as GoalOverlay[];
+    const loadedSettings = snapshot.settings as GoalSettings;
+    const loadedActions = snapshot.actions as ActionItem[];
+    presetIdRef.current = snapshot.presetId;
     setGoals(loadedGoals as GoalOverlay[]);
     setSavedGoals(loadedGoals as GoalOverlay[]);
     setSettings(loadedSettings as GoalSettings);
@@ -81,10 +89,27 @@ export function GoalsPage({notify, onLocationChange}: {notify: (title: string, d
     let cancelled = false;
     void reload().catch((error) => !cancelled && notify('Goal Overlays could not be loaded', error instanceof Error ? error.message : String(error))).finally(() => !cancelled && setLoading(false));
     const cancelGoals = EventsOn('goals.updated', (incoming: GoalOverlay[]) => {
+      if (!incoming.length || incoming[0].presetId !== presetIdRef.current) return;
       setSavedGoals(incoming);
       setGoals((current) => incoming.map((goal) => mergeGoalUpdate(current.find((item) => item.metric === goal.metric), goal, dirtyGoalFields.current.get(goal.metric))));
     });
-    return () => {cancelled = true; cancelGoals();};
+    const cancelPreset = EventsOn('preset.changed', () => {
+      reloadGeneration.current++;
+      presetIdRef.current = '';
+      dirtyGoalFields.current.clear();
+      setLoading(true);
+      setGoals([]);
+      setSavedGoals([]);
+      setActions([]);
+      setSettings(emptySettings);
+      setSavedSettings(emptySettings);
+      setCustomValues({});
+      setCustomizing(null);
+      void reload()
+        .catch((error) => !cancelled && notify('Preset Goals could not be loaded', error instanceof Error ? error.message : String(error)))
+        .finally(() => !cancelled && setLoading(false));
+    });
+    return () => {cancelled = true; cancelGoals(); cancelPreset();};
   }, [notify]);
 
   useEffect(() => onLocationChange?.('Overlay Gallery'), [onLocationChange]);
@@ -128,7 +153,7 @@ export function GoalsPage({notify, onLocationChange}: {notify: (title: string, d
   const setProgress = async (goal: GoalOverlay, value: number) => {
     await runSaving(`adjust-${goal.metric}`, async () => {
       try {
-        const adjusted = await AdjustGoal(goal.metric, 'set', Math.max(0, Math.trunc(value))) as GoalOverlay;
+        const adjusted = await AdjustGoal(goal.presetId, goal.metric, 'set', Math.max(0, Math.trunc(value))) as GoalOverlay;
         setGoals((current) => current.map((item) => item.metric === goal.metric ? mergeGoalUpdate(item, adjusted, dirtyGoalFields.current.get(goal.metric)) : item));
         if (isCustom(goal)) setCustomValues((current) => ({...current, [goal.metric]: adjusted.current}));
         notify('Goal value updated', `${goal.label} value was updated.`);
@@ -140,7 +165,7 @@ export function GoalsPage({notify, onLocationChange}: {notify: (title: string, d
   const testGoal = async (goal: GoalOverlay) => {
     await runSaving(`test-${goal.metric}`, async () => {
       try {
-        await TestGoal(goal.metric);
+        await TestGoal(goal.presetId, goal.metric);
         notify('Goal test sent', goal.url || goal.label);
       } catch (error) {
         notify('Goal test failed', error instanceof Error ? error.message : String(error));

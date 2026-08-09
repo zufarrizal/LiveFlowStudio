@@ -12,6 +12,7 @@ import (
 	"path/filepath"
 	"strconv"
 	"strings"
+	"sync"
 	"sync/atomic"
 	"testing"
 	"time"
@@ -127,7 +128,11 @@ func TestServiceResetAllGoalsReturnsUpdatedSnapshot(t *testing.T) {
 			t.Fatal(err)
 		}
 	}
-	goals, err := service.ResetAllGoals(context.Background())
+	beforeReset, err := service.ListGoals(context.Background())
+	if err != nil || len(beforeReset) == 0 {
+		t.Fatalf("load Goals before reset: goals=%d err=%v", len(beforeReset), err)
+	}
+	goals, err := service.ResetAllGoals(context.Background(), beforeReset[0].PresetID)
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -1795,7 +1800,13 @@ func TestServiceExportsAndImportsConfigurationOnly(t *testing.T) {
 	if _, _, err := service.store.AdjustGoal(ctx, domain.GoalAdjustment{Metric: domain.GoalLikes, Operation: "set", Value: 321}); err != nil {
 		t.Fatal(err)
 	}
-	if _, err := service.store.SaveGoalSettings(ctx, domain.GoalSettings{ResetCustomOnConnect: false, PollMode: true}); err != nil {
+	goalSettings, err := service.store.GoalSettings(ctx)
+	if err != nil {
+		t.Fatal(err)
+	}
+	goalSettings.ResetCustomOnConnect = false
+	goalSettings.PollMode = true
+	if _, err := service.store.SaveGoalSettings(ctx, goalSettings); err != nil {
 		t.Fatal(err)
 	}
 	widgets, err := service.store.ListOverlayWidgets(ctx)
@@ -1839,10 +1850,24 @@ func TestServiceExportsAndImportsConfigurationOnly(t *testing.T) {
 	if len(exported.Goals) != 9 || exported.Goals[0].Current != 0 || exported.Goals[0].Target != exported.Goals[0].InitialTarget {
 		t.Fatalf("export must include Goal configuration without session progress: %+v", exported.Goals)
 	}
+	if exported.Goals[0].PresetID != "" || exported.GoalSettings.PresetID != "" {
+		t.Fatalf("export leaked source preset identity: goal=%q settings=%q", exported.Goals[0].PresetID, exported.GoalSettings.PresetID)
+	}
 	if len(exported.OverlayWidgets) != 4 || exported.EventListBox.ItemsPerRow != 7 {
 		t.Fatalf("export omitted overlay configuration: widgets=%+v eventListBox=%+v", exported.OverlayWidgets, exported.EventListBox)
 	}
 	if err := service.DeleteEventRule(ctx, rule.ID); err != nil {
+		t.Fatal(err)
+	}
+	if err := service.DeleteAction(ctx, action.ID); err == nil {
+		t.Fatal("Goal-bound Action was deleted without clearing its binding")
+	}
+	boundGoal, err := service.store.Goal(ctx, domain.GoalLikes)
+	if err != nil {
+		t.Fatal(err)
+	}
+	boundGoal.ActionID = ""
+	if _, err := service.store.SaveGoal(ctx, boundGoal); err != nil {
 		t.Fatal(err)
 	}
 	if err := service.DeleteAction(ctx, action.ID); err != nil {
@@ -2008,6 +2033,125 @@ func TestImportSettingsAcrossAccountsPreservesTargetIdentityAndRemapsIDs(t *test
 	sourceActions, err := service.ListActions(ctx)
 	if err != nil || len(sourceActions) != 1 || sourceActions[0].ID != sourceAction.ID {
 		t.Fatalf("source account configuration changed: actions=%+v err=%v", sourceActions, err)
+	}
+}
+
+func TestImportSettingsRejectsPresetChangedAfterPreview(t *testing.T) {
+	service := newTestService(t, nil, nil)
+	ctx := context.Background()
+	path, err := service.ExportSettings(ctx, filepath.Join(t.TempDir(), "preset-import.json"), "1.3.0-test")
+	if err != nil {
+		t.Fatal(err)
+	}
+	preview, err := service.PreviewSettingsImport(ctx, path)
+	if err != nil || preview.PresetID == "" {
+		t.Fatalf("preview=%+v err=%v", preview, err)
+	}
+	second, err := service.CreateActionPreset(ctx, "Second")
+	if err != nil {
+		t.Fatal(err)
+	}
+	if err := service.SelectActionPreset(ctx, second.ID); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := service.ImportSettingsVerified(ctx, path, preview.FileSHA256, "1.3.0-test", preview.PresetID); err == nil || !strings.Contains(err.Error(), "active preset changed after preflight") {
+		t.Fatalf("stale preset import was accepted: %v", err)
+	}
+}
+
+func TestExportSettingsWaitsForPresetReadLock(t *testing.T) {
+	service := newTestService(t, nil, nil)
+	exportPath := filepath.Join(t.TempDir(), "locked-export.json")
+	service.presetMu.Lock()
+	type exportResult struct {
+		path string
+		err  error
+	}
+	done := make(chan exportResult, 1)
+	go func() {
+		path, err := service.ExportSettings(context.Background(), exportPath, "1.3.0-test")
+		done <- exportResult{path: path, err: err}
+	}()
+	select {
+	case result := <-done:
+		service.presetMu.Unlock()
+		t.Fatalf("export bypassed preset read lock: path=%q err=%v", result.path, result.err)
+	case <-time.After(50 * time.Millisecond):
+	}
+	service.presetMu.Unlock()
+	select {
+	case result := <-done:
+		if result.err != nil || result.path == "" {
+			t.Fatalf("export after unlock: path=%q err=%v", result.path, result.err)
+		}
+	case <-time.After(5 * time.Second):
+		t.Fatal("export remained blocked after preset lock was released")
+	}
+}
+
+func TestAccountScopeChangesWaitForPresetOperations(t *testing.T) {
+	verified := make(chan struct{})
+	var verifiedOnce sync.Once
+	server := httptest.NewServer(http.HandlerFunc(func(writer http.ResponseWriter, request *http.Request) {
+		if request.URL.Path == "/rest/v1/rpc/get_my_tiktok_username" {
+			verifiedOnce.Do(func() { close(verified) })
+		}
+		if serveTestSupabaseAssignment(writer, request, "scope-token", "scope-user", "scope_creator") {
+			return
+		}
+		http.NotFound(writer, request)
+	}))
+	defer server.Close()
+	service := newTestService(t, nil, func(options *Options) {
+		options.SupabaseURL = server.URL
+		options.SupabasePublishableKey = "publishable-test-key"
+		options.CloudOverlayURL = server.URL
+	})
+
+	service.presetMu.RLock()
+	configureDone := make(chan error, 1)
+	go func() {
+		configureDone <- service.ConfigureCloudAuth(context.Background(), "scope-token", "scope-user", "scope_creator")
+	}()
+	select {
+	case <-verified:
+	case <-time.After(5 * time.Second):
+		service.presetMu.RUnlock()
+		t.Fatal("authorization verification did not complete")
+	}
+	select {
+	case err := <-configureDone:
+		service.presetMu.RUnlock()
+		t.Fatalf("account scope changed while a preset operation was active: %v", err)
+	case <-time.After(50 * time.Millisecond):
+	}
+	service.presetMu.RUnlock()
+	select {
+	case err := <-configureDone:
+		if err != nil {
+			t.Fatal(err)
+		}
+	case <-time.After(5 * time.Second):
+		t.Fatal("account configuration remained blocked after preset operation completed")
+	}
+
+	service.presetMu.RLock()
+	clearDone := make(chan struct{}, 1)
+	go func() {
+		service.ClearCloudAuth(context.Background())
+		clearDone <- struct{}{}
+	}()
+	select {
+	case <-clearDone:
+		service.presetMu.RUnlock()
+		t.Fatal("account scope cleared while a preset operation was active")
+	case <-time.After(50 * time.Millisecond):
+	}
+	service.presetMu.RUnlock()
+	select {
+	case <-clearDone:
+	case <-time.After(5 * time.Second):
+		t.Fatal("account clear remained blocked after preset operation completed")
 	}
 }
 

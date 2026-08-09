@@ -4,7 +4,7 @@ import {domain} from '../models';
 import {updater} from '../models';
 import {main} from '../models';
 
-export function AdjustGoal(arg1:string,arg2:string,arg3:number):Promise<domain.GoalOverlay>;
+export function AdjustGoal(arg1:string,arg2:string,arg3:string,arg4:number):Promise<domain.GoalOverlay>;
 
 export function CancelSettingsImport():Promise<void>;
 
@@ -41,6 +41,8 @@ export function GetAuthState():Promise<main.PublicAuthState>;
 export function GetBackendStatus():Promise<main.PublicBackendStatus>;
 
 export function GetEventListBoxSettings():Promise<domain.EventListBoxSettings>;
+
+export function GetGoalPresetSnapshot():Promise<domain.GoalPresetSnapshot>;
 
 export function GetGoalSettings():Promise<domain.GoalSettings>;
 
@@ -86,7 +88,7 @@ export function RefreshTikTokEventCatalog():Promise<domain.TikTokEventCatalog>;
 
 export function RenameActionPreset(arg1:string,arg2:string):Promise<domain.ActionPreset>;
 
-export function ResetAllGoals():Promise<Array<domain.GoalOverlay>>;
+export function ResetAllGoals(arg1:string):Promise<Array<domain.GoalOverlay>>;
 
 export function ResolveEventListBoxImages(arg1:Array<string>):Promise<Record<string, string>>;
 
@@ -124,7 +126,7 @@ export function SetOverlayQueueLimit(arg1:number,arg2:number):Promise<void>;
 
 export function SimulateEvent(arg1:string,arg2:string):Promise<void>;
 
-export function TestGoal(arg1:string):Promise<void>;
+export function TestGoal(arg1:string,arg2:string):Promise<void>;
 
 export function TestMinecraftConnection(arg1:string,arg2:number,arg3:string):Promise<domain.ConnectionTestResult>;
 

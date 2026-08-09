@@ -83,6 +83,7 @@ type Service struct {
 	ingest             chan domain.NormalizedEvent
 	emit               EmitFunc
 	mu                 sync.RWMutex
+	presetMu           sync.RWMutex
 	backgroundMu       sync.Mutex
 	backgroundWG       sync.WaitGroup
 	backgroundClosing  bool
@@ -595,10 +596,7 @@ func (s *Service) handleLifecycle(lifecycle tiktok.Lifecycle) {
 			s.resetLikeGoalBatch()
 			s.resetOverlayWidgetStates()
 			s.overlay.ClearAll()
-			settings, err := s.store.GoalSettings(s.ctx)
-			if err != nil {
-				s.monitor.Add("goals", "Goal reset failed", err.Error(), "warning")
-			} else if err := s.store.ResetSessionGoals(s.ctx, settings.ResetCustomOnConnect); err != nil {
+			if err := s.store.ResetSessionGoalsAllPresets(s.ctx); err != nil {
 				s.monitor.Add("goals", "Goal reset failed", err.Error(), "warning")
 			} else {
 				s.requestGoalBroadcast()
@@ -631,7 +629,7 @@ func (s *Service) handleLifecycle(lifecycle tiktok.Lifecycle) {
 		if err := s.store.SaveLiveSessionID(s.ctx, ""); err != nil {
 			s.monitor.Add("goals", "Goal session could not be cleared", err.Error(), "warning")
 		}
-		if err := s.store.ResetAllGoals(s.ctx); err != nil {
+		if err := s.store.ResetAllGoalsAllPresets(s.ctx); err != nil {
 			s.monitor.Add("goals", "Goal stream-end reset failed", err.Error(), "warning")
 		} else {
 			s.requestGoalBroadcast()
@@ -734,17 +732,42 @@ func (s *Service) RenameActionPreset(ctx context.Context, id, name string) (doma
 }
 
 func (s *Service) SelectActionPreset(ctx context.Context, id string) error {
+	s.presetMu.Lock()
+	defer s.presetMu.Unlock()
 	if err := s.store.SelectActionPreset(ctx, id); err != nil {
 		return err
 	}
-	return s.refreshEngine(ctx)
+	return s.refreshActivePreset(ctx)
 }
 
 func (s *Service) DeleteActionPreset(ctx context.Context, id string) error {
+	s.presetMu.Lock()
+	defer s.presetMu.Unlock()
 	if err := s.store.DeleteActionPreset(ctx, id); err != nil {
 		return err
 	}
-	return s.refreshEngine(ctx)
+	return s.refreshActivePreset(ctx)
+}
+
+func (s *Service) refreshActivePreset(ctx context.Context) error {
+	s.resetLikeGoalBatch()
+	s.resetActionSession()
+	if err := s.refreshEngine(ctx); err != nil {
+		return err
+	}
+	goals, err := s.store.ListGoals(ctx)
+	if err != nil {
+		return err
+	}
+	s.setGoalActiveGoals(goals)
+	s.resetGoalTotalSync()
+	s.publish("preset.changed", true)
+	s.requestGoalBroadcast()
+	username, realtime := s.goalUsername()
+	if realtime != nil && username != "" {
+		s.runBackground(func() { s.syncRealtimeGoals(username) })
+	}
+	return nil
 }
 
 func (s *Service) EventCatalog() domain.TikTokEventCatalog {
@@ -1308,6 +1331,22 @@ func (s *Service) ListGoals(ctx context.Context) ([]domain.GoalOverlay, error) {
 	return goals, nil
 }
 
+func (s *Service) GoalPresetSnapshot(ctx context.Context) (domain.GoalPresetSnapshot, error) {
+	s.presetMu.RLock()
+	defer s.presetMu.RUnlock()
+	snapshot, err := s.store.GoalPresetSnapshot(ctx)
+	if err != nil {
+		return snapshot, err
+	}
+	username, realtime := s.goalUsername()
+	if realtime != nil && username != "" {
+		for index := range snapshot.Goals {
+			snapshot.Goals[index].URL = realtime.GoalURL(username, snapshot.Goals[index].Metric)
+		}
+	}
+	return snapshot, nil
+}
+
 func (s *Service) ListOverlayWidgets(ctx context.Context) ([]domain.OverlayWidgetSettings, error) {
 	widgets, err := s.store.ListOverlayWidgets(ctx)
 	if err != nil {
@@ -1374,6 +1413,8 @@ func (s *Service) TestOverlayWidget(ctx context.Context, kind domain.OverlayWidg
 }
 
 func (s *Service) SaveGoal(ctx context.Context, goal domain.GoalOverlay) (domain.GoalOverlay, error) {
+	s.presetMu.RLock()
+	defer s.presetMu.RUnlock()
 	current, err := s.store.Goal(ctx, goal.Metric)
 	if err != nil {
 		return goal, err
@@ -1387,7 +1428,7 @@ func (s *Service) SaveGoal(ctx context.Context, goal domain.GoalOverlay) (domain
 	if err != nil {
 		return saved, err
 	}
-	saved, _, err = s.store.AdjustGoal(ctx, domain.GoalAdjustment{Metric: saved.Metric, Operation: "sync", Value: saved.Current})
+	saved, _, err = s.store.AdjustGoal(ctx, domain.GoalAdjustment{PresetID: saved.PresetID, Metric: saved.Metric, Operation: "sync", Value: saved.Current})
 	if err != nil {
 		return saved, err
 	}
@@ -1409,6 +1450,8 @@ func (s *Service) GoalSettings(ctx context.Context) (domain.GoalSettings, error)
 }
 
 func (s *Service) SaveGoalSettings(ctx context.Context, settings domain.GoalSettings) (domain.GoalSettings, error) {
+	s.presetMu.RLock()
+	defer s.presetMu.RUnlock()
 	saved, err := s.store.SaveGoalSettings(ctx, settings)
 	if err == nil {
 		s.publish("goals.settings", saved)
@@ -1425,9 +1468,18 @@ func (s *Service) AdjustGoal(ctx context.Context, adjustment domain.GoalAdjustme
 	return goal, err
 }
 
-func (s *Service) ResetAllGoals(ctx context.Context) ([]domain.GoalOverlay, error) {
+func (s *Service) ResetAllGoals(ctx context.Context, expectedPresetID string) ([]domain.GoalOverlay, error) {
 	if err := s.requireAuthorizedSession(); err != nil {
 		return nil, err
+	}
+	s.presetMu.RLock()
+	defer s.presetMu.RUnlock()
+	snapshot, err := s.store.GoalPresetSnapshot(ctx)
+	if err != nil {
+		return nil, err
+	}
+	if expectedPresetID == "" || snapshot.PresetID != expectedPresetID {
+		return nil, errors.New("Goals belong to a different active preset; reload Goal Overlays")
 	}
 	if err := s.store.ResetAllGoals(ctx); err != nil {
 		return nil, err
@@ -1440,14 +1492,20 @@ func (s *Service) ResetAllGoals(ctx context.Context) ([]domain.GoalOverlay, erro
 	return s.ListGoals(ctx)
 }
 
-func (s *Service) TestGoal(ctx context.Context, metric domain.GoalMetric) error {
+func (s *Service) TestGoal(ctx context.Context, expectedPresetID string, metric domain.GoalMetric) error {
 	if err := s.requireAuthorizedSession(); err != nil {
 		return err
 	}
-	goals, err := s.store.ListGoals(ctx)
+	s.presetMu.RLock()
+	defer s.presetMu.RUnlock()
+	snapshot, err := s.store.GoalPresetSnapshot(ctx)
 	if err != nil {
 		return err
 	}
+	if expectedPresetID == "" || snapshot.PresetID != expectedPresetID {
+		return errors.New("Goal belongs to a different active preset; reload Goal Overlays")
+	}
+	goals := snapshot.Goals
 	found := false
 	for index := range goals {
 		if goals[index].Metric == metric {
@@ -1621,6 +1679,8 @@ func (s *Service) adjustGoalFromEvent(ctx context.Context, metric domain.GoalMet
 }
 
 func (s *Service) adjustGoal(ctx context.Context, adjustment domain.GoalAdjustment, event domain.NormalizedEvent) (domain.GoalOverlay, bool, error) {
+	s.presetMu.RLock()
+	defer s.presetMu.RUnlock()
 	goal, reached, err := s.store.AdjustGoal(ctx, adjustment)
 	if err != nil {
 		return goal, false, err
@@ -2604,6 +2664,8 @@ func (s *Service) ConfigureCloudAuth(ctx context.Context, accessToken, userID, u
 	if err := s.usernameAccess.VerifyAuthenticatedAssignment(ctx, accessToken, userID, username); err != nil {
 		return fmt.Errorf("verify authenticated Supabase assignment: %w", err)
 	}
+	s.presetMu.Lock()
+	defer s.presetMu.Unlock()
 	s.credentialMu.RLock()
 	previousOwner := s.credentialOwner
 	s.credentialMu.RUnlock()
@@ -2704,6 +2766,8 @@ func (s *Service) ConfigureCloudAuth(ctx context.Context, accessToken, userID, u
 }
 
 func (s *Service) ClearCloudAuth(ctx context.Context) {
+	s.presetMu.Lock()
+	defer s.presetMu.Unlock()
 	s.DisconnectLive()
 	s.stopSaweria()
 	s.mu.Lock()
@@ -3097,6 +3161,12 @@ func connectionStatus(success bool) string {
 }
 
 func (s *Service) ExportSettings(ctx context.Context, path, appVersion string) (string, error) {
+	s.presetMu.RLock()
+	defer s.presetMu.RUnlock()
+	return s.exportSettingsLocked(ctx, path, appVersion)
+}
+
+func (s *Service) exportSettingsLocked(ctx context.Context, path, appVersion string) (string, error) {
 	archive, err := s.store.ExportConfig(ctx)
 	if err != nil {
 		return "", err

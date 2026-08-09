@@ -5,7 +5,7 @@
 ![Wails](https://img.shields.io/badge/Wails-v2-CB3837)
 ![React](https://img.shields.io/badge/React-TypeScript-149ECA?logo=react&logoColor=white)
 ![Repository](https://img.shields.io/badge/Repository-Private-24292F?logo=github)
-![Version](https://img.shields.io/badge/Version-1.2.1-38C8ED)
+![Version](https://img.shields.io/badge/Version-1.3.0-38C8ED)
 
 LiveFlow Studio adalah aplikasi desktop Windows untuk mengubah interaksi TikTok LIVE menjadi Action otomatis. Gift, follow, share, subscribe, komentar, dan event lain dapat menjalankan media overlay, audio lokal, perintah Minecraft, keystroke, dan Goal update.
 
@@ -13,7 +13,7 @@ Konfigurasi automasi disimpan secara lokal di SQLite. Event TikTok hanya diterim
 
 > Repository ini bersifat privat dan proprietary. Jangan membagikan source code, aplikasi Admin, credential, atau database pelanggan.
 
-Versi source dan rilis stabil saat ini adalah **LiveFlow Studio 1.2.1**. Binary resmi tersedia melalui [LiveFlowStudio-Releases](https://github.com/zufarrizal/LiveFlowStudio-Releases/releases/latest).
+Versi source terbaru adalah **LiveFlow Studio 1.3.0**. Karena transisi pertama dari 1.2.1 belum memiliki Authenticode, paket 1.3.0 disiapkan sebagai manual-bootstrap prerelease dan tidak menggantikan endpoint stable `latest` sampai jalur bootstrap bertandatangan tersedia.
 
 ## Ringkasan fitur
 
@@ -26,7 +26,7 @@ Versi source dan rilis stabil saat ini adalah **LiveFlow Studio 1.2.1**. Binary 
 - Gift catalog beserta ikon, nama, dan diamond value; daftar diurutkan dari nilai terkecil.
 - Saweria Donation Alert dan MediaShare realtime menggunakan satu stream key, satu koneksi ringan, serta reconnect otomatis yang tidak bergantung pada koneksi TikTok LIVE.
 - Actions & Events tersimpan di SQLite dan langsung digunakan oleh rule engine Go.
-- Maksimal 10 preset Actions & Events untuk setiap akun Supabase.
+- Maksimal 10 preset Actions, Events, dan Goal Overlay untuk setiap akun Supabase.
 - Event List Box membuat gambar referensi PNG 1920 × 1080 dari Event pada preset aktif, sepenuhnya lokal tanpa cloud upload.
 - Setup, Goals, Screens, Overlay Gallery, Timers, preset, dan credential integrasi dipisahkan berdasarkan Supabase `user_id`.
 - Event Simulator menggunakan jalur backend yang sama dengan event TikTok asli.
@@ -46,7 +46,7 @@ Versi source dan rilis stabil saat ini adalah **LiveFlow Studio 1.2.1**. Binary 
 - Tombol **Refresh gifts** pada header untuk memperbarui katalog TikTok yang dipakai bersama oleh Event Editor dan Event Simulator; refresh juga berjalan otomatis setelah import konfigurasi berhasil.
 - Import/export konfigurasi JSON portabel lintas akun untuk Setup, preset aktif, Action, Event, Timer, Screen, Goal, Overlay Gallery, dan Event List Box tanpa membawa identitas, credential, progress sesi, atau file audio akun asal; audio MyInstants yang belum tersedia dipulihkan otomatis saat import.
 - Aplikasi Admin terpisah untuk registrasi, edit akun, reset password, dan pengelolaan akses.
-- Pemeriksaan update otomatis melalui repository GitHub Release publik khusus binary. Installer selalu diverifikasi dengan SHA-256 dan hanya dijalankan setelah pengguna menekan tombol pemasangan.
+- Pemeriksaan update otomatis melalui repository GitHub Release publik khusus binary. Metadata release diverifikasi dengan signature Ed25519, installer diverifikasi dengan SHA-256, dan pemasangan tetap memerlukan persetujuan pengguna.
 
 ## Update aplikasi
 
@@ -54,14 +54,16 @@ Source code tetap berada di repository privat. Pembeli menerima installer dari k
 
 Rilis stabil saat ini:
 
-- **Versi:** 1.2.1
-- **Unduh:** [halaman release terbaru](https://github.com/zufarrizal/LiveFlowStudio-Releases/releases/latest)
-- **Catatan versi:** [LiveFlow Studio 1.2.1](docs/RELEASE_NOTES_1_2_1.md)
+- **Versi:** 1.3.0
+- **Unduh manual 1.3.0:** [halaman release 1.3.0](https://github.com/zufarrizal/LiveFlowStudio-Releases/releases/tag/v1.3.0)
+- **Stable latest untuk updater lama:** [LiveFlow Studio 1.2.1](https://github.com/zufarrizal/LiveFlowStudio-Releases/releases/latest)
+- **Catatan versi:** [LiveFlow Studio 1.3.0](docs/RELEASE_NOTES_1_3_0.md)
 - **Platform:** Windows 10/11 x64
-- **Verifikasi:** `SHA256SUMS.txt` dan `release-manifest.json` disertakan pada setiap release
+- **Verifikasi rilis 1.3.0:** `release-manifest.json`, `release-manifest-signatures.json`, dan `SHA256SUMS.txt` wajib tersedia bersama
+- **Rilis 1.2.1 lama:** manifest belum memiliki signature Ed25519; upgrade bootstrap ke 1.3.0 wajib mengikuti catatan manual di bawah
 - **Catatan:** installer saat ini belum memakai sertifikat code-signing komersial sehingga Windows dapat menampilkan `Unknown Publisher`
 
-Setelah login berhasil, aplikasi memeriksa release stabil terbaru saat startup dan secara berkala setiap enam jam. Jika versi baru tersedia, pengguna dapat mengunduhnya dari modal aplikasi. Backend hanya menerima URL aset dari repository release resmi, menyimpan installer di cache lokal, memverifikasi checksum dari `release-manifest.json`, lalu meminta persetujuan sebelum membuka installer.
+Setelah login berhasil, aplikasi memeriksa release stabil terbaru saat startup dan secara berkala setiap enam jam. Jika versi baru tersedia, pengguna dapat mengunduhnya dari modal aplikasi. Backend hanya menerima URL aset dari repository release resmi, memverifikasi exact-byte manifest dengan keyring Ed25519 produksi, menolak urutan versi yang rollback, menyimpan installer di cache lokal, memverifikasi checksum manifest, lalu meminta persetujuan sebelum membuka installer.
 
 Pada login pertama yang berhasil setelah versi baru dipasang, aplikasi menghapus seluruh installer lama di cache update dan mencatat versi yang sudah dibersihkan. Versi aplikasi yang sama tidak memeriksa folder itu lagi. Cleanup baru dijalankan kembali setelah versi aplikasi berikutnya terpasang; jika penghapusan gagal, aplikasi tidak menulis marker dan akan mencoba lagi setelah login berhasil berikutnya.
 
@@ -70,7 +72,7 @@ Untuk menerbitkan versi baru:
 1. Naikkan `info.productVersion` di `wails.json` dan versi frontend. Script build akan berhenti jika kedua versi tidak sama.
 2. Tambahkan release notes di `docs/RELEASE_NOTES_<versi>.md` dengan titik diganti underscore.
 3. Perbarui `docs/PUBLIC_RELEASE_README.md` dengan versi dan ringkasan terbaru.
-4. Jalankan `build-installer.bat`.
+4. Pastikan update signing key produksi tersedia melalui Windows Credential Manager atau environment variable yang aman, lalu jalankan `build-installer.bat`.
 5. Jalankan `powershell -ExecutionPolicy Bypass -File .\scripts\publish-github-release.ps1`; script juga menyinkronkan README ke repository release publik.
 
 Release yang sudah dipublikasikan tidak boleh ditimpa. Gunakan nomor versi baru agar checksum dan update pelanggan tetap deterministik.
@@ -214,7 +216,7 @@ Pada halaman **Actions**:
 7. Gunakan **Audit Log** hanya untuk melihat maksimal 15 data mentah TikTok LIVE asli terbaru; event simulator memang tidak dimasukkan ke log ini.
 8. Gunakan **Event List Box** di bawah tabel Events untuk memilih rule yang ingin ditampilkan dan mengunduh gambar PNG.
 
-Setiap akun dapat memiliki maksimal 10 preset. Action, Event, dan status Enabled dipisahkan untuk setiap preset. Preset terakhir tidak dapat dihapus.
+Setiap akun dapat memiliki maksimal 10 preset. Action, Event, status Enabled, seluruh Goal Overlay, Goal Settings, progress, dan binding Action Goal dipisahkan untuk setiap preset. Preset baru memperoleh Goal default; preset terakhir tidak dapat dihapus. Pergantian preset juga langsung menyinkronkan Goal aktif ke Cloud Overlay.
 
 Ikon Animation, Picture/GIF, Sound, Video, dan YouTube pada tabel Action adalah toggle untuk efek yang sudah dikonfigurasi. Efek yang dinonaktifkan tetap menyimpan file serta pengaturannya dan dapat diaktifkan kembali tanpa membuka modal Edit. Efek baru tetap harus ditambahkan melalui modal Edit, dan minimal satu efek harus aktif; gunakan checkbox Action jika seluruh Action ingin dihentikan. Setiap perubahan inline disimpan ke SQLite per baris, dengan indikator loading dan rollback otomatis jika penyimpanan gagal.
 
@@ -512,25 +514,94 @@ Script release akan:
 - membangun portable binary dan NSIS per-user installer;
 - memverifikasi binary Windows x64;
 - menandatangani EXE aplikasi dan installer dengan Authenticode jika sertifikat dikonfigurasi;
-- membuat SHA-256 checksum dan release manifest;
+- membuat release manifest schema v1 yang mengikat nama, ukuran, dan SHA-256 installer serta ZIP portable, lalu menandatanganinya dengan Ed25519;
 - membuat paket ZIP siap dikirim.
 
-Secara default script menghasilkan installer unsigned dan manifest mencatat
-`signed: false`. Windows dapat menampilkan `Unknown Publisher` atau peringatan
+Secara default script dapat menghasilkan installer tanpa Authenticode dan manifest mencatat
+`authenticodeSigned: false`. Windows dapat menampilkan `Unknown Publisher` atau peringatan
 SmartScreen ketika installer dijalankan. Jika sertifikat code-signing tersedia,
 import sertifikat beserta private key ke `Cert:\CurrentUser\My`, lalu isi
 `LIVEFLOW_SIGNING_CERT_THUMBPRINT` dengan thumbprint sertifikat tersebut. Script
 tidak menerima password PFX melalui command line. `LIVEFLOW_SIGNING_TIMESTAMP_URL`
 bersifat opsional. Sertifikat dan private key tidak boleh dimasukkan ke repository.
 
-Output versi `1.2.1`:
+Signature manifest Ed25519 berbeda dari Authenticode dan wajib untuk setiap release,
+termasuk ketika installer belum memiliki sertifikat komersial. Bootstrap key lokal hanya
+perlu dilakukan satu kali pada Windows owner:
 
-```text
-release\LiveFlowStudio-1.2.1\LiveFlowStudio-Setup-1.2.1-x64.exe
-release\LiveFlowStudio-1.2.1-windows-x64.zip
+```powershell
+go run .\cmd\update-signing-key init
+go run .\cmd\update-signing-key status
 ```
 
-Baca [RELEASE_CHECKLIST.md](RELEASE_CHECKLIST.md) sebelum mengirim aplikasi kepada pembeli. Periksa checksum dan status `signed` pada manifest sebelum distribusi.
+`init` membuat seed Ed25519 di Windows Credential Manager dengan target
+`LiveFlowStudio/UpdateSigningKey/v1` dan menolak menimpa credential yang sudah ada.
+Private key tidak pernah dicetak; `status` hanya menampilkan public key dan `keyId` yang
+harus direview sebelum dimasukkan ke keyring produksi. Build lokal membaca credential
+tersebut. CI membaca `LIVEFLOW_UPDATE_SIGNING_PRIVATE_KEY`, berupa base64 seed 32-byte
+atau private key 64-byte, dan gagal tertutup jika secret tidak tersedia. Script segera
+menghapus secret tersebut dari environment build dan hanya memberikannya kembali kepada
+proses signer khusus, bukan kepada test, npm lifecycle, Wails, atau NSIS.
+Setelah owner memberi persetujuan eksplisit untuk mengubah repository secret, key lokal
+dapat dikirim langsung melalui stdin GitHub CLI tanpa dicetak atau disimpan di file:
+
+```powershell
+go run .\cmd\update-signing-key configure-ci
+```
+
+Perintah tersebut dikunci ke repository source `zufarrizal/LiveFlowStudio` dan secret
+`LIVEFLOW_UPDATE_SIGNING_PRIVATE_KEY`; jangan jalankan saat hanya melakukan review lokal.
+
+Build menjalankan `sign` dan `verify` secara otomatis. Untuk pemeriksaan owner tanpa
+publikasi, kontrak command-nya adalah:
+
+```powershell
+go run .\cmd\update-signing-key sign --manifest <manifest-path> --output <signature-path>
+go run .\cmd\update-signing-key sign --manifest <manifest-path> --output <signature-path> --append
+go run .\cmd\update-signing-key verify --manifest <manifest-path> --signature <signature-path>
+```
+
+`sign` memprioritaskan environment secret dan hanya memakai credential lokal jika env
+kosong. `verify` tidak membaca private key; verifikasi selalu memakai public keyring
+produksi yang tertanam di source.
+
+`--append` hanya untuk jendela rotasi: envelope yang sudah ada harus lebih dahulu
+lulus verifikasi oleh keyring produksi, lalu signer menambahkan signature key baru secara
+atomik. Dengan demikian klien lama dan baru dapat memverifikasi release transisi yang sama.
+
+Backup key merupakan prosedur owner, bukan fitur aplikasi. Simpan seed CI hanya di
+encrypted password manager atau secret manager saat key ceremony; jangan menyalinnya
+ke file proyek, shell history, log, issue, atau chat. Key yang dibuat lokal oleh `init`
+bergantung pada perlindungan Windows Credential Manager/DPAPI dan backup sistem Windows
+yang terenkripsi; tool sengaja tidak menyediakan export private key. Kehilangan seluruh
+salinan private key berarti harus melakukan rotasi, bukan mereset password pelanggan.
+
+Untuk rotasi, buat key baru pada mesin/profile owner terisolasi, catat public key dan
+`keyId`, tambahkan public key baru ke keyring produksi sambil mempertahankan key lama,
+rilis versi transisi yang mengenali keduanya, lalu pindahkan signer dan secret CI ke key
+baru. Hapus key lama dari keyring hanya setelah seluruh versi yang masih didukung telah
+menerima key baru. Rotasi update-signing key tidak mengubah password login, password
+Admin, sesi Supabase, atau credential integrasi pelanggan.
+
+> **Bootstrap wajib:** versi 1.2.1 lama belum memiliki verifier Ed25519. Release pertama
+> yang memasang verifier harus memakai Authenticode yang valid, atau didistribusikan
+> sebagai reinstall manual melalui kanal owner yang autentik dengan checksum terverifikasi.
+> Jangan mengandalkan updater 1.2.1 untuk mengautentikasi transisi pertama. Setelah binary
+> hardened terpasang, release berikutnya wajib melalui rantai Ed25519 ini.
+> Tanpa Authenticode, publish 1.3.0 hanya boleh memakai
+> `publish-github-release.ps1 -ManualBootstrapPrerelease`; mode ini tidak mengubah endpoint
+> `releases/latest`, sehingga updater 1.2.1 tidak menawarkan bootstrap unsigned tersebut.
+
+Output versi `1.3.0`:
+
+```text
+release\LiveFlowStudio-1.3.0\LiveFlowStudio-Setup-1.3.0-x64.exe
+release\LiveFlowStudio-1.3.0\release-manifest.json
+release\LiveFlowStudio-1.3.0\release-manifest-signatures.json
+release\LiveFlowStudio-1.3.0-windows-x64.zip
+```
+
+Baca [RELEASE_CHECKLIST.md](RELEASE_CHECKLIST.md) sebelum mengirim aplikasi kepada pembeli. Verifikasi signature manifest, checksum, ukuran installer, dan status `authenticodeSigned` sebelum distribusi.
 
 ## Supabase untuk owner
 

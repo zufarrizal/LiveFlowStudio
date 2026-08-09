@@ -424,6 +424,7 @@ type GoalAppearance struct {
 }
 
 type GoalOverlay struct {
+	PresetID      string         `json:"presetId"`
 	Metric        GoalMetric     `json:"metric"`
 	Label         string         `json:"label"`
 	Unit          string         `json:"unit"`
@@ -502,8 +503,16 @@ func (goal *GoalOverlay) Validate() error {
 }
 
 type GoalSettings struct {
-	ResetCustomOnConnect bool `json:"resetCustomOnConnect"`
-	PollMode             bool `json:"pollMode"`
+	PresetID             string `json:"presetId"`
+	ResetCustomOnConnect bool   `json:"resetCustomOnConnect"`
+	PollMode             bool   `json:"pollMode"`
+}
+
+type GoalPresetSnapshot struct {
+	PresetID string        `json:"presetId"`
+	Goals    []GoalOverlay `json:"goals"`
+	Settings GoalSettings  `json:"settings"`
+	Actions  []Action      `json:"actions"`
 }
 
 type OverlayWidgetKind string
@@ -581,6 +590,7 @@ func DefaultGoalSettings() GoalSettings {
 }
 
 type GoalAdjustment struct {
+	PresetID  string     `json:"presetId"`
 	Metric    GoalMetric `json:"metric"`
 	Operation string     `json:"operation"`
 	Value     int64      `json:"value"`
@@ -868,6 +878,7 @@ type ImportPreview struct {
 	Path                 string   `json:"path"`
 	FileName             string   `json:"fileName"`
 	FileSHA256           string   `json:"fileSha256"`
+	PresetID             string   `json:"presetId"`
 	FormatVersion        int      `json:"formatVersion"`
 	AppVersion           string   `json:"appVersion"`
 	Actions              int      `json:"actions"`

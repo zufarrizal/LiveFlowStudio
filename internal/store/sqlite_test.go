@@ -48,7 +48,7 @@ func TestStoreCRUDAndNoEventPersistenceTables(t *testing.T) {
 	allowed := map[string]bool{
 		"settings": true, "action_presets": true, "actions": true, "event_rules": true,
 		"timers": true, "overlay_screens": true, "goal_overlays": true, "event_list_box_settings": true,
-		"account_settings": true, "account_goal_overlays": true, "account_overlay_screens": true, "account_widget_overlays": true, "account_timers": true,
+		"account_settings": true, "account_goal_overlays": true, "preset_goal_settings": true, "account_overlay_screens": true, "account_widget_overlays": true, "account_timers": true,
 	}
 	for rows.Next() {
 		var name string
@@ -171,7 +171,12 @@ func TestGoalOverlaysPersistAndApplyCompletionBehavior(t *testing.T) {
 	if err != nil || !reached || updated.Current != 100 || updated.Target != 125 {
 		t.Fatalf("unexpected adjusted goal: goal=%+v reached=%v err=%v", updated, reached, err)
 	}
-	settings := domain.GoalSettings{ResetCustomOnConnect: false, PollMode: true}
+	settings, err := repo.GoalSettings(ctx)
+	if err != nil {
+		t.Fatal(err)
+	}
+	settings.ResetCustomOnConnect = false
+	settings.PollMode = true
 	if _, err := repo.SaveGoalSettings(ctx, settings); err != nil {
 		t.Fatal(err)
 	}
@@ -403,7 +408,7 @@ func TestActionPresetsIsolateActionsEventsAndEnabledState(t *testing.T) {
 	}
 	defer repo.Close()
 	ctx := context.Background()
-	if err := repo.SetActionPresetOwner(ctx, "supabase-user-1"); err != nil {
+	if _, err := repo.SetAccountOwner(ctx, "supabase-user-1"); err != nil {
 		t.Fatal(err)
 	}
 	presets, err := repo.ListActionPresets(ctx)
@@ -422,6 +427,24 @@ func TestActionPresetsIsolateActionsEventsAndEnabledState(t *testing.T) {
 	if err := repo.SetActionsEnabled(ctx, false); err != nil {
 		t.Fatal(err)
 	}
+	firstGoal, err := repo.Goal(ctx, domain.GoalLikes)
+	if err != nil {
+		t.Fatal(err)
+	}
+	firstGoal.Title = "First preset Likes"
+	firstGoal.ActionID = firstAction.ID
+	if _, err := repo.SaveGoal(ctx, firstGoal); err != nil {
+		t.Fatal(err)
+	}
+	firstSettings, err := repo.GoalSettings(ctx)
+	if err != nil {
+		t.Fatal(err)
+	}
+	firstSettings.ResetCustomOnConnect = false
+	firstSettings.PollMode = true
+	if _, err := repo.SaveGoalSettings(ctx, firstSettings); err != nil {
+		t.Fatal(err)
+	}
 	second, err := repo.CreateActionPreset(ctx, "Gaming")
 	if err != nil {
 		t.Fatal(err)
@@ -436,6 +459,32 @@ func TestActionPresetsIsolateActionsEventsAndEnabledState(t *testing.T) {
 	enabled, err := repo.ActionsEnabled(ctx)
 	if err != nil || !enabled {
 		t.Fatalf("second preset enabled=%v err=%v", enabled, err)
+	}
+	secondGoal, err := repo.Goal(ctx, domain.GoalLikes)
+	if err != nil || secondGoal.Title == firstGoal.Title || secondGoal.ActionID != "" {
+		t.Fatalf("second preset inherited first Goal: %+v err=%v", secondGoal, err)
+	}
+	staleFirstGoal := firstGoal
+	staleFirstGoal.Title = "Stale first preset write"
+	if _, err := repo.SaveGoal(ctx, staleFirstGoal); err == nil {
+		t.Fatal("stale Goal snapshot was written into the newly active preset")
+	}
+	staleFirstSettings := firstSettings
+	staleFirstSettings.PollMode = false
+	if _, err := repo.SaveGoalSettings(ctx, staleFirstSettings); err == nil {
+		t.Fatal("stale Goal settings were written into the newly active preset")
+	}
+	secondGoal.Title = "Second preset Likes"
+	if _, err := repo.SaveGoal(ctx, secondGoal); err != nil {
+		t.Fatal(err)
+	}
+	secondSettings, err := repo.GoalSettings(ctx)
+	if err != nil || !secondSettings.ResetCustomOnConnect || secondSettings.PollMode {
+		t.Fatalf("second preset inherited Goal settings: %+v err=%v", secondSettings, err)
+	}
+	secondGoal.ActionID = firstAction.ID
+	if _, err := repo.SaveGoal(ctx, secondGoal); err == nil {
+		t.Fatal("Goal accepted an Action from another preset")
 	}
 	secondAction := firstAction
 	secondAction.ID = "second-action"
@@ -456,6 +505,32 @@ func TestActionPresetsIsolateActionsEventsAndEnabledState(t *testing.T) {
 	enabled, err = repo.ActionsEnabled(ctx)
 	if err != nil || enabled {
 		t.Fatalf("first preset enabled=%v err=%v", enabled, err)
+	}
+	loadedGoal, err := repo.Goal(ctx, domain.GoalLikes)
+	if err != nil || loadedGoal.Title != firstGoal.Title || loadedGoal.ActionID != firstAction.ID {
+		t.Fatalf("first preset Goal was not restored: %+v err=%v", loadedGoal, err)
+	}
+	loadedSettings, err := repo.GoalSettings(ctx)
+	if err != nil || loadedSettings.ResetCustomOnConnect || !loadedSettings.PollMode {
+		t.Fatalf("first preset Goal settings were not restored: %+v err=%v", loadedSettings, err)
+	}
+	if err := repo.SelectActionPreset(ctx, second.ID); err != nil {
+		t.Fatal(err)
+	}
+	if err := repo.DeleteActionPreset(ctx, firstID); err != nil {
+		t.Fatal(err)
+	}
+	for tableName, query := range map[string]string{
+		"Goals":         `SELECT COUNT(*) FROM account_goal_overlays WHERE preset_id=?`,
+		"Goal settings": `SELECT COUNT(*) FROM preset_goal_settings WHERE preset_id=?`,
+	} {
+		var count int
+		if err := repo.db.QueryRowContext(ctx, query, firstID).Scan(&count); err != nil {
+			t.Fatal(err)
+		}
+		if count != 0 {
+			t.Fatalf("deleted preset retained %s rows: %d", tableName, count)
+		}
 	}
 }
 
@@ -480,6 +555,165 @@ func TestActionPresetLimitIsTenPerOwner(t *testing.T) {
 	presets, err := repo.ListActionPresets(ctx)
 	if err != nil || len(presets) != 10 {
 		t.Fatalf("presets=%d err=%v", len(presets), err)
+	}
+}
+
+func TestPresetGoalMigrationClonesLegacySettingsAndClearsCrossPresetAction(t *testing.T) {
+	databasePath := filepath.Join(t.TempDir(), "legacy-preset-goals.db")
+	ctx := context.Background()
+	repo, err := Open(databasePath)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if _, err := repo.SetAccountOwner(ctx, "migration-owner"); err != nil {
+		t.Fatal(err)
+	}
+	presets, err := repo.ListActionPresets(ctx)
+	if err != nil || len(presets) != 1 {
+		t.Fatalf("initial presets=%+v err=%v", presets, err)
+	}
+	firstID := presets[0].ID
+	action, err := repo.SaveAction(ctx, domain.Action{ID: "legacy-goal-action", Name: "Legacy Goal Action", Enabled: true, Effects: []domain.EffectType{domain.EffectAlert}, Screen: 1, Duration: 1, Volume: 100})
+	if err != nil {
+		t.Fatal(err)
+	}
+	goal, err := repo.Goal(ctx, domain.GoalLikes)
+	if err != nil {
+		t.Fatal(err)
+	}
+	goal.Title = "Migrated preset Goal"
+	goal.ActionID = action.ID
+	if _, err := repo.SaveGoal(ctx, goal); err != nil {
+		t.Fatal(err)
+	}
+	settings, err := repo.GoalSettings(ctx)
+	if err != nil {
+		t.Fatal(err)
+	}
+	settings.ResetCustomOnConnect = false
+	settings.PollMode = true
+	if _, err := repo.SaveGoalSettings(ctx, settings); err != nil {
+		t.Fatal(err)
+	}
+	second, err := repo.CreateActionPreset(ctx, "Second")
+	if err != nil {
+		t.Fatal(err)
+	}
+	if err := repo.Close(); err != nil {
+		t.Fatal(err)
+	}
+
+	db, err := sql.Open("sqlite", databasePath)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if _, err := db.Exec(`PRAGMA foreign_keys=OFF`); err != nil {
+		t.Fatal(err)
+	}
+	legacyStatements := []string{
+		`INSERT INTO account_settings(owner_id,key,value,updated_at) SELECT owner_id,'goal_settings',value,updated_at FROM preset_goal_settings WHERE preset_id='` + firstID + `'`,
+		`DROP TABLE preset_goal_settings`,
+		`CREATE TABLE account_goal_overlays_legacy (
+			owner_id TEXT NOT NULL, metric TEXT NOT NULL, label TEXT NOT NULL, unit TEXT NOT NULL, title TEXT NOT NULL,
+			current_value INTEGER NOT NULL, target_value INTEGER NOT NULL, initial_target INTEGER NOT NULL, active INTEGER NOT NULL,
+			when_reached TEXT NOT NULL, increase_by INTEGER NOT NULL, action_id TEXT NOT NULL, style INTEGER NOT NULL,
+			appearance_json TEXT NOT NULL, hidden INTEGER NOT NULL, updated_at TEXT NOT NULL, PRIMARY KEY(owner_id,metric))`,
+		`INSERT INTO account_goal_overlays_legacy(owner_id,metric,label,unit,title,current_value,target_value,initial_target,active,when_reached,increase_by,action_id,style,appearance_json,hidden,updated_at)
+		 SELECT owner_id,metric,label,unit,title,current_value,target_value,initial_target,active,when_reached,increase_by,action_id,style,appearance_json,hidden,updated_at
+		 FROM account_goal_overlays WHERE preset_id='` + firstID + `'`,
+		`DROP TABLE account_goal_overlays`,
+		`ALTER TABLE account_goal_overlays_legacy RENAME TO account_goal_overlays`,
+	}
+	for _, statement := range legacyStatements {
+		if _, err := db.Exec(statement); err != nil {
+			db.Close()
+			t.Fatal(err)
+		}
+	}
+	if err := db.Close(); err != nil {
+		t.Fatal(err)
+	}
+
+	repo, err = Open(databasePath)
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer repo.Close()
+	if err := repo.SetActionPresetOwner(ctx, "migration-owner"); err != nil {
+		t.Fatal(err)
+	}
+	if err := repo.SelectActionPreset(ctx, firstID); err != nil {
+		t.Fatal(err)
+	}
+	firstGoal, err := repo.Goal(ctx, domain.GoalLikes)
+	if err != nil || firstGoal.Title != goal.Title || firstGoal.ActionID != action.ID {
+		t.Fatalf("legacy Goal not preserved for original preset: %+v err=%v", firstGoal, err)
+	}
+	if err := repo.SelectActionPreset(ctx, second.ID); err != nil {
+		t.Fatal(err)
+	}
+	secondGoal, err := repo.Goal(ctx, domain.GoalLikes)
+	if err != nil || secondGoal.Title != goal.Title || secondGoal.ActionID != "" {
+		t.Fatalf("legacy Goal was not safely cloned: %+v err=%v", secondGoal, err)
+	}
+	secondSettings, err := repo.GoalSettings(ctx)
+	if err != nil || secondSettings.ResetCustomOnConnect || !secondSettings.PollMode {
+		t.Fatalf("legacy Goal settings were not cloned: %+v err=%v", secondSettings, err)
+	}
+}
+
+func TestNewSessionResetsEveryPresetUsingItsOwnGoalSettings(t *testing.T) {
+	repo, err := Open(filepath.Join(t.TempDir(), "preset-session-reset.db"))
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer repo.Close()
+	ctx := context.Background()
+	if _, err := repo.SetAccountOwner(ctx, "session-owner"); err != nil {
+		t.Fatal(err)
+	}
+	presets, err := repo.ListActionPresets(ctx)
+	if err != nil || len(presets) != 1 {
+		t.Fatalf("initial presets=%+v err=%v", presets, err)
+	}
+	firstID := presets[0].ID
+	firstSettings, _ := repo.GoalSettings(ctx)
+	firstSettings.ResetCustomOnConnect = false
+	if _, err := repo.SaveGoalSettings(ctx, firstSettings); err != nil {
+		t.Fatal(err)
+	}
+	for _, metric := range []domain.GoalMetric{domain.GoalLikes, domain.GoalCustom1} {
+		if _, _, err := repo.AdjustGoal(ctx, domain.GoalAdjustment{PresetID: firstID, Metric: metric, Operation: "set", Value: 31}); err != nil {
+			t.Fatal(err)
+		}
+	}
+	second, err := repo.CreateActionPreset(ctx, "Second")
+	if err != nil {
+		t.Fatal(err)
+	}
+	if err := repo.SelectActionPreset(ctx, second.ID); err != nil {
+		t.Fatal(err)
+	}
+	for _, metric := range []domain.GoalMetric{domain.GoalLikes, domain.GoalCustom1} {
+		if _, _, err := repo.AdjustGoal(ctx, domain.GoalAdjustment{PresetID: second.ID, Metric: metric, Operation: "set", Value: 47}); err != nil {
+			t.Fatal(err)
+		}
+	}
+	if err := repo.ResetSessionGoalsAllPresets(ctx); err != nil {
+		t.Fatal(err)
+	}
+	secondLike, _ := repo.Goal(ctx, domain.GoalLikes)
+	secondCustom, _ := repo.Goal(ctx, domain.GoalCustom1)
+	if secondLike.Current != 0 || secondCustom.Current != 0 {
+		t.Fatalf("second preset was not reset: like=%d custom=%d", secondLike.Current, secondCustom.Current)
+	}
+	if err := repo.SelectActionPreset(ctx, firstID); err != nil {
+		t.Fatal(err)
+	}
+	firstLike, _ := repo.Goal(ctx, domain.GoalLikes)
+	firstCustom, _ := repo.Goal(ctx, domain.GoalCustom1)
+	if firstLike.Current != 0 || firstCustom.Current != 31 {
+		t.Fatalf("first preset reset ignored its settings: like=%d custom=%d", firstLike.Current, firstCustom.Current)
 	}
 }
 

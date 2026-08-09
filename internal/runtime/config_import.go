@@ -94,6 +94,12 @@ func (s *Service) prepareConfigImport(ctx context.Context, path string) (*prepar
 }
 
 func (s *Service) PreviewSettingsImport(ctx context.Context, path string) (domain.ImportPreview, error) {
+	s.presetMu.RLock()
+	defer s.presetMu.RUnlock()
+	presetID, err := s.store.ActiveActionPresetID(ctx)
+	if err != nil {
+		return domain.ImportPreview{Path: path, FileName: filepath.Base(path)}, err
+	}
 	prepared, err := s.prepareConfigImport(ctx, path)
 	if err != nil {
 		return domain.ImportPreview{Path: path, FileName: filepath.Base(path)}, err
@@ -101,6 +107,7 @@ func (s *Service) PreviewSettingsImport(ctx context.Context, path string) (domai
 	archive := prepared.archive
 	return domain.ImportPreview{
 		Path: path, FileName: filepath.Base(path), FileSHA256: prepared.fileSHA256,
+		PresetID:      presetID,
 		FormatVersion: archive.FormatVersion, AppVersion: archive.AppVersion,
 		Actions: len(archive.Actions), EventRules: len(archive.EventRules), Timers: len(archive.Timers),
 		AudioToDownload: len(prepared.audio.missingBySource), AudioReused: len(prepared.audio.reusedAssets),
@@ -111,7 +118,7 @@ func (s *Service) PreviewSettingsImport(ctx context.Context, path string) (domai
 func (s *Service) createAutomaticImportBackup(ctx context.Context, appVersion string) (string, error) {
 	directory := filepath.Join(filepath.Dir(s.store.Path()), "backups", "automatic")
 	name := fmt.Sprintf("liveflow-before-import-%s.json", time.Now().UTC().Format("20060102-150405.000000000"))
-	path, err := s.ExportSettings(ctx, filepath.Join(directory, name), appVersion)
+	path, err := s.exportSettingsLocked(ctx, filepath.Join(directory, name), appVersion)
 	if err != nil {
 		return "", fmt.Errorf("create automatic backup: %w", err)
 	}
@@ -148,11 +155,20 @@ func (s *Service) reloadImportedRuntime(ctx context.Context, setup domain.SetupS
 }
 
 func (s *Service) ImportSettings(ctx context.Context, path string) (domain.ImportResult, error) {
-	return s.ImportSettingsVerified(ctx, path, "", "test")
+	return s.ImportSettingsVerified(ctx, path, "", "test", "")
 }
 
-func (s *Service) ImportSettingsVerified(ctx context.Context, path, expectedSHA256, appVersion string) (domain.ImportResult, error) {
+func (s *Service) ImportSettingsVerified(ctx context.Context, path, expectedSHA256, appVersion, expectedPresetID string) (domain.ImportResult, error) {
 	result := domain.ImportResult{Path: path}
+	s.presetMu.RLock()
+	defer s.presetMu.RUnlock()
+	activePresetID, err := s.store.ActiveActionPresetID(ctx)
+	if err != nil {
+		return result, err
+	}
+	if expectedPresetID != "" && expectedPresetID != activePresetID {
+		return result, errors.New("the active preset changed after preflight; choose and review the configuration file again")
+	}
 	s.publish("config.import.progress", domain.ImportProgress{Stage: "validating", Detail: "Validating configuration..."})
 	prepared, err := s.prepareConfigImport(ctx, path)
 	if err != nil {

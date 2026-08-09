@@ -1,6 +1,6 @@
 [CmdletBinding()]
 param(
-    [string]$Version = "1.2.1",
+    [string]$Version = "1.3.0",
     [switch]$SkipTests
 )
 
@@ -8,10 +8,36 @@ $ErrorActionPreference = "Stop"
 $workspace = (Resolve-Path (Join-Path $PSScriptRoot "..")).Path
 $configPath = Join-Path $workspace "wails.json"
 $config = Get-Content -Raw -LiteralPath $configPath | ConvertFrom-Json
+$updateSigningPrivateKey = [Environment]::GetEnvironmentVariable("LIVEFLOW_UPDATE_SIGNING_PRIVATE_KEY", "Process")
+if (-not [string]::IsNullOrWhiteSpace($updateSigningPrivateKey)) {
+    # Do not expose the release-signing seed to tests, npm lifecycle scripts,
+    # Wails, NSIS, or other build children. It is restored only for the signer.
+    [Environment]::SetEnvironmentVariable("LIVEFLOW_UPDATE_SIGNING_PRIVATE_KEY", $null, "Process")
+}
 
 if ($config.info.productVersion -ne $Version) {
     throw "Version mismatch: wails.json=$($config.info.productVersion), requested=$Version"
 }
+
+function Get-ReleaseSequence([string]$SemanticVersion) {
+    $match = [regex]::Match($SemanticVersion, '^(\d+)\.(\d+)\.(\d+)$')
+    if (-not $match.Success) {
+        throw "Release version must use numeric major.minor.patch: $SemanticVersion"
+    }
+    $major = [long]$match.Groups[1].Value
+    $minor = [long]$match.Groups[2].Value
+    $patch = [long]$match.Groups[3].Value
+    foreach ($component in @($major, $minor, $patch)) {
+        if ($component -gt 999) {
+            throw "Release version components must be between 0 and 999: $SemanticVersion"
+        }
+    }
+    $sequence = ($major * 1000000L) + ($minor * 1000L) + $patch
+    if ($sequence -le 0) { throw "Release version must be greater than 0.0.0" }
+    return $sequence
+}
+
+$releaseSequence = Get-ReleaseSequence $Version
 
 $releaseDocuments = @(
     "EULA.txt",
@@ -146,21 +172,8 @@ try {
     Copy-Item -LiteralPath "build\windows\installer\resources\EULA.txt" -Destination $releaseDirectory
     Copy-Item -LiteralPath "build\windows\installer\resources\THIRD_PARTY_NOTICES.txt" -Destination $releaseDirectory
 
+    $installerFile = Get-Item -LiteralPath $releaseInstaller
     $hash = Get-FileHash -Algorithm SHA256 -LiteralPath $releaseInstaller
-
-    $manifest = [ordered]@{
-        product = "LiveFlow Studio"
-        version = $Version
-        platform = "windows"
-        architecture = "amd64"
-        installer = [System.IO.Path]::GetFileName($releaseInstaller)
-        sha256 = $hash.Hash.ToLowerInvariant()
-        signed = $signingConfigured
-        builtAtUtc = [DateTime]::UtcNow.ToString("o")
-    }
-    $manifestJSON = $manifest | ConvertTo-Json
-    $utf8WithoutBOM = New-Object System.Text.UTF8Encoding($false)
-    [System.IO.File]::WriteAllText((Join-Path $releaseDirectory "release-manifest.json"), $manifestJSON, $utf8WithoutBOM)
 
     $portableDirectory = Join-Path $releaseRoot "LiveFlowStudio-$Version-portable"
     $resolvedPortableDirectory = [System.IO.Path]::GetFullPath($portableDirectory)
@@ -198,6 +211,50 @@ try {
     Remove-Item -LiteralPath $portableDirectory -Recurse -Force
 
     $zipHash = Get-FileHash -Algorithm SHA256 -LiteralPath $zipPath
+    $zipFile = Get-Item -LiteralPath $zipPath
+
+    # Sign the complete asset contract only after both final binaries exist.
+    $manifest = [ordered]@{
+        schemaVersion = 1
+        product = "LiveFlow Studio"
+        channel = "stable"
+        version = $Version
+        sequence = $releaseSequence
+        platform = "windows"
+        architecture = "amd64"
+        installer = $installerFile.Name
+        installerSize = [long]$installerFile.Length
+        sha256 = $hash.Hash.ToLowerInvariant()
+        portable = $zipFile.Name
+        portableSize = [long]$zipFile.Length
+        portableSha256 = $zipHash.Hash.ToLowerInvariant()
+        authenticodeSigned = $signingConfigured
+        builtAtUtc = [DateTime]::UtcNow.ToString("o")
+    }
+    $manifestJSON = $manifest | ConvertTo-Json
+    $utf8WithoutBOM = New-Object System.Text.UTF8Encoding($false)
+    $manifestPath = Join-Path $releaseDirectory "release-manifest.json"
+    $manifestSignaturePath = Join-Path $releaseDirectory "release-manifest-signatures.json"
+    [System.IO.File]::WriteAllText($manifestPath, $manifestJSON, $utf8WithoutBOM)
+
+    $updateSigningToolPath = Join-Path $workspace "build\bin\update-signing-key.exe"
+    & go build -trimpath -o $updateSigningToolPath .\cmd\update-signing-key
+    if ($LASTEXITCODE -ne 0) { throw "Update signing tool build gagal" }
+    try {
+        if (-not [string]::IsNullOrWhiteSpace($updateSigningPrivateKey)) {
+            [Environment]::SetEnvironmentVariable("LIVEFLOW_UPDATE_SIGNING_PRIVATE_KEY", $updateSigningPrivateKey, "Process")
+        }
+        & $updateSigningToolPath sign --manifest $manifestPath --output $manifestSignaturePath
+        if ($LASTEXITCODE -ne 0) { throw "Release manifest signing gagal" }
+    } finally {
+        [Environment]::SetEnvironmentVariable("LIVEFLOW_UPDATE_SIGNING_PRIVATE_KEY", $null, "Process")
+    }
+    if (-not (Test-Path -LiteralPath $manifestSignaturePath -PathType Leaf)) {
+        throw "Release manifest signature tidak ditemukan setelah signing"
+    }
+    & $updateSigningToolPath verify --manifest $manifestPath --signature $manifestSignaturePath
+    if ($LASTEXITCODE -ne 0) { throw "Release manifest signature verification gagal" }
+
     @(
         "$($hash.Hash.ToLowerInvariant())  $([System.IO.Path]::GetFileName($releaseInstaller))"
         "$($zipHash.Hash.ToLowerInvariant())  $([System.IO.Path]::GetFileName($zipPath))"
@@ -208,5 +265,7 @@ try {
     Write-Host $zipPath
     Write-Host "SHA-256: $($hash.Hash.ToLowerInvariant())"
 } finally {
+    [Environment]::SetEnvironmentVariable("LIVEFLOW_UPDATE_SIGNING_PRIVATE_KEY", $null, "Process")
+    $updateSigningPrivateKey = $null
     Pop-Location
 }

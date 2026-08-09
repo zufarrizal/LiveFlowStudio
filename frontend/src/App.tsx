@@ -674,7 +674,7 @@ function ActionsEventsPage({auditEvents, executionItems, notify, tiktokCatalog}:
           <div className="preset-summary">
             <span>Active preset</span>
             <strong>{activePreset?.name || (loadingConfiguration ? 'Loading...' : 'No preset')}</strong>
-            <small>{activePreset ? `${activePreset.actionCount} Actions · ${activePreset.eventCount} Events` : 'Each preset keeps its own automation workspace'}</small>
+            <small>{activePreset ? `${activePreset.actionCount} Actions · ${activePreset.eventCount} Events · independent Goals` : 'Each preset keeps its own automation and Goal workspace'}</small>
           </div>
           <div className="preset-controls">
             <div className="preset-picker" ref={presetDropdownRef}>
@@ -997,7 +997,7 @@ function ActionsEventsPage({auditEvents, executionItems, notify, tiktokCatalog}:
       >
         <form className="preset-form" onSubmit={(event) => {event.preventDefault(); void savePreset();}}>
           <label><span>Preset name</span><input autoFocus maxLength={50} value={presetEditor.name} onChange={(event) => setPresetEditor({...presetEditor, name: event.target.value})} placeholder="Example: Minecraft Stream"/></label>
-          <p>A preset keeps its Actions, Events, and master Enabled switch in one independent workspace.</p>
+          <p>A preset keeps its Actions, Events, Goal Overlays, Goal Settings, and master Enabled switch in one independent workspace.</p>
         </form>
       </Modal>}
       {presetToDelete && <Modal
@@ -1007,7 +1007,7 @@ function ActionsEventsPage({auditEvents, executionItems, notify, tiktokCatalog}:
         onClose={() => !presetBusy && setPresetToDelete(null)}
         footer={<><button className="modal-button muted" disabled={presetBusy} onClick={() => setPresetToDelete(null)} type="button">Cancel</button><button className="modal-button danger" disabled={presetBusy} onClick={() => void confirmDeletePreset()} type="button">{presetBusy ? 'Deleting...' : 'Delete preset'}</button></>}
       >
-        <div className="preset-delete-confirmation"><AlertTriangle size={28}/><div><strong>Delete “{presetToDelete.name}”?</strong><p>This permanently removes {presetToDelete.actionCount} Action{presetToDelete.actionCount === 1 ? '' : 's'} and {presetToDelete.eventCount} Event{presetToDelete.eventCount === 1 ? '' : 's'} in this preset. Other presets are not changed.</p></div></div>
+        <div className="preset-delete-confirmation"><AlertTriangle size={28}/><div><strong>Delete “{presetToDelete.name}”?</strong><p>This permanently removes {presetToDelete.actionCount} Action{presetToDelete.actionCount === 1 ? '' : 's'}, {presetToDelete.eventCount} Event{presetToDelete.eventCount === 1 ? '' : 's'}, and its Goal configuration. Other presets are not changed.</p></div></div>
       </Modal>}
     </>
   );

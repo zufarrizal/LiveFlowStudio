@@ -32,7 +32,7 @@ export function UpdateModal({info, busy, error, onClose, onDownload, onInstall}:
         <p>Versi {info.currentVersion} <span aria-hidden="true">→</span> {info.latestVersion}</p>
       </div>
     </div>
-    <div className="update-security"><ShieldCheck size={18}/><span>Installer berasal dari kanal release resmi dan checksum SHA-256 diverifikasi sebelum dijalankan.</span></div>
+    <div className="update-security"><ShieldCheck size={18}/><span>Manifest rilis diverifikasi dengan tanda tangan digital Ed25519, lalu checksum SHA-256 installer diperiksa sebelum dijalankan.</span></div>
     <section className="update-notes">
       <h4>Yang baru</h4>
       <pre>{info.notes || 'Pembaruan stabil terbaru untuk LiveFlow Studio.'}</pre>

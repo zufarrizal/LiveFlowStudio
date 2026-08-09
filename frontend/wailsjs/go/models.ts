@@ -256,6 +256,7 @@ export namespace domain {
 	    }
 	}
 	export class GoalOverlay {
+	    presetId: string;
 	    metric: string;
 	    label: string;
 	    unit: string;
@@ -280,6 +281,7 @@ export namespace domain {
 
 	    constructor(source: any = {}) {
 	        if ('string' === typeof source) source = JSON.parse(source);
+	        this.presetId = source["presetId"];
 	        this.metric = source["metric"];
 	        this.label = source["label"];
 	        this.unit = source["unit"];
@@ -317,6 +319,7 @@ export namespace domain {
 		}
 	}
 	export class GoalSettings {
+	    presetId: string;
 	    resetCustomOnConnect: boolean;
 	    pollMode: boolean;
 
@@ -326,14 +329,53 @@ export namespace domain {
 
 	    constructor(source: any = {}) {
 	        if ('string' === typeof source) source = JSON.parse(source);
+	        this.presetId = source["presetId"];
 	        this.resetCustomOnConnect = source["resetCustomOnConnect"];
 	        this.pollMode = source["pollMode"];
 	    }
 	}
+	export class GoalPresetSnapshot {
+	    presetId: string;
+	    goals: GoalOverlay[];
+	    settings: GoalSettings;
+	    actions: Action[];
+
+	    static createFrom(source: any = {}) {
+	        return new GoalPresetSnapshot(source);
+	    }
+
+	    constructor(source: any = {}) {
+	        if ('string' === typeof source) source = JSON.parse(source);
+	        this.presetId = source["presetId"];
+	        this.goals = this.convertValues(source["goals"], GoalOverlay);
+	        this.settings = this.convertValues(source["settings"], GoalSettings);
+	        this.actions = this.convertValues(source["actions"], Action);
+	    }
+
+		convertValues(a: any, classs: any, asMap: boolean = false): any {
+		    if (!a) {
+		        return a;
+		    }
+		    if (a.slice && a.map) {
+		        return (a as any[]).map(elem => this.convertValues(elem, classs));
+		    } else if ("object" === typeof a) {
+		        if (asMap) {
+		            for (const key of Object.keys(a)) {
+		                a[key] = new classs(a[key]);
+		            }
+		            return a;
+		        }
+		        return new classs(a);
+		    }
+		    return a;
+		}
+	}
+
 	export class ImportPreview {
 	    path: string;
 	    fileName: string;
 	    fileSha256: string;
+	    presetId: string;
 	    formatVersion: number;
 	    appVersion: string;
 	    actions: number;
@@ -353,6 +395,7 @@ export namespace domain {
 	        this.path = source["path"];
 	        this.fileName = source["fileName"];
 	        this.fileSha256 = source["fileSha256"];
+	        this.presetId = source["presetId"];
 	        this.formatVersion = source["formatVersion"];
 	        this.appVersion = source["appVersion"];
 	        this.actions = source["actions"];

@@ -2,7 +2,7 @@
 
 ## GitHub update channel
 
-- Source repository tetap private; hanya installer, ZIP, manifest, checksum, dan release notes yang boleh masuk ke repository publik `zufarrizal/LiveFlowStudio-Releases`.
+- Source repository tetap private; hanya installer, ZIP, manifest, envelope signature, checksum, dan release notes yang boleh masuk ke repository publik `zufarrizal/LiveFlowStudio-Releases`.
 - Setelah `build-installer.bat` berhasil, publikasikan dengan `powershell -ExecutionPolicy Bypass -File .\scripts\publish-github-release.ps1`.
 - Jangan mengganti aset release lama. Setiap update wajib memakai versi dan tag baru agar updater dapat membandingkan versi dengan aman.
 
@@ -12,6 +12,8 @@
 - Pastikan Supabase production hanya mengekspos RPC pemeriksaan username dan RLS aktif.
 - Jalankan versi terbaru `supabase/auth.sql`; uji akun aktif, dinonaktifkan, dan kedaluwarsa.
 - Pastikan tidak ada `service_role`, database password, cookie TikTok, atau credential test di source.
+- Jalankan `go run .\cmd\update-signing-key status`; cocokkan public key dan `keyId` dengan keyring produksi yang telah direview. Jangan menjalankan `init` jika credential sudah ada.
+- Pastikan backup terenkripsi tersedia sesuai key ceremony. Jangan mencetak, menyalin ke clipboard bersama, atau menyimpan seed/private key di workspace.
 - Jalankan seluruh test pada Windows 10/11 x64.
 - Uji Connect TikTok LIVE, gift combo, Event Simulator, OBS, Streamer.bot, Minecraft, audio lokal, media overlay, Overlay Gallery, dan uninstall.
 - Pastikan Event Simulator menghasilkan `Queued`, `Running`, dan `Success/Failed/Cancelled` di Live Execution Log tanpa masuk ke Raw Audit Log.
@@ -38,13 +40,33 @@ Untuk memverifikasi seluruh target lokal sebelum distribusi:
 ```
 
 Script menghasilkan installer dan ZIP portable di folder `release`, memverifikasi
-binary, dan membuat checksum SHA-256. Sebelum publish, buka arsip dan pastikan
+binary, membuat manifest schema v1 beserta signature Ed25519, dan membuat checksum
+SHA-256. Sebelum publish, buka arsip dan pastikan
 `LiveFlowStudio.exe` berada langsung di dalam ZIP; ZIP tidak boleh hanya berisi
-installer. Tanpa konfigurasi sertifikat, release dibuat
-unsigned dan `release-manifest.json` mencatat `signed: false`. Jika
+installer. Pastikan `release-manifest-signatures.json` tersedia dan perintah berikut
+lulus sebelum publikasi:
+
+```powershell
+go run .\cmd\update-signing-key verify --manifest .\release\LiveFlowStudio-<version>\release-manifest.json --signature .\release\LiveFlowStudio-<version>\release-manifest-signatures.json
+```
+
+Tanpa konfigurasi sertifikat Authenticode, installer dibuat
+unsigned dan `release-manifest.json` mencatat `authenticodeSigned: false`. Jika
 `LIVEFLOW_SIGNING_CERT_THUMBPRINT` menunjuk sertifikat code-signing dengan private
 key di `Cert:\CurrentUser\My`, script akan menandatangani release secara otomatis
 dan memverifikasi Authenticode tanpa menaruh password PFX pada command line.
+
+Manifest signing tetap wajib. Build lokal memakai credential
+`LiveFlowStudio/UpdateSigningKey/v1`; workflow memakai encrypted secret
+`LIVEFLOW_UPDATE_SIGNING_PRIVATE_KEY` dan harus gagal jika secret kosong. Pastikan
+field manifest menggunakan schema v1 flat, `channel: stable`, sequence SemVer yang
+benar, nama/ukuran/hash lowercase installer dan ZIP portable yang aktual, serta timestamp UTC.
+
+Untuk release bootstrap pertama dari 1.2.1, Authenticode valid wajib digunakan. Jika
+sertifikat belum tersedia, jangan gunakan auto-updater lama: kirim reinstall manual lewat
+kanal owner yang autentik dan verifikasi checksum di luar repository release. Publish
+manual harus memakai `-ManualBootstrapPrerelease` agar endpoint `releases/latest` tetap
+menunjuk 1.2.1 dan updater lama tidak menawarkan paket unsigned tersebut.
 
 ## Aktivasi pembeli
 
@@ -55,17 +77,30 @@ dan memverifikasi Authenticode tanpa menaruh password PFX pada command line.
 - Login menggunakan akun uji dan pastikan RPC `get_my_tiktok_username` hanya mengembalikan mapping aktif yang belum kedaluwarsa.
 - Kirim installer/ZIP dan checksum SHA-256 melalui kanal resmi.
 
-## Code signing (opsional)
+## Authenticode signing (opsional)
 
 Code signing dapat ditambahkan ketika sertifikat tersedia. Sertifikat, password,
 dan private key tidak boleh disimpan di repository. Untuk release unsigned,
 informasikan bahwa Windows mungkin menampilkan `Unknown Publisher` atau
 SmartScreen. Selalu cocokkan installer dengan `SHA256SUMS.txt` dan periksa nilai
-`signed` di `release-manifest.json` sebelum distribusi.
+`authenticodeSigned` di `release-manifest.json` sebelum distribusi. Authenticode
+tidak menggantikan signature Ed25519 pada manifest.
+
+## Update manifest signing (wajib)
+
+- `init` hanya untuk bootstrap baru dan wajib menolak overwrite credential lama.
+- `status` hanya boleh menampilkan public key dan `keyId`; private key tidak boleh masuk terminal atau log.
+- `configure-ci` hanya dijalankan setelah persetujuan eksplisit; seed dikirim ke secret repository source yang tetap melalui stdin GitHub CLI, bukan argumen atau file.
+- `sign` harus membaca environment secret sebagai prioritas, lalu credential lokal, dan menandatangani exact bytes manifest UTF-8 tanpa BOM.
+- `sign --append` hanya boleh menambah key rotasi setelah signature produksi lama diverifikasi; envelope ditulis ulang secara atomik.
+- `verify` wajib lulus menggunakan embedded production keyring sebelum `gh release create`.
+- Publish script wajib menghitung ulang ukuran/hash installer serta hash ZIP dan mencocokkannya dengan manifest serta `SHA256SUMS.txt`.
+- Rotasi harus overlap: distribusikan public key baru terlebih dahulu, pertahankan key lama, buat release transisi dual-signature dengan `--append`, lalu pindahkan signer.
+- Backup/rotasi signing key tidak mereset password atau sesi pelanggan.
 
 ## Setelah rilis
 
-- Simpan salinan installer, checksum, source commit, dan database daftar pembeli untuk setiap versi.
+- Simpan salinan installer, manifest, envelope signature, checksum, source commit, public `keyId`, dan database daftar pembeli untuk setiap versi.
 - Jangan mengganti file installer setelah checksum dikirim.
 - Untuk update, buat nomor versi baru dan installer baru.
 - Dokumentasikan bug yang diketahui dan batas dukungan layanan pihak ketiga.

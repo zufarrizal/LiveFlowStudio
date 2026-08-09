@@ -4,9 +4,7 @@ Perubahan penting LiveFlow Studio dicatat di file ini. Repository bersifat priva
 
 ## Unreleased
 
-### Fixed
-
-- Pesan login saat offline tidak lagi menampilkan URL project/endpoint Supabase; error transport kini memakai pesan publik tanpa detail request internal.
+## [1.3.0] - 2026-08-09
 
 ### Changed
 
@@ -19,11 +17,19 @@ Perubahan penting LiveFlow Studio dicatat di file ini. Repository bersifat priva
 
 ### Security
 
+- Update kini memverifikasi signature Ed25519 pada exact-byte release manifest sebelum mempercayai metadata dan checksum installer/ZIP portable; build dan publish gagal tertutup tanpa signature produksi yang valid.
+- Tool signing mendukung envelope dual-signature untuk rotasi key, dan high-water anti-rollback diganti secara atomik agar tidak hilang pada crash di tengah replace.
+- Tool owner baru menyimpan seed signing update lokal di Windows Credential Manager, menerima secret CI melalui environment variable tanpa mencetak private key, dan mendukung pemeriksaan key ID untuk bootstrap serta rotasi.
 - Minimum Go toolchain dinaikkan ke `1.25.12` agar build dan CI memakai standard library yang telah menutup kerentanan yang terdeteksi `govulncheck`.
 - Otorisasi desktop kini fail-closed tanpa toleransi offline; logout tetap membersihkan runtime walaupun penghapusan Credential Manager gagal.
 - Publisher Cloud Overlay kedaluwarsa server-side setelah lima menit dan wajib melewati verifikasi Supabase lagi.
 - URL, authorization header, cookie, bearer/JWT, Supabase key, assignment credential, dan path diagnostik disanitasi sebelum masuk ke UI, status realtime, Live Execution Log, atau monitor in-memory.
 - DTO publik Wails tidak lagi mengirim Supabase user ID, path database, alamat overlay lokal, atau session ID runtime yang tidak diperlukan frontend.
+
+### Fixed
+
+- Pesan login saat offline tidak lagi menampilkan URL project/endpoint Supabase; error transport kini memakai pesan publik tanpa detail request internal.
+- Goal Overlay, Goal Settings, progress, dan binding Action kini tersimpan terpisah untuk setiap preset Actions & Events; migrasi mempertahankan konfigurasi lama, switch cepat menolak write stale, export/import tidak dapat berpindah preset/account di tengah operasi, dan sesi LIVE baru mereset seluruh preset sesuai pengaturannya masing-masing.
 
 ## [1.2.1] - 2026-08-07
 

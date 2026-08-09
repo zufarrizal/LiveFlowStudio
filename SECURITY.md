@@ -24,7 +24,19 @@ The following controls are implemented for the desktop production boundary:
 - `get_my_tiktok_username()` requires an active `liveflow_accounts` record with a non-expired `expires_at` value.
 - `anon` has no access to `liveflow_accounts`; authenticated users have read-only access to their own non-secret assignment columns through an owner-scoped RLS policy, while all client writes remain denied. The application RPCs run as `SECURITY INVOKER` under those same restrictions.
 - Local Setup, Goals, Screens, Timers, Action presets, Events, and integration credentials are isolated by immutable Supabase `user_id`; changing a TikTok username does not change ownership.
-- Release builds support optional Authenticode signing through a certificate in the Windows certificate store. Unsigned releases are clearly marked in the release manifest, and signing material must remain outside the repository.
+- Every update release requires an Ed25519 signature over the exact UTF-8 release manifest. The signed contract binds the installer and portable ZIP names, sizes, and SHA-256 digests. The updater and publisher trust only the embedded production keyring and fail closed on a missing, unknown, malformed, or invalid signature.
+- Release builds separately support optional Authenticode signing through a certificate in the Windows certificate store. The manifest records `authenticodeSigned`, while Ed25519 manifest signing remains mandatory even for an installer that Windows reports as Unknown Publisher.
+
+### Update-signing key custody and rotation
+
+- The local Ed25519 seed is stored under `LiveFlowStudio/UpdateSigningKey/v1` in Windows Credential Manager. Initialization refuses to overwrite an existing credential and never prints private material.
+- GitHub Actions receives a base64 Ed25519 seed/private key only through the encrypted `LIVEFLOW_UPDATE_SIGNING_PRIVATE_KEY` repository secret. Release builds fail closed when it is absent, remove it from the build environment before tests/dependency tooling, and restore it only for the dedicated signer process.
+- Public keys and key IDs are non-secret and are embedded in the reviewed production keyring. Private seeds, Authenticode certificates, PFX passwords, and recovery material must never enter Git, build artifacts, logs, command lines, or release notes.
+- Keep an encrypted owner-controlled backup created during the key ceremony. The command intentionally has no private-key export operation; a locally generated credential relies on encrypted Windows/DPAPI system backup.
+- Rotate with an overlap window: ship the new public key alongside the old key first, create a dual-signature transition envelope with `sign --append`, move the signer only after that version is available, and retire the old key only after unsupported older clients are outside the update path.
+- Version 1.2.1 predates manifest signatures. Its first hardened successor must be Authenticode-signed or delivered as a manual reinstall over an authenticated owner channel with an independently verified checksum; only later updates can rely on Ed25519 end to end.
+- When Authenticode is unavailable, the manual bootstrap must be published as a GitHub prerelease rather than `latest`, so version 1.2.1 cannot discover and execute the unsigned package through its legacy updater.
+- Signing-key bootstrap, backup, loss, or rotation does not change customer login passwords, Admin passwords, Supabase sessions, or saved integration credentials.
 
 ### 1. Protect local integration credentials and configuration exports
 

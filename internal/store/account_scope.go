@@ -134,21 +134,35 @@ func (s *Store) migrateAccountScopedTables(ctx context.Context) error {
 func (s *Store) ensureAccountOwnerDefaults(ctx context.Context, ownerID string) error {
 	ownerID = normalizeOwnerID(ownerID)
 	now := stamp(time.Now())
-	goalSettings, err := marshal(domain.DefaultGoalSettings())
+	presetScopedGoals, err := s.tableHasColumn(ctx, "account_goal_overlays", "preset_id")
 	if err != nil {
 		return err
 	}
-	if _, err := s.db.ExecContext(ctx, `INSERT OR IGNORE INTO account_settings(owner_id,key,value,updated_at) VALUES(?,?,?,?)`, ownerID, "goal_settings", goalSettings, now); err != nil {
-		return err
-	}
-	for _, goal := range domain.DefaultGoalOverlays() {
-		appearance, err := marshal(goal.Appearance)
+	if presetScopedGoals {
+		presetID, err := s.ensureOwnerPreset(ctx, ownerID)
 		if err != nil {
 			return err
 		}
-		if _, err := s.db.ExecContext(ctx, `INSERT OR IGNORE INTO account_goal_overlays(owner_id,metric,label,unit,title,current_value,target_value,initial_target,active,when_reached,increase_by,action_id,style,appearance_json,hidden,updated_at) VALUES(?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?)`,
-			ownerID, goal.Metric, goal.Label, goal.Unit, goal.Title, goal.Current, goal.Target, goal.InitialTarget, boolInt(goal.Active), goal.WhenReached, goal.IncreaseBy, goal.ActionID, goal.Style, appearance, boolInt(goal.Hidden), now); err != nil {
+		if err := ensurePresetGoalDefaults(ctx, s.db, ownerID, presetID); err != nil {
 			return err
+		}
+	} else {
+		goalSettings, err := marshal(domain.DefaultGoalSettings())
+		if err != nil {
+			return err
+		}
+		if _, err := s.db.ExecContext(ctx, `INSERT OR IGNORE INTO account_settings(owner_id,key,value,updated_at) VALUES(?,?,?,?)`, ownerID, "goal_settings", goalSettings, now); err != nil {
+			return err
+		}
+		for _, goal := range domain.DefaultGoalOverlays() {
+			appearance, err := marshal(goal.Appearance)
+			if err != nil {
+				return err
+			}
+			if _, err := s.db.ExecContext(ctx, `INSERT OR IGNORE INTO account_goal_overlays(owner_id,metric,label,unit,title,current_value,target_value,initial_target,active,when_reached,increase_by,action_id,style,appearance_json,hidden,updated_at) VALUES(?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?)`,
+				ownerID, goal.Metric, goal.Label, goal.Unit, goal.Title, goal.Current, goal.Target, goal.InitialTarget, boolInt(goal.Active), goal.WhenReached, goal.IncreaseBy, goal.ActionID, goal.Style, appearance, boolInt(goal.Hidden), now); err != nil {
+				return err
+			}
 		}
 	}
 	for id := 1; id <= 8; id++ {
@@ -187,10 +201,15 @@ func (s *Store) SetAccountOwner(ctx context.Context, ownerID string) (bool, erro
 				return false, err
 			}
 			defer tx.Rollback()
-			for _, table := range []string{"account_settings", "account_goal_overlays", "account_overlay_screens", "account_widget_overlays", "account_timers"} {
+			// Preset-scoped Goals follow action_presets through their composite
+			// ON UPDATE CASCADE relationship below.
+			for _, table := range []string{"account_settings", "account_overlay_screens", "account_widget_overlays", "account_timers"} {
 				if _, err := tx.ExecContext(ctx, `UPDATE `+table+` SET owner_id=? WHERE owner_id=?`, ownerID, localPresetOwner); err != nil {
 					return false, err
 				}
+			}
+			if _, err := tx.ExecContext(ctx, `UPDATE action_presets SET owner_id=?,updated_at=? WHERE owner_id=?`, ownerID, stamp(time.Now()), localPresetOwner); err != nil {
+				return false, err
 			}
 			if _, err := tx.ExecContext(ctx, `INSERT INTO settings(key,value,updated_at) VALUES(?,?,?) ON CONFLICT(key) DO UPDATE SET value=excluded.value,updated_at=excluded.updated_at`, accountScopeAdoptedOwner, ownerID, stamp(time.Now())); err != nil {
 				return false, err
@@ -201,10 +220,10 @@ func (s *Store) SetAccountOwner(ctx context.Context, ownerID string) (bool, erro
 			adopted = true
 		}
 	}
-	if err := s.ensureAccountOwnerDefaults(ctx, ownerID); err != nil {
+	if err := s.SetActionPresetOwner(ctx, ownerID); err != nil {
 		return false, err
 	}
-	if err := s.SetActionPresetOwner(ctx, ownerID); err != nil {
+	if err := s.ensureAccountOwnerDefaults(ctx, ownerID); err != nil {
 		return false, err
 	}
 	return adopted, nil

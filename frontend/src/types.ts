@@ -233,6 +233,7 @@ export type GoalAppearance = {
 };
 
 export type GoalOverlay = {
+  presetId: string;
   metric: GoalMetric;
   label: string;
   unit: string;
@@ -252,6 +253,7 @@ export type GoalOverlay = {
 };
 
 export type GoalSettings = {
+  presetId: string;
   resetCustomOnConnect: boolean;
   pollMode: boolean;
 };

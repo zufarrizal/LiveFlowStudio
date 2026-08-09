@@ -400,7 +400,7 @@ func TestImportSettingsVerifiedRejectsFileChangedAfterPreflight(t *testing.T) {
 	if err := os.WriteFile(path, data, 0o600); err != nil {
 		t.Fatal(err)
 	}
-	_, err = service.ImportSettingsVerified(context.Background(), path, preview.FileSHA256, "1.2.0-test")
+	_, err = service.ImportSettingsVerified(context.Background(), path, preview.FileSHA256, "1.2.0-test", preview.PresetID)
 	if err == nil || !strings.Contains(err.Error(), "changed after preflight") {
 		t.Fatalf("changed file was accepted: %v", err)
 	}

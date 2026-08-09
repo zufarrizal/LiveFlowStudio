@@ -32,11 +32,12 @@ type App struct {
 	updates *updater.Service
 	initErr error
 
-	importMu          sync.Mutex
-	pendingImportPath string
-	pendingImportSHA  string
-	importRunning     bool
-	importCancel      context.CancelFunc
+	importMu              sync.Mutex
+	pendingImportPath     string
+	pendingImportSHA      string
+	pendingImportPresetID string
+	importRunning         bool
+	importCancel          context.CancelFunc
 }
 
 // PublicAuthState is the least-privilege authentication view exposed to the
@@ -108,6 +109,7 @@ func (a *App) shutdown(_ context.Context) {
 	}
 	a.pendingImportPath = ""
 	a.pendingImportSHA = ""
+	a.pendingImportPresetID = ""
 	a.importRunning = false
 	a.importCancel = nil
 	a.importMu.Unlock()
@@ -556,6 +558,14 @@ func (a *App) ListGoals() ([]domain.GoalOverlay, error) {
 	return service.ListGoals(a.ctx)
 }
 
+func (a *App) GetGoalPresetSnapshot() (domain.GoalPresetSnapshot, error) {
+	service, err := a.service()
+	if err != nil {
+		return domain.GoalPresetSnapshot{}, err
+	}
+	return service.GoalPresetSnapshot(a.ctx)
+}
+
 func (a *App) ListOverlayWidgets() ([]domain.OverlayWidgetSettings, error) {
 	service, err := a.service()
 	if err != nil {
@@ -612,28 +622,28 @@ func (a *App) SaveGoalSettings(settings domain.GoalSettings) (domain.GoalSetting
 	return service.SaveGoalSettings(a.ctx, settings)
 }
 
-func (a *App) AdjustGoal(metric, operation string, value int64) (domain.GoalOverlay, error) {
+func (a *App) AdjustGoal(presetID, metric, operation string, value int64) (domain.GoalOverlay, error) {
 	service, err := a.service()
 	if err != nil {
 		return domain.GoalOverlay{}, err
 	}
-	return service.AdjustGoal(a.ctx, domain.GoalAdjustment{Metric: domain.GoalMetric(metric), Operation: operation, Value: value})
+	return service.AdjustGoal(a.ctx, domain.GoalAdjustment{PresetID: presetID, Metric: domain.GoalMetric(metric), Operation: operation, Value: value})
 }
 
-func (a *App) ResetAllGoals() ([]domain.GoalOverlay, error) {
+func (a *App) ResetAllGoals(presetID string) ([]domain.GoalOverlay, error) {
 	service, err := a.service()
 	if err != nil {
 		return nil, err
 	}
-	return service.ResetAllGoals(a.ctx)
+	return service.ResetAllGoals(a.ctx, presetID)
 }
 
-func (a *App) TestGoal(metric string) error {
+func (a *App) TestGoal(presetID, metric string) error {
 	service, err := a.service()
 	if err != nil {
 		return err
 	}
-	return service.TestGoal(a.ctx, domain.GoalMetric(metric))
+	return service.TestGoal(a.ctx, presetID, domain.GoalMetric(metric))
 }
 
 func (a *App) SimulateEvent(trigger, condition string) error {
@@ -743,6 +753,7 @@ func (a *App) PrepareSettingsImport() (domain.ImportPreview, error) {
 	}
 	a.pendingImportPath = ""
 	a.pendingImportSHA = ""
+	a.pendingImportPresetID = ""
 	a.importMu.Unlock()
 	path, err := wailsruntime.OpenFileDialog(a.ctx, wailsruntime.OpenDialogOptions{
 		Title:   "Import LiveFlow Settings",
@@ -758,6 +769,7 @@ func (a *App) PrepareSettingsImport() (domain.ImportPreview, error) {
 	a.importMu.Lock()
 	a.pendingImportPath = path
 	a.pendingImportSHA = preview.FileSHA256
+	a.pendingImportPresetID = preview.PresetID
 	a.importMu.Unlock()
 	return preview, nil
 }
@@ -774,7 +786,8 @@ func (a *App) ConfirmSettingsImport() (domain.ImportResult, error) {
 	}
 	path := a.pendingImportPath
 	fingerprint := a.pendingImportSHA
-	if path == "" || fingerprint == "" {
+	presetID := a.pendingImportPresetID
+	if path == "" || fingerprint == "" || presetID == "" {
 		a.importMu.Unlock()
 		return domain.ImportResult{}, errors.New("choose and review a configuration file before importing")
 	}
@@ -787,11 +800,12 @@ func (a *App) ConfirmSettingsImport() (domain.ImportResult, error) {
 		a.importMu.Lock()
 		a.pendingImportPath = ""
 		a.pendingImportSHA = ""
+		a.pendingImportPresetID = ""
 		a.importRunning = false
 		a.importCancel = nil
 		a.importMu.Unlock()
 	}()
-	return service.ImportSettingsVerified(importContext, path, fingerprint, configuredProductVersion())
+	return service.ImportSettingsVerified(importContext, path, fingerprint, configuredProductVersion(), presetID)
 }
 
 func (a *App) CancelSettingsImport() {
@@ -803,5 +817,6 @@ func (a *App) CancelSettingsImport() {
 	if !a.importRunning {
 		a.pendingImportPath = ""
 		a.pendingImportSHA = ""
+		a.pendingImportPresetID = ""
 	}
 }
