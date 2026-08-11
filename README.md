@@ -13,7 +13,7 @@ Konfigurasi automasi disimpan secara lokal di SQLite. Event TikTok hanya diterim
 
 > Repository ini bersifat privat dan proprietary. Jangan membagikan source code, aplikasi Admin, credential, atau database pelanggan.
 
-Versi source terbaru adalah **LiveFlow Studio 1.3.1**. Paket belum memiliki Authenticode sehingga 1.3.1 didistribusikan sebagai prerelease yang manifest-nya tetap diverifikasi melalui Ed25519; kanal stable `latest` tetap menunjuk 1.3.0.
+Versi source terbaru adalah **LiveFlow Studio 1.3.1**. Paket belum memiliki Authenticode sehingga 1.3.1 didistribusikan sebagai release manual non-Latest yang manifest-nya tetap diverifikasi melalui Ed25519; kanal stable `latest` tetap menunjuk 1.3.0.
 
 ## Ringkasan fitur
 
@@ -54,7 +54,7 @@ Source code tetap berada di repository privat. Pembeli menerima installer dari k
 
 Rilis saat ini:
 
-- **Versi source/prerelease:** 1.3.1
+- **Versi release manual:** 1.3.1
 - **Halaman versi 1.3.1:** [v1.3.1](https://github.com/zufarrizal/LiveFlowStudio-Releases/releases/tag/v1.3.1)
 - **Catatan versi:** [LiveFlow Studio 1.3.1](docs/RELEASE_NOTES_1_3_1.md)
 - **Stable Latest:** [LiveFlow Studio 1.3.0](https://github.com/zufarrizal/LiveFlowStudio-Releases/releases/latest)
