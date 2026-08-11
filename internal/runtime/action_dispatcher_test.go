@@ -99,10 +99,9 @@ func TestDefaultActionDispatcherStartsEveryAcceptedActionConcurrently(t *testing
 	}
 }
 
-func TestActionExecutionTargetsOnlySerializeKeystrokeActions(t *testing.T) {
+func TestActionExecutionTargetsSerializeSharedPlaybackTargets(t *testing.T) {
 	service := &Service{}
 	parallelEffects := []domain.EffectType{
-		domain.EffectAnimation,
 		domain.EffectAudio,
 		domain.EffectMinecraft,
 		domain.EffectGoal,
@@ -111,10 +110,84 @@ func TestActionExecutionTargetsOnlySerializeKeystrokeActions(t *testing.T) {
 		t.Fatalf("parallel Action targets=%v, want no shared target", targets)
 	}
 	if targets := service.actionExecutionTargets(domain.ExecutionJob{
+		ID: "screen", Screen: 3,
+		Effects: []domain.EffectType{domain.EffectAnimation, domain.EffectAudio},
+	}); !reflect.DeepEqual(targets, []string{"overlay:3"}) {
+		t.Fatalf("overlay Action targets=%v, want its screen target", targets)
+	}
+	if targets := service.actionExecutionTargets(domain.ExecutionJob{
+		ID: "keyboard-screen", Screen: 3,
+		Effects: []domain.EffectType{domain.EffectAnimation, domain.EffectKeystroke, domain.EffectMinecraft},
+	}); !reflect.DeepEqual(targets, []string{"keystroke", "overlay:3"}) {
+		t.Fatalf("mixed Action targets=%v, want keyboard and screen targets", targets)
+	}
+	if targets := service.actionExecutionTargets(domain.ExecutionJob{
 		ID:      "keyboard",
 		Effects: []domain.EffectType{domain.EffectAudio, domain.EffectKeystroke, domain.EffectMinecraft},
 	}); !reflect.DeepEqual(targets, []string{"keystroke"}) {
 		t.Fatalf("keystroke Action targets=%v, want one global keystroke target", targets)
+	}
+	if targets := service.actionExecutionTargets(domain.ExecutionJob{
+		ID: "combo", Context: map[string]string{domain.ExecutionContextPacedSequence: "true"},
+		Effects: []domain.EffectType{domain.EffectMinecraft},
+	}); !reflect.DeepEqual(targets, []string{"paced-sequence"}) {
+		t.Fatalf("combo Action targets=%v, want global combo pacing target", targets)
+	}
+	if targets := service.actionExecutionTargets(domain.ExecutionJob{
+		ID: "combo-screen", Screen: 3, Context: map[string]string{domain.ExecutionContextPacedSequence: "true"},
+		Effects: []domain.EffectType{domain.EffectAnimation},
+	}); !reflect.DeepEqual(targets, []string{"paced-sequence", "overlay:3"}) {
+		t.Fatalf("visual combo Action targets=%v, want combo and screen targets", targets)
+	}
+}
+
+func TestActionTargetHoldDurationAddsFixedComboPacing(t *testing.T) {
+	comboContext := map[string]string{domain.ExecutionContextPacedSequence: "true"}
+	for _, test := range []struct {
+		name string
+		job  domain.ExecutionJob
+		want time.Duration
+	}{
+		{name: "independent local Action", job: domain.ExecutionJob{Effects: []domain.EffectType{domain.EffectMinecraft}}, want: 0},
+		{name: "combo local Action", job: domain.ExecutionJob{Effects: []domain.EffectType{domain.EffectMinecraft}, Context: comboContext}, want: 500 * time.Millisecond},
+		{name: "visual Action", job: domain.ExecutionJob{Duration: 3, Effects: []domain.EffectType{domain.EffectAlert}}, want: 3 * time.Second},
+		{name: "visual combo Action", job: domain.ExecutionJob{Duration: 3, Effects: []domain.EffectType{domain.EffectAlert}, Context: comboContext}, want: 3500 * time.Millisecond},
+	} {
+		t.Run(test.name, func(t *testing.T) {
+			if got := actionTargetHoldDuration(test.job); got != test.want {
+				t.Fatalf("hold duration=%v, want %v", got, test.want)
+			}
+		})
+	}
+}
+
+func TestDispatchedOverlayActionRetainsScreenTargetForVisualDuration(t *testing.T) {
+	service := newAuthorizedTestService(t, nil, nil)
+	ctx, cancel := context.WithCancel(context.Background())
+	result := make(chan error, 1)
+	go func() {
+		result <- service.executeDispatchedAction(ctx, domain.ExecutionJob{
+			ID: "visual", ActionID: "visual-action", Name: "Visual", Screen: 1, Duration: 1,
+			Effects: []domain.EffectType{domain.EffectAlert},
+			Context: map[string]string{"_sessionId": "simulator"},
+		})
+	}()
+	waitForDispatchCondition(t, time.Second, func() bool {
+		return service.overlay.Screens()[0].QueueDepth == 1
+	})
+	select {
+	case err := <-result:
+		t.Fatalf("visual Action released its target before playback duration: %v", err)
+	case <-time.After(30 * time.Millisecond):
+	}
+	cancel()
+	select {
+	case err := <-result:
+		if !errors.Is(err, context.Canceled) {
+			t.Fatalf("cancelled visual Action error=%v", err)
+		}
+	case <-time.After(time.Second):
+		t.Fatal("visual Action did not release after cancellation")
 	}
 }
 

@@ -50,6 +50,10 @@ export function ExecuteAction(arg1) {
   return window['go']['main']['App']['ExecuteAction'](arg1);
 }
 
+export function ExecuteActionRepeated(arg1, arg2) {
+  return window['go']['main']['App']['ExecuteActionRepeated'](arg1, arg2);
+}
+
 export function ExportSettings() {
   return window['go']['main']['App']['ExportSettings']();
 }
@@ -92,6 +96,10 @@ export function GetTikTokProfile(arg1) {
 
 export function InstallDownloadedUpdate() {
   return window['go']['main']['App']['InstallDownloadedUpdate']();
+}
+
+export function ListActionExecutions() {
+  return window['go']['main']['App']['ListActionExecutions']();
 }
 
 export function ListActionPresets() {
@@ -208,6 +216,10 @@ export function SetOverlayQueueLimit(arg1, arg2) {
 
 export function SimulateEvent(arg1, arg2) {
   return window['go']['main']['App']['SimulateEvent'](arg1, arg2);
+}
+
+export function SimulateGiftCombo(arg1, arg2) {
+  return window['go']['main']['App']['SimulateGiftCombo'](arg1, arg2);
 }
 
 export function TestGoal(arg1, arg2) {

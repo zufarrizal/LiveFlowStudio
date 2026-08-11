@@ -85,12 +85,10 @@ func TestExecuteEffectsStartsAudioWithoutWaitingForMinecraft(t *testing.T) {
 		t.Fatal(err)
 	}
 
-	audioStarted := make(chan struct{}, 1)
-	service := newAuthorizedTestService(t, func(topic string, _ interface{}) {
-		if topic == "local.audio.play" {
-			audioStarted <- struct{}{}
-		}
-	}, nil)
+	player := newRecordingAudioPlayer()
+	service := newAuthorizedTestService(t, nil, func(options *Options) {
+		options.LocalAudioPlayer = player
+	})
 	settings := domain.DefaultSetupSettings()
 	settings.MinecraftAddress = host
 	settings.MinecraftPort = port
@@ -125,7 +123,7 @@ func TestExecuteEffectsStartsAudioWithoutWaitingForMinecraft(t *testing.T) {
 		t.Fatal("Minecraft effect did not start")
 	}
 	select {
-	case <-audioStarted:
+	case <-player.requests:
 	case <-time.After(time.Second):
 		t.Fatal("audio waited for the blocked Minecraft effect")
 	}

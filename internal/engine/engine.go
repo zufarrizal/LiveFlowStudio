@@ -78,6 +78,7 @@ type Engine struct {
 	globalCooldown   map[string]time.Time
 	userCooldown     map[string]time.Time
 	activeGiftCombos map[string]struct{}
+	repeatGiftCombos map[string]struct{}
 	likeAccumulators map[likeAccumulatorKey]likeAccumulatorState
 	cooldownJobs     map[string]cooldownReservation
 	effectExecutor   EffectExecutor
@@ -86,7 +87,7 @@ type Engine struct {
 }
 
 func New(repo Repository, overlay Overlay, monitor Monitor, capabilities domain.CapabilitySet) *Engine {
-	return &Engine{repo: repo, overlay: overlay, monitor: monitor, capabilities: capabilities, actions: map[string]domain.Action{}, dedupe: map[string]struct{}{}, followedViewers: map[string]struct{}{}, firstActivity: map[string]struct{}{}, roles: map[string]domain.UserContext{}, gifts: map[string]int64{}, globalCooldown: map[string]time.Time{}, userCooldown: map[string]time.Time{}, activeGiftCombos: map[string]struct{}{}, likeAccumulators: map[likeAccumulatorKey]likeAccumulatorState{}, cooldownJobs: map[string]cooldownReservation{}}
+	return &Engine{repo: repo, overlay: overlay, monitor: monitor, capabilities: capabilities, actions: map[string]domain.Action{}, dedupe: map[string]struct{}{}, followedViewers: map[string]struct{}{}, firstActivity: map[string]struct{}{}, roles: map[string]domain.UserContext{}, gifts: map[string]int64{}, globalCooldown: map[string]time.Time{}, userCooldown: map[string]time.Time{}, activeGiftCombos: map[string]struct{}{}, repeatGiftCombos: map[string]struct{}{}, likeAccumulators: map[likeAccumulatorKey]likeAccumulatorState{}, cooldownJobs: map[string]cooldownReservation{}}
 }
 
 func (e *Engine) Refresh(ctx context.Context) error {
@@ -151,6 +152,7 @@ func (e *Engine) ResetSession() {
 	e.globalCooldown = map[string]time.Time{}
 	e.userCooldown = map[string]time.Time{}
 	e.activeGiftCombos = map[string]struct{}{}
+	e.repeatGiftCombos = map[string]struct{}{}
 	e.likeAccumulators = map[likeAccumulatorKey]likeAccumulatorState{}
 	e.cooldownJobs = map[string]cooldownReservation{}
 	e.mu.Unlock()
@@ -614,23 +616,68 @@ func (e *Engine) executeRule(ctx context.Context, rule domain.EventRule, event d
 }
 
 func (e *Engine) ExecuteAction(ctx context.Context, id string, event domain.NormalizedEvent) error {
+	action, err := e.executableAction(id)
+	if err != nil {
+		return err
+	}
+	runs := e.actionRunCount(action, event)
+	bypassCooldown := false
+	repeatComboKey := ""
+	if action.RepeatGiftCombo && event.Trigger == domain.TriggerGiftSpecific {
+		repeatComboKey = giftComboActionKey(action.ID, event)
+		e.mu.Lock()
+		_, bypassCooldown = e.repeatGiftCombos[repeatComboKey]
+		if event.GiftFinal {
+			delete(e.repeatGiftCombos, repeatComboKey)
+		}
+		e.mu.Unlock()
+	}
+	return e.executeActionRuns(ctx, action, event, runs, bypassCooldown, repeatComboKey, repeatComboKey != "")
+}
+
+// ExecuteActionRepeated queues a bounded manual test batch. The first run
+// follows normal cooldown rules; after it is accepted, the rest of that same
+// batch bypasses the cooldown it just created and shares the paced lane.
+func (e *Engine) ExecuteActionRepeated(ctx context.Context, id string, event domain.NormalizedEvent, runs int) error {
+	if runs < 1 {
+		return fmt.Errorf("Action test count must be at least 1")
+	}
+	action, err := e.executableAction(id)
+	if err != nil {
+		return err
+	}
+	return e.executeActionRuns(ctx, action, event, runs, false, "", runs > 1)
+}
+
+func (e *Engine) executableAction(id string) (domain.Action, error) {
 	e.mu.RLock()
 	enabled := e.enabled
 	action, ok := e.actions[id]
 	e.mu.RUnlock()
 	if !enabled {
-		return fmt.Errorf("actions are disabled")
+		return domain.Action{}, fmt.Errorf("actions are disabled")
 	}
 	if !ok {
-		return fmt.Errorf("action %s not found", id)
+		return domain.Action{}, fmt.Errorf("action %s not found", id)
 	}
 	if !action.Enabled {
-		return fmt.Errorf("action %s is disabled", action.Name)
+		return domain.Action{}, fmt.Errorf("action %s is disabled", action.Name)
 	}
-	runs := e.actionRunCount(action, event)
+	return action, nil
+}
+
+func (e *Engine) executeActionRuns(ctx context.Context, action domain.Action, event domain.NormalizedEvent, runs int, bypassCooldown bool, repeatComboKey string, paced bool) error {
 	for run := 0; run < runs; run++ {
-		if err := e.executeActionOnce(ctx, action, event); err != nil {
+		if err := e.executeActionOnce(ctx, action, event, bypassCooldown, paced); err != nil {
 			return err
+		}
+		if !bypassCooldown && (paced || (repeatComboKey != "" && !event.GiftFinal)) {
+			if repeatComboKey != "" && !event.GiftFinal {
+				e.mu.Lock()
+				e.repeatGiftCombos[repeatComboKey] = struct{}{}
+				e.mu.Unlock()
+			}
+			bypassCooldown = true
 		}
 	}
 	return nil
@@ -677,7 +724,7 @@ func giftComboActionKey(actionID string, event domain.NormalizedEvent) string {
 	return fmt.Sprintf("%s:%s:%d:%s:%s", actionID, event.SessionID, event.GiftGroupID, userKey, giftKey)
 }
 
-func (e *Engine) executeActionOnce(ctx context.Context, action domain.Action, event domain.NormalizedEvent) error {
+func (e *Engine) executeActionOnce(ctx context.Context, action domain.Action, event domain.NormalizedEvent, bypassCooldown, paced bool) error {
 	e.mu.RLock()
 	dispatcher := e.jobDispatcher
 	e.mu.RUnlock()
@@ -688,23 +735,25 @@ func (e *Engine) executeActionOnce(ctx context.Context, action domain.Action, ev
 		userKey = event.User.UniqueID
 	}
 	e.mu.Lock()
-	if until := e.globalCooldown[action.ID]; until.After(now) {
-		e.mu.Unlock()
-		return fmt.Errorf("%s is on global cooldown", action.Name)
+	if !bypassCooldown {
+		if until := e.globalCooldown[action.ID]; until.After(now) {
+			e.mu.Unlock()
+			return fmt.Errorf("%s is on global cooldown", action.Name)
+		}
 	}
 	userCooldownKey := action.ID + ":" + userKey
-	if userKey != "" {
+	if !bypassCooldown && userKey != "" {
 		if until := e.userCooldown[userCooldownKey]; until.After(now) {
 			e.mu.Unlock()
 			return fmt.Errorf("%s is on user cooldown", action.Name)
 		}
 	}
 	reservation := cooldownReservation{actionID: action.ID, userKey: userKey}
-	if action.GlobalCooldown > 0 {
+	if !bypassCooldown && action.GlobalCooldown > 0 {
 		reservation.globalUntil = now.Add(time.Duration(action.GlobalCooldown) * time.Second)
 		e.globalCooldown[action.ID] = reservation.globalUntil
 	}
-	if userKey != "" && action.UserCooldown > 0 {
+	if !bypassCooldown && userKey != "" && action.UserCooldown > 0 {
 		reservation.userUntil = now.Add(time.Duration(action.UserCooldown) * time.Second)
 		e.userCooldown[userCooldownKey] = reservation.userUntil
 	}
@@ -713,6 +762,9 @@ func (e *Engine) executeActionOnce(ctx context.Context, action domain.Action, ev
 	}
 	e.mu.Unlock()
 	job := domain.ExecutionJob{ID: jobID, ActionID: action.ID, Name: action.Name, Screen: action.Screen, Duration: action.Duration, Volume: action.Volume, Effects: domain.ActiveActionEffects(action), Settings: cloneSettings(action.EffectSettings), Context: eventContext(event), CreatedAt: now.UTC()}
+	if paced {
+		job.Context[domain.ExecutionContextPacedSequence] = "true"
+	}
 	if dispatcher != nil {
 		if err := dispatcher(ctx, job); err != nil {
 			e.CompleteAction(job.ID, err)

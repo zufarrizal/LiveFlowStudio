@@ -10,6 +10,7 @@ import (
 	"net/url"
 	"os"
 	"path/filepath"
+	"reflect"
 	"strconv"
 	"strings"
 	"sync"
@@ -934,17 +935,11 @@ func TestResolveEventListBoxImagesReadsOnlyLocalGiftCache(t *testing.T) {
 	}
 }
 
-func TestAudioEffectPublishesPlaybackToDesktopApp(t *testing.T) {
-	audioEvents := make(chan localAudioPlayback, 1)
-	service := newTestService(t, func(topic string, data interface{}) {
-		if topic != "local.audio.play" {
-			return
-		}
-		playback, ok := data.(localAudioPlayback)
-		if ok {
-			audioEvents <- playback
-		}
-	}, nil)
+func TestAudioEffectStartsNativeWindowsPlayback(t *testing.T) {
+	player := newRecordingAudioPlayer()
+	service := newTestService(t, nil, func(options *Options) {
+		options.LocalAudioPlayer = player
+	})
 
 	if err := os.MkdirAll(service.audioDirectory, 0o700); err != nil {
 		t.Fatal(err)
@@ -960,20 +955,12 @@ func TestAudioEffectPublishesPlaybackToDesktopApp(t *testing.T) {
 	}
 
 	select {
-	case playback := <-audioEvents:
-		if playback.Volume != 42 || !strings.HasSuffix(playback.URL, "/media/audio/test%20sound.mp3") {
+	case playback := <-player.requests:
+		if playback.Volume != 42 || playback.Path != filepath.Join(service.audioDirectory, "test sound.mp3") {
 			t.Fatalf("unexpected local audio payload: %+v", playback)
 		}
-		response, err := http.Get(playback.URL)
-		if err != nil {
-			t.Fatal(err)
-		}
-		defer response.Body.Close()
-		if response.StatusCode != http.StatusOK {
-			t.Fatalf("local audio URL returned %s", response.Status)
-		}
 	case <-time.After(time.Second):
-		t.Fatal("desktop app did not receive the local audio playback event")
+		t.Fatal("native Windows audio player was not called")
 	}
 }
 
@@ -1372,6 +1359,87 @@ func TestServiceSimulatesSelectedGiftUsingTransientCatalogMetadata(t *testing.T)
 		time.Sleep(10 * time.Millisecond)
 	}
 	t.Fatal("selected catalog gift did not match its persisted event rule")
+}
+
+func TestServiceSimulatesGiftComboWithRandomInputIntervals(t *testing.T) {
+	service := newAuthorizedTestService(t, nil, nil)
+	service.observeCatalog(domain.NormalizedEvent{
+		SessionID: "room-1", Trigger: domain.TriggerGiftSpecific, GiftID: 777,
+		GiftName: "Test Galaxy", GiftCoins: 25,
+	})
+
+	repeatAction, err := service.SaveAction(context.Background(), domain.Action{
+		Name: "Repeat Gift", Enabled: true, RepeatGiftCombo: true,
+		GlobalCooldown: 60, UserCooldown: 60,
+		Effects: []domain.EffectType{domain.EffectAlert}, Screen: 1, Duration: 1, Volume: 100,
+	})
+	if err != nil {
+		t.Fatal(err)
+	}
+	onceAction, err := service.SaveAction(context.Background(), domain.Action{
+		Name: "Once Per Combo", Enabled: true,
+		Effects: []domain.EffectType{domain.EffectAlert}, Screen: 2, Duration: 1, Volume: 100,
+	})
+	if err != nil {
+		t.Fatal(err)
+	}
+	if _, err := service.SaveEventRule(context.Background(), domain.EventRule{
+		Active: true, Audience: domain.AudienceEveryone, Trigger: domain.TriggerGiftSpecific,
+		Condition: "777", AllActionIDs: []string{repeatAction.ID, onceAction.ID},
+	}); err != nil {
+		t.Fatal(err)
+	}
+
+	intervals := []time.Duration{250 * time.Millisecond, 900 * time.Millisecond}
+	intervalIndex := 0
+	service.giftSimulationInterval = func() time.Duration {
+		interval := intervals[intervalIndex]
+		intervalIndex++
+		return interval
+	}
+	observedIntervals := make([]time.Duration, 0, len(intervals))
+	service.giftSimulationWait = func(ctx context.Context, interval time.Duration) error {
+		if err := ctx.Err(); err != nil {
+			return err
+		}
+		observedIntervals = append(observedIntervals, interval)
+		return nil
+	}
+
+	if err := service.SimulateGiftCombo("777", 3); err != nil {
+		t.Fatal(err)
+	}
+	if !reflect.DeepEqual(observedIntervals, intervals) {
+		t.Fatalf("gift simulation intervals=%v, want %v", observedIntervals, intervals)
+	}
+
+	deadline := time.Now().Add(2 * time.Second)
+	for time.Now().Before(deadline) {
+		records := service.ActionExecutionRecords()
+		counts := map[string]int{}
+		for _, record := range records {
+			counts[record.Execution.ActionID]++
+		}
+		if counts[repeatAction.ID] == 3 && counts[onceAction.ID] == 1 {
+			return
+		}
+		time.Sleep(10 * time.Millisecond)
+	}
+	t.Fatalf("gift combo Action counts did not settle: %+v", service.ActionExecutionRecords())
+}
+
+func TestManualTestCountValidationAndRandomGiftIntervalBounds(t *testing.T) {
+	for _, count := range []int{0, manualTestMaximumRepeats + 1} {
+		if err := validateManualTestCount(count); err == nil {
+			t.Fatalf("test count %d was accepted", count)
+		}
+	}
+	for count := 0; count < 1000; count++ {
+		interval := randomGiftSimulationInterval()
+		if interval < simulatedGiftMinimumInterval || interval > simulatedGiftMaximumInterval {
+			t.Fatalf("random gift interval %s is outside %s-%s", interval, simulatedGiftMinimumInterval, simulatedGiftMaximumInterval)
+		}
+	}
 }
 
 func TestServiceExecutesActionDirectly(t *testing.T) {

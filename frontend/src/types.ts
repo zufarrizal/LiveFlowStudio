@@ -205,6 +205,11 @@ export type ActionEffectExecutionItem = {
   updatedAt: string;
 };
 
+export type ActionExecutionRecord = {
+  execution: ActionExecutionItem;
+  effects: ActionEffectExecutionItem[];
+};
+
 export type OverlayScreen = {
   id: number;
   queueLimit: number;

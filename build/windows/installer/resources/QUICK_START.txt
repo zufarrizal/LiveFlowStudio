@@ -1,6 +1,6 @@
-LIVEFLOW STUDIO 1.3.0 - PANDUAN MULAI
+LIVEFLOW STUDIO 1.3.1 - PANDUAN MULAI
 
-Terakhir diperbarui: 7 Agustus 2026
+Terakhir diperbarui: 11 Agustus 2026
 
 KEBUTUHAN
 - Windows 10 atau Windows 11 64-bit (x64).
@@ -10,8 +10,8 @@ KEBUTUHAN
 - AutoIt yang sudah dipasang jika menggunakan Keystroke Action: https://www.autoitscript.com/site/autoit/downloads/
 
 1. INSTALASI ATAU PORTABLE
-- Installer: jalankan LiveFlowStudio-Setup-1.3.0-x64.exe, baca dan setujui EULA, lalu selesaikan instalasi.
-- Portable: ekstrak seluruh isi LiveFlowStudio-1.3.0-windows-x64.zip, lalu jalankan LiveFlowStudio.exe.
+- Installer: jalankan LiveFlowStudio-Setup-1.3.1-x64.exe, baca dan setujui EULA, lalu selesaikan instalasi.
+- Portable: ekstrak seluruh isi LiveFlowStudio-1.3.1-windows-x64.zip, lalu jalankan LiveFlowStudio.exe.
 - Jangan menjalankan aplikasi langsung dari dalam ZIP.
 - Cocokkan SHA-256 file dengan SHA256SUMS.txt sebelum menjalankan aplikasi.
 
@@ -34,6 +34,8 @@ KEBUTUHAN
 - Ikon efek pada tabel dapat dipakai untuk mengaktifkan atau menonaktifkan efek yang sudah dikonfigurasi tanpa menghapus pengaturannya.
 - Gunakan Event Simulator sebelum dipakai pada LIVE sebenarnya.
 - Test Action dan simulasi Specific Gift menunggu lima detik. Gunakan countdown untuk memindahkan fokus ke aplikasi target sebelum Action berjalan.
+- Test runs menjalankan satu Action sampai 100 kali dalam satu batch dengan jeda output tetap 0,5 detik.
+- Gift count mengirim sampai 100 gift sebagai satu combo dari viewer simulasi yang sama. Jarak input setiap gift diacak 0,2-1,0 detik agar menyerupai tap manusia; Action hasil Repeat Gift Combo tetap diproses berurutan dengan pacing 0,5 detik.
 - Untuk Keystroke Action, instal AutoIt melalui tombol Download AutoIt pada editor atau halaman resmi sebelum melakukan pengujian.
 - Periksa Live Execution Log untuk melihat status eksekusi setiap efek.
 

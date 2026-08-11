@@ -4,6 +4,21 @@ Perubahan penting LiveFlow Studio dicatat di file ini. Repository bersifat priva
 
 ## Unreleased
 
+## [1.3.1] - 2026-08-11
+
+### Added
+
+- Test Action sekarang dapat menjalankan 1-100 pengulangan dalam satu batch, sedangkan Gift Simulator dapat mengirim 1-100 gift sebagai satu combo dari viewer yang sama dengan interval input acak 0,2-1,0 detik.
+
+### Fixed
+
+- Audio lokal Action sekarang diputar oleh player Windows di backend dan baru dianggap berhasil setelah playback benar-benar dimulai, sehingga suara tidak lagi tertahan sampai jendela dipulihkan setelah aplikasi diminimize.
+- Dukungan native mencakup MP3, WAV PCM, dan Ogg Vorbis; M4A memakai komponen media Windows dan menampilkan petunjuk Media Feature Pack ketika komponen tersebut tidak tersedia.
+- Live Execution Log sekarang memiliki riwayat backend berbatas dan melakukan resync saat login serta setelah jendela dipulihkan, sehingga lifecycle Action dan efek yang terlewat oleh WebView dapat direkonstruksi tanpa menyimpan riwayat ke disk.
+- Repeat gift combo yang sudah diterima sekarang menyelesaikan seluruh delta combo walaupun eksekusi pertama mengaktifkan cooldown; cooldown tetap membatasi combo baru dan Event lain.
+- Setiap Action hasil Repeat gift combo sekarang memakai pacing global dengan jeda tetap 0,5 detik; Action visual menambahkan jeda tersebut setelah durasi tampil agar hasil combo tidak bertumpuk.
+- Action visual pada Overlay Screen yang sama sekarang dijadwalkan mengikuti durasi playback, dan antrean overlay lokal menunggu kapasitas secara cancellable agar burst combo tidak kehilangan job ketika queue penuh.
+
 ## [1.3.0] - 2026-08-09
 
 ### Changed

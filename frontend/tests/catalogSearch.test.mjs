@@ -5,6 +5,7 @@ import {matchesSaweriaEventRule, suggestedSaweriaTestAmount} from '../src/domain
 import {telegramBotURL, telegramProductURL} from '../src/lib/telegramLinks.ts';
 import {publicErrorMessage, redactDiagnosticText, redactSensitiveText} from '../src/lib/publicErrors.ts';
 import {activeActionEffects} from '../src/types.ts';
+import {actionExecutionReducer, initialActionExecutionState, mergeExecutionSnapshot, reconcileEffectEvent, reconcileExecutionEvent, reconcilePendingEffect} from '../src/domain/actionExecution.ts';
 
 const items = [
   {id: '100', name: 'Community Gift', coins: 1, imageUrl: ''},
@@ -55,17 +56,61 @@ assert.doesNotMatch(redactDiagnosticText(String.raw`open C:\Users\Customer\AppDa
 assert.deepEqual(activeActionEffects({effects: ['picture', 'audio', 'video'], disabledEffects: ['picture', 'video']}), ['audio']);
 assert.deepEqual(activeActionEffects({effects: ['audio'], disabledEffects: []}), ['audio']);
 
+const executionAt = (jobId, status, updatedAt, effectTypes = ['audio']) => ({
+  jobId, actionId: `action-${jobId}`, actionName: jobId, status, target: 'Local audio', detail: status,
+  effectTypes, createdAt: '2026-08-10T01:00:00Z', updatedAt,
+});
+const effectAt = (jobId, effectIndex, status, updatedAt) => ({
+  jobId, effectIndex, effect: 'audio', label: 'Play a Local Sound', status, target: 'Local audio', detail: status, updatedAt,
+});
+let executionViews = mergeExecutionSnapshot([], [{
+  execution: executionAt('job-1', 'success', '2026-08-10T01:00:03Z', ['audio', 'audio']),
+  effects: [effectAt('job-1', 0, 'success', '2026-08-10T01:00:02Z'), effectAt('job-1', 1, 'failed', '2026-08-10T01:00:02Z')],
+}]);
+assert.equal(executionViews.length, 1);
+assert.deepEqual(executionViews[0].effects.map(({effectIndex, status}) => [effectIndex, status]), [[0, 'success'], [1, 'failed']]);
+executionViews = reconcileExecutionEvent(executionViews, executionAt('job-1', 'running', '2026-08-10T01:00:04Z', ['audio', 'audio']));
+assert.equal(executionViews[0].status, 'success');
+executionViews = mergeExecutionSnapshot(executionViews, [{execution: executionAt('job-1', 'queued', '2026-08-10T01:00:01Z'), effects: []}]);
+assert.equal(executionViews[0].status, 'success');
+executionViews = reconcileEffectEvent(executionViews, effectAt('job-1', 1, 'success', '2026-08-10T01:00:04Z'));
+assert.equal(executionViews[0].effects[1].status, 'success');
+let pendingEffects = reconcilePendingEffect([], effectAt('job-pending', 0, 'running', '2026-08-10T01:00:01Z'));
+pendingEffects = reconcilePendingEffect(pendingEffects, effectAt('job-pending', 0, 'success', '2026-08-10T01:00:02Z'));
+assert.equal(pendingEffects[0].status, 'success');
+const manyRecords = Array.from({length: 20}, (_, index) => ({
+  execution: executionAt(`job-${index + 10}`, 'success', `2026-08-10T01:01:${String(index).padStart(2, '0')}Z`), effects: [],
+})).reverse();
+assert.equal(mergeExecutionSnapshot([], manyRecords).length, 15);
+const liveDuringSnapshot = reconcileExecutionEvent([], executionAt('live-job', 'running', '2026-08-10T01:02:59Z'));
+const mergedWithStaleSnapshot = mergeExecutionSnapshot(liveDuringSnapshot, manyRecords);
+assert.equal(mergedWithStaleSnapshot.length, 15);
+assert.equal(mergedWithStaleSnapshot.some(({jobId}) => jobId === 'live-job'), true);
+let reducerState = actionExecutionReducer(initialActionExecutionState, {type: 'effect', item: effectAt('buffered-job', 0, 'success', '2026-08-10T01:03:02Z')});
+assert.equal(Object.keys(reducerState.pendingEffects).length, 1);
+reducerState = actionExecutionReducer(reducerState, {type: 'execution', item: executionAt('buffered-job', 'success', '2026-08-10T01:03:03Z')});
+assert.equal(Object.keys(reducerState.pendingEffects).length, 0);
+assert.equal(reducerState.items[0].effects[0].status, 'success');
+assert.deepEqual(actionExecutionReducer(reducerState, {type: 'clear'}), initialActionExecutionState);
+
 const appShellSource = readFileSync(new URL('../src/components/AppShell.tsx', import.meta.url), 'utf8');
 const appSource = readFileSync(new URL('../src/App.tsx', import.meta.url), 'utf8');
 const setupSource = readFileSync(new URL('../src/pages/SetupPage.tsx', import.meta.url), 'utf8');
 const adminAppSource = readFileSync(new URL('../../admin-app/frontend/src/App.tsx', import.meta.url), 'utf8');
 const shopSource = readFileSync(new URL('../src/pages/ShopPage.tsx', import.meta.url), 'utf8');
 const keystrokeSource = readFileSync(new URL('../src/components/action-effects/KeystrokeEffectConfig.tsx', import.meta.url), 'utf8');
+const actionEditorSource = readFileSync(new URL('../src/components/ActionEditorModal.tsx', import.meta.url), 'utf8');
 assert.match(appShellSource, /Refresh gifts/);
 assert.match(appSource, /onConfigurationImported=\{tiktokCatalog\.refresh\}/);
 assert.match(appSource, /MANUAL_TEST_DELAY_SECONDS = 5/);
+assert.match(appSource, /MANUAL_TEST_MAX_COUNT = 100/);
 assert.match(appSource, /trigger === 'gift-specific'/);
 assert.match(appSource, /simulationCountdown\.seconds/);
+assert.match(appSource, /ExecuteActionRepeated/);
+assert.match(appSource, /SimulateGiftCombo/);
+assert.match(appSource, /random 0\.2-1\.0 second input intervals/);
+assert.match(appSource, /ListActionExecutions/);
+assert.match(appSource, /visibilitychange/);
 assert.match(setupSource, /onConfigurationImported\(\)/);
 assert.match(setupSource, /Remove saved key/);
 assert.match(setupSource, /Saved securely/);
@@ -75,5 +120,8 @@ assert.match(shopSource, /Store Support/);
 assert.match(shopSource, /telegramBotURL/);
 assert.match(keystrokeSource, /AutoIt is required for Keystroke Actions/);
 assert.match(keystrokeSource, /https:\/\/www\.autoitscript\.com\/site\/autoit\/downloads\//);
+assert.match(actionEditorSource, /Repeat Action for every gift in a combo/);
+assert.match(actionEditorSource, /Combo Actions are paced 0\.5 seconds apart/);
+assert.match(actionEditorSource, /new combos and other Events still respect cooldown/);
 
 process.stdout.write('Catalog search, simulator delay, AutoIt requirement, Shop Telegram checkout and support, inline Action, and gift refresh assertions passed.\n');

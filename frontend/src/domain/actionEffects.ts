@@ -62,6 +62,10 @@ export const actionEffectDefinitions: ActionEffectDefinition[] = [
 
 const definitionByID = new Map(actionEffectDefinitions.map((definition) => [definition.id, definition]));
 
+export function actionEffectLabel(effect: EffectType): string {
+  return definitionByID.get(effect)?.label || effect;
+}
+
 export function initializeActionEffectSettings(effect: EffectType, settings: EffectSettings): EffectSettings {
   const defaults = definitionByID.get(effect)?.defaults;
   if (!defaults) return {...settings};

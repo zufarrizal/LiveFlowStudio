@@ -651,6 +651,11 @@ type CapabilitySet map[TriggerType]bool
 
 func (c CapabilitySet) Supports(trigger TriggerType) bool { return c[trigger] }
 
+// ExecutionContextPacedSequence marks Action jobs that must share the fixed
+// sequence pacing lane. It is used by real repeat-gift combos and manual
+// repeated Action tests so neither path can stack its own jobs.
+const ExecutionContextPacedSequence = "_pacedSequence"
+
 type ExecutionJob struct {
 	ID        string                 `json:"id"`
 	ActionID  string                 `json:"actionId"`
@@ -695,6 +700,14 @@ type ActionEffectExecutionItem struct {
 	Target      string                `json:"target"`
 	Detail      string                `json:"detail"`
 	UpdatedAt   time.Time             `json:"updatedAt"`
+}
+
+// ActionExecutionRecord is the resynchronizable backend view of one Action
+// execution and the latest known state of each effect. It intentionally stays
+// memory-only and contains the same redacted data emitted to the desktop UI.
+type ActionExecutionRecord struct {
+	Execution ActionExecutionItem         `json:"execution"`
+	Effects   []ActionEffectExecutionItem `json:"effects"`
 }
 
 type MonitorItem struct {

@@ -5,7 +5,7 @@
 ![Wails](https://img.shields.io/badge/Wails-v2-CB3837)
 ![React](https://img.shields.io/badge/React-TypeScript-149ECA?logo=react&logoColor=white)
 ![Repository](https://img.shields.io/badge/Repository-Private-24292F?logo=github)
-![Version](https://img.shields.io/badge/Version-1.3.0-38C8ED)
+![Version](https://img.shields.io/badge/Version-1.3.1-38C8ED)
 
 LiveFlow Studio adalah aplikasi desktop Windows untuk mengubah interaksi TikTok LIVE menjadi Action otomatis. Gift, follow, share, subscribe, komentar, dan event lain dapat menjalankan media overlay, audio lokal, perintah Minecraft, keystroke, dan Goal update.
 
@@ -13,7 +13,7 @@ Konfigurasi automasi disimpan secara lokal di SQLite. Event TikTok hanya diterim
 
 > Repository ini bersifat privat dan proprietary. Jangan membagikan source code, aplikasi Admin, credential, atau database pelanggan.
 
-Versi source terbaru adalah **LiveFlow Studio 1.3.0** dan dipublikasikan melalui kanal stable `latest`. Paket belum memiliki Authenticode; pengguna 1.2.1 tetap disarankan melakukan instalasi manual dari repository resmi dan memverifikasi SHA-256 untuk transisi pertama.
+Versi source terbaru adalah **LiveFlow Studio 1.3.1**. Paket belum memiliki Authenticode sehingga 1.3.1 didistribusikan sebagai prerelease yang manifest-nya tetap diverifikasi melalui Ed25519; kanal stable `latest` tetap menunjuk 1.3.0.
 
 ## Ringkasan fitur
 
@@ -30,16 +30,16 @@ Versi source terbaru adalah **LiveFlow Studio 1.3.0** dan dipublikasikan melalui
 - Event List Box membuat gambar referensi PNG 1920 × 1080 dari Event pada preset aktif, sepenuhnya lokal tanpa cloud upload.
 - Setup, Goals, Screens, Overlay Gallery, preset, dan credential integrasi dipisahkan berdasarkan Supabase `user_id`.
 - Event Simulator menggunakan jalur backend yang sama dengan event TikTok asli.
-- Test Action dan simulasi gift memiliki jeda 5 detik dengan countdown agar pengguna sempat memindahkan fokus ke aplikasi target.
+- Test Action dan simulasi gift memiliki jeda 5 detik dengan countdown agar pengguna sempat memindahkan fokus ke aplikasi target. Test Action mendukung batch 1-100 pengulangan, sedangkan Gift Simulator membentuk satu combo 1-100 gift dengan interval input acak 0,2-1,0 detik.
 - Audit Log realtime menampilkan 15 event TikTok terbaru hanya di memori, tanpa menyimpannya ke database atau file.
-- Live Execution Log menampilkan status 15 Action job terbaru beserta hasil setiap efeknya (`Queued`, `Running`, `Success`, `Failed`, atau `Cancelled`) hanya di memori.
-- Seluruh Action dan efek non-keystroke dapat dimulai bersamaan. Action yang mengandung keystroke memakai satu antrean global dan menunggu Action keystroke sebelumnya selesai.
+- Live Execution Log menampilkan status 15 Action job terbaru beserta hasil setiap efeknya (`Queued`, `Running`, `Success`, `Failed`, atau `Cancelled`). Backend menyimpan maksimal 100 hasil terminal terbaru beserta seluruh Action yang masih aktif hanya di memori, lalu UI melakukan snapshot/resync saat login dan ketika jendela kembali aktif.
+- Action tanpa target bersama dapat dimulai bersamaan. Action visual pada Overlay Screen yang sama mengikuti durasi playback secara berurutan, sedangkan Action yang mengandung keystroke memakai satu antrean global sampai seluruh Action selesai.
 - Error eksekusi dibedakan menjadi configuration, temporary, permanent, atau cancelled. Hanya pengiriman overlay Cloudflare yang di-retry otomatis secara terbatas karena job ID-nya dideduplikasi oleh layar.
-- Repeat gift combo, cooldown global/per-user, random Action, dan multiple Actions.
+- Repeat gift combo dengan pacing output tetap 0,5 detik, cooldown global/per-user, random Action, dan multiple Actions. Combo yang sudah diterima menyelesaikan seluruh delta tanpa membuka cooldown untuk combo baru.
 - Follow hanya memicu Action satu kali untuk setiap viewer dalam satu sesi LIVE; unfollow lalu follow kembali pada `roomId` yang sama tidak menghasilkan eksekusi tambahan.
 - Delapan Overlay Screen, Goal Overlay, serta Overlay Gallery realtime melalui URL HTTPS Cloudflare Workers.
 - Picture/GIF dan video tetap lokal, kemudian direlay sementara ke cloud overlay saat dibutuhkan.
-- Audio tersimpan dan diputar langsung oleh aplikasi desktop.
+- Audio tersimpan dan diputar oleh player Windows di backend aplikasi desktop, tetap berjalan ketika jendela diminimize.
 - Integrasi lokal yang aktif pada rilis awal: Minecraft command dan keystroke.
 - Goal realtime untuk likes, followers, subscribers, shares, diamonds, gifts, dan nilai custom.
 - MyInstants Sound Library dengan preview, pencarian, dan penyimpanan audio lokal.
@@ -52,14 +52,14 @@ Versi source terbaru adalah **LiveFlow Studio 1.3.0** dan dipublikasikan melalui
 
 Source code tetap berada di repository privat. Pembeli menerima installer dari kanal publik binary-only di [LiveFlowStudio-Releases](https://github.com/zufarrizal/LiveFlowStudio-Releases/releases).
 
-Rilis stabil saat ini:
+Rilis saat ini:
 
-- **Versi:** 1.3.0
-- **Latest:** [LiveFlow Studio 1.3.0](https://github.com/zufarrizal/LiveFlowStudio-Releases/releases/latest)
-- **Halaman versi:** [v1.3.0](https://github.com/zufarrizal/LiveFlowStudio-Releases/releases/tag/v1.3.0)
-- **Catatan versi:** [LiveFlow Studio 1.3.0](docs/RELEASE_NOTES_1_3_0.md)
+- **Versi source/prerelease:** 1.3.1
+- **Halaman versi 1.3.1:** [v1.3.1](https://github.com/zufarrizal/LiveFlowStudio-Releases/releases/tag/v1.3.1)
+- **Catatan versi:** [LiveFlow Studio 1.3.1](docs/RELEASE_NOTES_1_3_1.md)
+- **Stable Latest:** [LiveFlow Studio 1.3.0](https://github.com/zufarrizal/LiveFlowStudio-Releases/releases/latest)
 - **Platform:** Windows 10/11 x64
-- **Verifikasi rilis 1.3.0:** `release-manifest.json`, `release-manifest-signatures.json`, dan `SHA256SUMS.txt` wajib tersedia bersama
+- **Verifikasi rilis 1.3.1:** `release-manifest.json`, `release-manifest-signatures.json`, dan `SHA256SUMS.txt` wajib tersedia bersama
 - **Rilis 1.2.1 lama:** manifest belum memiliki signature Ed25519; upgrade bootstrap ke 1.3.0 wajib mengikuti catatan manual di bawah
 - **Catatan:** installer saat ini belum memakai sertifikat code-signing komersial sehingga Windows dapat menampilkan `Unknown Publisher`
 
@@ -140,7 +140,7 @@ flowchart LR
 2. Aplikasi mengambil TikTok username yang dipetakan ke akun tersebut.
 3. Connector menerima event LIVE dan menormalkannya di memori.
 4. Rule engine mencocokkan event dengan Event aktif pada preset terpilih.
-5. Action masuk ke antrean memori terbatas, lalu seluruh Action non-keystroke dapat dimulai bersamaan tanpa saling menahan. Action yang mengandung keystroke tetap berurutan dalam satu antrean global sampai seluruh Action tersebut selesai.
+5. Action masuk ke antrean memori terbatas. Target independen dapat dimulai bersamaan, sedangkan visual pada Overlay Screen yang sama mengikuti durasi playback secara berurutan dan Action keystroke memakai satu antrean global sampai seluruh Action selesai.
 6. Efek di dalam satu Action juga dijalankan secara paralel. Audio lokal, Minecraft, Goal, dan pengiriman visual dapat mulai bersamaan; gangguan sementara pada pengiriman overlay dicoba ulang maksimal tiga kali, sedangkan efek lokal tidak diulang otomatis untuk mencegah efek ganda. Antrean sesi lama dibatalkan ketika room LIVE berganti atau berakhir.
 7. Status job dan hasil masing-masing efek tersedia sementara di Live Execution Log. Kegagalan satu efek tidak menghentikan efek lain dalam Action yang sama; seluruh execution history dibuang tanpa penyimpanan persisten.
 
@@ -149,7 +149,7 @@ Jaminan pipeline yang diperiksa oleh automated test:
 - event LIVE hanya diterima jika `roomId` sama dengan sesi aktif;
 - event historis hanya boleh membangun snapshot widget dan tidak menjalankan Action atau mengubah Goal;
 - Event Simulator melewati rule engine, dispatcher, dan executor efek yang sama dengan event LIVE;
-- Action dan efek non-keystroke dapat berjalan serentak, sedangkan Action keystroke tetap berurutan sampai seluruh Action selesai;
+- Action dengan target independen dapat berjalan serentak; visual pada Overlay Screen yang sama dan Action keystroke tetap berurutan pada targetnya masing-masing;
 - pergantian room membatalkan job lama yang masih aktif atau menunggu;
 - Raw Audit Log dan Live Execution Log tidak memiliki tabel penyimpanan di SQLite.
 
@@ -261,6 +261,9 @@ Rule engine menerapkan perilaku gift combo berikut:
 
 - Jika **Repeat with gift combos tidak aktif**, Action dijalankan tepat satu kali saat gift pertama dalam suatu combo diterima. Pembaruan berikutnya untuk combo yang sama tidak menjalankan Action lagi. Pembatasan ini berakhir ketika TikTok mengirim laporan final/total combo; combo baru dari gifter yang sama dapat menjalankan Action lagi.
 - Jika **Repeat with gift combos aktif**, Action dijalankan berdasarkan jumlah gift baru atau delta pada setiap pembaruan combo. Total combo kumulatif dari TikTok harus dikurangi total sebelumnya agar urutan `1 -> 2 -> 3` menghasilkan tiga eksekusi keseluruhan, bukan `1 + 2 + 3` eksekusi.
+- Setelah satu combo diterima, seluruh delta berikutnya dari combo yang sama tetap dijalankan walaupun eksekusi pertama mengaktifkan cooldown Action. Cooldown tetap berlaku untuk combo baru dan Event lain.
+- Seluruh Action yang dihasilkan oleh **Repeat with gift combos** memakai satu target pacing bersama dan diberi jeda tetap `0,5 detik` setelah eksekusi sebelumnya. Event biasa tidak ikut diperlambat.
+- Action visual untuk Overlay Screen yang sama ditahan di dispatcher dan diteruskan mengikuti durasi playback. Jika antrean overlay lokal penuh, pengiriman menunggu kapasitas dan dibatalkan secara aman saat sesi LIVE berubah; job tidak dibuang hanya karena burst combo.
 - Laporan final combo dengan delta `0` hanya menutup status combo dan tidak menghasilkan eksekusi tambahan.
 - Gift non-combo yang langsung berstatus final tetap menghasilkan satu eksekusi.
 - Identitas combo harus dibedakan menggunakan sesi LIVE, `GiftGroupID`, pengguna, dan gift. Username tidak boleh diblokir permanen; hanya combo aktif yang sama yang ditahan.
@@ -272,6 +275,8 @@ Contoh saat combo berkembang dari `x1` menjadi `x3`:
 |---|---:|
 | Repeat tidak aktif | 1x |
 | Repeat aktif | 3x |
+
+Untuk Action visual, interval efektif antar-eksekusi adalah `durasi visual + 0,5 detik`. Contohnya, combo `x3` dengan durasi visual 2 detik selesai dalam sekitar 7,5 detik.
 
 Perilaku tersebut dilindungi oleh pengujian otomatis dan harus tetap diuji setiap kali logika gift atau connector TikTok diperbarui.
 
@@ -593,13 +598,13 @@ Admin, sesi Supabase, atau credential integrasi pelanggan.
 > `publish-github-release.ps1 -AllowUnsignedBootstrapLatest`. Pengecualian ini tidak berlaku
 > untuk versi lain dan tidak mengubah rekomendasi instalasi manual bagi pengguna 1.2.1.
 
-Output versi `1.3.0`:
+Output versi `1.3.1`:
 
 ```text
-release\LiveFlowStudio-1.3.0\LiveFlowStudio-Setup-1.3.0-x64.exe
-release\LiveFlowStudio-1.3.0\release-manifest.json
-release\LiveFlowStudio-1.3.0\release-manifest-signatures.json
-release\LiveFlowStudio-1.3.0-windows-x64.zip
+release\LiveFlowStudio-1.3.1\LiveFlowStudio-Setup-1.3.1-x64.exe
+release\LiveFlowStudio-1.3.1\release-manifest.json
+release\LiveFlowStudio-1.3.1\release-manifest-signatures.json
+release\LiveFlowStudio-1.3.1-windows-x64.zip
 ```
 
 Baca [RELEASE_CHECKLIST.md](RELEASE_CHECKLIST.md) sebelum mengirim aplikasi kepada pembeli. Verifikasi signature manifest, checksum, ukuran installer, dan status `authenticodeSigned` sebelum distribusi.
@@ -685,6 +690,12 @@ Jangan menaruh Supabase `service_role`, database password, TikTok cookies, atau 
 - Jangan memindahkan file lokal setelah Action disimpan.
 - Pastikan publisher cloud tersambung dan aplikasi tetap berjalan.
 - Periksa bahwa file masih berada di folder media lokal.
+
+### Audio Action tidak dapat diputar
+
+- Format native yang didukung adalah MP3, WAV PCM, dan Ogg Vorbis. Ogg Opus serta WAV terkompresi/float belum didukung.
+- M4A memakai komponen media bawaan Windows. Pada edisi Windows N/KN, pasang [Media Feature Pack](https://support.microsoft.com/windows/media-feature-pack-for-windows-10-11-n-february-2023-2aaf89b8-f9d3-4322-98d0-612c9bea9c01) melalui **Optional Features** jika komponen tersebut belum tersedia.
+- Periksa Live Execution Log jika file rusak, codec tidak didukung, perangkat audio tidak tersedia, atau playback gagal dimulai.
 
 ### Minecraft gagal connect
 

@@ -84,6 +84,16 @@ func TestSimulatedEventRunsCompleteActionPipeline(t *testing.T) {
 			t.Fatalf("timed out waiting for Goal effect status %q", want)
 		}
 	}
+	records := service.ActionExecutionRecords()
+	if len(records) != 1 {
+		t.Fatalf("execution snapshot records=%d, want 1", len(records))
+	}
+	if records[0].Execution.JobID != jobID || records[0].Execution.Status != domain.ActionExecutionSuccess {
+		t.Fatalf("execution snapshot=%+v, want completed job %q", records[0].Execution, jobID)
+	}
+	if len(records[0].Effects) != 1 || records[0].Effects[0].Status != domain.ActionExecutionSuccess {
+		t.Fatalf("effect snapshot=%+v, want one successful Goal effect", records[0].Effects)
+	}
 	if got := goalCurrentValue(t, service, domain.GoalCustom1); got != before+2 {
 		t.Fatalf("custom Goal current=%d, want %d", got, before+2)
 	}
@@ -91,6 +101,10 @@ func TestSimulatedEventRunsCompleteActionPipeline(t *testing.T) {
 	case event := <-audits:
 		t.Fatalf("simulated event leaked into raw TikTok Audit Log: %+v", event)
 	case <-time.After(50 * time.Millisecond):
+	}
+	service.ClearCloudAuth(ctx)
+	if records := service.ActionExecutionRecords(); len(records) != 0 {
+		t.Fatalf("execution snapshot retained %d record(s) after auth was cleared", len(records))
 	}
 }
 

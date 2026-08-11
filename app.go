@@ -292,6 +292,13 @@ func (a *App) ListActions() ([]domain.Action, error) {
 	}
 	return service.ListActions(a.ctx)
 }
+func (a *App) ListActionExecutions() ([]domain.ActionExecutionRecord, error) {
+	service, err := a.service()
+	if err != nil {
+		return nil, err
+	}
+	return service.ActionExecutionRecords(), nil
+}
 func (a *App) GetKeystrokeSafetyStatus() (domain.KeystrokeSafetyStatus, error) {
 	service, err := a.service()
 	if err != nil {
@@ -393,6 +400,14 @@ func (a *App) ExecuteAction(id string) error {
 		return err
 	}
 	return service.ExecuteAction(a.ctx, id)
+}
+
+func (a *App) ExecuteActionRepeated(id string, count int) error {
+	service, err := a.service()
+	if err != nil {
+		return err
+	}
+	return service.ExecuteActionRepeated(a.ctx, id, count)
 }
 func (a *App) SetActionsEnabled(enabled bool) error {
 	service, err := a.service()
@@ -597,6 +612,14 @@ func (a *App) SimulateEvent(trigger, condition string) error {
 		return err
 	}
 	return service.Simulate(domain.TriggerType(trigger), condition)
+}
+
+func (a *App) SimulateGiftCombo(condition string, count int) error {
+	service, err := a.service()
+	if err != nil {
+		return err
+	}
+	return service.SimulateGiftCombo(condition, count)
 }
 func (a *App) GetSetupSettings() (domain.SetupSettings, error) {
 	service, err := a.service()

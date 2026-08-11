@@ -28,6 +28,8 @@ export function DownloadLatestUpdate():Promise<updater.Info>;
 
 export function ExecuteAction(arg1:string):Promise<void>;
 
+export function ExecuteActionRepeated(arg1:string,arg2:number):Promise<void>;
+
 export function ExportSettings():Promise<string>;
 
 export function GetAuthState():Promise<main.PublicAuthState>;
@@ -49,6 +51,8 @@ export function GetTikTokEventCatalog():Promise<domain.TikTokEventCatalog>;
 export function GetTikTokProfile(arg1:string):Promise<domain.TikTokProfile>;
 
 export function InstallDownloadedUpdate():Promise<void>;
+
+export function ListActionExecutions():Promise<Array<domain.ActionExecutionRecord>>;
 
 export function ListActionPresets():Promise<Array<domain.ActionPreset>>;
 
@@ -107,6 +111,8 @@ export function SetKeystrokesStopped(arg1:boolean):Promise<domain.KeystrokeSafet
 export function SetOverlayQueueLimit(arg1:number,arg2:number):Promise<void>;
 
 export function SimulateEvent(arg1:string,arg2:string):Promise<void>;
+
+export function SimulateGiftCombo(arg1:string,arg2:number):Promise<void>;
 
 export function TestGoal(arg1:string,arg2:string):Promise<void>;
 

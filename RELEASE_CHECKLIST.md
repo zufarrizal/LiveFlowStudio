@@ -15,7 +15,12 @@
 - Jalankan `go run .\cmd\update-signing-key status`; cocokkan public key dan `keyId` dengan keyring produksi yang telah direview. Jangan menjalankan `init` jika credential sudah ada.
 - Pastikan backup terenkripsi tersedia sesuai key ceremony. Jangan mencetak, menyalin ke clipboard bersama, atau menyimpan seed/private key di workspace.
 - Jalankan seluruh test pada Windows 10/11 x64.
-- Uji Connect TikTok LIVE, gift combo, Event Simulator, OBS, Streamer.bot, Minecraft, audio lokal, media overlay, Overlay Gallery, dan uninstall.
+- Uji Connect TikTok LIVE, gift combo, Event Simulator, OBS, Streamer.bot, Minecraft, audio lokal saat jendela aktif dan diminimize, media overlay, Overlay Gallery, dan uninstall.
+- Uji gift combo `x1 -> x3`, satu update delta lebih dari satu, Action dengan cooldown aktif, dan combo yang lebih besar daripada Queue Limit Overlay; jumlah eksekusi harus tetap sama dengan delta combo tanpa melewati batas keselamatan dispatcher.
+- Pastikan setiap Action hasil Repeat gift combo memiliki jeda 0,5 detik. Untuk Action visual, pastikan eksekusi berikutnya baru dimulai setelah durasi visual sebelumnya ditambah jeda tersebut.
+- Uji **Test runs** pada nilai 1, beberapa pengulangan, dan batas 100; satu batch yang sudah diterima harus tetap menyelesaikan seluruh jumlah tanpa dibatasi cooldown yang dibuat oleh run pertama.
+- Uji **Gift count** pada nilai 1, 3, dan batas 100. Pastikan seluruh input memakai viewer serta combo group yang sama, interval antar-gift selalu acak dalam rentang 0,2-1,0 detik, Action Repeat Gift Combo berjalan sesuai count, dan Action biasa hanya sekali.
+- Minimize aplikasi selama beberapa Action berjalan, pulihkan jendela, lalu pastikan Live Execution Log melakukan resync ke 15 job terbaru tanpa duplikasi atau penurunan status terminal.
 - Pastikan Event Simulator menghasilkan `Queued`, `Running`, dan `Success/Failed/Cancelled` di Live Execution Log tanpa masuk ke Raw Audit Log.
 - Uji Action dengan lebih dari satu efek: kegagalan satu efek harus terlihat jelas dan tidak boleh menghentikan efek lain.
 - Putuskan Cloudflare sementara untuk memastikan retry overlay dibatasi tiga kali; pastikan pergantian room membatalkan retry sesi lama.

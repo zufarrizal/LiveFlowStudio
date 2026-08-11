@@ -174,6 +174,7 @@ type screenState struct {
 	queueLimit int
 	queue      []domain.ExecutionJob
 	clients    map[*websocket.Conn]struct{}
+	changed    chan struct{}
 	playing    bool
 	generation uint64
 }
@@ -213,7 +214,7 @@ func NewConfigured(address string, initial []domain.OverlayScreen, onStatus func
 		if !ok {
 			limit = 5
 		}
-		s.screens[id] = &screenState{queueLimit: limit, clients: make(map[*websocket.Conn]struct{})}
+		s.screens[id] = &screenState{queueLimit: limit, clients: make(map[*websocket.Conn]struct{}), changed: make(chan struct{})}
 	}
 	return s, nil
 }
@@ -487,6 +488,7 @@ func (s *Server) SetQueueLimit(id, limit int) error {
 	if len(screen.queue) > limit && limit > 0 {
 		screen.queue = screen.queue[:limit]
 	}
+	signalScreenChangedLocked(screen)
 	screen.mu.Unlock()
 	s.emitStatus(id)
 	return nil
@@ -516,6 +518,48 @@ func (s *Server) Enqueue(job domain.ExecutionJob) error {
 	return nil
 }
 
+// EnqueueContext waits for queue capacity instead of dropping an accepted
+// Action burst. Session changes and application shutdown cancel the wait.
+func (s *Server) EnqueueContext(ctx context.Context, job domain.ExecutionJob) error {
+	if job.Screen < 1 || job.Screen > 8 {
+		return errors.New("invalid overlay screen")
+	}
+	if ctx == nil {
+		ctx = context.Background()
+	}
+	screen := s.screens[job.Screen]
+	for {
+		if err := ctx.Err(); err != nil {
+			return err
+		}
+		if s.ctx.Err() != nil {
+			return context.Canceled
+		}
+		screen.mu.Lock()
+		busy := screen.queueLimit == 0 && (screen.playing || len(screen.queue) > 0)
+		full := screen.queueLimit > 0 && len(screen.queue) >= screen.queueLimit
+		if !busy && !full {
+			screen.queue = append(screen.queue, job)
+			shouldStart := !screen.playing && len(screen.clients) > 0
+			screen.mu.Unlock()
+			s.emitStatus(job.Screen)
+			if shouldStart {
+				go s.process(job.Screen)
+			}
+			return nil
+		}
+		changed := screen.changed
+		screen.mu.Unlock()
+		select {
+		case <-ctx.Done():
+			return ctx.Err()
+		case <-s.ctx.Done():
+			return context.Canceled
+		case <-changed:
+		}
+	}
+}
+
 // ClearAll removes queued jobs and immediately clears any visual that belongs
 // to the previous TikTok LIVE room. A generation change prevents an older job
 // timer from completing over a newer room's playback state.
@@ -526,6 +570,7 @@ func (s *Server) ClearAll() {
 		screen.queue = nil
 		screen.playing = false
 		screen.generation++
+		signalScreenChangedLocked(screen)
 		clients := make([]*websocket.Conn, 0, len(screen.clients))
 		for client := range screen.clients {
 			clients = append(clients, client)
@@ -547,6 +592,7 @@ func (s *Server) process(id int) {
 		job := screen.queue[0]
 		screen.queue = screen.queue[1:]
 		screen.playing = true
+		signalScreenChangedLocked(screen)
 		generation := screen.generation
 		clients := make([]*websocket.Conn, 0, len(screen.clients))
 		for client := range screen.clients {
@@ -573,6 +619,7 @@ func (s *Server) process(id int) {
 			return
 		}
 		screen.playing = false
+		signalScreenChangedLocked(screen)
 		screen.mu.Unlock()
 		s.broadcast(clients, map[string]interface{}{"type": "complete", "jobId": job.ID})
 		if s.onJob != nil {
@@ -580,6 +627,11 @@ func (s *Server) process(id int) {
 		}
 		s.emitStatus(id)
 	}
+}
+
+func signalScreenChangedLocked(screen *screenState) {
+	close(screen.changed)
+	screen.changed = make(chan struct{})
 }
 
 func (s *Server) broadcast(clients []*websocket.Conn, payload interface{}) {

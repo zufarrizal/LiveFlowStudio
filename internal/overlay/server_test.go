@@ -2,6 +2,7 @@ package overlay
 
 import (
 	"context"
+	"errors"
 	"io"
 	"net/http"
 	"net/http/httptest"
@@ -52,6 +53,52 @@ func TestOverlayServerRunsLocallyAndKeepsQueueInMemory(t *testing.T) {
 	server.ClearAll()
 	if cleared := server.Screens()[0]; cleared.QueueDepth != 0 || cleared.Status != "offline" {
 		t.Fatalf("ClearAll did not remove the previous room queue: %+v", cleared)
+	}
+}
+
+func TestOverlayEnqueueContextWaitsForCapacityWithoutDroppingJob(t *testing.T) {
+	server, err := NewConfigured("127.0.0.1:0", []domain.OverlayScreen{{ID: 1, QueueLimit: 1}}, nil, nil)
+	if err != nil {
+		t.Fatal(err)
+	}
+	first := domain.ExecutionJob{ID: "first", Screen: 1}
+	second := domain.ExecutionJob{ID: "second", Screen: 1}
+	if err := server.Enqueue(first); err != nil {
+		t.Fatal(err)
+	}
+
+	result := make(chan error, 1)
+	go func() { result <- server.EnqueueContext(context.Background(), second) }()
+	select {
+	case err := <-result:
+		t.Fatalf("second job did not wait for capacity: %v", err)
+	case <-time.After(30 * time.Millisecond):
+	}
+
+	server.ClearAll()
+	select {
+	case err := <-result:
+		if err != nil {
+			t.Fatal(err)
+		}
+	case <-time.After(time.Second):
+		t.Fatal("second job was not accepted after capacity became available")
+	}
+	if screen := server.Screens()[0]; screen.QueueDepth != 1 {
+		t.Fatalf("queue depth=%d, want retained second job", screen.QueueDepth)
+	}
+
+	waitCtx, cancel := context.WithCancel(context.Background())
+	result = make(chan error, 1)
+	go func() { result <- server.EnqueueContext(waitCtx, domain.ExecutionJob{ID: "third", Screen: 1}) }()
+	cancel()
+	select {
+	case err := <-result:
+		if !errors.Is(err, context.Canceled) {
+			t.Fatalf("cancelled enqueue error=%v", err)
+		}
+	case <-time.After(time.Second):
+		t.Fatal("cancelled enqueue remained blocked")
 	}
 }
 

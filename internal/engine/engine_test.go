@@ -557,6 +557,92 @@ func TestRepeatGiftComboRunsOncePerNewGiftDelta(t *testing.T) {
 	if output.count() != 3 {
 		t.Fatalf("expected three executions for a gift delta of three, got %d", output.count())
 	}
+	if got := output.first().Context[domain.ExecutionContextPacedSequence]; got != "true" {
+		t.Fatalf("repeat combo job marker=%q, want true", got)
+	}
+}
+
+func TestExecuteActionRepeatedQueuesPacedBatchThroughItsOwnCooldown(t *testing.T) {
+	action := domain.Action{
+		ID: "preview", Name: "Repeated Preview", Enabled: true,
+		Effects: []domain.EffectType{domain.EffectAlert}, Screen: 1, Duration: 1, Volume: 100,
+		GlobalCooldown: 60, UserCooldown: 60,
+	}
+	output := &fakeOverlay{}
+	engine := New(&fakeRepo{enabled: true, actions: []domain.Action{action}}, output, fakeMonitor{}, nil)
+	if err := engine.Refresh(context.Background()); err != nil {
+		t.Fatal(err)
+	}
+	event := domain.NormalizedEvent{
+		SessionID: "action-preview", Simulated: true,
+		User: domain.UserContext{ID: "simulated-user", UniqueID: "simulated_user"},
+	}
+	if err := engine.ExecuteActionRepeated(context.Background(), action.ID, event, 3); err != nil {
+		t.Fatal(err)
+	}
+	if output.count() != 3 {
+		t.Fatalf("repeated Action test queued %d jobs, want 3", output.count())
+	}
+	output.mu.Lock()
+	defer output.mu.Unlock()
+	for index, job := range output.jobs {
+		if job.Context[domain.ExecutionContextPacedSequence] != "true" {
+			t.Fatalf("repeated Action job %d is missing paced sequence marker", index+1)
+		}
+	}
+}
+
+func TestRepeatGiftComboKeepsAcceptedComboRunningThroughCooldown(t *testing.T) {
+	action := domain.Action{
+		ID: "repeat", Name: "Repeat", Enabled: true,
+		Effects: []domain.EffectType{domain.EffectAlert}, Screen: 1, Duration: 1, Volume: 100,
+		RepeatGiftCombo: true, GlobalCooldown: 60, UserCooldown: 60,
+	}
+	rule := domain.EventRule{ID: "gift", Active: true, Audience: domain.AudienceEveryone, Trigger: domain.TriggerGiftSpecific, Condition: "Rose", AllActionIDs: []string{action.ID}}
+	repo := &fakeRepo{enabled: true, actions: []domain.Action{action}, rules: []domain.EventRule{rule}}
+	output := &fakeOverlay{}
+	engine := New(repo, output, fakeMonitor{}, domain.CapabilitySet{domain.TriggerGiftSpecific: true})
+	if err := engine.Refresh(context.Background()); err != nil {
+		t.Fatal(err)
+	}
+
+	first := domain.NormalizedEvent{
+		ProviderMessageID: 1, SessionID: "room", Trigger: domain.TriggerGiftSpecific,
+		GiftID: 5655, GiftName: "Rose", GiftGroupID: 10, GiftCount: 3,
+		User: domain.UserContext{ID: "u1"},
+	}
+	engine.Process(context.Background(), first)
+	if output.count() != 3 {
+		t.Fatalf("accepted combo delta executed %d Actions, want 3 despite cooldown", output.count())
+	}
+
+	continued := first
+	continued.ProviderMessageID = 2
+	continued.GiftCount = 1
+	engine.Process(context.Background(), continued)
+	if output.count() != 4 {
+		t.Fatalf("continued combo executed %d total Actions, want 4 despite cooldown", output.count())
+	}
+	final := continued
+	final.ProviderMessageID = 3
+	final.GiftCount = 0
+	final.GiftFinal = true
+	engine.Process(context.Background(), final)
+
+	otherCombo := first
+	otherCombo.ProviderMessageID = 4
+	otherCombo.GiftGroupID = 11
+	otherCombo.GiftCount = 1
+	engine.Process(context.Background(), otherCombo)
+	if output.count() != 4 {
+		t.Fatalf("new combo bypassed active cooldown: total Actions=%d, want 4", output.count())
+	}
+	reusedGroup := first
+	reusedGroup.ProviderMessageID = 5
+	engine.Process(context.Background(), reusedGroup)
+	if output.count() != 4 {
+		t.Fatalf("finalized combo retained its cooldown bypass: total Actions=%d, want 4", output.count())
+	}
 }
 
 func TestSpecificGiftRuleSuppressesMatchingMinimumCoinRule(t *testing.T) {

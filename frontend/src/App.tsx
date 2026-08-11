@@ -1,4 +1,4 @@
-import {useCallback, useEffect, useMemo, useRef, useState} from 'react';
+import {useCallback, useEffect, useMemo, useReducer, useRef, useState} from 'react';
 import {FontAwesomeIcon} from '@fortawesome/react-fontawesome';
 import {faClone, faFaceSmile, faGift, faImage, faMoneyBillWave, faPen, faPhotoFilm, faPlay, faTrashCan, faUsers, faVideo, faVolumeHigh, faWandMagicSparkles} from '@fortawesome/free-solid-svg-icons';
 import {faYoutube} from '@fortawesome/free-brands-svg-icons';
@@ -17,7 +17,8 @@ import {ToastStack} from './components/ToastStack';
 import {UpdateModal} from './components/UpdateModal';
 import {audienceLabels, triggerIcons, triggerLabels} from './domain/eventDefinitions';
 import {formatSaweriaAmount, isSaweriaTrigger, matchesSaweriaEventRule, parseSaweriaRule, saweriaSourceLabel, suggestedSaweriaTestAmount, type SaweriaSource} from './domain/saweriaRule';
-import {actionEffectDefinitions} from './domain/actionEffects';
+import {actionExecutionReducer, initialActionExecutionState, type ActionExecutionView} from './domain/actionExecution';
+import {actionEffectLabel} from './domain/actionEffects';
 import {useCountdown} from './hooks/useCountdown';
 import {useTikTokCatalog, type TikTokCatalogController} from './hooks/useTikTokCatalog';
 import {useToasts} from './hooks/useToasts';
@@ -29,17 +30,20 @@ import {ShopPage} from './pages/ShopPage';
 import {StartPage} from './pages/StartPage';
 import {SupportPage} from './pages/SupportPage';
 import {initialScreens} from './mockData';
-import type {ActionEffectExecutionItem, ActionExecutionItem, ActionExecutionStatus, ActionItem, ActionPreset, AudienceType, AuthState, EffectType, EventRule, OverlayScreen, SetupSettings, TikTokAuditEvent, TikTokEventCatalog, TriggerType, UpdateInfo} from './types';
+import type {ActionEffectExecutionItem, ActionExecutionItem, ActionExecutionRecord, ActionExecutionStatus, ActionItem, ActionPreset, AudienceType, AuthState, EffectType, EventRule, OverlayScreen, SetupSettings, TikTokAuditEvent, TikTokEventCatalog, TriggerType, UpdateInfo} from './types';
 import {activeActionEffects, usesOverlayScreen} from './types';
 import {
   CheckForUpdates, ConnectLive, CreateActionPreset, DeleteAction, DeleteActionPreset, DeleteEventRule, DownloadLatestUpdate, GetAuthState, GetBackendStatus, GetKeystrokeSafetyStatus, GetSetupSettings,
-  ExecuteAction, GetTikTokProfile, InstallDownloadedUpdate, ListActionPresets, ListActions, ListEventRules, ListOverlayScreens, Login, Logout, RenameActionPreset, SaveAction, SaveEventRule,
-  SelectActionPreset, SetActionsEnabled, SetKeystrokesStopped, SetOverlayQueueLimit, SimulateEvent,
+  ExecuteActionRepeated, GetTikTokProfile, InstallDownloadedUpdate, ListActionExecutions, ListActionPresets, ListActions, ListEventRules, ListOverlayScreens, Login, Logout, RenameActionPreset, SaveAction, SaveEventRule,
+  SelectActionPreset, SetActionsEnabled, SetKeystrokesStopped, SetOverlayQueueLimit, SimulateEvent, SimulateGiftCombo,
 } from '../wailsjs/go/main/App';
 import {domain} from '../wailsjs/go/models';
 import {EventsOn} from '../wailsjs/runtime/runtime';
 
 const MANUAL_TEST_DELAY_SECONDS = 5;
+const MANUAL_TEST_MAX_COUNT = 100;
+
+const normalizedTestCount = (value: number): number => Math.max(1, Math.min(MANUAL_TEST_MAX_COUNT, Math.trunc(value) || 1));
 
 const fromBackendAction = (action: domain.Action): ActionItem => ({
   id: action.id, name: action.name, description: action.description, enabled: action.enabled,
@@ -138,36 +142,6 @@ const executionStatusLabels: Record<ActionExecutionStatus, string> = {
   cancelled: 'Cancelled',
 };
 
-const executionStatusRank: Record<ActionExecutionStatus, number> = {
-  queued: 0,
-  running: 1,
-  success: 2,
-  failed: 2,
-  cancelled: 2,
-};
-
-type ActionExecutionView = ActionExecutionItem & {effects: ActionEffectExecutionItem[]};
-const actionEffectLabels = new Map(actionEffectDefinitions.map((definition) => [definition.id, definition.label]));
-const terminalExecutionStatuses = new Set<ActionExecutionStatus>(['success', 'failed', 'cancelled']);
-
-const reconcileEffectResults = (item: ActionExecutionItem, previous: ActionEffectExecutionItem[]): ActionEffectExecutionItem[] =>
-  (item.effectTypes || []).map((effect, effectIndex) => {
-    const existing = previous.find((result) => result.effectIndex === effectIndex);
-    if (existing && (terminalExecutionStatuses.has(existing.status) || !terminalExecutionStatuses.has(item.status))) return existing;
-    const success = item.status === 'success';
-    const cancelled = item.status === 'failed' || item.status === 'cancelled';
-    return {
-      jobId: item.jobId,
-      effectIndex,
-      effect,
-      label: actionEffectLabels.get(effect) || effect,
-      status: success ? 'success' : cancelled ? 'cancelled' : 'queued',
-      target: item.target,
-      detail: success ? 'Effect completed' : cancelled ? 'Effect was not executed' : 'Waiting to run',
-      updatedAt: item.updatedAt,
-    };
-  });
-
 const duplicateActionName = (name: string, actions: ActionItem[]): string => {
   const usedNames = new Set(actions.map((action) => action.name.trim().toLocaleLowerCase()));
   for (let copyNumber = 1; copyNumber < 10000; copyNumber += 1) {
@@ -188,7 +162,7 @@ function InlineEffectToggle({action, busy, effect, icon, onToggle}: {
   if (!action.effects.includes(effect)) return <span className="inline-effect-empty">—</span>;
   const inactive = (action.disabledEffects || []).includes(effect);
   const lastActive = !inactive && activeActionEffects(action).length === 1;
-  const label = actionEffectLabels.get(effect) || effect;
+  const label = actionEffectLabel(effect);
   return <button
     aria-label={`${inactive ? 'Enable' : 'Disable'} ${label} in ${action.name}`}
     aria-pressed={!inactive}
@@ -219,6 +193,7 @@ function ActionsEventsPage({auditEvents, executionItems, notify, tiktokCatalog}:
   const [actionEditor, setActionEditor] = useState<ActionItem | 'new' | null>(null);
   const [duplicatingAction, setDuplicatingAction] = useState('');
   const [playingAction, setPlayingAction] = useState('');
+  const [actionTestCount, setActionTestCount] = useState(1);
   const actionCountdown = useCountdown();
   const [savingActionRows, setSavingActionRows] = useState<Set<string>>(() => new Set());
   const savingActionRowsRef = useRef<Set<string>>(new Set());
@@ -226,6 +201,7 @@ function ActionsEventsPage({auditEvents, executionItems, notify, tiktokCatalog}:
   const durationDraftsRef = useRef<Record<string, string>>({});
   const [eventEditor, setEventEditor] = useState<EventRule | 'new' | null>(null);
   const [gift, setGift] = useState('');
+  const [giftTestCount, setGiftTestCount] = useState(1);
   const [saweriaAmount, setSaweriaAmount] = useState(10000);
   const {catalog: simulatorCatalog, loading: catalogLoading, error: catalogError, refresh: refreshSimulatorCatalog} = tiktokCatalog;
   const [simulating, setSimulating] = useState('');
@@ -574,10 +550,10 @@ function ActionsEventsPage({auditEvents, executionItems, notify, tiktokCatalog}:
     if (playingAction || !hasWailsRuntime()) return;
     setPlayingAction(action.id);
     actionCountdown.start(MANUAL_TEST_DELAY_SECONDS);
-    notify('Action test scheduled', `${action.name} starts in ${MANUAL_TEST_DELAY_SECONDS} seconds. Focus the target application now.`);
+    notify('Action test scheduled', `${action.name} x${actionTestCount} starts in ${MANUAL_TEST_DELAY_SECONDS} seconds. Focus the target application now.`);
     try {
-      await ExecuteAction(action.id);
-      notify('Action queued', action.name);
+      await ExecuteActionRepeated(action.id, actionTestCount);
+      notify(`${actionTestCount} Action test${actionTestCount === 1 ? '' : 's'} queued`, action.name);
     } catch (error) {
       notify('Action execution failed', error instanceof Error ? error.message : String(error));
     } finally {
@@ -620,12 +596,18 @@ function ActionsEventsPage({auditEvents, executionItems, notify, tiktokCatalog}:
     setSimulating(simulationKey);
     if (delayed) {
       simulationCountdown.start(MANUAL_TEST_DELAY_SECONDS);
-      notify('Gift simulation scheduled', `${label} starts in ${MANUAL_TEST_DELAY_SECONDS} seconds. Focus the target application now.`);
+      notify('Gift simulation scheduled', `${label} x${giftTestCount} starts in ${MANUAL_TEST_DELAY_SECONDS} seconds, then uses random 0.2-1.0 second input intervals.`);
     }
     try {
       if (!hasWailsRuntime()) throw new Error('Run the Wails desktop app to execute simulated events.');
-      await SimulateEvent(trigger, condition);
-      notify(`${label} simulated`, 'Sent through the backend rule engine and discarded after processing');
+      if (delayed) {
+        await SimulateGiftCombo(condition, giftTestCount);
+      } else {
+        await SimulateEvent(trigger, condition);
+      }
+      notify(`${label} simulated`, delayed && giftTestCount > 1
+        ? `${giftTestCount} gifts were sent as one combo with random 0.2-1.0 second input intervals.`
+        : 'Sent through the backend rule engine and discarded after processing');
     } catch (error) {
       notify(`${label} simulation failed`, error instanceof Error ? error.message : String(error));
     } finally {
@@ -692,6 +674,7 @@ function ActionsEventsPage({auditEvents, executionItems, notify, tiktokCatalog}:
             <button className="create-button" disabled={loadingConfiguration} onClick={() => setActionEditor('new')} type="button"><Plus size={20}/> New Action</button>
             <label className="enabled-check"><input type="checkbox" checked={enabled} disabled={loadingConfiguration} onChange={(e) => void toggleActionsEnabled(e.target.checked)}/><span>Enabled</span></label>
             <button className={`keystroke-stop-button${keystrokeSafety.stopped ? ' stopped' : ''}`} disabled={loadingConfiguration} onClick={() => void toggleKeystrokeEmergencyStop()} title={`Maximum ${keystrokeSafety.maxPressesPerMinute} presses per minute`} type="button"><ShieldAlert size={16}/>{keystrokeSafety.stopped ? 'Resume Keystrokes' : 'Emergency Stop'}</button>
+            <label className="test-count-control"><span>Test runs</span><input aria-label="Action test runs" disabled={Boolean(playingAction)} max={MANUAL_TEST_MAX_COUNT} min="1" onChange={(event) => setActionTestCount(normalizedTestCount(Number(event.target.value)))} type="number" value={actionTestCount}/></label>
             <label className="grid-search"><Search size={18}/><input aria-label="Find an Action" value={actionSearch} onChange={(e) => setActionSearch(e.target.value)} placeholder="Find an Action by name..."/>{actionSearch && <button aria-label="Clear action search" onClick={() => setActionSearch('')} type="button"><X size={14}/></button>}</label>
           </div>
           <div className="data-grid action-grid">
@@ -840,7 +823,8 @@ function ActionsEventsPage({auditEvents, executionItems, notify, tiktokCatalog}:
         <section className="reference-section simulator-section">
           <h2>Event Simulator</h2><p>Send a safe test signal through the same matcher and Action pipeline used by real TikTok LIVE or Saweria activity.</p>
           <div className="simulator-row"><button disabled={!enabled || Boolean(simulating)} onClick={() => void simulate('follow', '', 'Follow')} type="button">Test a follow</button><button disabled={!enabled || Boolean(simulating)} onClick={() => void simulate('share', '', 'Share')} type="button">Test a share</button><button disabled={!enabled || Boolean(simulating)} onClick={() => void simulate('subscribe', '', 'Subscribe / Super Fan')} type="button">Test a subscription</button><button disabled={!enabled || Boolean(simulating)} onClick={() => void simulate('likes', '15', '15 Likes')} type="button">Test 15 Likes</button></div>
-          <div className="gift-row"><CatalogItemSelect ariaLabel="Select gift" value={gift} items={simulatorGifts} placeholder={catalogLoading ? 'Loading gifts from TikTok...' : 'Select gift...'} disabled={catalogLoading || Boolean(simulating)} onChange={setGift}/><button className="refresh-catalog-button" disabled={catalogLoading || Boolean(simulating)} onClick={() => void refreshSimulatorCatalog()} type="button"><RefreshCw className={catalogLoading ? 'spin' : ''} size={15}/> Refresh gifts</button><button aria-live="polite" className={simulating === `gift-specific:${gift}` ? 'simulation-countdown-button' : undefined} disabled={!enabled || !gift || catalogLoading || Boolean(simulating)} onClick={() => {const selected = simulatorGifts.find((item) => item.id === gift); void simulate('gift-specific', gift, `${selected?.name || gift} Gift`);}} title="Simulate the selected gift after a 5-second delay" type="button">{simulating === `gift-specific:${gift}` ? simulationCountdown.seconds > 0 ? `Simulating in ${simulationCountdown.seconds}s` : <><LoaderCircle className="spin" size={15}/> Simulating...</> : 'Simulate Gift'}</button></div>
+          <div className="gift-row"><CatalogItemSelect ariaLabel="Select gift" value={gift} items={simulatorGifts} placeholder={catalogLoading ? 'Loading gifts from TikTok...' : 'Select gift...'} disabled={catalogLoading || Boolean(simulating)} onChange={setGift}/><label className="test-count-control gift-test-count"><span>Gift count</span><input aria-label="Simulated gift count" disabled={Boolean(simulating)} max={MANUAL_TEST_MAX_COUNT} min="1" onChange={(event) => setGiftTestCount(normalizedTestCount(Number(event.target.value)))} type="number" value={giftTestCount}/></label><button className="refresh-catalog-button" disabled={catalogLoading || Boolean(simulating)} onClick={() => void refreshSimulatorCatalog()} type="button"><RefreshCw className={catalogLoading ? 'spin' : ''} size={15}/> Refresh gifts</button><button aria-live="polite" className={simulating === `gift-specific:${gift}` ? 'simulation-countdown-button' : undefined} disabled={!enabled || !gift || catalogLoading || Boolean(simulating)} onClick={() => {const selected = simulatorGifts.find((item) => item.id === gift); void simulate('gift-specific', gift, `${selected?.name || gift} Gift`);}} title="Simulate one gift combo after a 5-second delay with random 0.2-1.0 second input intervals" type="button">{simulating === `gift-specific:${gift}` ? simulationCountdown.seconds > 0 ? `Simulating in ${simulationCountdown.seconds}s` : <><LoaderCircle className="spin" size={15}/> Simulating x{giftTestCount}...</> : giftTestCount > 1 ? `Simulate x${giftTestCount} Gifts` : 'Simulate Gift'}</button></div>
+          <div className="simulator-catalog-status">Gift combo input uses a random 0.2-1.0 second interval. Resulting Actions remain paced 0.5 seconds apart.</div>
           <div className="saweria-simulator-row"><label><span>Saweria amount (IDR)</span><input type="number" min="0" step="1000" value={saweriaAmount} onChange={(event) => setSaweriaAmount(Math.max(0, Number(event.target.value) || 0))}/></label><button disabled={!enabled || Boolean(simulating)} onClick={() => void simulateSaweria('alert')} title={`${sawariaMatchCounts.alert} active Event${sawariaMatchCounts.alert === 1 ? '' : 's'} match this test`} type="button"><FontAwesomeIcon icon={faMoneyBillWave}/> Test Donation</button><button disabled={!enabled || Boolean(simulating)} onClick={() => void simulateSaweria('mediashare')} title={`${sawariaMatchCounts.mediashare} active Event${sawariaMatchCounts.mediashare === 1 ? '' : 's'} match this test`} type="button"><FontAwesomeIcon icon={faPhotoFilm}/> Test MediaShare</button></div>
           <div className={`simulator-catalog-status${catalogError ? ' error' : ''}`}>{catalogError || (simulatorGifts.length > 0 ? `${simulatorGifts.length} gifts loaded for @${simulatorCatalog.username || 'unknown'} (${simulatorCatalog.online ? 'LIVE' : 'offline catalog'}), sorted from the lowest diamond value.` : 'No gifts loaded. Save a valid TikTok username on Setup, then refresh.')}</div>
           {!enabled && <div className="simulator-catalog-status error">Enable Actions before running the simulator.</div>}
@@ -938,14 +922,20 @@ function App() {
   const {toasts, notify, dismiss: dismissToast} = useToasts();
   const [profile, setProfile] = useState<ShellProfile>({username: '', nickname: '', avatarUrl: ''});
   const [auditEvents, setAuditEvents] = useState<TikTokAuditEvent[]>([]);
-  const [executionItems, setExecutionItems] = useState<ActionExecutionView[]>([]);
+  const [executionState, dispatchExecution] = useReducer(actionExecutionReducer, initialActionExecutionState);
   const [updateInfo, setUpdateInfo] = useState<UpdateInfo | null>(null);
   const [updateBusy, setUpdateBusy] = useState<'download' | 'install' | null>(null);
   const [updateError, setUpdateError] = useState('');
-  const activeAudio = useRef<Set<HTMLAudioElement>>(new Set());
   const profileRequest = useRef(0);
   const updateCheckInFlight = useRef(false);
   const lastPromptedUpdate = useRef('');
+  const executionSnapshotGeneration = useRef(0);
+  const executionSnapshotInFlight = useRef<Promise<void> | null>(null);
+  const executionSnapshotRefreshPending = useRef(false);
+  const executionIdentity = useRef('');
+  const authorizedExecutionIdentity = authState.authorized ? `${authState.email}\u0000${authState.tiktokUsername}` : '';
+  const executionItems = executionIdentity.current === authorizedExecutionIdentity ? executionState.items : [];
+  const visibleAuditEvents = executionIdentity.current === authorizedExecutionIdentity ? auditEvents : [];
 
   useEffect(() => {
     if (!desktopRuntime) return;
@@ -1011,7 +1001,7 @@ function App() {
       setLive(false);
       setProfile({username: '', nickname: '', avatarUrl: ''});
       setAuditEvents([]);
-      setExecutionItems([]);
+      dispatchExecution({type: 'clear'});
     } finally {
       setAuthLoading(false);
     }
@@ -1031,6 +1021,35 @@ function App() {
       console.error(`TikTok profile for @${clean} could not be loaded:`, publicErrorMessage(error));
     }
   }, []);
+
+  const refreshExecutionSnapshot = useCallback((): Promise<void> => {
+    if (!desktopRuntime || !authorizedExecutionIdentity) return Promise.resolve();
+    if (executionSnapshotInFlight.current) {
+      executionSnapshotRefreshPending.current = true;
+      return executionSnapshotInFlight.current;
+    }
+    const generation = ++executionSnapshotGeneration.current;
+    const request = ListActionExecutions()
+      .then((records) => {
+        if (executionSnapshotGeneration.current !== generation) return;
+        dispatchExecution({type: 'snapshot', records: records as unknown as ActionExecutionRecord[]});
+      })
+      .catch((error) => {
+        if (executionSnapshotGeneration.current === generation) {
+          console.warn('Live Execution Log could not be resynchronised:', publicErrorMessage(error));
+        }
+      });
+    executionSnapshotInFlight.current = request;
+    void request.finally(() => {
+      if (executionSnapshotInFlight.current !== request) return;
+      executionSnapshotInFlight.current = null;
+      if (executionSnapshotRefreshPending.current && executionSnapshotGeneration.current === generation) {
+        executionSnapshotRefreshPending.current = false;
+        void refreshExecutionSnapshot();
+      }
+    });
+    return request;
+  }, [authorizedExecutionIdentity, desktopRuntime]);
 
   useEffect(() => {
     if (!hasWailsRuntime() || !authState.authorized) return;
@@ -1062,33 +1081,53 @@ function App() {
   }, [authState.authorized, authState.tiktokUsername, refreshProfile]);
 
   useEffect(() => {
-    if (!desktopRuntime) return;
+    if (!desktopRuntime || !authorizedExecutionIdentity) {
+      executionSnapshotGeneration.current++;
+      executionSnapshotInFlight.current = null;
+      executionSnapshotRefreshPending.current = false;
+      executionIdentity.current = '';
+      dispatchExecution({type: 'clear'});
+      if (!authorizedExecutionIdentity) setAuditEvents([]);
+      return;
+    }
+    if (executionIdentity.current !== authorizedExecutionIdentity) {
+      executionSnapshotGeneration.current++;
+      executionSnapshotInFlight.current = null;
+      executionSnapshotRefreshPending.current = false;
+      executionIdentity.current = authorizedExecutionIdentity;
+      dispatchExecution({type: 'clear'});
+      setAuditEvents([]);
+    }
     const cancelAudit = EventsOn('activity.audit', (event: TikTokAuditEvent) => {
       if (!event || event.simulated) return;
       setAuditEvents((current) => [event, ...current].slice(0, 15));
     });
     const cancelExecution = EventsOn('action.execution', (item: ActionExecutionItem) => {
       if (!item?.jobId || !executionStatusLabels[item.status]) return;
-      setExecutionItems((current) => {
-        const existing = current.find((entry) => entry.jobId === item.jobId);
-        if (existing && executionStatusRank[existing.status] > executionStatusRank[item.status]) return current;
-        const updated: ActionExecutionView = {...item, effects: reconcileEffectResults(item, existing?.effects || [])};
-        return [updated, ...current.filter((entry) => entry.jobId !== item.jobId)].slice(0, 15);
-      });
+      dispatchExecution({type: 'execution', item});
     });
     const cancelEffectExecution = EventsOn('action.effect.execution', (item: ActionEffectExecutionItem) => {
       if (!item?.jobId || !executionStatusLabels[item.status]) return;
-      setExecutionItems((current) => current.map((entry) => {
-        if (entry.jobId !== item.jobId) return entry;
-        const existing = entry.effects.find((effect) => effect.effectIndex === item.effectIndex);
-        if (existing && executionStatusRank[existing.status] > executionStatusRank[item.status]) return entry;
-        const effects = [...entry.effects.filter((effect) => effect.effectIndex !== item.effectIndex), item]
-          .sort((left, right) => left.effectIndex - right.effectIndex);
-        return {...entry, effects, updatedAt: item.updatedAt};
-      }));
+      dispatchExecution({type: 'effect', item});
     });
-    return () => { cancelAudit(); cancelExecution(); cancelEffectExecution(); };
-  }, [desktopRuntime]);
+    const restoreSnapshot = () => { void refreshExecutionSnapshot(); };
+    const restoreVisibleSnapshot = () => {
+      if (document.visibilityState === 'visible') restoreSnapshot();
+    };
+    window.addEventListener('focus', restoreSnapshot);
+    document.addEventListener('visibilitychange', restoreVisibleSnapshot);
+    void refreshExecutionSnapshot();
+    return () => {
+      executionSnapshotGeneration.current++;
+      executionSnapshotInFlight.current = null;
+      executionSnapshotRefreshPending.current = false;
+      cancelAudit();
+      cancelExecution();
+      cancelEffectExecution();
+      window.removeEventListener('focus', restoreSnapshot);
+      document.removeEventListener('visibilitychange', restoreVisibleSnapshot);
+    };
+  }, [authorizedExecutionIdentity, desktopRuntime, refreshExecutionSnapshot]);
 
   const restartLiveSupervisor = useCallback(async () => {
     if (connecting) return;
@@ -1131,46 +1170,13 @@ function App() {
     }
   }, []);
 
-  useEffect(() => {
-    if (!hasWailsRuntime()) return;
-    const cancelAudioListener = EventsOn('local.audio.play', (payload: {url?: string; volume?: number}) => {
-      if (!payload?.url) return;
-      const audio = new Audio(payload.url);
-      const volume = Number(payload.volume ?? 100);
-      audio.volume = Math.max(0, Math.min(1, volume / 100));
-      audio.preload = 'auto';
-      activeAudio.current.add(audio);
-
-      const release = () => {
-        audio.removeEventListener('ended', release);
-        audio.removeEventListener('error', release);
-        activeAudio.current.delete(audio);
-      };
-      audio.addEventListener('ended', release);
-      audio.addEventListener('error', release);
-      void audio.play().catch((error) => {
-        console.error('Local audio playback failed:', publicErrorMessage(error));
-        release();
-      });
-    });
-    return () => {
-      cancelAudioListener();
-      activeAudio.current.forEach((audio) => {
-        audio.pause();
-        audio.removeAttribute('src');
-        audio.load();
-      });
-      activeAudio.current.clear();
-    };
-  }, []);
-
   const location = module === 'Actions' ? 'Actions & Events' : module === 'Overlays' ? overlayLocation : module;
   const page = module === 'Start'
-    ? <StartPage auditEvents={auditEvents} authorized={authState.authorized} avatarUrl={profile.avatarUrl} connecting={connecting} executionItems={executionItems} live={live} liveSupervisor={liveSupervisor} nickname={profile.nickname} onLiveReconnect={() => void restartLiveSupervisor().catch((error) => console.error('TikTok LIVE watcher restart failed:', publicErrorMessage(error)))} username={profile.username}/>
+    ? <StartPage auditEvents={visibleAuditEvents} authorized={authState.authorized} avatarUrl={profile.avatarUrl} connecting={connecting} executionItems={executionItems} live={live} liveSupervisor={liveSupervisor} nickname={profile.nickname} onLiveReconnect={() => void restartLiveSupervisor().catch((error) => console.error('TikTok LIVE watcher restart failed:', publicErrorMessage(error)))} username={profile.username}/>
     : module === 'Setup'
     ? <SetupPage accountEmail={authState.email} assignedUsername={authState.tiktokUsername} connecting={connecting} live={live} liveSupervisor={liveSupervisor} notify={notify} onConfigurationImported={tiktokCatalog.refresh} onLiveReconnect={restartLiveSupervisor} onLogout={logout} onSettingsSaved={(settings) => void refreshProfile(settings.tiktokUsername)}/>
     : module === 'Actions'
-      ? <ActionsEventsPage auditEvents={auditEvents} executionItems={executionItems} notify={notify} tiktokCatalog={tiktokCatalog}/>
+      ? <ActionsEventsPage auditEvents={visibleAuditEvents} executionItems={executionItems} notify={notify} tiktokCatalog={tiktokCatalog}/>
       : module === 'Shop'
         ? <ShopPage/>
       : module === 'Overlays'

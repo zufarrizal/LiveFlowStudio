@@ -6,6 +6,7 @@ import (
 	"encoding/json"
 	"errors"
 	"fmt"
+	"math/rand/v2"
 	"net/url"
 	"os"
 	"path/filepath"
@@ -42,12 +43,17 @@ type SoundLibraryClient interface {
 	ValidateAudioURL(string) error
 }
 
-type localAudioPlayback struct {
-	URL    string `json:"url"`
-	Volume int    `json:"volume"`
+type LocalAudioPlayer interface {
+	Play(context.Context, string, int) error
+	Close(context.Context) error
 }
 
-const localAccountOwner = "local"
+const (
+	localAccountOwner            = "local"
+	manualTestMaximumRepeats     = 100
+	simulatedGiftMinimumInterval = 200 * time.Millisecond
+	simulatedGiftMaximumInterval = time.Second
+)
 
 type Options struct {
 	DatabasePath           string
@@ -66,79 +72,85 @@ type Options struct {
 	AutoLiveRestartDelay   time.Duration
 	AutoLiveJitter         func(time.Duration) time.Duration
 	SoundLibrary           SoundLibraryClient
+	LocalAudioPlayer       LocalAudioPlayer
 }
 
 type Service struct {
-	ctx                context.Context
-	cancel             context.CancelFunc
-	store              *store.Store
-	monitor            *monitor.Monitor
-	overlay            *overlay.Server
-	engine             *engine.Engine
-	actionDispatcher   *actionDispatcher
-	tiktok             *tiktok.Adapter
-	saweria            *saweria.Client
-	ingest             chan domain.NormalizedEvent
-	emit               EmitFunc
-	mu                 sync.RWMutex
-	presetMu           sync.RWMutex
-	backgroundMu       sync.Mutex
-	backgroundWG       sync.WaitGroup
-	backgroundClosing  bool
-	goals              *goalRuntime
-	widgets            *widgetRuntime
-	cloudConfigMu      sync.Mutex
-	credentialMu       sync.RWMutex
-	live               bool
-	liveUsername       string
-	sessionID          string
-	eventCatalog       domain.TikTokEventCatalog
-	catalogVersion     uint64
-	connectorCancel    context.CancelFunc
-	connectorDone      chan struct{}
-	autoLiveMu         sync.Mutex
-	autoLiveCancel     context.CancelFunc
-	autoLiveDone       chan struct{}
-	autoLivePaused     bool
-	liveOnlineChecker  func(context.Context, string) (bool, error)
-	liveRunner         func(context.Context, string, chan<- domain.NormalizedEvent) error
-	autoLiveAuthorizer func(context.Context, string) error
-	autoLiveIntervals  []time.Duration
-	autoLiveErrors     []time.Duration
-	autoLiveBlocked    []time.Duration
-	autoLiveRestart    time.Duration
-	autoLiveJitter     func(time.Duration) time.Duration
-	saweriaMu          sync.Mutex
-	saweriaCancel      context.CancelFunc
-	saweriaDone        chan struct{}
-	saweriaGeneration  uint64
-	saweriaStatus      domain.SaweriaConnectionStatus
-	simulatedID        atomic.Int64
-	manualTestDelay    time.Duration
-	manualTestWait     func(context.Context, time.Duration) error
-	minecraftKey       string
-	integrationVault   localsecrets.Vault
-	integrationSecrets localsecrets.IntegrationCredentials
-	credentialOwner    string
-	keystrokeExecutor  func(context.Context, string, time.Duration, int) error
-	keystrokeExecution sync.Mutex
-	keystrokeSafetyMu  sync.Mutex
-	keystrokesStopped  bool
-	keystrokeSequence  uint64
-	keystrokeCancels   map[uint64]context.CancelFunc
-	keystrokePresses   []time.Time
-	soundLibrary       SoundLibraryClient
-	usernameAccess     *accesscontrol.Supabase
-	audioDirectory     string
-	pictureDirectory   string
-	videoDirectory     string
-	giftDirectory      string
-	cloudRealtime      *cloudoverlay.RealtimePublisher
-	setupUsername      string
-	authorizedUsername string
-	authAccessToken    string
-	authUserID         string
-	authRequired       bool
+	ctx                    context.Context
+	cancel                 context.CancelFunc
+	store                  *store.Store
+	monitor                *monitor.Monitor
+	overlay                *overlay.Server
+	engine                 *engine.Engine
+	actionDispatcher       *actionDispatcher
+	executionHistory       *actionExecutionHistory
+	executionPublishMu     sync.Mutex
+	tiktok                 *tiktok.Adapter
+	saweria                *saweria.Client
+	ingest                 chan domain.NormalizedEvent
+	emit                   EmitFunc
+	mu                     sync.RWMutex
+	presetMu               sync.RWMutex
+	backgroundMu           sync.Mutex
+	backgroundWG           sync.WaitGroup
+	backgroundClosing      bool
+	goals                  *goalRuntime
+	widgets                *widgetRuntime
+	cloudConfigMu          sync.Mutex
+	credentialMu           sync.RWMutex
+	live                   bool
+	liveUsername           string
+	sessionID              string
+	eventCatalog           domain.TikTokEventCatalog
+	catalogVersion         uint64
+	connectorCancel        context.CancelFunc
+	connectorDone          chan struct{}
+	autoLiveMu             sync.Mutex
+	autoLiveCancel         context.CancelFunc
+	autoLiveDone           chan struct{}
+	autoLivePaused         bool
+	liveOnlineChecker      func(context.Context, string) (bool, error)
+	liveRunner             func(context.Context, string, chan<- domain.NormalizedEvent) error
+	autoLiveAuthorizer     func(context.Context, string) error
+	autoLiveIntervals      []time.Duration
+	autoLiveErrors         []time.Duration
+	autoLiveBlocked        []time.Duration
+	autoLiveRestart        time.Duration
+	autoLiveJitter         func(time.Duration) time.Duration
+	saweriaMu              sync.Mutex
+	saweriaCancel          context.CancelFunc
+	saweriaDone            chan struct{}
+	saweriaGeneration      uint64
+	saweriaStatus          domain.SaweriaConnectionStatus
+	simulatedID            atomic.Int64
+	manualTestDelay        time.Duration
+	manualTestWait         func(context.Context, time.Duration) error
+	giftSimulationInterval func() time.Duration
+	giftSimulationWait     func(context.Context, time.Duration) error
+	minecraftKey           string
+	integrationVault       localsecrets.Vault
+	integrationSecrets     localsecrets.IntegrationCredentials
+	credentialOwner        string
+	keystrokeExecutor      func(context.Context, string, time.Duration, int) error
+	keystrokeExecution     sync.Mutex
+	keystrokeSafetyMu      sync.Mutex
+	keystrokesStopped      bool
+	keystrokeSequence      uint64
+	keystrokeCancels       map[uint64]context.CancelFunc
+	keystrokePresses       []time.Time
+	soundLibrary           SoundLibraryClient
+	localAudioPlayer       LocalAudioPlayer
+	usernameAccess         *accesscontrol.Supabase
+	audioDirectory         string
+	pictureDirectory       string
+	videoDirectory         string
+	giftDirectory          string
+	cloudRealtime          *cloudoverlay.RealtimePublisher
+	setupUsername          string
+	authorizedUsername     string
+	authAccessToken        string
+	authUserID             string
+	authRequired           bool
 }
 
 func New(parent context.Context, emit EmitFunc) (*Service, error) {
@@ -183,20 +195,22 @@ func NewWithOptions(parent context.Context, emit EmitFunc, options Options) (*Se
 	}
 	s := &Service{ctx: ctx, cancel: cancel, store: repo, ingest: make(chan domain.NormalizedEvent, 10000), emit: emit,
 		eventCatalog: emptyEventCatalog(), soundLibrary: soundLibraryClient, usernameAccess: usernameAccess, saweria: saweria.New(),
-		authRequired:       true,
-		manualTestDelay:    max(options.ManualTestDelay, 0),
-		keystrokeExecutor:  integrations.SimulateKeystroke,
-		integrationVault:   credentialVault,
-		integrationSecrets: integrationSecrets,
-		credentialOwner:    localAccountOwner,
-		keystrokeCancels:   make(map[uint64]context.CancelFunc),
-		saweriaStatus:      domain.SaweriaConnectionStatus{State: "disabled", Detail: "Save a Saweria stream key to enable donation events."},
-		goals:              newGoalRuntime(),
-		widgets:            newWidgetRuntime(),
-		audioDirectory:     filepath.Join(filepath.Dir(repo.Path()), "media", "audio"),
-		pictureDirectory:   filepath.Join(filepath.Dir(repo.Path()), "media", "pictures"),
-		videoDirectory:     filepath.Join(filepath.Dir(repo.Path()), "media", "videos"),
-		giftDirectory:      filepath.Join(filepath.Dir(repo.Path()), "media", "gifts")}
+		authRequired:           true,
+		executionHistory:       newActionExecutionHistory(defaultActionExecutionHistoryLimit),
+		manualTestDelay:        max(options.ManualTestDelay, 0),
+		giftSimulationInterval: randomGiftSimulationInterval,
+		keystrokeExecutor:      integrations.SimulateKeystroke,
+		integrationVault:       credentialVault,
+		integrationSecrets:     integrationSecrets,
+		credentialOwner:        localAccountOwner,
+		keystrokeCancels:       make(map[uint64]context.CancelFunc),
+		saweriaStatus:          domain.SaweriaConnectionStatus{State: "disabled", Detail: "Save a Saweria stream key to enable donation events."},
+		goals:                  newGoalRuntime(),
+		widgets:                newWidgetRuntime(),
+		audioDirectory:         filepath.Join(filepath.Dir(repo.Path()), "media", "audio"),
+		pictureDirectory:       filepath.Join(filepath.Dir(repo.Path()), "media", "pictures"),
+		videoDirectory:         filepath.Join(filepath.Dir(repo.Path()), "media", "videos"),
+		giftDirectory:          filepath.Join(filepath.Dir(repo.Path()), "media", "gifts")}
 	s.liveOnlineChecker = options.LiveOnlineChecker
 	if s.liveOnlineChecker == nil {
 		s.liveOnlineChecker = tiktok.CheckOnline
@@ -295,9 +309,7 @@ func NewWithOptions(parent context.Context, emit EmitFunc, options Options) (*Se
 	s.engine = engine.New(repo, s, s.monitor, runtimeCapabilities())
 	s.engine.SetEffectExecutor(s.executeEffects)
 	s.engine.SetEffectObserver(s.publishActionEffect)
-	s.actionDispatcher = newActionDispatcher(s.ctx, defaultActionDispatchLimit, defaultActionConcurrency, s.executeDispatchedAction, s.actionExecutionTargets, func(item domain.ActionExecutionItem) {
-		s.publish("action.execution", item)
-	}, s.monitor)
+	s.actionDispatcher = newActionDispatcher(s.ctx, defaultActionDispatchLimit, defaultActionConcurrency, s.executeDispatchedAction, s.actionExecutionTargets, s.publishActionExecution, s.monitor)
 	s.engine.SetJobDispatcher(s.actionDispatcher.Dispatch)
 	if err := s.engine.Refresh(ctx); err != nil {
 		_ = s.actionDispatcher.Close(context.Background())
@@ -305,6 +317,10 @@ func NewWithOptions(parent context.Context, emit EmitFunc, options Options) (*Se
 		repo.Close()
 		cancel()
 		return nil, err
+	}
+	s.localAudioPlayer = options.LocalAudioPlayer
+	if s.localAudioPlayer == nil {
+		s.localAudioPlayer = integrations.NewAudioPlayer(s.ctx)
 	}
 	// Loading local configuration must never activate automation before an
 	// authenticated Supabase assignment has been verified.
@@ -352,6 +368,22 @@ func (s *Service) publish(topic string, data interface{}) {
 	if s.emit != nil {
 		s.emit(topic, data)
 	}
+}
+
+func (s *Service) publishActionExecution(item domain.ActionExecutionItem) {
+	s.executionPublishMu.Lock()
+	defer s.executionPublishMu.Unlock()
+	if !s.executionHistory.RecordExecution(item) {
+		return
+	}
+	s.publish("action.execution", item)
+}
+
+func (s *Service) resetActionExecutionHistory() {
+	s.executionPublishMu.Lock()
+	defer s.executionPublishMu.Unlock()
+	s.resetActionSession()
+	s.executionHistory.Clear()
 }
 
 func runtimeCapabilities() domain.CapabilitySet {
@@ -522,6 +554,11 @@ func (s *Service) Close() error {
 	var errs []error
 	if s.actionDispatcher != nil {
 		if err := s.actionDispatcher.Close(ctx); err != nil {
+			errs = append(errs, err)
+		}
+	}
+	if s.localAudioPlayer != nil {
+		if err := s.localAudioPlayer.Close(ctx); err != nil {
 			errs = append(errs, err)
 		}
 	}
@@ -1125,7 +1162,14 @@ func (s *Service) DeleteAction(ctx context.Context, id string) error {
 	return s.refreshEngine(ctx)
 }
 func (s *Service) ExecuteAction(ctx context.Context, id string) error {
+	return s.ExecuteActionRepeated(ctx, id, 1)
+}
+
+func (s *Service) ExecuteActionRepeated(ctx context.Context, id string, count int) error {
 	if err := s.requireAuthorizedSession(); err != nil {
+		return err
+	}
+	if err := validateManualTestCount(count); err != nil {
 		return err
 	}
 	if err := s.waitForManualTest(ctx); err != nil {
@@ -1141,7 +1185,7 @@ func (s *Service) ExecuteAction(ctx context.Context, id string) error {
 			Follower: true, Subscriber: true, Moderator: true, Gifter: true, TeamLevel: 50,
 		},
 	}
-	return s.engine.ExecuteAction(ctx, id, event)
+	return s.engine.ExecuteActionRepeated(ctx, id, event, count)
 }
 func (s *Service) SetActionsEnabled(ctx context.Context, enabled bool) error {
 	if err := s.requireAuthorizedSession(); err != nil {
@@ -1244,7 +1288,7 @@ func (s *Service) EnqueueContext(ctx context.Context, job domain.ExecutionJob) e
 	}
 	s.mu.RUnlock()
 	if realtime == nil || username == "" {
-		return s.overlay.Enqueue(job)
+		return s.overlay.EnqueueContext(ctx, job)
 	}
 	queueLimit := 20
 	for _, screen := range s.overlay.Screens() {
@@ -2245,6 +2289,10 @@ func (s *Service) SetOverlayQueueLimit(ctx context.Context, id, limit int) error
 
 func (s *Service) MonitorItems() []domain.MonitorItem { return s.monitor.List() }
 
+func (s *Service) ActionExecutionRecords() []domain.ActionExecutionRecord {
+	return s.executionHistory.List()
+}
+
 const maxKeystrokePressesPerMinute = 120
 
 func (s *Service) KeystrokeSafetyStatus() domain.KeystrokeSafetyStatus {
@@ -2615,6 +2663,9 @@ func (s *Service) ConfigureCloudAuth(ctx context.Context, accessToken, userID, u
 	previousUsername := s.authorizedUsername
 	s.mu.RUnlock()
 	identityChanged := previousUsername == "" || previousUsername != username || (previousOwner != "" && previousOwner != localAccountOwner && previousOwner != userID)
+	if identityChanged {
+		s.resetActionExecutionHistory()
+	}
 	if (previousOwner != "" && previousOwner != localAccountOwner && previousOwner != userID) || (previousUsername != "" && previousUsername != username) {
 		s.DisconnectLive()
 		s.stopSaweria()
@@ -2720,6 +2771,7 @@ func (s *Service) ClearCloudAuth(ctx context.Context) {
 	realtime := s.cloudRealtime
 	s.mu.Unlock()
 	s.engine.SetEnabled(false)
+	s.resetActionExecutionHistory()
 	_, _ = s.store.SetAccountOwner(ctx, localAccountOwner)
 	_ = s.switchIntegrationCredentialOwner(localAccountOwner, false)
 	_ = s.reloadAccountScopedRuntime(ctx)
@@ -2905,7 +2957,7 @@ func (s *Service) executeEffects(ctx context.Context, job domain.ExecutionJob) e
 }
 
 func (s *Service) publishActionEffect(job domain.ExecutionJob, index int, effect domain.EffectType, status domain.ActionExecutionStatus, detail string) {
-	s.publish("action.effect.execution", domain.ActionEffectExecutionItem{
+	item := domain.ActionEffectExecutionItem{
 		JobID:       job.ID,
 		EffectIndex: index,
 		Effect:      effect,
@@ -2914,7 +2966,13 @@ func (s *Service) publishActionEffect(job domain.ExecutionJob, index int, effect
 		Target:      actionEffectTargetLabel(job, effect),
 		Detail:      redact.Diagnostic(detail),
 		UpdatedAt:   time.Now().UTC(),
-	})
+	}
+	s.executionPublishMu.Lock()
+	defer s.executionPublishMu.Unlock()
+	if !s.executionHistory.RecordEffect(item) {
+		return
+	}
+	s.publish("action.effect.execution", item)
 }
 
 func isSupportedLocalEffect(effect domain.EffectType) bool {
@@ -2929,7 +2987,7 @@ func isSupportedLocalEffect(effect domain.EffectType) bool {
 func actionEffectSuccessDetail(effect domain.EffectType) string {
 	switch effect {
 	case domain.EffectAudio:
-		return "Playback requested in the app"
+		return "Playback started by the Windows audio player"
 	case domain.EffectMinecraft:
 		return "Minecraft command execution completed"
 	case domain.EffectKeystroke:
@@ -2945,7 +3003,7 @@ func (s *Service) executeSingleEffect(ctx context.Context, job domain.ExecutionJ
 	for _, effect := range job.Effects {
 		switch effect {
 		case domain.EffectAudio:
-			if err := s.playAudioInApp(job); err != nil {
+			if err := s.playLocalAudio(ctx, job); err != nil {
 				return apperrors.Wrap(apperrors.Configuration, "local audio", err)
 			}
 		case domain.EffectMinecraft:
@@ -3065,7 +3123,7 @@ func settingInt64(settings map[string]interface{}, key string, fallback int64) i
 	return fallback
 }
 
-func (s *Service) playAudioInApp(job domain.ExecutionJob) error {
+func (s *Service) playLocalAudio(ctx context.Context, job domain.ExecutionJob) error {
 	asset := settingText(job.Settings, "audioAsset")
 	if asset == "" {
 		return errors.New("local audio file is not selected")
@@ -3087,11 +3145,13 @@ func (s *Service) playAudioInApp(job domain.ExecutionJob) error {
 	} else if volume > 100 {
 		volume = 100
 	}
-	s.publish("local.audio.play", localAudioPlayback{
-		URL:    "http://" + s.overlay.Address() + "/media/audio/" + url.PathEscape(asset),
-		Volume: volume,
-	})
-	s.monitor.Add("audio", "Local audio playback requested", job.Name, "success")
+	if s.localAudioPlayer == nil {
+		return errors.New("local audio player is unavailable")
+	}
+	if err := s.localAudioPlayer.Play(ctx, filepath.Join(s.audioDirectory, asset), volume); err != nil {
+		return fmt.Errorf("start local audio playback: %w", err)
+	}
+	s.monitor.Add("audio", "Local audio playback started", job.Name, "success")
 	return nil
 }
 
@@ -3175,6 +3235,7 @@ func (s *Service) Simulate(trigger domain.TriggerType, condition string) error {
 		if err := s.waitForManualTest(s.ctx); err != nil {
 			return err
 		}
+		return s.simulateGiftCombo(s.ctx, condition, 1)
 	}
 	id := -s.simulatedID.Add(1)
 	event := domain.NormalizedEvent{ProviderMessageID: id, SessionID: "simulator", ReceivedAt: time.Now().UTC(), Trigger: trigger, Simulated: true, User: domain.UserContext{ID: "simulated-user", UniqueID: "simulated_user", Nickname: "Simulated User", Follower: true, Subscriber: true, Moderator: true, Gifter: true, TeamLevel: 50}}
@@ -3204,15 +3265,6 @@ func (s *Service) Simulate(trigger domain.TriggerType, condition string) error {
 		}
 		event.GiftCount = 1
 		event.GiftFinal = true
-	case domain.TriggerGiftSpecific:
-		event.Trigger = domain.TriggerGiftSpecific
-		gift := s.simulatorGift(condition)
-		event.GiftID, _ = strconv.ParseInt(gift.ID, 10, 64)
-		event.GiftName = gift.Name
-		event.GiftImageURL = gift.ImageURL
-		event.GiftCoins = int64(gift.Coins)
-		event.GiftCount = 1
-		event.GiftFinal = true
 	case domain.TriggerSubscriberEmote, domain.TriggerFanSticker:
 		event.EmoteID = condition
 	case domain.TriggerSaweriaDonation, domain.TriggerSaweriaMediaShare:
@@ -3236,6 +3288,93 @@ func (s *Service) Simulate(trigger domain.TriggerType, condition string) error {
 	case <-s.ctx.Done():
 		return s.ctx.Err()
 	}
+}
+
+// SimulateGiftCombo emits one realistic transient combo from the same viewer.
+// Gift taps arrive with independently randomized intervals, while the engine
+// keeps output Action pacing separate and deterministic.
+func (s *Service) SimulateGiftCombo(condition string, count int) error {
+	if err := s.requireAuthorizedSession(); err != nil {
+		return err
+	}
+	if !runtimeCapabilities().Supports(domain.TriggerGiftSpecific) {
+		return fmt.Errorf("unsupported simulator trigger %q", domain.TriggerGiftSpecific)
+	}
+	if err := validateManualTestCount(count); err != nil {
+		return err
+	}
+	if err := s.waitForManualTest(s.ctx); err != nil {
+		return err
+	}
+	return s.simulateGiftCombo(s.ctx, condition, count)
+}
+
+func (s *Service) simulateGiftCombo(ctx context.Context, condition string, count int) error {
+	gift := s.simulatorGift(condition)
+	giftID, _ := strconv.ParseInt(gift.ID, 10, 64)
+	groupID := s.simulatedID.Add(1)
+	base := domain.NormalizedEvent{
+		SessionID: "simulator", Trigger: domain.TriggerGiftSpecific, Simulated: true,
+		User:   domain.UserContext{ID: "simulated-user", UniqueID: "simulated_user", Nickname: "Simulated User", Follower: true, Subscriber: true, Moderator: true, Gifter: true, TeamLevel: 50},
+		GiftID: giftID, GiftName: gift.Name, GiftImageURL: gift.ImageURL,
+		GiftCoins: int64(gift.Coins), GiftGroupID: groupID,
+	}
+	for index := 0; index < count; index++ {
+		if index > 0 {
+			if err := s.waitForGiftSimulationInterval(ctx); err != nil {
+				return err
+			}
+		}
+		event := base
+		event.ProviderMessageID = -s.simulatedID.Add(1)
+		event.ReceivedAt = time.Now().UTC()
+		event.GiftCount = 1
+		if err := s.enqueueSimulatedEvent(ctx, event); err != nil {
+			return err
+		}
+	}
+	final := base
+	final.ProviderMessageID = -s.simulatedID.Add(1)
+	final.ReceivedAt = time.Now().UTC()
+	final.GiftCount = 0
+	final.GiftCoins = int64(gift.Coins) * int64(count)
+	final.GiftFinal = true
+	return s.enqueueSimulatedEvent(ctx, final)
+}
+
+func (s *Service) enqueueSimulatedEvent(ctx context.Context, event domain.NormalizedEvent) error {
+	select {
+	case s.ingest <- event:
+		return nil
+	case <-ctx.Done():
+		return ctx.Err()
+	}
+}
+
+func validateManualTestCount(count int) error {
+	if count < 1 || count > manualTestMaximumRepeats {
+		return fmt.Errorf("test count must be between 1 and %d", manualTestMaximumRepeats)
+	}
+	return nil
+}
+
+func randomGiftSimulationInterval() time.Duration {
+	span := simulatedGiftMaximumInterval - simulatedGiftMinimumInterval
+	return simulatedGiftMinimumInterval + time.Duration(rand.Int64N(int64(span)+1))
+}
+
+func (s *Service) waitForGiftSimulationInterval(ctx context.Context) error {
+	delay := s.giftSimulationInterval()
+	if delay <= 0 {
+		return nil
+	}
+	if s.giftSimulationWait != nil {
+		return s.giftSimulationWait(ctx, delay)
+	}
+	if waitForContext(ctx, delay) {
+		return nil
+	}
+	return ctx.Err()
 }
 
 func (s *Service) waitForManualTest(ctx context.Context) error {
