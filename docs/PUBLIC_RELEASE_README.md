@@ -9,7 +9,7 @@ Kanal resmi installer dan pembaruan LiveFlow Studio untuk Windows.
 
 LiveFlow Studio menghubungkan aktivitas TikTok LIVE dan Saweria dengan Action interaktif seperti Minecraft command, keystroke, audio lokal, Goal, serta overlay untuk OBS dan TikTok LIVE Studio.
 
-Prerelease 1.3.1 memperbaiki Repeat Gift Combo agar seluruh delta gift yang sudah diterima tetap dijalankan, memberi pacing output Action tetap 0,5 detik, menambahkan simulasi combo 1-100 gift dengan interval input acak 0,2-1,0 detik, serta menjaga audio dan Live Execution Log tetap bekerja ketika jendela diminimize. Paket belum memiliki Authenticode komersial sehingga Windows dapat menampilkan peringatan publisher; stable Latest tetap 1.3.0.
+Versi 1.3.1 dipublikasikan sebagai prerelease dan memperbaiki Repeat Gift Combo agar seluruh delta gift yang sudah diterima tetap dijalankan, memberi pacing output Action tetap 0,5 detik, menambahkan simulasi combo 1-100 gift dengan interval input acak 0,2-1,0 detik, serta menjaga audio dan Live Execution Log tetap bekerja ketika jendela diminimize. Paket belum memiliki Authenticode komersial sehingga Windows dapat menampilkan peringatan publisher; stable Latest tetap 1.3.0.
 
 Export konfigurasi tetap berupa satu file JSON untuk preset aktif tanpa menyertakan file audio, identitas akun, credential, identitas internal preset, data realtime, atau progress sesi. Ketika import, konfigurasi diterapkan ke preset tujuan yang aktif, referensi Action di-remap, audio MyInstants yang belum tersedia diunduh otomatis setelah preflight disetujui, dan aplikasi membuat backup sebelum konfigurasi diganti.
 
