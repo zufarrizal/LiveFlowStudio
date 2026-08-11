@@ -30,7 +30,7 @@ Versi 1.3.1 memperbaiki konsistensi Repeat Gift Combo, menambahkan pengujian ber
 
 - Release memuat installer Windows x64, ZIP portable, `release-manifest.json`, `release-manifest-signatures.json`, dan `SHA256SUMS.txt`.
 - Manifest ditandatangani dengan Ed25519 dan mengikat nama, ukuran, serta SHA-256 installer dan ZIP portable.
-- Paket 1.3.1 belum memiliki Authenticode komersial. Release unsigned ini diterbitkan sebagai release manual non-Latest; stable Latest tetap 1.3.0 sehingga updater otomatis tidak menawarkan 1.3.1.
+- Paket 1.3.1 belum memiliki Authenticode komersial. Dengan persetujuan eksplisit owner, release unsigned ini dipromosikan menjadi stable Latest setelah manifest Ed25519, checksum, build, smoke test, dan aset publik diverifikasi; updater versi 1.3.0 dan sesudahnya dapat menawarkannya secara otomatis.
 - EULA, Privacy Notice, Quick Start, Third-Party Notices, README publik, checklist, dan changelog telah disinkronkan untuk versi 1.3.1.
 
 Source code dan riwayat pengembangan tetap berada di repository privat. Repository release publik hanya memuat artefak Windows dan dokumentasi distribusi.

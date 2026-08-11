@@ -75,6 +75,11 @@ autentik dan verifikasi checksum di luar repository release. Mode aman default m
 1.3.0 menjadi Latest, pengguna 1.2.1 tetap diarahkan melakukan instalasi manual karena
 updater lama belum dapat mengautentikasi signature Ed25519.
 
+Versi 1.3.1 kemudian dipromosikan secara eksplisit oleh owner menjadi stable Latest setelah
+manifest Ed25519, checksum, build, smoke test, dan aset publik diverifikasi. Pengecualian
+manual ini tidak memperluas switch publisher untuk versi berikutnya dan tidak mengubah
+peringatan instalasi manual bagi pengguna 1.2.1.
+
 ## Aktivasi pembeli
 
 - Catat nama pembeli, email, tanggal pembelian, TikTok username, versi, dan status pembayaran.
