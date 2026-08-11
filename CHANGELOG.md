@@ -12,6 +12,7 @@ Perubahan penting LiveFlow Studio dicatat di file ini. Repository bersifat priva
 
 ### Fixed
 
+- Placeholder `{giftcount}` pada Test Action sekarang selalu bernilai `1` untuk setiap run preview, sama seperti satu input gift normal, bukan nilai default `0`.
 - Audio lokal Action sekarang diputar oleh player Windows di backend dan baru dianggap berhasil setelah playback benar-benar dimulai, sehingga suara tidak lagi tertahan sampai jendela dipulihkan setelah aplikasi diminimize.
 - Dukungan native mencakup MP3, WAV PCM, dan Ogg Vorbis; M4A memakai komponen media Windows dan menampilkan petunjuk Media Feature Pack ketika komponen tersebut tidak tersedia.
 - Live Execution Log sekarang memiliki riwayat backend berbatas dan melakukan resync saat login serta setelah jendela dipulihkan, sehingga lifecycle Action dan efek yang terlewat oleh WebView dapat direkonstruksi tanpa menyimpan riwayat ke disk.

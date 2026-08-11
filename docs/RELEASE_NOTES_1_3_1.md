@@ -13,6 +13,7 @@ Versi 1.3.1 memperbaiki konsistensi Repeat Gift Combo, menambahkan pengujian ber
 ## Pengujian Action dan Gift
 
 - Kontrol **Test runs** menjalankan Action yang dipilih sebanyak 1-100 kali dalam satu batch setelah countdown lima detik.
+- Setiap run Test Action mengisi `{giftcount}` dengan nilai `1`, sehingga command preview tidak lagi menerima nilai default `0`.
 - Kontrol **Gift count** mengirim 1-100 gift sebagai satu combo dari viewer simulasi yang sama.
 - Jarak input antar-gift diacak antara 0,2 dan 1,0 detik agar simulasi menyerupai tap manusia.
 - Interval input Gift yang acak terpisah dari pacing output Action: Action hasil combo tetap memakai jeda tetap 0,5 detik.

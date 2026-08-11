@@ -1467,6 +1467,38 @@ func TestServiceExecutesActionDirectly(t *testing.T) {
 	t.Fatal("direct Action execution was not recorded")
 }
 
+func TestRepeatedActionPreviewUsesGiftCountOneForEveryRun(t *testing.T) {
+	service := newAuthorizedTestService(t, nil, nil)
+	action, err := service.SaveAction(context.Background(), domain.Action{
+		Name: "Gift Count Preview", Enabled: true,
+		Effects:        []domain.EffectType{domain.EffectMinecraft},
+		EffectSettings: map[string]interface{}{"minecraft": "say {giftcount}"},
+		Screen:         1, Duration: 1, Volume: 100,
+	})
+	if err != nil {
+		t.Fatal(err)
+	}
+
+	jobs := make(chan domain.ExecutionJob, 3)
+	service.engine.SetJobDispatcher(func(_ context.Context, job domain.ExecutionJob) error {
+		jobs <- job
+		return nil
+	})
+	if err := service.ExecuteActionRepeated(context.Background(), action.ID, 3); err != nil {
+		t.Fatal(err)
+	}
+	for run := 1; run <= 3; run++ {
+		select {
+		case job := <-jobs:
+			if got := job.Context["giftcount"]; got != "1" {
+				t.Fatalf("Action preview run %d giftcount=%q, want 1", run, got)
+			}
+		case <-time.After(time.Second):
+			t.Fatalf("Action preview run %d was not queued", run)
+		}
+	}
+}
+
 func TestManualTestDelayAppliesToActionPreviewAndGiftSimulation(t *testing.T) {
 	const wantedDelay = 5 * time.Second
 	service := newAuthorizedTestService(t, nil, func(options *Options) {

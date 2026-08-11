@@ -1180,6 +1180,7 @@ func (s *Service) ExecuteActionRepeated(ctx context.Context, id string, count in
 		ReceivedAt: time.Now().UTC(),
 		Trigger:    domain.TriggerChat,
 		Simulated:  true,
+		GiftCount:  1,
 		User: domain.UserContext{
 			ID: "action-preview", UniqueID: "simulated_user", Nickname: "Simulated User",
 			Follower: true, Subscriber: true, Moderator: true, Gifter: true, TeamLevel: 50,
