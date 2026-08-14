@@ -64,23 +64,24 @@ func OverlayEffects(effects []EffectType) []EffectType {
 }
 
 type Action struct {
-	ID              string                 `json:"id"`
-	Name            string                 `json:"name"`
-	Description     string                 `json:"description"`
-	Enabled         bool                   `json:"enabled"`
-	Effects         []EffectType           `json:"effects"`
-	DisabledEffects []EffectType           `json:"disabledEffects,omitempty"`
-	Screen          int                    `json:"screen"`
-	Duration        int                    `json:"duration"`
-	Volume          int                    `json:"volume"`
-	GlobalCooldown  int                    `json:"globalCooldown"`
-	UserCooldown    int                    `json:"userCooldown"`
-	Fade            bool                   `json:"fade"`
-	RepeatGiftCombo bool                   `json:"repeatGiftCombo"`
-	SkipOnNext      bool                   `json:"skipOnNext"`
-	EffectSettings  map[string]interface{} `json:"effectSettings,omitempty"`
-	CreatedAt       time.Time              `json:"createdAt"`
-	UpdatedAt       time.Time              `json:"updatedAt"`
+	ID                   string                 `json:"id"`
+	Name                 string                 `json:"name"`
+	Description          string                 `json:"description"`
+	Enabled              bool                   `json:"enabled"`
+	Effects              []EffectType           `json:"effects"`
+	DisabledEffects      []EffectType           `json:"disabledEffects,omitempty"`
+	Screen               int                    `json:"screen"`
+	Duration             int                    `json:"duration"`
+	Volume               int                    `json:"volume"`
+	GlobalCooldown       int                    `json:"globalCooldown"`
+	UserCooldown         int                    `json:"userCooldown"`
+	Fade                 bool                   `json:"fade"`
+	RepeatGiftCombo      bool                   `json:"repeatGiftCombo"`
+	RepeatGiftComboDelay bool                   `json:"repeatGiftComboDelay"`
+	SkipOnNext           bool                   `json:"skipOnNext"`
+	EffectSettings       map[string]interface{} `json:"effectSettings,omitempty"`
+	CreatedAt            time.Time              `json:"createdAt"`
+	UpdatedAt            time.Time              `json:"updatedAt"`
 }
 
 type ActionPreset struct {

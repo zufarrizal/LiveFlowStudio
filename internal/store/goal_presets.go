@@ -46,7 +46,7 @@ func (s *Store) GoalPresetSnapshot(ctx context.Context) (domain.GoalPresetSnapsh
 		return snapshot, err
 	}
 
-	actionRows, err := tx.QueryContext(ctx, `SELECT id,name,description,enabled,effects_json,disabled_effects_json,screen,duration,volume,global_cooldown,user_cooldown,fade,repeat_gift_combo,skip_on_next,effect_settings_json,created_at,updated_at FROM actions WHERE preset_id=? ORDER BY created_at`, snapshot.PresetID)
+	actionRows, err := tx.QueryContext(ctx, `SELECT id,name,description,enabled,effects_json,disabled_effects_json,screen,duration,volume,global_cooldown,user_cooldown,fade,repeat_gift_combo,repeat_gift_combo_delay,skip_on_next,effect_settings_json,created_at,updated_at FROM actions WHERE preset_id=? ORDER BY created_at`, snapshot.PresetID)
 	if err != nil {
 		return snapshot, err
 	}

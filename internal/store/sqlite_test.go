@@ -98,6 +98,37 @@ func TestActionDisabledEffectsPersist(t *testing.T) {
 	}
 }
 
+func TestRepeatGiftComboDelayPersistsWhenDisabled(t *testing.T) {
+	ctx := context.Background()
+	repo, err := Open(filepath.Join(t.TempDir(), "repeat-combo-delay.db"))
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer repo.Close()
+	action := domain.Action{
+		ID: "immediate-repeat", Name: "Immediate repeat", Enabled: true,
+		Effects: []domain.EffectType{domain.EffectMinecraft}, Screen: 1, Duration: 1, Volume: 100,
+		RepeatGiftCombo: true, RepeatGiftComboDelay: false,
+	}
+	if _, err := repo.SaveAction(ctx, action); err != nil {
+		t.Fatal(err)
+	}
+	loaded, err := repo.GetAction(ctx, action.ID)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if loaded.RepeatGiftComboDelay {
+		t.Fatal("disabled repeat gift combo delay was not persisted")
+	}
+	archive, err := repo.ExportConfig(ctx)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if len(archive.Actions) != 1 || archive.Actions[0].RepeatGiftComboDelay {
+		t.Fatalf("exported repeat gift combo delay was not retained: %+v", archive.Actions)
+	}
+}
+
 func TestEventListBoxSettingsPersistPerPreset(t *testing.T) {
 	ctx := context.Background()
 	repo, err := Open(filepath.Join(t.TempDir(), "event-list-box.db"))
@@ -922,6 +953,9 @@ func TestActionPresetMigrationPreservesLegacyActionsAndEvents(t *testing.T) {
 	actions, err := repo.ListActions(ctx)
 	if err != nil || len(actions) != 1 || actions[0].ID != "legacy-action" {
 		t.Fatalf("legacy actions=%+v err=%v", actions, err)
+	}
+	if actions[0].RepeatGiftComboDelay {
+		t.Fatal("legacy Action did not receive the default disabled repeat gift combo delay")
 	}
 	events, err := repo.ListEventRules(ctx)
 	if err != nil || len(events) != 1 || events[0].ID != "legacy-event" {

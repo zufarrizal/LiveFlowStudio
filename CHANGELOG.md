@@ -4,6 +4,16 @@ Perubahan penting LiveFlow Studio dicatat di file ini. Repository bersifat priva
 
 ## Unreleased
 
+## [1.3.2] - 2026-08-14
+
+### Added
+
+- Action baru mengaktifkan Repeat by Gift Combo secara default, sedangkan checkbox delay 0,5 detik tersedia per Action dan default-nya tidak aktif.
+
+### Changed
+
+- Build portable lokal sekarang hanya menyimpan satu executable bernama versi di `build/bin`, tanpa duplikat executable tanpa versi.
+
 ## [1.3.1] - 2026-08-11
 
 ### Added

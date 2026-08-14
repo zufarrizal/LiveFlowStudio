@@ -1,6 +1,6 @@
 [CmdletBinding()]
 param(
-    [string]$Version = "1.3.1",
+    [string]$Version = "1.3.2",
     [switch]$SkipTests
 )
 
@@ -259,6 +259,10 @@ try {
         "$($hash.Hash.ToLowerInvariant())  $([System.IO.Path]::GetFileName($releaseInstaller))"
         "$($zipHash.Hash.ToLowerInvariant())  $([System.IO.Path]::GetFileName($zipPath))"
     ) | Set-Content -LiteralPath (Join-Path $releaseDirectory "SHA256SUMS.txt") -Encoding ascii
+
+    # These are staging outputs only. Keep build/bin limited to the portable
+    # executable produced by build-portable.bat.
+    Remove-Item -LiteralPath $binary, $generatedInstaller, $updateSigningToolPath -Force
 
     Write-Host "Release siap:" -ForegroundColor Green
     Write-Host $releaseInstaller

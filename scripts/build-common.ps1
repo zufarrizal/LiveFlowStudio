@@ -83,13 +83,19 @@ if ($PreflightOnly) {
 
 switch ($Target) {
     "Portable" {
-        $output = Join-Path $workspace "build\bin\LiveFlowStudio.exe"
-        $versionedOutput = Join-Path $workspace "build\bin\LiveFlowStudio-$version-windows-x64.exe"
+        $binDirectory = Join-Path $workspace "build\bin"
+        $output = Join-Path $binDirectory "LiveFlowStudio.exe"
+        $versionedOutput = Join-Path $binDirectory "LiveFlowStudio-$version-windows-x64.exe"
+        if (Test-Path -LiteralPath $binDirectory) {
+            Get-ChildItem -LiteralPath $binDirectory -File -Filter "LiveFlowStudio-*-windows-x64.exe" |
+                Remove-Item -Force
+            Remove-Item -LiteralPath $output -Force -ErrorAction SilentlyContinue
+        }
         Invoke-WailsBuild $workspace @("-platform", "windows/amd64", "-trimpath", "-skipbindings")
         if (-not (Test-Path -LiteralPath $output)) {
             throw "Build selesai tetapi executable tidak ditemukan: $output"
         }
-        Copy-Item -LiteralPath $output -Destination $versionedOutput -Force
+        Move-Item -LiteralPath $output -Destination $versionedOutput -Force
         if (-not (Test-Path -LiteralPath $versionedOutput)) {
             throw "Build selesai tetapi portable executable tidak ditemukan: $versionedOutput"
         }

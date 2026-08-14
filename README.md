@@ -5,7 +5,7 @@
 ![Wails](https://img.shields.io/badge/Wails-v2-CB3837)
 ![React](https://img.shields.io/badge/React-TypeScript-149ECA?logo=react&logoColor=white)
 ![Repository](https://img.shields.io/badge/Repository-Private-24292F?logo=github)
-![Version](https://img.shields.io/badge/Version-1.3.1-38C8ED)
+![Version](https://img.shields.io/badge/Version-1.3.2-38C8ED)
 
 LiveFlow Studio adalah aplikasi desktop Windows untuk mengubah interaksi TikTok LIVE menjadi Action otomatis. Gift, follow, share, subscribe, komentar, dan event lain dapat menjalankan media overlay, audio lokal, perintah Minecraft, keystroke, dan Goal update.
 
@@ -13,7 +13,7 @@ Konfigurasi automasi disimpan secara lokal di SQLite. Event TikTok hanya diterim
 
 > Repository ini bersifat privat dan proprietary. Jangan membagikan source code, aplikasi Admin, credential, atau database pelanggan.
 
-Versi source dan stable Latest terbaru adalah **LiveFlow Studio 1.3.1**. Paket belum memiliki Authenticode sehingga Windows dapat menampilkan `Unknown Publisher`, tetapi manifest dan checksum release tetap diverifikasi melalui Ed25519 oleh updater versi 1.3.0 dan sesudahnya.
+Versi source dan stable Latest terbaru adalah **LiveFlow Studio 1.3.2**. Paket belum memiliki Authenticode sehingga Windows dapat menampilkan `Unknown Publisher`, tetapi manifest dan checksum release tetap diverifikasi melalui Ed25519 oleh updater versi 1.3.0 dan sesudahnya.
 
 ## Ringkasan fitur
 
@@ -35,7 +35,7 @@ Versi source dan stable Latest terbaru adalah **LiveFlow Studio 1.3.1**. Paket b
 - Live Execution Log menampilkan status 15 Action job terbaru beserta hasil setiap efeknya (`Queued`, `Running`, `Success`, `Failed`, atau `Cancelled`). Backend menyimpan maksimal 100 hasil terminal terbaru beserta seluruh Action yang masih aktif hanya di memori, lalu UI melakukan snapshot/resync saat login dan ketika jendela kembali aktif.
 - Action tanpa target bersama dapat dimulai bersamaan. Action visual pada Overlay Screen yang sama mengikuti durasi playback secara berurutan, sedangkan Action yang mengandung keystroke memakai satu antrean global sampai seluruh Action selesai.
 - Error eksekusi dibedakan menjadi configuration, temporary, permanent, atau cancelled. Hanya pengiriman overlay Cloudflare yang di-retry otomatis secara terbatas karena job ID-nya dideduplikasi oleh layar.
-- Repeat gift combo dengan pacing output tetap 0,5 detik, cooldown global/per-user, random Action, dan multiple Actions. Combo yang sudah diterima menyelesaikan seluruh delta tanpa membuka cooldown untuk combo baru.
+- Repeat gift combo aktif secara default pada Action baru, sedangkan pacing output 0,5 detik default-nya tidak aktif dan dapat diatur per Action. Cooldown global/per-user, random Action, dan multiple Actions tetap didukung.
 - Follow hanya memicu Action satu kali untuk setiap viewer dalam satu sesi LIVE; unfollow lalu follow kembali pada `roomId` yang sama tidak menghasilkan eksekusi tambahan.
 - Delapan Overlay Screen, Goal Overlay, serta Overlay Gallery realtime melalui URL HTTPS Cloudflare Workers.
 - Picture/GIF dan video tetap lokal, kemudian direlay sementara ke cloud overlay saat dibutuhkan.
@@ -54,12 +54,12 @@ Source code tetap berada di repository privat. Pembeli menerima installer dari k
 
 Rilis saat ini:
 
-- **Versi stable:** 1.3.1
-- **Halaman versi 1.3.1:** [v1.3.1](https://github.com/zufarrizal/LiveFlowStudio-Releases/releases/tag/v1.3.1)
-- **Catatan versi:** [LiveFlow Studio 1.3.1](docs/RELEASE_NOTES_1_3_1.md)
-- **Stable Latest:** [LiveFlow Studio 1.3.1](https://github.com/zufarrizal/LiveFlowStudio-Releases/releases/latest)
+- **Versi stable:** 1.3.2
+- **Halaman versi 1.3.2:** [v1.3.2](https://github.com/zufarrizal/LiveFlowStudio-Releases/releases/tag/v1.3.2)
+- **Catatan versi:** [LiveFlow Studio 1.3.2](docs/RELEASE_NOTES_1_3_2.md)
+- **Stable Latest:** [LiveFlow Studio 1.3.2](https://github.com/zufarrizal/LiveFlowStudio-Releases/releases/latest)
 - **Platform:** Windows 10/11 x64
-- **Verifikasi rilis 1.3.1:** `release-manifest.json`, `release-manifest-signatures.json`, dan `SHA256SUMS.txt` wajib tersedia bersama
+- **Verifikasi rilis 1.3.2:** `release-manifest.json`, `release-manifest-signatures.json`, dan `SHA256SUMS.txt` wajib tersedia bersama
 - **Rilis 1.2.1 lama:** manifest belum memiliki signature Ed25519; upgrade bootstrap ke 1.3.0 wajib mengikuti catatan manual di bawah
 - **Catatan:** installer saat ini belum memakai sertifikat code-signing komersial sehingga Windows dapat menampilkan `Unknown Publisher`
 
@@ -73,7 +73,7 @@ Untuk menerbitkan versi baru:
 2. Tambahkan release notes di `docs/RELEASE_NOTES_<versi>.md` dengan titik diganti underscore.
 3. Perbarui `docs/PUBLIC_RELEASE_README.md` dengan versi dan ringkasan terbaru.
 4. Pastikan update signing key produksi tersedia melalui Windows Credential Manager atau environment variable yang aman, lalu jalankan `build-installer.bat`.
-5. Jalankan `powershell -ExecutionPolicy Bypass -File .\scripts\publish-github-release.ps1`; script juga menyinkronkan README ke repository release publik.
+5. Jalankan `powershell -ExecutionPolicy Bypass -File .\scripts\publish-github-release.ps1`. Khusus v1.3.2 unsigned yang telah disetujui owner secara eksplisit, tambahkan `-AllowUnsignedStableLatest`; switch ini ditolak untuk versi lain. Script juga menyinkronkan README ke repository release publik.
 
 Release yang sudah dipublikasikan tidak boleh ditimpa. Gunakan nomor versi baru agar checksum dan update pelanggan tetap deterministik.
 
@@ -262,7 +262,7 @@ Rule engine menerapkan perilaku gift combo berikut:
 - Jika **Repeat with gift combos tidak aktif**, Action dijalankan tepat satu kali saat gift pertama dalam suatu combo diterima. Pembaruan berikutnya untuk combo yang sama tidak menjalankan Action lagi. Pembatasan ini berakhir ketika TikTok mengirim laporan final/total combo; combo baru dari gifter yang sama dapat menjalankan Action lagi.
 - Jika **Repeat with gift combos aktif**, Action dijalankan berdasarkan jumlah gift baru atau delta pada setiap pembaruan combo. Total combo kumulatif dari TikTok harus dikurangi total sebelumnya agar urutan `1 -> 2 -> 3` menghasilkan tiga eksekusi keseluruhan, bukan `1 + 2 + 3` eksekusi.
 - Setelah satu combo diterima, seluruh delta berikutnya dari combo yang sama tetap dijalankan walaupun eksekusi pertama mengaktifkan cooldown Action. Cooldown tetap berlaku untuk combo baru dan Event lain.
-- Seluruh Action yang dihasilkan oleh **Repeat with gift combos** memakai satu target pacing bersama dan diberi jeda tetap `0,5 detik` setelah eksekusi sebelumnya. Event biasa tidak ikut diperlambat.
+- Jika checkbox delay diaktifkan, seluruh Action yang dihasilkan oleh **Repeat with gift combos** memakai satu target pacing bersama dan diberi jeda tetap `0,5 detik` setelah eksekusi sebelumnya. Checkbox ini tidak aktif secara default; Event biasa tidak ikut diperlambat pada kedua mode.
 - Action visual untuk Overlay Screen yang sama ditahan di dispatcher dan diteruskan mengikuti durasi playback. Jika antrean overlay lokal penuh, pengiriman menunggu kapasitas dan dibatalkan secara aman saat sesi LIVE berubah; job tidak dibuang hanya karena burst combo.
 - Laporan final combo dengan delta `0` hanya menutup status combo dan tidak menghasilkan eksekusi tambahan.
 - Gift non-combo yang langsung berstatus final tetap menghasilkan satu eksekusi.
@@ -276,7 +276,7 @@ Contoh saat combo berkembang dari `x1` menjadi `x3`:
 | Repeat tidak aktif | 1x |
 | Repeat aktif | 3x |
 
-Untuk Action visual, interval efektif antar-eksekusi adalah `durasi visual + 0,5 detik`. Contohnya, combo `x3` dengan durasi visual 2 detik selesai dalam sekitar 7,5 detik.
+Untuk Action visual dengan checkbox delay aktif, interval efektif antar-eksekusi adalah `durasi visual + 0,5 detik`; combo `x3` dengan durasi visual 2 detik selesai dalam sekitar 7,5 detik. Jika checkbox dimatikan, Overlay Screen tetap menunggu durasi visual agar output tidak bertumpuk, tetapi tanpa tambahan 0,5 detik, sehingga contoh yang sama selesai dalam sekitar 6 detik.
 
 Perilaku tersebut dilindungi oleh pengujian otomatis dan harus tetap diuji setiap kali logika gift atau connector TikTok diperbarui.
 
@@ -598,13 +598,13 @@ Admin, sesi Supabase, atau credential integrasi pelanggan.
 > `publish-github-release.ps1 -AllowUnsignedBootstrapLatest`. Pengecualian ini tidak berlaku
 > untuk versi lain dan tidak mengubah rekomendasi instalasi manual bagi pengguna 1.2.1.
 
-Output versi `1.3.1`:
+Output versi `1.3.2`:
 
 ```text
-release\LiveFlowStudio-1.3.1\LiveFlowStudio-Setup-1.3.1-x64.exe
-release\LiveFlowStudio-1.3.1\release-manifest.json
-release\LiveFlowStudio-1.3.1\release-manifest-signatures.json
-release\LiveFlowStudio-1.3.1-windows-x64.zip
+release\LiveFlowStudio-1.3.2\LiveFlowStudio-Setup-1.3.2-x64.exe
+release\LiveFlowStudio-1.3.2\release-manifest.json
+release\LiveFlowStudio-1.3.2\release-manifest-signatures.json
+release\LiveFlowStudio-1.3.2-windows-x64.zip
 ```
 
 Baca [RELEASE_CHECKLIST.md](RELEASE_CHECKLIST.md) sebelum mengirim aplikasi kepada pembeli. Verifikasi signature manifest, checksum, ukuran installer, dan status `authenticodeSigned` sebelum distribusi.

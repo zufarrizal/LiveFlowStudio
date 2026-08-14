@@ -9,6 +9,20 @@ import (
 	"LiveFlowStudio/internal/domain"
 )
 
+func TestApplyActionImportDefaultsDisablesMissingRepeatComboDelay(t *testing.T) {
+	archive := domain.ConfigArchive{Actions: []domain.Action{{Name: "Legacy"}, {Name: "Immediate"}, {Name: "Paced"}}}
+	data := []byte(`{"actions":[{}, {"repeatGiftComboDelay":false}, {"repeatGiftComboDelay":true}]}`)
+	if err := applyActionImportDefaults(data, &archive); err != nil {
+		t.Fatal(err)
+	}
+	want := []bool{false, false, true}
+	for index, action := range archive.Actions {
+		if action.RepeatGiftComboDelay != want[index] {
+			t.Fatalf("Action %d repeat gift combo delay=%v, want %v", index+1, action.RepeatGiftComboDelay, want[index])
+		}
+	}
+}
+
 func TestImportAcceptsOldTimerFieldAndRemovesRetiredArtifacts(t *testing.T) {
 	service := newTestService(t, nil, nil)
 	archive := validImportArchive(t, service)

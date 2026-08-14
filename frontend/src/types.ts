@@ -42,6 +42,7 @@ export type ActionItem = {
   userCooldown: number;
   fade: boolean;
   repeatGiftCombo: boolean;
+  repeatGiftComboDelay: boolean;
   skipOnNext: boolean;
   effectSettings?: Record<string, string | number | boolean>;
   createdAt?: unknown;

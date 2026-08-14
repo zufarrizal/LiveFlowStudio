@@ -632,7 +632,7 @@ func (e *Engine) ExecuteAction(ctx context.Context, id string, event domain.Norm
 		}
 		e.mu.Unlock()
 	}
-	return e.executeActionRuns(ctx, action, event, runs, bypassCooldown, repeatComboKey, repeatComboKey != "")
+	return e.executeActionRuns(ctx, action, event, runs, bypassCooldown, repeatComboKey, repeatComboKey != "" && action.RepeatGiftComboDelay)
 }
 
 // ExecuteActionRepeated queues a bounded manual test batch. The first run
@@ -671,7 +671,7 @@ func (e *Engine) executeActionRuns(ctx context.Context, action domain.Action, ev
 		if err := e.executeActionOnce(ctx, action, event, bypassCooldown, paced); err != nil {
 			return err
 		}
-		if !bypassCooldown && (paced || (repeatComboKey != "" && !event.GiftFinal)) {
+		if !bypassCooldown && (runs > 1 || (repeatComboKey != "" && !event.GiftFinal)) {
 			if repeatComboKey != "" && !event.GiftFinal {
 				e.mu.Lock()
 				e.repeatGiftCombos[repeatComboKey] = struct{}{}

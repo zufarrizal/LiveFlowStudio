@@ -17,7 +17,7 @@
 - Jalankan seluruh test pada Windows 10/11 x64.
 - Uji Connect TikTok LIVE, gift combo, Event Simulator, OBS, Streamer.bot, Minecraft, audio lokal saat jendela aktif dan diminimize, media overlay, Overlay Gallery, dan uninstall.
 - Uji gift combo `x1 -> x3`, satu update delta lebih dari satu, Action dengan cooldown aktif, dan combo yang lebih besar daripada Queue Limit Overlay; jumlah eksekusi harus tetap sama dengan delta combo tanpa melewati batas keselamatan dispatcher.
-- Pastikan setiap Action hasil Repeat gift combo memiliki jeda 0,5 detik. Untuk Action visual, pastikan eksekusi berikutnya baru dimulai setelah durasi visual sebelumnya ditambah jeda tersebut.
+- Uji Repeat Gift Combo dengan **Add 0.5 delay** nonaktif dan aktif. Tanpa delay tambahan, combo tidak boleh menunggu 0,5 detik; saat aktif, Action berikutnya memakai pacing 0,5 detik. Action visual tetap menunggu durasi visualnya agar tidak bertumpuk.
 - Uji **Test runs** pada nilai 1, beberapa pengulangan, dan batas 100; satu batch yang sudah diterima harus tetap menyelesaikan seluruh jumlah tanpa dibatasi cooldown yang dibuat oleh run pertama.
 - Uji **Gift count** pada nilai 1, 3, dan batas 100. Pastikan seluruh input memakai viewer serta combo group yang sama, interval antar-gift selalu acak dalam rentang 0,2-1,0 detik, Action Repeat Gift Combo berjalan sesuai count, dan Action biasa hanya sekali.
 - Minimize aplikasi selama beberapa Action berjalan, pulihkan jendela, lalu pastikan Live Execution Log melakukan resync ke 15 job terbaru tanpa duplikasi atau penurunan status terminal.
@@ -75,10 +75,11 @@ autentik dan verifikasi checksum di luar repository release. Mode aman default m
 1.3.0 menjadi Latest, pengguna 1.2.1 tetap diarahkan melakukan instalasi manual karena
 updater lama belum dapat mengautentikasi signature Ed25519.
 
-Versi 1.3.1 kemudian dipromosikan secara eksplisit oleh owner menjadi stable Latest setelah
-manifest Ed25519, checksum, build, smoke test, dan aset publik diverifikasi. Pengecualian
-manual ini tidak memperluas switch publisher untuk versi berikutnya dan tidak mengubah
-peringatan instalasi manual bagi pengguna 1.2.1.
+Khusus versi 1.3.2, owner telah menyetujui release unsigned sebagai stable Latest melalui
+switch `-AllowUnsignedStableLatest`; publisher menolak switch tersebut untuk versi lain.
+Manifest Ed25519, checksum, build, smoke test, source `main` yang sudah sama dengan
+`origin/main`, dan aset publik tetap wajib diverifikasi. Pengguna 1.2.1 tetap diarahkan
+melakukan instalasi manual karena updater lama belum dapat mengautentikasi signature Ed25519.
 
 ## Aktivasi pembeli
 

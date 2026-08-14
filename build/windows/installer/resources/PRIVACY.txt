@@ -1,12 +1,12 @@
-LIVEFLOW STUDIO 1.3.1 - PEMBERITAHUAN PRIVASI
+LIVEFLOW STUDIO 1.3.2 - PEMBERITAHUAN PRIVASI
 
-Terakhir diperbarui: 11 Agustus 2026
+Terakhir diperbarui: 14 Agustus 2026
 
 1. RUANG LINGKUP
 Dokumen ini menjelaskan data yang diproses oleh aplikasi desktop LiveFlow Studio. Layanan pihak ketiga yang dibuka atau dihubungi aplikasi dapat memiliki kebijakan privasi sendiri.
 
 2. DATA YANG DISIMPAN LOKAL
-LiveFlow Studio menyimpan pengaturan, Actions, Events, preset, timer, overlay, Goal, backup import, cache, serta media yang dipilih atau diunduh pada komputer Pengguna. Lokasi utama:
+LiveFlow Studio menyimpan pengaturan, Actions, Events, preset, overlay, Goal, backup import, cache, serta media yang dipilih atau diunduh pada komputer Pengguna. Lokasi utama:
 
 %LOCALAPPDATA%\LiveFlowStudio\
 

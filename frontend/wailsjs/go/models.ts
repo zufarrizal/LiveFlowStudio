@@ -14,6 +14,7 @@ export namespace domain {
 	    userCooldown: number;
 	    fade: boolean;
 	    repeatGiftCombo: boolean;
+	    repeatGiftComboDelay: boolean;
 	    skipOnNext: boolean;
 	    effectSettings?: Record<string, any>;
 	    // Go type: time
@@ -40,6 +41,7 @@ export namespace domain {
 	        this.userCooldown = source["userCooldown"];
 	        this.fade = source["fade"];
 	        this.repeatGiftCombo = source["repeatGiftCombo"];
+	        this.repeatGiftComboDelay = source["repeatGiftComboDelay"];
 	        this.skipOnNext = source["skipOnNext"];
 	        this.effectSettings = source["effectSettings"];
 	        this.createdAt = this.convertValues(source["createdAt"], null);

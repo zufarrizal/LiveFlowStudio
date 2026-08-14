@@ -545,7 +545,7 @@ func TestGiftComboRepeatModesUseDeltaAndResetAtFinal(t *testing.T) {
 }
 
 func TestRepeatGiftComboRunsOncePerNewGiftDelta(t *testing.T) {
-	action := domain.Action{ID: "repeat", Name: "Repeat", Enabled: true, Effects: []domain.EffectType{domain.EffectAlert}, Screen: 1, Duration: 1, Volume: 100, RepeatGiftCombo: true}
+	action := domain.Action{ID: "repeat", Name: "Repeat", Enabled: true, Effects: []domain.EffectType{domain.EffectAlert}, Screen: 1, Duration: 1, Volume: 100, RepeatGiftCombo: true, RepeatGiftComboDelay: true}
 	rule := domain.EventRule{ID: "gift", Active: true, Audience: domain.AudienceEveryone, Trigger: domain.TriggerGiftSpecific, Condition: "Rose", AllActionIDs: []string{action.ID}}
 	repo := &fakeRepo{enabled: true, actions: []domain.Action{action}, rules: []domain.EventRule{rule}}
 	output := &fakeOverlay{}
@@ -559,6 +559,35 @@ func TestRepeatGiftComboRunsOncePerNewGiftDelta(t *testing.T) {
 	}
 	if got := output.first().Context[domain.ExecutionContextPacedSequence]; got != "true" {
 		t.Fatalf("repeat combo job marker=%q, want true", got)
+	}
+}
+
+func TestRepeatGiftComboCanDisablePacingWithoutBreakingCooldownBypass(t *testing.T) {
+	action := domain.Action{
+		ID: "repeat", Name: "Repeat", Enabled: true,
+		Effects: []domain.EffectType{domain.EffectAlert}, Screen: 1, Duration: 1, Volume: 100,
+		RepeatGiftCombo: true, RepeatGiftComboDelay: false, GlobalCooldown: 60, UserCooldown: 60,
+	}
+	rule := domain.EventRule{ID: "gift", Active: true, Audience: domain.AudienceEveryone, Trigger: domain.TriggerGiftSpecific, Condition: "Rose", AllActionIDs: []string{action.ID}}
+	output := &fakeOverlay{}
+	engine := New(&fakeRepo{enabled: true, actions: []domain.Action{action}, rules: []domain.EventRule{rule}}, output, fakeMonitor{}, domain.CapabilitySet{domain.TriggerGiftSpecific: true})
+	if err := engine.Refresh(context.Background()); err != nil {
+		t.Fatal(err)
+	}
+	engine.Process(context.Background(), domain.NormalizedEvent{
+		ProviderMessageID: 1, SessionID: "room", Trigger: domain.TriggerGiftSpecific,
+		GiftID: 5655, GiftName: "Rose", GiftGroupID: 10, GiftCount: 3,
+		User: domain.UserContext{ID: "u1"},
+	})
+	if output.count() != 3 {
+		t.Fatalf("unpacing repeat combo queued %d jobs, want 3 despite cooldown", output.count())
+	}
+	output.mu.Lock()
+	defer output.mu.Unlock()
+	for index, job := range output.jobs {
+		if marker := job.Context[domain.ExecutionContextPacedSequence]; marker != "" {
+			t.Fatalf("unpacing repeat combo job %d marker=%q, want empty", index+1, marker)
+		}
 	}
 }
 

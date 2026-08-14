@@ -50,12 +50,37 @@ func readConfigArchive(path string) (domain.ConfigArchive, string, error) {
 	if err := decoder.Decode(&archive); err != nil {
 		return archive, "", fmt.Errorf("decode configuration: %w", err)
 	}
+	if err := applyActionImportDefaults(data, &archive); err != nil {
+		return archive, "", fmt.Errorf("decode Action defaults: %w", err)
+	}
 	var trailing interface{}
 	if err := decoder.Decode(&trailing); !errors.Is(err, io.EOF) {
 		return archive, "", errors.New("configuration file contains trailing data")
 	}
 	sum := sha256.Sum256(data)
 	return archive, hex.EncodeToString(sum[:]), nil
+}
+
+func applyActionImportDefaults(data []byte, archive *domain.ConfigArchive) error {
+	var fields struct {
+		Actions []struct {
+			RepeatGiftComboDelay *bool `json:"repeatGiftComboDelay"`
+		} `json:"actions"`
+	}
+	if err := json.Unmarshal(data, &fields); err != nil {
+		return err
+	}
+	if len(fields.Actions) != len(archive.Actions) {
+		return errors.New("Action field count does not match decoded configuration")
+	}
+	for index := range archive.Actions {
+		if fields.Actions[index].RepeatGiftComboDelay == nil {
+			archive.Actions[index].RepeatGiftComboDelay = false
+			continue
+		}
+		archive.Actions[index].RepeatGiftComboDelay = *fields.Actions[index].RepeatGiftComboDelay
+	}
+	return nil
 }
 
 func (s *Service) prepareConfigImport(ctx context.Context, path string) (*preparedConfigImport, error) {
