@@ -624,8 +624,6 @@
 .range-row { display: flex; align-items: center; gap: 10px; }.range-row input { flex: 1; accent-color: #1ca3cf; }.range-row output { width: 28px; color: #ddd; }
 .checkbox-setting > span:last-child { display: grid; grid-template-columns: 26px 1fr; align-items: center; gap: 5px; }
 .plain-setting { grid-template-columns: 210px auto !important; justify-content: start; }
-.combo-delay-setting:has(input:disabled) > span { opacity: .55; }
-.combo-delay-setting input:disabled { opacity: .5; cursor: not-allowed; }
 .local-action-note { min-height: 38px; padding: 9px 11px; border-left: 2px solid #777; color: #a8a8a8; background: #303030; font-size: var(--font-label); line-height: 1.5; }
 .overlay-effect-list { margin: 9px 0 14px; display: flex; flex-wrap: wrap; gap: 7px; }
 .overlay-effect-list span { padding: 5px 9px; border: 1px solid #47555b; border-radius: 3px; color: #c9e7f1; background: #29343a; font-size: 10px; }

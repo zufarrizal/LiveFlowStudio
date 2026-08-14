@@ -35,7 +35,7 @@ import {activeActionEffects, usesOverlayScreen} from './types';
 import {
   CheckForUpdates, ConnectLive, CreateActionPreset, DeleteAction, DeleteActionPreset, DeleteEventRule, DownloadLatestUpdate, GetAuthState, GetBackendStatus, GetKeystrokeSafetyStatus, GetSetupSettings,
   ExecuteActionRepeated, GetTikTokProfile, InstallDownloadedUpdate, ListActionExecutions, ListActionPresets, ListActions, ListEventRules, ListOverlayScreens, Login, Logout, RenameActionPreset, SaveAction, SaveEventRule,
-  SelectActionPreset, SetActionsEnabled, SetKeystrokesStopped, SetOverlayQueueLimit, SimulateEvent, SimulateGiftCombo,
+  SelectActionPreset, SetActionsEnabled, SetKeystrokesStopped, SetOverlayQueueLimit, SetRepeatGiftComboDelay, SimulateEvent, SimulateGiftCombo,
 } from '../wailsjs/go/main/App';
 import {domain} from '../wailsjs/go/models';
 import {EventsOn} from '../wailsjs/runtime/runtime';
@@ -51,12 +51,13 @@ const fromBackendAction = (action: domain.Action): ActionItem => ({
   disabledEffects: (action.disabledEffects || []) as EffectType[],
   volume: action.volume,
   globalCooldown: action.globalCooldown, userCooldown: action.userCooldown, fade: action.fade,
-  repeatGiftCombo: action.repeatGiftCombo, repeatGiftComboDelay: action.repeatGiftComboDelay ?? false, skipOnNext: action.skipOnNext,
+  repeatGiftCombo: action.repeatGiftCombo, skipOnNext: action.skipOnNext,
   effectSettings: action.effectSettings || {}, createdAt: action.createdAt, updatedAt: action.updatedAt,
 });
 
 const fromBackendPreset = (preset: domain.ActionPreset): ActionPreset => ({
   id: preset.id, name: preset.name, active: preset.active, actionsEnabled: preset.actionsEnabled,
+  repeatGiftComboDelay: preset.repeatGiftComboDelay ?? false,
   actionCount: preset.actionCount, eventCount: preset.eventCount, createdAt: preset.createdAt, updatedAt: preset.updatedAt,
 });
 
@@ -491,6 +492,19 @@ function ActionsEventsPage({auditEvents, executionItems, notify, tiktokCatalog}:
       notify('Global state was not saved', error instanceof Error ? error.message : String(error));
     }
   };
+  const toggleRepeatComboDelay = async (value: boolean) => {
+    if (!activePreset || presetBusy) return;
+    setPresetBusy(true);
+    try {
+      if (hasWailsRuntime()) await SetRepeatGiftComboDelay(activePreset.id, value);
+      setPresets((current) => current.map((preset) => preset.id === activePreset.id ? {...preset, repeatGiftComboDelay: value} : preset));
+      notify(value ? '0.5 delay enabled' : '0.5 delay disabled', 'Repeat Gift Combo setting saved');
+    } catch (error) {
+      notify('Delay setting was not saved', error instanceof Error ? error.message : String(error));
+    } finally {
+      setPresetBusy(false);
+    }
+  };
   const toggleKeystrokeEmergencyStop = async () => {
     try {
       const stopped = !keystrokeSafety.stopped;
@@ -673,6 +687,7 @@ function ActionsEventsPage({auditEvents, executionItems, notify, tiktokCatalog}:
           <div className="grid-toolbar">
             <button className="create-button" disabled={loadingConfiguration} onClick={() => setActionEditor('new')} type="button"><Plus size={20}/> New Action</button>
             <label className="enabled-check"><input type="checkbox" checked={enabled} disabled={loadingConfiguration} onChange={(e) => void toggleActionsEnabled(e.target.checked)}/><span>Enabled</span></label>
+            <label className="enabled-check"><input type="checkbox" checked={activePreset?.repeatGiftComboDelay ?? false} disabled={!activePreset || loadingConfiguration || presetBusy} onChange={(e) => void toggleRepeatComboDelay(e.target.checked)}/><span>Add 0.5 delay</span></label>
             <button className={`keystroke-stop-button${keystrokeSafety.stopped ? ' stopped' : ''}`} disabled={loadingConfiguration} onClick={() => void toggleKeystrokeEmergencyStop()} title={`Maximum ${keystrokeSafety.maxPressesPerMinute} presses per minute`} type="button"><ShieldAlert size={16}/>{keystrokeSafety.stopped ? 'Resume Keystrokes' : 'Emergency Stop'}</button>
             <label className="test-count-control"><span>Test runs</span><input aria-label="Action test runs" disabled={Boolean(playingAction)} max={MANUAL_TEST_MAX_COUNT} min="1" onChange={(event) => setActionTestCount(normalizedTestCount(Number(event.target.value)))} type="number" value={actionTestCount}/></label>
             <label className="grid-search"><Search size={18}/><input aria-label="Find an Action" value={actionSearch} onChange={(e) => setActionSearch(e.target.value)} placeholder="Find an Action by name..."/>{actionSearch && <button aria-label="Clear action search" onClick={() => setActionSearch('')} type="button"><X size={14}/></button>}</label>

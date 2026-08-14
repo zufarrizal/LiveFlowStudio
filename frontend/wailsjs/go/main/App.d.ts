@@ -110,6 +110,8 @@ export function SetKeystrokesStopped(arg1:boolean):Promise<domain.KeystrokeSafet
 
 export function SetOverlayQueueLimit(arg1:number,arg2:number):Promise<void>;
 
+export function SetRepeatGiftComboDelay(arg1:string,arg2:boolean):Promise<void>;
+
 export function SimulateEvent(arg1:string,arg2:string):Promise<void>;
 
 export function SimulateGiftCombo(arg1:string,arg2:number):Promise<void>;

@@ -331,7 +331,7 @@ func (s *Service) ImportSettingsVerified(ctx context.Context, path, expectedSHA2
 	result.Screens = len(archive.Screens)
 	result.Goals = len(archive.Goals)
 	result.OverlayWidgets = len(archive.OverlayWidgets)
-	result.EventListBox = archive.FormatVersion >= domain.CurrentConfigArchiveFormatVersion
+	result.EventListBox = archive.FormatVersion >= domain.PresetScopedConfigArchiveFormatVersion
 	result.AudioDownloaded = recovery.downloaded
 	result.AudioReused = recovery.reused
 	result.RuntimeWarning = s.reloadImportedRuntime(ctx, archive.Setup)

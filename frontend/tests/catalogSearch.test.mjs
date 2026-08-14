@@ -121,8 +121,12 @@ assert.match(shopSource, /telegramBotURL/);
 assert.match(keystrokeSource, /AutoIt is required for Keystroke Actions/);
 assert.match(keystrokeSource, /https:\/\/www\.autoitscript\.com\/site\/autoit\/downloads\//);
 assert.match(actionEditorSource, /Repeat by Gift Combo/);
-assert.match(actionEditorSource, /repeatGiftCombo: true, repeatGiftComboDelay: false/);
-assert.match(actionEditorSource, /Add 0\.5 delay/);
-assert.match(actionEditorSource, /disabled=\{!form\.repeatGiftCombo\}/);
+assert.match(actionEditorSource, /repeatGiftCombo: true/);
+assert.doesNotMatch(actionEditorSource, /repeatGiftComboDelay/);
+assert.doesNotMatch(actionEditorSource, /Add 0\.5 delay/);
+assert.match(appSource, /SetRepeatGiftComboDelay/);
+assert.match(appSource, /SetRepeatGiftComboDelay\(activePreset\.id, value\)/);
+assert.match(appSource, /<span>Add 0\.5 delay<\/span>/);
+assert.match(appSource, /activePreset\?\.repeatGiftComboDelay/);
 
-process.stdout.write('Catalog search, simulator delay, repeat combo pacing, AutoIt requirement, Shop Telegram checkout and support, inline Action, and gift refresh assertions passed.\n');
+process.stdout.write('Catalog search, simulator delay, global repeat combo pacing, AutoIt requirement, Shop Telegram checkout and support, inline Action, and gift refresh assertions passed.\n');

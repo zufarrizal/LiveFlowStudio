@@ -221,7 +221,7 @@ func (s *Store) ListActionPresets(ctx context.Context) ([]domain.ActionPreset, e
 	if _, err := s.ensureOwnerPreset(ctx, ownerID); err != nil {
 		return nil, err
 	}
-	rows, err := s.db.QueryContext(ctx, `SELECT p.id,p.name,p.active,p.actions_enabled,
+	rows, err := s.db.QueryContext(ctx, `SELECT p.id,p.name,p.active,p.actions_enabled,p.repeat_gift_combo_delay,
 		(SELECT COUNT(*) FROM actions a WHERE a.preset_id=p.id),
 		(SELECT COUNT(*) FROM event_rules e WHERE e.preset_id=p.id),p.created_at,p.updated_at
 		FROM action_presets p WHERE p.owner_id=? ORDER BY p.created_at,p.name`, ownerID)
@@ -232,13 +232,14 @@ func (s *Store) ListActionPresets(ctx context.Context) ([]domain.ActionPreset, e
 	result := make([]domain.ActionPreset, 0)
 	for rows.Next() {
 		var preset domain.ActionPreset
-		var active, enabled int
+		var active, enabled, repeatDelay int
 		var created, updated string
-		if err := rows.Scan(&preset.ID, &preset.Name, &active, &enabled, &preset.ActionCount, &preset.EventCount, &created, &updated); err != nil {
+		if err := rows.Scan(&preset.ID, &preset.Name, &active, &enabled, &repeatDelay, &preset.ActionCount, &preset.EventCount, &created, &updated); err != nil {
 			return nil, err
 		}
 		preset.Active = active != 0
 		preset.ActionsEnabled = enabled != 0
+		preset.RepeatGiftComboDelay = repeatDelay != 0
 		preset.CreatedAt, preset.UpdatedAt = parseStamp(created), parseStamp(updated)
 		result = append(result, preset)
 	}

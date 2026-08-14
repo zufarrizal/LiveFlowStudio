@@ -36,7 +36,7 @@ KEBUTUHAN
 - Test Action dan simulasi Specific Gift menunggu lima detik. Gunakan countdown untuk memindahkan fokus ke aplikasi target sebelum Action berjalan.
 - Test runs menjalankan satu Action sampai 100 kali dalam satu batch dengan jeda output tetap 0,5 detik.
 - Setiap run Test Action menggunakan nilai {giftcount}=1 untuk preview command yang memakai variabel gift.
-- Gift count mengirim sampai 100 gift sebagai satu combo dari viewer simulasi yang sama. Jarak input setiap gift diacak 0,2-1,0 detik agar menyerupai tap manusia. Repeat by Gift Combo aktif secara default pada Action baru; aktifkan Add 0.5 delay hanya bila pacing tambahan diperlukan.
+- Gift count mengirim sampai 100 gift sebagai satu combo dari viewer simulasi yang sama. Jarak input setiap gift diacak 0,2-1,0 detik agar menyerupai tap manusia. Repeat by Gift Combo aktif secara default pada Action baru; checkbox Add 0.5 delay di atas tabel Actions mengatur pacing seluruh Action combo pada preset aktif.
 - Untuk Keystroke Action, instal AutoIt melalui tombol Download AutoIt pada editor atau halaman resmi sebelum melakukan pengujian.
 - Periksa Live Execution Log untuk melihat status eksekusi setiap efek.
 

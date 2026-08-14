@@ -417,6 +417,14 @@ func (a *App) SetActionsEnabled(enabled bool) error {
 	return service.SetActionsEnabled(a.ctx, enabled)
 }
 
+func (a *App) SetRepeatGiftComboDelay(presetID string, enabled bool) error {
+	service, err := a.service()
+	if err != nil {
+		return err
+	}
+	return service.SetRepeatGiftComboDelay(a.ctx, presetID, enabled)
+}
+
 func (a *App) ListEventRules() ([]domain.EventRule, error) {
 	service, err := a.service()
 	if err != nil {

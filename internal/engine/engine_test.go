@@ -12,12 +12,16 @@ import (
 )
 
 type fakeRepo struct {
-	enabled bool
-	actions []domain.Action
-	rules   []domain.EventRule
+	enabled          bool
+	repeatComboDelay bool
+	actions          []domain.Action
+	rules            []domain.EventRule
 }
 
-func (f *fakeRepo) ActionsEnabled(context.Context) (bool, error)               { return f.enabled, nil }
+func (f *fakeRepo) ActionsEnabled(context.Context) (bool, error) { return f.enabled, nil }
+func (f *fakeRepo) RepeatGiftComboDelay(context.Context) (bool, error) {
+	return f.repeatComboDelay, nil
+}
 func (f *fakeRepo) ListActions(context.Context) ([]domain.Action, error)       { return f.actions, nil }
 func (f *fakeRepo) ListEventRules(context.Context) ([]domain.EventRule, error) { return f.rules, nil }
 
@@ -545,9 +549,9 @@ func TestGiftComboRepeatModesUseDeltaAndResetAtFinal(t *testing.T) {
 }
 
 func TestRepeatGiftComboRunsOncePerNewGiftDelta(t *testing.T) {
-	action := domain.Action{ID: "repeat", Name: "Repeat", Enabled: true, Effects: []domain.EffectType{domain.EffectAlert}, Screen: 1, Duration: 1, Volume: 100, RepeatGiftCombo: true, RepeatGiftComboDelay: true}
+	action := domain.Action{ID: "repeat", Name: "Repeat", Enabled: true, Effects: []domain.EffectType{domain.EffectAlert}, Screen: 1, Duration: 1, Volume: 100, RepeatGiftCombo: true}
 	rule := domain.EventRule{ID: "gift", Active: true, Audience: domain.AudienceEveryone, Trigger: domain.TriggerGiftSpecific, Condition: "Rose", AllActionIDs: []string{action.ID}}
-	repo := &fakeRepo{enabled: true, actions: []domain.Action{action}, rules: []domain.EventRule{rule}}
+	repo := &fakeRepo{enabled: true, repeatComboDelay: true, actions: []domain.Action{action}, rules: []domain.EventRule{rule}}
 	output := &fakeOverlay{}
 	engine := New(repo, output, fakeMonitor{}, domain.CapabilitySet{domain.TriggerGiftSpecific: true})
 	if err := engine.Refresh(context.Background()); err != nil {
@@ -566,7 +570,7 @@ func TestRepeatGiftComboCanDisablePacingWithoutBreakingCooldownBypass(t *testing
 	action := domain.Action{
 		ID: "repeat", Name: "Repeat", Enabled: true,
 		Effects: []domain.EffectType{domain.EffectAlert}, Screen: 1, Duration: 1, Volume: 100,
-		RepeatGiftCombo: true, RepeatGiftComboDelay: false, GlobalCooldown: 60, UserCooldown: 60,
+		RepeatGiftCombo: true, RepeatGiftComboDelay: true, GlobalCooldown: 60, UserCooldown: 60,
 	}
 	rule := domain.EventRule{ID: "gift", Active: true, Audience: domain.AudienceEveryone, Trigger: domain.TriggerGiftSpecific, Condition: "Rose", AllActionIDs: []string{action.ID}}
 	output := &fakeOverlay{}

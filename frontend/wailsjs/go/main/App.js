@@ -214,6 +214,10 @@ export function SetOverlayQueueLimit(arg1, arg2) {
   return window['go']['main']['App']['SetOverlayQueueLimit'](arg1, arg2);
 }
 
+export function SetRepeatGiftComboDelay(arg1, arg2) {
+  return window['go']['main']['App']['SetRepeatGiftComboDelay'](arg1, arg2);
+}
+
 export function SimulateEvent(arg1, arg2) {
   return window['go']['main']['App']['SimulateEvent'](arg1, arg2);
 }

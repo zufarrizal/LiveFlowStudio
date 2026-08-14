@@ -110,6 +110,9 @@ func TestServiceFailsClosedBeforeAuthenticatedAssignment(t *testing.T) {
 	if err := service.SetActionsEnabled(context.Background(), true); err == nil {
 		t.Fatal("unauthenticated runtime enabled the action engine")
 	}
+	if err := service.SetRepeatGiftComboDelay(context.Background(), "preset", true); err == nil {
+		t.Fatal("unauthenticated runtime changed the repeat combo delay")
+	}
 	if err := service.Simulate(domain.TriggerFollow, ""); err == nil {
 		t.Fatal("unauthenticated runtime accepted an event simulation")
 	}

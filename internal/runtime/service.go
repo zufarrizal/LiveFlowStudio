@@ -91,6 +91,7 @@ type Service struct {
 	emit                   EmitFunc
 	mu                     sync.RWMutex
 	presetMu               sync.RWMutex
+	engineRefreshMu        sync.Mutex
 	backgroundMu           sync.Mutex
 	backgroundWG           sync.WaitGroup
 	backgroundClosing      bool
@@ -722,6 +723,9 @@ func (s *Service) requireAuthorizedSession() error {
 }
 
 func (s *Service) refreshEngine(ctx context.Context) error {
+	s.engineRefreshMu.Lock()
+	defer s.engineRefreshMu.Unlock()
+
 	if err := s.engine.Refresh(ctx); err != nil {
 		return err
 	}
@@ -1197,6 +1201,18 @@ func (s *Service) SetActionsEnabled(ctx context.Context, enabled bool) error {
 	}
 	s.engine.SetEnabled(enabled)
 	return nil
+}
+
+func (s *Service) SetRepeatGiftComboDelay(ctx context.Context, presetID string, enabled bool) error {
+	s.presetMu.Lock()
+	defer s.presetMu.Unlock()
+	if err := s.requireAuthorizedSession(); err != nil {
+		return err
+	}
+	if err := s.store.SetRepeatGiftComboDelay(ctx, presetID, enabled); err != nil {
+		return err
+	}
+	return s.refreshEngine(ctx)
 }
 
 func (s *Service) ListEventRules(ctx context.Context) ([]domain.EventRule, error) {
@@ -2426,7 +2442,7 @@ func remapImportedArchiveIDs(archive *domain.ConfigArchive) error {
 			rule.RandomActionIDs[actionIndex] = actionIDs[actionID]
 		}
 	}
-	if archive.FormatVersion >= domain.CurrentConfigArchiveFormatVersion {
+	if archive.FormatVersion >= domain.PresetScopedConfigArchiveFormatVersion {
 		for index := range archive.Goals {
 			actionID := archive.Goals[index].ActionID
 			if actionID == "" {

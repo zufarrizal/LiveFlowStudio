@@ -77,7 +77,7 @@ type Action struct {
 	UserCooldown         int                    `json:"userCooldown"`
 	Fade                 bool                   `json:"fade"`
 	RepeatGiftCombo      bool                   `json:"repeatGiftCombo"`
-	RepeatGiftComboDelay bool                   `json:"repeatGiftComboDelay"`
+	RepeatGiftComboDelay bool                   `json:"repeatGiftComboDelay"` // Archive compatibility; the active preset controls runtime pacing.
 	SkipOnNext           bool                   `json:"skipOnNext"`
 	EffectSettings       map[string]interface{} `json:"effectSettings,omitempty"`
 	CreatedAt            time.Time              `json:"createdAt"`
@@ -85,14 +85,15 @@ type Action struct {
 }
 
 type ActionPreset struct {
-	ID             string    `json:"id"`
-	Name           string    `json:"name"`
-	Active         bool      `json:"active"`
-	ActionsEnabled bool      `json:"actionsEnabled"`
-	ActionCount    int       `json:"actionCount"`
-	EventCount     int       `json:"eventCount"`
-	CreatedAt      time.Time `json:"createdAt"`
-	UpdatedAt      time.Time `json:"updatedAt"`
+	ID                   string    `json:"id"`
+	Name                 string    `json:"name"`
+	Active               bool      `json:"active"`
+	ActionsEnabled       bool      `json:"actionsEnabled"`
+	RepeatGiftComboDelay bool      `json:"repeatGiftComboDelay"`
+	ActionCount          int       `json:"actionCount"`
+	EventCount           int       `json:"eventCount"`
+	CreatedAt            time.Time `json:"createdAt"`
+	UpdatedAt            time.Time `json:"updatedAt"`
 }
 
 func (a *Action) Validate() error {
@@ -826,18 +827,20 @@ type ShopCatalog struct {
 }
 
 const (
-	LegacyConfigArchiveFormatVersion  = 1
-	CurrentConfigArchiveFormatVersion = 2
+	LegacyConfigArchiveFormatVersion       = 1
+	PresetScopedConfigArchiveFormatVersion = 2
+	CurrentConfigArchiveFormatVersion      = 3
 )
 
 type ConfigArchive struct {
-	FormatVersion  int           `json:"formatVersion"`
-	AppVersion     string        `json:"appVersion,omitempty"`
-	ExportedAt     time.Time     `json:"exportedAt"`
-	ActionsEnabled bool          `json:"actionsEnabled"`
-	Setup          SetupSettings `json:"setup"`
-	Actions        []Action      `json:"actions"`
-	EventRules     []EventRule   `json:"eventRules"`
+	FormatVersion        int           `json:"formatVersion"`
+	AppVersion           string        `json:"appVersion,omitempty"`
+	ExportedAt           time.Time     `json:"exportedAt"`
+	ActionsEnabled       bool          `json:"actionsEnabled"`
+	RepeatGiftComboDelay bool          `json:"repeatGiftComboDelay"`
+	Setup                SetupSettings `json:"setup"`
+	Actions              []Action      `json:"actions"`
+	EventRules           []EventRule   `json:"eventRules"`
 	// RetiredTimers keeps strict decoding compatible with exports created before
 	// repeating Timer Rules were removed. It is never exported or applied.
 	RetiredTimers  json.RawMessage         `json:"timers,omitempty"`

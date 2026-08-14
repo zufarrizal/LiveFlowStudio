@@ -17,7 +17,7 @@
 - Jalankan seluruh test pada Windows 10/11 x64.
 - Uji Connect TikTok LIVE, gift combo, Event Simulator, OBS, Streamer.bot, Minecraft, audio lokal saat jendela aktif dan diminimize, media overlay, Overlay Gallery, dan uninstall.
 - Uji gift combo `x1 -> x3`, satu update delta lebih dari satu, Action dengan cooldown aktif, dan combo yang lebih besar daripada Queue Limit Overlay; jumlah eksekusi harus tetap sama dengan delta combo tanpa melewati batas keselamatan dispatcher.
-- Uji Repeat Gift Combo dengan **Add 0.5 delay** nonaktif dan aktif. Tanpa delay tambahan, combo tidak boleh menunggu 0,5 detik; saat aktif, Action berikutnya memakai pacing 0,5 detik. Action visual tetap menunggu durasi visualnya agar tidak bertumpuk.
+- Uji checkbox global **Add 0.5 delay** di atas tabel Actions pada setiap preset. Tanpa delay tambahan, seluruh Repeat Gift Combo tidak boleh menunggu 0,5 detik; saat aktif, seluruh Action combo memakai pacing 0,5 detik. Action visual tetap menunggu durasi visualnya agar tidak bertumpuk.
 - Uji **Test runs** pada nilai 1, beberapa pengulangan, dan batas 100; satu batch yang sudah diterima harus tetap menyelesaikan seluruh jumlah tanpa dibatasi cooldown yang dibuat oleh run pertama.
 - Uji **Gift count** pada nilai 1, 3, dan batas 100. Pastikan seluruh input memakai viewer serta combo group yang sama, interval antar-gift selalu acak dalam rentang 0,2-1,0 detik, Action Repeat Gift Combo berjalan sesuai count, dan Action biasa hanya sekali.
 - Minimize aplikasi selama beberapa Action berjalan, pulihkan jendela, lalu pastikan Live Execution Log melakukan resync ke 15 job terbaru tanpa duplikasi atau penurunan status terminal.
@@ -26,7 +26,7 @@
 - Putuskan Cloudflare sementara untuk memastikan retry overlay dibatasi tiga kali; pastikan pergantian room membatalkan retry sesi lama.
 - Uji bahwa Specific Gift mengalahkan Minimum coin, hanya satu Event gift menang, dan priority memilih satu rule dalam kategori yang sama.
 - Export dari akun A lalu import ke akun B; pastikan `appVersion` sesuai versi build, format arsip terbaru dipakai, username/URL/credential akun B tidak berubah, dan referensi Action/Event/Goal/Event List Box tetap valid. Uji juga satu arsip lama yang memiliki field `timers`; data tersebut harus diabaikan tanpa merusak referensi lain.
-- Pastikan Goal, Goal Settings, Overlay Gallery, dan Event List Box dipulihkan, tetapi progress Goal sesi tidak ikut. Uji juga satu file lama `formatVersion: 1` agar tetap dapat diimpor tanpa menimpa konfigurasi overlay baru.
+- Pastikan Goal, Goal Settings, Overlay Gallery, Event List Box, dan setting global Repeat Gift Combo Delay dipulihkan, tetapi progress Goal sesi tidak ikut. Uji juga file lama `formatVersion: 1` dan `formatVersion: 2` agar tetap dapat diimpor dengan aman.
 - Uji Gift Feed, Chat, Top Gifter, dan Top Liker melalui tombol Test serta event LIVE nyata; pastikan state session direset saat LIVE baru dimulai.
 - Pastikan media dari pengujian tidak ikut dalam installer.
 

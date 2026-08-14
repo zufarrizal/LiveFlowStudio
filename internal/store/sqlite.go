@@ -80,6 +80,7 @@ func (s *Store) migrate(ctx context.Context) error {
 		`CREATE TABLE IF NOT EXISTS action_presets (
 			id TEXT PRIMARY KEY, owner_id TEXT NOT NULL, name TEXT NOT NULL COLLATE NOCASE,
 			active INTEGER NOT NULL DEFAULT 0, actions_enabled INTEGER NOT NULL DEFAULT 1,
+			repeat_gift_combo_delay INTEGER NOT NULL DEFAULT 0,
 			created_at TEXT NOT NULL, updated_at TEXT NOT NULL, UNIQUE(owner_id, name)
 		)`,
 		`CREATE TABLE IF NOT EXISTS actions (
@@ -164,15 +165,36 @@ func (s *Store) migrate(ctx context.Context) error {
 }
 
 func (s *Store) migrateRepeatGiftComboDelay(ctx context.Context) error {
-	hasColumn, err := s.tableHasColumn(ctx, "actions", "repeat_gift_combo_delay")
+	hasActionColumn, err := s.tableHasColumn(ctx, "actions", "repeat_gift_combo_delay")
 	if err != nil {
 		return err
 	}
-	if hasColumn {
-		return nil
+	hasPresetColumn, err := s.tableHasColumn(ctx, "action_presets", "repeat_gift_combo_delay")
+	if err != nil {
+		return err
 	}
-	_, err = s.db.ExecContext(ctx, `ALTER TABLE actions ADD COLUMN repeat_gift_combo_delay INTEGER NOT NULL DEFAULT 0`)
-	return err
+	tx, err := s.db.BeginTx(ctx, nil)
+	if err != nil {
+		return err
+	}
+	defer tx.Rollback()
+	if !hasActionColumn {
+		if _, err := tx.ExecContext(ctx, `ALTER TABLE actions ADD COLUMN repeat_gift_combo_delay INTEGER NOT NULL DEFAULT 0`); err != nil {
+			return err
+		}
+	}
+	if !hasPresetColumn {
+		if _, err := tx.ExecContext(ctx, `ALTER TABLE action_presets ADD COLUMN repeat_gift_combo_delay INTEGER NOT NULL DEFAULT 0`); err != nil {
+			return err
+		}
+		if _, err := tx.ExecContext(ctx, `UPDATE action_presets SET repeat_gift_combo_delay=CASE WHEN EXISTS(SELECT 1 FROM actions WHERE actions.preset_id=action_presets.id AND actions.repeat_gift_combo_delay=1) THEN 1 ELSE 0 END`); err != nil {
+			return err
+		}
+	}
+	if _, err := tx.ExecContext(ctx, `UPDATE actions SET repeat_gift_combo_delay=COALESCE((SELECT repeat_gift_combo_delay FROM action_presets WHERE action_presets.id=actions.preset_id),0)`); err != nil {
+		return err
+	}
+	return tx.Commit()
 }
 
 func (s *Store) migrateDisabledActionEffects(ctx context.Context) error {
@@ -219,6 +241,37 @@ func (s *Store) SetActionsEnabled(ctx context.Context, enabled bool) error {
 	}
 	_, err = s.db.ExecContext(ctx, `UPDATE action_presets SET actions_enabled=?,updated_at=? WHERE id=?`, boolInt(enabled), stamp(time.Now()), presetID)
 	return err
+}
+
+func (s *Store) RepeatGiftComboDelay(ctx context.Context) (bool, error) {
+	presetID, err := s.activePresetID(ctx)
+	if err != nil {
+		return false, err
+	}
+	var enabled int
+	if err := s.db.QueryRowContext(ctx, `SELECT repeat_gift_combo_delay FROM action_presets WHERE id=?`, presetID).Scan(&enabled); err != nil {
+		return false, err
+	}
+	return enabled != 0, nil
+}
+
+func (s *Store) SetRepeatGiftComboDelay(ctx context.Context, presetID string, enabled bool) error {
+	tx, err := s.db.BeginTx(ctx, nil)
+	if err != nil {
+		return err
+	}
+	defer tx.Rollback()
+	result, err := tx.ExecContext(ctx, `UPDATE action_presets SET repeat_gift_combo_delay=?,updated_at=? WHERE id=? AND owner_id=? AND active=1`, boolInt(enabled), stamp(time.Now()), presetID, s.presetOwnerID())
+	if err != nil {
+		return err
+	}
+	if affected, _ := result.RowsAffected(); affected != 1 {
+		return errors.New("active Action preset changed; reload and try again")
+	}
+	if _, err := tx.ExecContext(ctx, `UPDATE actions SET repeat_gift_combo_delay=?,updated_at=? WHERE preset_id=?`, boolInt(enabled), stamp(time.Now()), presetID); err != nil {
+		return err
+	}
+	return tx.Commit()
 }
 
 func (s *Store) OverlayToken(ctx context.Context) (string, error) {
@@ -369,6 +422,11 @@ func (s *Store) SaveAction(ctx context.Context, action domain.Action) (domain.Ac
 	if err != nil {
 		return action, err
 	}
+	var repeatDelay int
+	if err := s.db.QueryRowContext(ctx, `SELECT repeat_gift_combo_delay FROM action_presets WHERE id=?`, presetID).Scan(&repeatDelay); err != nil {
+		return action, err
+	}
+	action.RepeatGiftComboDelay = repeatDelay != 0
 	result, err := s.db.ExecContext(ctx, `INSERT INTO actions(id,preset_id,name,description,enabled,effects_json,disabled_effects_json,screen,duration,volume,global_cooldown,user_cooldown,fade,repeat_gift_combo,repeat_gift_combo_delay,skip_on_next,effect_settings_json,created_at,updated_at)
 		VALUES(?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?) ON CONFLICT(id) DO UPDATE SET name=excluded.name,description=excluded.description,enabled=excluded.enabled,effects_json=excluded.effects_json,disabled_effects_json=excluded.disabled_effects_json,screen=excluded.screen,duration=excluded.duration,volume=excluded.volume,global_cooldown=excluded.global_cooldown,user_cooldown=excluded.user_cooldown,fade=excluded.fade,repeat_gift_combo=excluded.repeat_gift_combo,repeat_gift_combo_delay=excluded.repeat_gift_combo_delay,skip_on_next=excluded.skip_on_next,effect_settings_json=excluded.effect_settings_json,updated_at=excluded.updated_at WHERE actions.preset_id=excluded.preset_id`,
 		action.ID, presetID, action.Name, action.Description, boolInt(action.Enabled), effectsJSON, disabledEffectsJSON, action.Screen, action.Duration, action.Volume, action.GlobalCooldown, action.UserCooldown, boolInt(action.Fade), boolInt(action.RepeatGiftCombo), boolInt(action.RepeatGiftComboDelay), boolInt(action.SkipOnNext), settingsJSON, stamp(action.CreatedAt), stamp(action.UpdatedAt))
@@ -779,6 +837,9 @@ func (s *Store) ExportConfig(ctx context.Context) (domain.ConfigArchive, error) 
 	if archive.ActionsEnabled, err = s.ActionsEnabled(ctx); err != nil {
 		return archive, err
 	}
+	if archive.RepeatGiftComboDelay, err = s.RepeatGiftComboDelay(ctx); err != nil {
+		return archive, err
+	}
 	if archive.Setup, err = s.SetupSettings(ctx); err != nil {
 		return archive, err
 	}
@@ -836,10 +897,10 @@ func (s *Store) ValidateImportConfig(ctx context.Context, archive domain.ConfigA
 }
 
 func (s *Store) importConfig(ctx context.Context, archive domain.ConfigArchive, capabilities domain.CapabilitySet, validateOnly bool) error {
-	if archive.FormatVersion != domain.LegacyConfigArchiveFormatVersion && archive.FormatVersion != domain.CurrentConfigArchiveFormatVersion {
+	if archive.FormatVersion < domain.LegacyConfigArchiveFormatVersion || archive.FormatVersion > domain.CurrentConfigArchiveFormatVersion {
 		return fmt.Errorf("unsupported configuration format version %d", archive.FormatVersion)
 	}
-	if archive.FormatVersion >= domain.CurrentConfigArchiveFormatVersion {
+	if archive.FormatVersion >= domain.PresetScopedConfigArchiveFormatVersion {
 		archive.AppVersion = strings.TrimSpace(archive.AppVersion)
 		if archive.AppVersion == "" || len(archive.AppVersion) > 64 {
 			return errors.New("configuration app version is required")
@@ -847,6 +908,15 @@ func (s *Store) importConfig(ctx context.Context, archive domain.ConfigArchive, 
 	}
 	if err := archive.Setup.Validate(); err != nil {
 		return fmt.Errorf("setup settings: %w", err)
+	}
+	repeatGiftComboDelay := archive.RepeatGiftComboDelay
+	if archive.FormatVersion < domain.CurrentConfigArchiveFormatVersion {
+		for _, action := range archive.Actions {
+			if action.RepeatGiftComboDelay {
+				repeatGiftComboDelay = true
+				break
+			}
+		}
 	}
 	actionIDs := make(map[string]struct{}, len(archive.Actions))
 	actionNames := make(map[string]struct{}, len(archive.Actions))
@@ -890,7 +960,7 @@ func (s *Store) importConfig(ctx context.Context, archive domain.ConfigArchive, 
 		}
 		screenIDs[screen.ID] = struct{}{}
 	}
-	if archive.FormatVersion >= domain.CurrentConfigArchiveFormatVersion {
+	if archive.FormatVersion >= domain.PresetScopedConfigArchiveFormatVersion {
 		goalMetrics := make(map[domain.GoalMetric]struct{}, len(archive.Goals))
 		for index := range archive.Goals {
 			goal := &archive.Goals[index]
@@ -975,6 +1045,7 @@ func (s *Store) importConfig(ctx context.Context, archive domain.ConfigArchive, 
 	}
 	now := time.Now().UTC()
 	for _, action := range archive.Actions {
+		action.RepeatGiftComboDelay = repeatGiftComboDelay
 		if action.CreatedAt.IsZero() {
 			action.CreatedAt = now
 		}
@@ -1005,10 +1076,10 @@ func (s *Store) importConfig(ctx context.Context, archive domain.ConfigArchive, 
 	if _, err := tx.ExecContext(ctx, `INSERT INTO account_settings(owner_id,key,value,updated_at) VALUES(?,'setup_settings',?,?) ON CONFLICT(owner_id,key) DO UPDATE SET value=excluded.value,updated_at=excluded.updated_at`, ownerID, setupJSON, stamp(now)); err != nil {
 		return err
 	}
-	if _, err := tx.ExecContext(ctx, `UPDATE action_presets SET actions_enabled=?,updated_at=? WHERE id=?`, boolInt(archive.ActionsEnabled), stamp(now), presetID); err != nil {
+	if _, err := tx.ExecContext(ctx, `UPDATE action_presets SET actions_enabled=?,repeat_gift_combo_delay=?,updated_at=? WHERE id=?`, boolInt(archive.ActionsEnabled), boolInt(repeatGiftComboDelay), stamp(now), presetID); err != nil {
 		return err
 	}
-	if archive.FormatVersion >= domain.CurrentConfigArchiveFormatVersion {
+	if archive.FormatVersion >= domain.PresetScopedConfigArchiveFormatVersion {
 		for _, goal := range archive.Goals {
 			appearanceJSON, err := marshal(goal.Appearance)
 			if err != nil {

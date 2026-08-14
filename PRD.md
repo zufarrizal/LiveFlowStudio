@@ -457,13 +457,14 @@ Model konfigurasi berikut dipersistenkan pada SQLite lokal. `NormalizedEvent` ha
   "user_cooldown_ms": 0,
   "fade_enabled": true,
   "repeat_gift_combo": true,
-  "repeat_gift_combo_delay": false,
   "skip_on_next_action": false,
   "version": 1,
   "created_at": "ISO-8601",
   "updated_at": "ISO-8601"
 }
 ```
+
+`repeat_gift_combo_delay` merupakan satu pengaturan pada preset aktif, bukan pilihan per Action. Checkbox **Add 0.5 delay** di atas tabel Actions menerapkannya ke seluruh Action Repeat Gift Combo dalam preset tersebut.
 
 ### 8.2 Effect
 

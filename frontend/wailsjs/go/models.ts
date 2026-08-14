@@ -196,6 +196,7 @@ export namespace domain {
 	    name: string;
 	    active: boolean;
 	    actionsEnabled: boolean;
+	    repeatGiftComboDelay: boolean;
 	    actionCount: number;
 	    eventCount: number;
 	    // Go type: time
@@ -213,6 +214,7 @@ export namespace domain {
 	        this.name = source["name"];
 	        this.active = source["active"];
 	        this.actionsEnabled = source["actionsEnabled"];
+	        this.repeatGiftComboDelay = source["repeatGiftComboDelay"];
 	        this.actionCount = source["actionCount"];
 	        this.eventCount = source["eventCount"];
 	        this.createdAt = this.convertValues(source["createdAt"], null);

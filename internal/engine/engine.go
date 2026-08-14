@@ -17,6 +17,7 @@ import (
 
 type Repository interface {
 	ActionsEnabled(context.Context) (bool, error)
+	RepeatGiftComboDelay(context.Context) (bool, error)
 	ListActions(context.Context) ([]domain.Action, error)
 	ListEventRules(context.Context) ([]domain.EventRule, error)
 }
@@ -67,6 +68,7 @@ type Engine struct {
 	capabilities     domain.CapabilitySet
 	mu               sync.RWMutex
 	enabled          bool
+	repeatComboDelay bool
 	actions          map[string]domain.Action
 	rules            []domain.EventRule
 	dedupe           map[string]struct{}
@@ -95,6 +97,10 @@ func (e *Engine) Refresh(ctx context.Context) error {
 	if err != nil {
 		return err
 	}
+	repeatComboDelay, err := e.repo.RepeatGiftComboDelay(ctx)
+	if err != nil {
+		return err
+	}
 	actions, err := e.repo.ListActions(ctx)
 	if err != nil {
 		return err
@@ -109,6 +115,7 @@ func (e *Engine) Refresh(ctx context.Context) error {
 	}
 	e.mu.Lock()
 	e.enabled = enabled
+	e.repeatComboDelay = repeatComboDelay
 	e.actions = actionMap
 	e.rules = rules
 	activeLikeRules := make(map[string]struct{})
@@ -632,7 +639,10 @@ func (e *Engine) ExecuteAction(ctx context.Context, id string, event domain.Norm
 		}
 		e.mu.Unlock()
 	}
-	return e.executeActionRuns(ctx, action, event, runs, bypassCooldown, repeatComboKey, repeatComboKey != "" && action.RepeatGiftComboDelay)
+	e.mu.RLock()
+	repeatComboDelay := e.repeatComboDelay
+	e.mu.RUnlock()
+	return e.executeActionRuns(ctx, action, event, runs, bypassCooldown, repeatComboKey, repeatComboKey != "" && repeatComboDelay)
 }
 
 // ExecuteActionRepeated queues a bounded manual test batch. The first run

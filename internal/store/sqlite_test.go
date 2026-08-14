@@ -98,34 +98,128 @@ func TestActionDisabledEffectsPersist(t *testing.T) {
 	}
 }
 
-func TestRepeatGiftComboDelayPersistsWhenDisabled(t *testing.T) {
+func TestRepeatGiftComboDelayAppliesToEveryActionInActivePreset(t *testing.T) {
 	ctx := context.Background()
 	repo, err := Open(filepath.Join(t.TempDir(), "repeat-combo-delay.db"))
 	if err != nil {
 		t.Fatal(err)
 	}
 	defer repo.Close()
-	action := domain.Action{
-		ID: "immediate-repeat", Name: "Immediate repeat", Enabled: true,
-		Effects: []domain.EffectType{domain.EffectMinecraft}, Screen: 1, Duration: 1, Volume: 100,
-		RepeatGiftCombo: true, RepeatGiftComboDelay: false,
-	}
-	if _, err := repo.SaveAction(ctx, action); err != nil {
-		t.Fatal(err)
-	}
-	loaded, err := repo.GetAction(ctx, action.ID)
+	presetID, err := repo.ActiveActionPresetID(ctx)
 	if err != nil {
 		t.Fatal(err)
 	}
-	if loaded.RepeatGiftComboDelay {
-		t.Fatal("disabled repeat gift combo delay was not persisted")
+	for _, action := range []domain.Action{
+		{ID: "first-repeat", Name: "First repeat", Enabled: true, Effects: []domain.EffectType{domain.EffectMinecraft}, Screen: 1, Duration: 1, Volume: 100, RepeatGiftCombo: true, RepeatGiftComboDelay: true},
+		{ID: "second-repeat", Name: "Second repeat", Enabled: true, Effects: []domain.EffectType{domain.EffectMinecraft}, Screen: 1, Duration: 1, Volume: 100, RepeatGiftCombo: true},
+	} {
+		if saved, err := repo.SaveAction(ctx, action); err != nil {
+			t.Fatal(err)
+		} else if saved.RepeatGiftComboDelay {
+			t.Fatal("per-Action delay overrode the disabled preset default")
+		}
+	}
+	if err := repo.SetRepeatGiftComboDelay(ctx, presetID, true); err != nil {
+		t.Fatal(err)
+	}
+	enabled, err := repo.RepeatGiftComboDelay(ctx)
+	if err != nil || !enabled {
+		t.Fatalf("preset delay enabled=%v err=%v", enabled, err)
+	}
+	actions, err := repo.ListActions(ctx)
+	if err != nil || len(actions) != 2 {
+		t.Fatalf("actions=%+v err=%v", actions, err)
+	}
+	for _, action := range actions {
+		if !action.RepeatGiftComboDelay {
+			t.Fatalf("global delay was not applied to %s", action.Name)
+		}
 	}
 	archive, err := repo.ExportConfig(ctx)
 	if err != nil {
 		t.Fatal(err)
 	}
-	if len(archive.Actions) != 1 || archive.Actions[0].RepeatGiftComboDelay {
-		t.Fatalf("exported repeat gift combo delay was not retained: %+v", archive.Actions)
+	for _, action := range archive.Actions {
+		if !action.RepeatGiftComboDelay {
+			t.Fatalf("exported global repeat delay was not retained: %+v", archive.Actions)
+		}
+	}
+	archive.AppVersion = "global-delay-test"
+	emptyArchive := archive
+	emptyArchive.Actions = []domain.Action{}
+	emptyArchive.EventRules = []domain.EventRule{}
+	if err := repo.ImportConfig(ctx, emptyArchive, domain.CapabilitySet{}); err != nil {
+		t.Fatal(err)
+	}
+	emptyExport, err := repo.ExportConfig(ctx)
+	if err != nil || !emptyExport.RepeatGiftComboDelay || len(emptyExport.Actions) != 0 {
+		t.Fatalf("empty preset export lost global delay: archive=%+v err=%v", emptyExport, err)
+	}
+	if err := repo.SetRepeatGiftComboDelay(ctx, presetID, false); err != nil {
+		t.Fatal(err)
+	}
+	actions, err = repo.ListActions(ctx)
+	if err != nil {
+		t.Fatal(err)
+	}
+	for _, action := range actions {
+		if action.RepeatGiftComboDelay {
+			t.Fatalf("disabled global delay remained active for %s", action.Name)
+		}
+	}
+	archive.FormatVersion = domain.PresetScopedConfigArchiveFormatVersion
+	archive.RepeatGiftComboDelay = false
+	if err := repo.ImportConfig(ctx, archive, domain.CapabilitySet{}); err != nil {
+		t.Fatal(err)
+	}
+	enabled, err = repo.RepeatGiftComboDelay(ctx)
+	if err != nil || !enabled {
+		t.Fatalf("legacy v2 imported preset delay enabled=%v err=%v", enabled, err)
+	}
+}
+
+func TestRepeatGiftComboDelayMigrationPromotesLegacyPerActionSettingToPreset(t *testing.T) {
+	databasePath := filepath.Join(t.TempDir(), "legacy-per-action-delay.db")
+	db, err := sql.Open("sqlite", databasePath)
+	if err != nil {
+		t.Fatal(err)
+	}
+	statements := []string{
+		`CREATE TABLE action_presets (id TEXT PRIMARY KEY, owner_id TEXT NOT NULL, name TEXT NOT NULL COLLATE NOCASE, active INTEGER NOT NULL DEFAULT 0, actions_enabled INTEGER NOT NULL DEFAULT 1, created_at TEXT NOT NULL, updated_at TEXT NOT NULL, UNIQUE(owner_id,name))`,
+		`CREATE TABLE actions (id TEXT PRIMARY KEY, preset_id TEXT NOT NULL, name TEXT NOT NULL COLLATE NOCASE, description TEXT NOT NULL, enabled INTEGER NOT NULL, effects_json TEXT NOT NULL, disabled_effects_json TEXT NOT NULL DEFAULT '[]', screen INTEGER NOT NULL, duration INTEGER NOT NULL, volume INTEGER NOT NULL, global_cooldown INTEGER NOT NULL, user_cooldown INTEGER NOT NULL, fade INTEGER NOT NULL, repeat_gift_combo INTEGER NOT NULL, repeat_gift_combo_delay INTEGER NOT NULL DEFAULT 0, skip_on_next INTEGER NOT NULL, effect_settings_json TEXT NOT NULL, created_at TEXT NOT NULL, updated_at TEXT NOT NULL, UNIQUE(preset_id,name), FOREIGN KEY(preset_id) REFERENCES action_presets(id) ON DELETE CASCADE)`,
+		`CREATE TABLE event_rules (id TEXT PRIMARY KEY, preset_id TEXT NOT NULL, active INTEGER NOT NULL, audience TEXT NOT NULL, audience_value TEXT NOT NULL, trigger TEXT NOT NULL, condition_value TEXT NOT NULL, all_action_ids_json TEXT NOT NULL, random_action_ids_json TEXT NOT NULL, team_level INTEGER NOT NULL, priority INTEGER NOT NULL DEFAULT 0, created_at TEXT NOT NULL, updated_at TEXT NOT NULL, FOREIGN KEY(preset_id) REFERENCES action_presets(id) ON DELETE CASCADE)`,
+		`INSERT INTO action_presets(id,owner_id,name,active,actions_enabled,created_at,updated_at) VALUES('legacy-preset','local','Default',1,1,'2026-08-14T00:00:00Z','2026-08-14T00:00:00Z')`,
+		`INSERT INTO actions VALUES('paced','legacy-preset','Paced','',1,'["minecraft"]','[]',1,1,100,0,0,1,1,1,0,'{}','2026-08-14T00:00:00Z','2026-08-14T00:00:00Z')`,
+		`INSERT INTO actions VALUES('immediate','legacy-preset','Immediate','',1,'["minecraft"]','[]',1,1,100,0,0,1,1,0,0,'{}','2026-08-14T00:00:00Z','2026-08-14T00:00:00Z')`,
+	}
+	for _, statement := range statements {
+		if _, err := db.Exec(statement); err != nil {
+			db.Close()
+			t.Fatal(err)
+		}
+	}
+	if err := db.Close(); err != nil {
+		t.Fatal(err)
+	}
+
+	repo, err := Open(databasePath)
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer repo.Close()
+	ctx := context.Background()
+	enabled, err := repo.RepeatGiftComboDelay(ctx)
+	if err != nil || !enabled {
+		t.Fatalf("migrated preset delay enabled=%v err=%v", enabled, err)
+	}
+	actions, err := repo.ListActions(ctx)
+	if err != nil || len(actions) != 2 {
+		t.Fatalf("migrated actions=%+v err=%v", actions, err)
+	}
+	for _, action := range actions {
+		if !action.RepeatGiftComboDelay {
+			t.Fatalf("legacy delay was not normalized globally for %s", action.Name)
+		}
 	}
 }
 
@@ -454,6 +548,9 @@ func TestActionPresetsIsolateActionsEventsAndEnabledState(t *testing.T) {
 	if err := repo.SetActionsEnabled(ctx, false); err != nil {
 		t.Fatal(err)
 	}
+	if err := repo.SetRepeatGiftComboDelay(ctx, firstID, true); err != nil {
+		t.Fatal(err)
+	}
 	firstGoal, err := repo.Goal(ctx, domain.GoalLikes)
 	if err != nil {
 		t.Fatal(err)
@@ -479,6 +576,9 @@ func TestActionPresetsIsolateActionsEventsAndEnabledState(t *testing.T) {
 	if err := repo.SelectActionPreset(ctx, second.ID); err != nil {
 		t.Fatal(err)
 	}
+	if err := repo.SetRepeatGiftComboDelay(ctx, firstID, false); err == nil {
+		t.Fatal("stale preset changed the active preset repeat delay")
+	}
 	actions, err := repo.ListActions(ctx)
 	if err != nil || len(actions) != 0 {
 		t.Fatalf("second preset actions=%+v err=%v", actions, err)
@@ -486,6 +586,10 @@ func TestActionPresetsIsolateActionsEventsAndEnabledState(t *testing.T) {
 	enabled, err := repo.ActionsEnabled(ctx)
 	if err != nil || !enabled {
 		t.Fatalf("second preset enabled=%v err=%v", enabled, err)
+	}
+	repeatDelay, err := repo.RepeatGiftComboDelay(ctx)
+	if err != nil || repeatDelay {
+		t.Fatalf("second preset repeat delay=%v err=%v", repeatDelay, err)
 	}
 	secondGoal, err := repo.Goal(ctx, domain.GoalLikes)
 	if err != nil || secondGoal.Title == firstGoal.Title || secondGoal.ActionID != "" {
@@ -532,6 +636,10 @@ func TestActionPresetsIsolateActionsEventsAndEnabledState(t *testing.T) {
 	enabled, err = repo.ActionsEnabled(ctx)
 	if err != nil || enabled {
 		t.Fatalf("first preset enabled=%v err=%v", enabled, err)
+	}
+	repeatDelay, err = repo.RepeatGiftComboDelay(ctx)
+	if err != nil || !repeatDelay {
+		t.Fatalf("first preset repeat delay=%v err=%v", repeatDelay, err)
 	}
 	loadedGoal, err := repo.Goal(ctx, domain.GoalLikes)
 	if err != nil || loadedGoal.Title != firstGoal.Title || loadedGoal.ActionID != firstAction.ID {

@@ -8,11 +8,12 @@ Perubahan penting LiveFlow Studio dicatat di file ini. Repository bersifat priva
 
 ### Added
 
-- Action baru mengaktifkan Repeat by Gift Combo secara default, sedangkan checkbox delay 0,5 detik tersedia per Action dan default-nya tidak aktif.
+- Action baru mengaktifkan Repeat by Gift Combo secara default, sedangkan satu checkbox global **Add 0.5 delay** di atas tabel Actions mengatur seluruh Action combo pada preset aktif dan default-nya tidak aktif.
 
 ### Changed
 
 - Build portable lokal sekarang hanya menyimpan satu executable bernama versi di `build/bin`, tanpa duplikat executable tanpa versi.
+- Export konfigurasi memakai `formatVersion: 3` agar pengaturan delay global tetap tersimpan meskipun preset belum memiliki Action; import format v1 dan v2 tetap didukung.
 
 ## [1.3.1] - 2026-08-11
 

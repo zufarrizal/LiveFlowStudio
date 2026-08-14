@@ -15,7 +15,7 @@ const blank = (): ActionItem => ({
   id: `action-${crypto.randomUUID()}`, name: '', description: '', enabled: true, effects: [],
   disabledEffects: [],
   screen: 1, duration: 10, volume: 100,
-  globalCooldown: 0, userCooldown: 0, fade: true, repeatGiftCombo: true, repeatGiftComboDelay: false,
+  globalCooldown: 0, userCooldown: 0, fade: true, repeatGiftCombo: true,
   skipOnNext: false, effectSettings: {},
 });
 
@@ -102,7 +102,6 @@ export function ActionEditorModal({action, onClose, onSave}: Props) {
           <label><span>User Cooldown</span><span className="input-suffix"><input type="number" min="0" value={form.userCooldown} onChange={(e) => update('userCooldown', Number(e.target.value))}/><em>seconds</em></span></label>
           {productionUI.actionFade && <label className="plain-setting"><span>Enable Fade-In/Out</span><input type="checkbox" checked={form.fade} onChange={(e) => update('fade', e.target.checked)}/></label>}
           <label className="plain-setting"><span>Repeat by Gift Combo</span><input type="checkbox" checked={form.repeatGiftCombo} onChange={(e) => update('repeatGiftCombo', e.target.checked)}/></label>
-          <label className="plain-setting combo-delay-setting"><span>Add 0.5 delay</span><input type="checkbox" checked={form.repeatGiftComboDelay} disabled={!form.repeatGiftCombo} onChange={(e) => update('repeatGiftComboDelay', e.target.checked)}/></label>
           {productionUI.actionSkipOnNext && <label className="plain-setting"><span>Skip on next action</span><input type="checkbox" checked={form.skipOnNext} onChange={(e) => update('skipOnNext', e.target.checked)}/></label>}
           <label><span>Internal note</span><textarea value={form.description} onChange={(e) => update('description', e.target.value)} placeholder="Add a short note for this Action (optional)"/></label>
         </div>
