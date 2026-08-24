@@ -25,8 +25,8 @@
 - Uji Action dengan lebih dari satu efek: kegagalan satu efek harus terlihat jelas dan tidak boleh menghentikan efek lain.
 - Putuskan Cloudflare sementara untuk memastikan retry overlay dibatasi tiga kali; pastikan pergantian room membatalkan retry sesi lama.
 - Uji bahwa Specific Gift mengalahkan Minimum coin, hanya satu Event gift menang, dan priority memilih satu rule dalam kategori yang sama.
-- Export dari akun A lalu import ke akun B; pastikan `appVersion` sesuai versi build, format arsip terbaru dipakai, username/URL/credential akun B tidak berubah, dan referensi Action/Event/Goal/Event List Box tetap valid. Uji juga satu arsip lama yang memiliki field `timers`; data tersebut harus diabaikan tanpa merusak referensi lain.
-- Pastikan Goal, Goal Settings, Overlay Gallery, Event List Box, dan setting global Repeat Gift Combo Delay dipulihkan, tetapi progress Goal sesi tidak ikut. Uji juga file lama `formatVersion: 1` dan `formatVersion: 2` agar tetap dapat diimpor dengan aman.
+- Export dari akun A lalu import ke akun B; pastikan `appVersion` sesuai versi build, `formatVersion: 4` dipakai, username/URL/credential akun B tidak berubah, dan referensi Action/Event/Goal/Event List Box tetap valid. Uji juga satu arsip lama yang memiliki field `timers`; data tersebut harus diabaikan tanpa merusak referensi lain.
+- Pastikan Goal, Goal Settings, Overlay Gallery, Event List Box termasuk opsi **Hide boxes**/**Hide text**, dan setting global Repeat Gift Combo Delay dipulihkan, tetapi progress Goal sesi tidak ikut. Uji juga file lama `formatVersion: 1`, `formatVersion: 2`, dan `formatVersion: 3` agar tetap dapat diimpor dengan aman; opsi Event List Box yang tidak tersedia harus memakai default terlihat.
 - Uji Gift Feed, Chat, Top Gifter, dan Top Liker melalui tombol Test serta event LIVE nyata; pastikan state session direset saat LIVE baru dimulai.
 - Pastikan media dari pengujian tidak ikut dalam installer.
 

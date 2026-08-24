@@ -54,10 +54,10 @@
 .event-list-box-preview-panel { padding: 14px; }
 .event-list-box-toolbar { margin-bottom: 12px; display: flex; align-items: flex-end; justify-content: flex-end; gap: 8px; }
 .event-list-box-toolbar > div { min-width: 160px; margin-right: auto; display: grid; gap: 3px; }
-.event-list-box-toolbar > label:not(.event-list-box-background) { display: grid; gap: 4px; color: #aab5b6; font-size: var(--font-caption); }
+.event-list-box-toolbar > label:not(.event-list-box-option) { display: grid; gap: 4px; color: #aab5b6; font-size: var(--font-caption); }
 .event-list-box-toolbar select { width: 76px; height: 36px; padding: 0 8px; border: 1px solid #4b5859; border-radius: 5px; color: #edf1f1; background: #293132; font-size: var(--font-control); }
-.event-list-box-background { min-height: 36px; padding: 0 10px; display: flex; align-items: center; gap: 7px; border: 1px solid #414d4e; border-radius: 5px; color: #bdc6c7; background: #252c2d; cursor: pointer; font-size: var(--font-label); white-space: nowrap; }
-.event-list-box-background input { accent-color: #1aa3cf; }
+.event-list-box-option { min-height: 36px; padding: 0 10px; display: flex; align-items: center; gap: 7px; border: 1px solid #414d4e; border-radius: 5px; color: #bdc6c7; background: #252c2d; cursor: pointer; font-size: var(--font-label); white-space: nowrap; }
+.event-list-box-option input { accent-color: #1aa3cf; }
 .event-list-box-download { min-height: 36px; padding: 0 13px; display: inline-flex; align-items: center; justify-content: center; gap: 7px; border: 1px solid #c64069; border-radius: 5px; color: white; background: linear-gradient(180deg,#df3e70,#c62859); cursor: pointer; font-size: var(--font-control); font-weight: 700; white-space: nowrap; }
 .event-list-box-download:disabled { opacity: .48; cursor: not-allowed; }
 .event-list-box-stage-frame { width: 100%; padding: 8px; border: 1px solid #3e494a; border-radius: 9px; background: #171c1d; box-shadow: 0 14px 36px rgba(0,0,0,.2); }
@@ -564,6 +564,7 @@
 .minecraft-variable-list code { padding: 3px 6px; border: 1px solid #35677a; border-radius: 3px; color: #7bd4f0; background: #243740; font-family: Consolas,monospace; font-size: 10px; }
 .minecraft-variable-list span { overflow: hidden; color: #999; font-size: 10px; text-overflow: ellipsis; white-space: nowrap; }
 .minecraft-variable-help > small { display: block; margin-top: 8px; color: #777; font-size: 9px; line-height: 1.4; }
+.minecraft-variable-help > small code { color: #9addf1; font-family: Consolas,monospace; }
 .field-button { min-height: 34px; align-self: end; padding: 6px 10px; border: 1px solid #555; border-radius: 3px; color: #ddd; background: #333; cursor: pointer; font-size: var(--font-control); }
 .conditional-config.media-config { grid-template-columns: minmax(0,1fr); }
 .media-field { min-width: 0; display: flex; flex-direction: column; gap: 5px; color: #bdbdbd; font-size: var(--font-label); line-height: var(--line-height-body); }

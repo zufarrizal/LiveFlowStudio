@@ -100,6 +100,7 @@ const adminAppSource = readFileSync(new URL('../../admin-app/frontend/src/App.ts
 const shopSource = readFileSync(new URL('../src/pages/ShopPage.tsx', import.meta.url), 'utf8');
 const keystrokeSource = readFileSync(new URL('../src/components/action-effects/KeystrokeEffectConfig.tsx', import.meta.url), 'utf8');
 const actionEditorSource = readFileSync(new URL('../src/components/ActionEditorModal.tsx', import.meta.url), 'utf8');
+const commandEffectSource = readFileSync(new URL('../src/components/action-effects/CommandEffectConfigs.tsx', import.meta.url), 'utf8');
 assert.match(appShellSource, /Refresh gifts/);
 assert.match(appSource, /onConfigurationImported=\{tiktokCatalog\.refresh\}/);
 assert.match(appSource, /MANUAL_TEST_DELAY_SECONDS = 5/);
@@ -124,9 +125,16 @@ assert.match(actionEditorSource, /Repeat by Gift Combo/);
 assert.match(actionEditorSource, /repeatGiftCombo: true/);
 assert.doesNotMatch(actionEditorSource, /repeatGiftComboDelay/);
 assert.doesNotMatch(actionEditorSource, /Add 0\.5 delay/);
+assert.match(commandEffectSource, /\{message\}/);
+assert.match(commandEffectSource, /Saweria donation message/);
+assert.match(commandEffectSource, /\{donator\}/);
+assert.match(commandEffectSource, /Saweria donor name/);
+assert.match(commandEffectSource, /\{amount\}/);
+assert.match(commandEffectSource, /\{currency\}/);
+assert.match(commandEffectSource, /accepted only as message text in direct say, me, msg, tell, or w commands/);
 assert.match(appSource, /SetRepeatGiftComboDelay/);
 assert.match(appSource, /SetRepeatGiftComboDelay\(activePreset\.id, value\)/);
 assert.match(appSource, /<span>Add 0\.5 delay<\/span>/);
 assert.match(appSource, /activePreset\?\.repeatGiftComboDelay/);
 
-process.stdout.write('Catalog search, simulator delay, global repeat combo pacing, AutoIt requirement, Shop Telegram checkout and support, inline Action, and gift refresh assertions passed.\n');
+process.stdout.write('Catalog search, simulator delay, global repeat combo pacing, Saweria message token, AutoIt requirement, Shop Telegram checkout and support, inline Action, and gift refresh assertions passed.\n');

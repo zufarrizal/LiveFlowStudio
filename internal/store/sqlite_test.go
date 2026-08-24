@@ -239,10 +239,12 @@ func TestEventListBoxSettingsPersistPerPreset(t *testing.T) {
 		t.Fatal(err)
 	}
 	defaults, err := repo.EventListBoxSettings(ctx)
-	if err != nil || defaults.ItemsPerRow != 5 || len(defaults.HiddenEventIDs) != 0 {
+	if err != nil || defaults.ItemsPerRow != 5 || defaults.HideBoxes || defaults.HideText || len(defaults.HiddenEventIDs) != 0 {
 		t.Fatalf("unexpected defaults: settings=%+v err=%v", defaults, err)
 	}
-	saved, err := repo.SaveEventListBoxSettings(ctx, domain.EventListBoxSettings{HiddenEventIDs: []string{rule.ID, "missing", rule.ID}, ItemsPerRow: 7, DarkBackground: true})
+	saved, err := repo.SaveEventListBoxSettings(ctx, domain.EventListBoxSettings{
+		HiddenEventIDs: []string{rule.ID, "missing", rule.ID}, ItemsPerRow: 7, DarkBackground: true, HideBoxes: true, HideText: true,
+	})
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -250,7 +252,7 @@ func TestEventListBoxSettingsPersistPerPreset(t *testing.T) {
 		t.Fatalf("hidden IDs were not normalized: %+v", saved.HiddenEventIDs)
 	}
 	loaded, err := repo.EventListBoxSettings(ctx)
-	if err != nil || loaded.ItemsPerRow != 7 || !loaded.DarkBackground || !reflect.DeepEqual(loaded.HiddenEventIDs, []string{rule.ID}) {
+	if err != nil || loaded.ItemsPerRow != 7 || !loaded.DarkBackground || !loaded.HideBoxes || !loaded.HideText || !reflect.DeepEqual(loaded.HiddenEventIDs, []string{rule.ID}) {
 		t.Fatalf("settings did not persist: settings=%+v err=%v", loaded, err)
 	}
 	second, err := repo.CreateActionPreset(ctx, "Second")
@@ -261,8 +263,41 @@ func TestEventListBoxSettingsPersistPerPreset(t *testing.T) {
 		t.Fatal(err)
 	}
 	other, err := repo.EventListBoxSettings(ctx)
-	if err != nil || other.ItemsPerRow != 5 || other.DarkBackground || len(other.HiddenEventIDs) != 0 {
+	if err != nil || other.ItemsPerRow != 5 || other.DarkBackground || other.HideBoxes || other.HideText || len(other.HiddenEventIDs) != 0 {
 		t.Fatalf("preset settings leaked: settings=%+v err=%v", other, err)
+	}
+}
+
+func TestEventListBoxSettingsMigrationAddsVisibilityColumns(t *testing.T) {
+	databasePath := filepath.Join(t.TempDir(), "legacy-event-list-box.db")
+	db, err := sql.Open("sqlite", databasePath)
+	if err != nil {
+		t.Fatal(err)
+	}
+	statements := []string{
+		`CREATE TABLE action_presets (id TEXT PRIMARY KEY, owner_id TEXT NOT NULL, name TEXT NOT NULL COLLATE NOCASE, active INTEGER NOT NULL DEFAULT 0, actions_enabled INTEGER NOT NULL DEFAULT 1, repeat_gift_combo_delay INTEGER NOT NULL DEFAULT 0, created_at TEXT NOT NULL, updated_at TEXT NOT NULL, UNIQUE(owner_id,name))`,
+		`INSERT INTO action_presets(id,owner_id,name,active,actions_enabled,repeat_gift_combo_delay,created_at,updated_at) VALUES('legacy-preset','local','Default',1,1,0,'2026-08-21T00:00:00Z','2026-08-21T00:00:00Z')`,
+		`CREATE TABLE event_list_box_settings (preset_id TEXT PRIMARY KEY, hidden_event_ids_json TEXT NOT NULL, items_per_row INTEGER NOT NULL CHECK(items_per_row BETWEEN 4 AND 8), dark_background INTEGER NOT NULL, updated_at TEXT NOT NULL, FOREIGN KEY(preset_id) REFERENCES action_presets(id) ON DELETE CASCADE)`,
+		`INSERT INTO event_list_box_settings(preset_id,hidden_event_ids_json,items_per_row,dark_background,updated_at) VALUES('legacy-preset','[]',6,1,'2026-08-21T00:00:00Z')`,
+	}
+	for _, statement := range statements {
+		if _, err := db.Exec(statement); err != nil {
+			db.Close()
+			t.Fatal(err)
+		}
+	}
+	if err := db.Close(); err != nil {
+		t.Fatal(err)
+	}
+
+	repo, err := Open(databasePath)
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer repo.Close()
+	settings, err := repo.EventListBoxSettings(context.Background())
+	if err != nil || settings.ItemsPerRow != 6 || !settings.DarkBackground || settings.HideBoxes || settings.HideText {
+		t.Fatalf("legacy Event List Box settings were not migrated safely: settings=%+v err=%v", settings, err)
 	}
 }
 

@@ -11,7 +11,11 @@ type Props = {
 const minecraftVariables = [
   {token: '{username}', description: 'TikTok username without @'},
   {token: '{nickname}', description: 'TikTok display name'},
-  {token: '{comment}', description: 'Chat comment text'},
+  {token: '{comment}', description: 'TikTok comment text'},
+  {token: '{donator}', description: 'Saweria donor name'},
+  {token: '{amount}', description: 'Saweria donation amount'},
+  {token: '{currency}', description: 'Saweria currency code'},
+  {token: '{message}', description: 'Saweria donation message'},
   {token: '{giftname}', description: 'Name of the received gift'},
   {token: '{giftcount}', description: 'Gift quantity or combo count'},
 ];
@@ -26,7 +30,7 @@ export function MinecraftEffectConfig({settings, onSettingChange}: Props) {
     <div className="minecraft-variable-help">
       <strong>Available event variables</strong>
       <div className="minecraft-variable-list">{minecraftVariables.map((variable) => <div key={variable.token}><code>{variable.token}</code><span>{variable.description}</span></div>)}</div>
-      <small>{'{comment}'} preserves spaces, Unicode, and symbols in every command. Viewer values still cannot add new command lines.</small>
+      <small>Saweria example: <code>say {'{donator}'} donasi {'{currency}'} {'{amount}'}: {'{message}'}</code>. {'{comment}'}, {'{donator}'}, and {'{message}'} are accepted only as message text in direct say, me, msg, tell, or w commands.</small>
     </div>
   </div>;
 }

@@ -431,7 +431,7 @@ TikPirate/live-go membuat channel `events.Event` berbuffer 256. `connection.proc
 
 Minimal token yang didukung:
 
-`{username}`, `{nickname}`, `{comment}`, `{giftname}`, `{giftcount}`, `{coins}`, `{likes}`, `{productname}`, `{teamlevel}`, `{eventtype}`.
+`{username}`, `{nickname}`, `{comment}`, `{donator}`, `{amount}`, `{currency}`, `{message}`, `{giftname}`, `{giftcount}`, `{coins}`, `{likes}`, `{productname}`, `{teamlevel}`, `{eventtype}`.
 
 - Token yang tidak tersedia menjadi string kosong dan menghasilkan warning di log.
 - Text output harus di-escape sesuai target: HTML untuk overlay, chat-safe untuk chatbot, dan shell/command-safe untuk adapter command.

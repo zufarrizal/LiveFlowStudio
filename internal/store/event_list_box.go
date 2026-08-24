@@ -19,11 +19,30 @@ func (s *Store) migrateEventListBoxSettings(ctx context.Context) error {
 		hidden_event_ids_json TEXT NOT NULL,
 		items_per_row INTEGER NOT NULL CHECK(items_per_row BETWEEN 4 AND 8),
 		dark_background INTEGER NOT NULL,
+		hide_boxes INTEGER NOT NULL DEFAULT 0,
+		hide_text INTEGER NOT NULL DEFAULT 0,
 		updated_at TEXT NOT NULL,
 		FOREIGN KEY(preset_id) REFERENCES action_presets(id) ON DELETE CASCADE
 	)`)
 	if err != nil {
 		return fmt.Errorf("create Event List Box settings: %w", err)
+	}
+	for _, migration := range []struct {
+		column    string
+		statement string
+	}{
+		{column: "hide_boxes", statement: `ALTER TABLE event_list_box_settings ADD COLUMN hide_boxes INTEGER NOT NULL DEFAULT 0`},
+		{column: "hide_text", statement: `ALTER TABLE event_list_box_settings ADD COLUMN hide_text INTEGER NOT NULL DEFAULT 0`},
+	} {
+		exists, columnErr := s.tableHasColumn(ctx, "event_list_box_settings", migration.column)
+		if columnErr != nil {
+			return columnErr
+		}
+		if !exists {
+			if _, columnErr = s.db.ExecContext(ctx, migration.statement); columnErr != nil {
+				return fmt.Errorf("add Event List Box %s setting: %w", migration.column, columnErr)
+			}
+		}
 	}
 	return nil
 }
@@ -36,9 +55,9 @@ func (s *Store) EventListBoxSettings(ctx context.Context) (domain.EventListBoxSe
 	settings := domain.DefaultEventListBoxSettings()
 	settings.PresetID = presetID
 	var hiddenJSON, updated string
-	var dark int
-	err = s.db.QueryRowContext(ctx, `SELECT hidden_event_ids_json,items_per_row,dark_background,updated_at FROM event_list_box_settings WHERE preset_id=?`, presetID).
-		Scan(&hiddenJSON, &settings.ItemsPerRow, &dark, &updated)
+	var dark, hideBoxes, hideText int
+	err = s.db.QueryRowContext(ctx, `SELECT hidden_event_ids_json,items_per_row,dark_background,hide_boxes,hide_text,updated_at FROM event_list_box_settings WHERE preset_id=?`, presetID).
+		Scan(&hiddenJSON, &settings.ItemsPerRow, &dark, &hideBoxes, &hideText, &updated)
 	if errors.Is(err, sql.ErrNoRows) {
 		return settings, nil
 	}
@@ -49,6 +68,8 @@ func (s *Store) EventListBoxSettings(ctx context.Context) (domain.EventListBoxSe
 		return domain.EventListBoxSettings{}, fmt.Errorf("decode Event List Box settings: %w", err)
 	}
 	settings.DarkBackground = dark != 0
+	settings.HideBoxes = hideBoxes != 0
+	settings.HideText = hideText != 0
 	settings.UpdatedAt = parseStamp(updated)
 	return settings, nil
 }
@@ -98,9 +119,9 @@ func (s *Store) SaveEventListBoxSettings(ctx context.Context, settings domain.Ev
 		return settings, err
 	}
 	settings.UpdatedAt = time.Now().UTC()
-	_, err = s.db.ExecContext(ctx, `INSERT INTO event_list_box_settings(preset_id,hidden_event_ids_json,items_per_row,dark_background,updated_at)
-		VALUES(?,?,?,?,?) ON CONFLICT(preset_id) DO UPDATE SET hidden_event_ids_json=excluded.hidden_event_ids_json,items_per_row=excluded.items_per_row,dark_background=excluded.dark_background,updated_at=excluded.updated_at`,
-		presetID, hiddenJSON, settings.ItemsPerRow, boolInt(settings.DarkBackground), stamp(settings.UpdatedAt))
+	_, err = s.db.ExecContext(ctx, `INSERT INTO event_list_box_settings(preset_id,hidden_event_ids_json,items_per_row,dark_background,hide_boxes,hide_text,updated_at)
+		VALUES(?,?,?,?,?,?,?) ON CONFLICT(preset_id) DO UPDATE SET hidden_event_ids_json=excluded.hidden_event_ids_json,items_per_row=excluded.items_per_row,dark_background=excluded.dark_background,hide_boxes=excluded.hide_boxes,hide_text=excluded.hide_text,updated_at=excluded.updated_at`,
+		presetID, hiddenJSON, settings.ItemsPerRow, boolInt(settings.DarkBackground), boolInt(settings.HideBoxes), boolInt(settings.HideText), stamp(settings.UpdatedAt))
 	if err != nil {
 		return settings, fmt.Errorf("save Event List Box settings: %w", err)
 	}

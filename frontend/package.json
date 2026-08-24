@@ -8,7 +8,8 @@
     "build": "tsc && vite build",
     "preview": "vite preview",
     "check:unused": "knip --no-progress",
-    "test:catalog-search": "node --experimental-strip-types tests/catalogSearch.test.mjs"
+    "test:catalog-search": "node --experimental-strip-types tests/catalogSearch.test.mjs",
+    "test:event-list-box": "node --experimental-strip-types tests/eventListBoxExport.test.mjs"
   },
   "dependencies": {
     "@fortawesome/fontawesome-svg-core": "^7.3.1",

@@ -78,7 +78,7 @@ The following controls are implemented for the desktop production boundary:
 
 ### 4. Constrain Minecraft Command input
 
-- Treat TikTok-derived variables such as `{username}` and `{comment}` as untrusted input.
+- Treat TikTok- and Saweria-derived variables such as `{username}`, `{comment}`, `{donator}`, `{amount}`, `{currency}`, and `{message}` as untrusted input.
 - Validate variable values before inserting them into a Minecraft command and reject line breaks, control characters, or command separators supported by the target integration.
 - Prefer restricted variables or explicit safe modes for command arguments; do not allow viewer text to alter the command structure.
 - Treat imported Minecraft Command Actions as dangerous and require explicit review before enabling them.

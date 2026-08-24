@@ -24,7 +24,7 @@ func TestParseMessageSeparatesDonationAndMediaShare(t *testing.T) {
 	if len(events) != 2 {
 		t.Fatalf("expected 2 events, got %d", len(events))
 	}
-	if events[0].Trigger != domain.TriggerSaweriaDonation || events[0].SaweriaAmount != 10000 || events[0].User.Nickname != "Ayu" {
+	if events[0].Trigger != domain.TriggerSaweriaDonation || events[0].SaweriaAmount != 10000 || events[0].SaweriaCurrency != "IDR" || events[0].User.Nickname != "Ayu" || events[0].Comment != "Spawn zombie" {
 		t.Fatalf("unexpected donation: %+v", events[0])
 	}
 	if events[1].Trigger != domain.TriggerSaweriaMediaShare || events[1].MediaType != "yt" || events[1].MediaURL == "" {

@@ -112,6 +112,8 @@ export type EventListBoxSettings = {
   hiddenEventIds: string[];
   itemsPerRow: number;
   darkBackground: boolean;
+  hideBoxes: boolean;
+  hideText: boolean;
   updatedAt?: unknown;
 };
 

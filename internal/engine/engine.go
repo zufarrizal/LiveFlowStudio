@@ -881,11 +881,25 @@ func cloneSettings(source map[string]interface{}) map[string]interface{} {
 	return result
 }
 func eventContext(event domain.NormalizedEvent) map[string]string {
-	return map[string]string{
+	context := map[string]string{
 		"username": event.User.UniqueID, "nickname": event.User.Nickname, "comment": event.Comment,
+		"donator": "", "amount": "", "currency": "", "message": "",
 		"giftname": event.GiftName, "giftcount": strconv.Itoa(event.GiftCount),
-		"amount": strconv.FormatInt(event.SaweriaAmount, 10), "currency": event.SaweriaCurrency,
 		"mediatype": event.MediaType, "mediatitle": event.MediaTitle, "mediaurl": event.MediaURL,
 		"_sessionId": event.SessionID,
 	}
+	switch event.Trigger {
+	case domain.TriggerSaweria, domain.TriggerSaweriaDonation, domain.TriggerSaweriaMediaShare:
+		context["username"] = ""
+		context["nickname"] = ""
+		context["comment"] = ""
+		context["donator"] = strings.TrimSpace(event.User.Nickname)
+		if context["donator"] == "" {
+			context["donator"] = strings.TrimSpace(event.User.UniqueID)
+		}
+		context["amount"] = strconv.FormatInt(event.SaweriaAmount, 10)
+		context["currency"] = event.SaweriaCurrency
+		context["message"] = event.Comment
+	}
+	return context
 }

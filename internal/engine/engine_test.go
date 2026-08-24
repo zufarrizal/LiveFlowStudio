@@ -152,7 +152,7 @@ func TestSaweriaCombinedSourcesExecuteOncePerIncomingEvent(t *testing.T) {
 	if err := engine.Refresh(context.Background()); err != nil {
 		t.Fatal(err)
 	}
-	media := domain.NormalizedEvent{ProviderEventID: "media-1", SessionID: "saweria:test", Trigger: domain.TriggerSaweriaMediaShare, SaweriaAmount: 10000, User: domain.UserContext{ID: "donator"}}
+	media := domain.NormalizedEvent{ProviderEventID: "media-1", SessionID: "saweria:test", Trigger: domain.TriggerSaweriaMediaShare, SaweriaAmount: 10000, SaweriaCurrency: "IDR", User: domain.UserContext{ID: "donator", UniqueID: "Ayu", Nickname: "Ayu"}}
 	engine.Process(context.Background(), media)
 	engine.Process(context.Background(), media)
 	if output.count() != 1 {
@@ -164,9 +164,38 @@ func TestSaweriaCombinedSourcesExecuteOncePerIncomingEvent(t *testing.T) {
 	donation := media
 	donation.ProviderEventID = "alert-1"
 	donation.Trigger = domain.TriggerSaweriaDonation
+	donation.Comment = "Spawn zombie now"
 	engine.Process(context.Background(), donation)
 	if output.count() != 2 {
 		t.Fatalf("expected the same rule to accept Alert once, got %d total Actions", output.count())
+	}
+	if got := output.last().Context["message"]; got != donation.Comment {
+		t.Fatalf("Saweria message context=%q, want %q", got, donation.Comment)
+	}
+	for key, want := range map[string]string{"donator": "Ayu", "amount": "10000", "currency": "IDR"} {
+		if got := output.last().Context[key]; got != want {
+			t.Fatalf("Saweria %s context=%q, want %q", key, got, want)
+		}
+	}
+	for _, key := range []string{"username", "nickname", "comment"} {
+		if got := output.last().Context[key]; got != "" {
+			t.Fatalf("TikTok-only %s context=%q, want empty for Saweria event", key, got)
+		}
+	}
+}
+
+func TestEventContextLeavesSaweriaFieldsEmptyForTikTokEvent(t *testing.T) {
+	event := domain.NormalizedEvent{Trigger: domain.TriggerChat, Comment: "hello from TikTok", User: domain.UserContext{UniqueID: "ayu_live", Nickname: "Ayu Live"}}
+	context := eventContext(event)
+	for _, key := range []string{"donator", "amount", "currency", "message"} {
+		if got := context[key]; got != "" {
+			t.Fatalf("Saweria-only %s context=%q, want empty for TikTok event", key, got)
+		}
+	}
+	for key, want := range map[string]string{"username": event.User.UniqueID, "nickname": event.User.Nickname, "comment": event.Comment} {
+		if got := context[key]; got != want {
+			t.Fatalf("TikTok %s context=%q, want %q", key, got, want)
+		}
 	}
 }
 

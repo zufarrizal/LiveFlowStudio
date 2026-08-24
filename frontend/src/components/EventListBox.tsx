@@ -33,12 +33,16 @@ const defaultSettings = (presetId: string): EventListBoxSettings => ({
   hiddenEventIds: [],
   itemsPerRow: 5,
   darkBackground: false,
+  hideBoxes: false,
+  hideText: false,
 });
 
 const normalizedSettings = (settings: EventListBoxSettings) => JSON.stringify({
   hiddenEventIds: [...settings.hiddenEventIds].sort(),
   itemsPerRow: settings.itemsPerRow,
   darkBackground: settings.darkBackground,
+  hideBoxes: settings.hideBoxes,
+  hideText: settings.hideText,
 });
 
 const fallbackIcon = (event: EventRule): IconDefinition => {
@@ -143,6 +147,8 @@ export function EventListBox({presetId, events, actions, catalog, loading, notif
         hiddenEventIds: stored.hiddenEventIds || [],
         itemsPerRow: stored.itemsPerRow || 5,
         darkBackground: Boolean(stored.darkBackground),
+        hideBoxes: Boolean(stored.hideBoxes),
+        hideText: Boolean(stored.hideText),
         updatedAt: stored.updatedAt,
       };
       setSettings(loaded);
@@ -183,7 +189,13 @@ export function EventListBox({presetId, events, actions, catalog, loading, notif
     setPreviewing(true);
     const timer = window.setTimeout(() => {
       void prepareExportItems(pageItems)
-        .then((exportItems) => createEventListBoxPNG({items: exportItems, columns: settings.itemsPerRow, darkBackground: settings.darkBackground}))
+        .then((exportItems) => createEventListBoxPNG({
+          items: exportItems,
+          columns: settings.itemsPerRow,
+          darkBackground: settings.darkBackground,
+          hideBoxes: settings.hideBoxes,
+          hideText: settings.hideText,
+        }))
         .then((dataURL) => {
           if (!cancelled) setPreviewDataURL(dataURL);
         })
@@ -198,7 +210,7 @@ export function EventListBox({presetId, events, actions, catalog, loading, notif
       cancelled = true;
       window.clearTimeout(timer);
     };
-  }, [pageItems, settings.itemsPerRow, settings.darkBackground]);
+  }, [pageItems, settings.itemsPerRow, settings.darkBackground, settings.hideBoxes, settings.hideText]);
 
   const setVisible = (id: string, visible: boolean) => {
     setSettings((current) => ({
@@ -229,6 +241,8 @@ export function EventListBox({presetId, events, actions, catalog, loading, notif
         hiddenEventIds: stored.hiddenEventIds || [],
         itemsPerRow: stored.itemsPerRow,
         darkBackground: stored.darkBackground,
+        hideBoxes: stored.hideBoxes,
+        hideText: stored.hideText,
         updatedAt: stored.updatedAt,
       };
       setSettings(next);
@@ -286,7 +300,9 @@ export function EventListBox({presetId, events, actions, catalog, loading, notif
         <div className="event-list-box-toolbar">
           <div><strong>PNG Preview</strong><span>Four rows per page · saved only on this computer</span></div>
           <label><span>Columns</span><select value={settings.itemsPerRow} onChange={(event) => {setSettings((current) => ({...current, itemsPerRow: Number(event.target.value)})); setPage(0);}}>{[4, 5, 6, 7, 8].map((value) => <option key={value} value={value}>{value}</option>)}</select></label>
-          <label className="event-list-box-background"><input checked={settings.darkBackground} onChange={(event) => setSettings((current) => ({...current, darkBackground: event.target.checked}))} type="checkbox"/>Dark background</label>
+          <label className="event-list-box-option"><input checked={settings.darkBackground} onChange={(event) => setSettings((current) => ({...current, darkBackground: event.target.checked}))} type="checkbox"/>Dark background</label>
+          <label className="event-list-box-option"><input checked={settings.hideBoxes} onChange={(event) => setSettings((current) => ({...current, hideBoxes: event.target.checked}))} type="checkbox"/>Hide boxes</label>
+          <label className="event-list-box-option"><input checked={settings.hideText} onChange={(event) => setSettings((current) => ({...current, hideText: event.target.checked}))} type="checkbox"/>Hide text</label>
           <button className="event-list-box-download" disabled={!previewDataURL || previewing || exporting || loadingSettings} onClick={() => void download()} type="button">{exporting || previewing ? <LoaderCircle className="spin" size={16}/> : <Download size={16}/>}Download PNG</button>
         </div>
         <div className="event-list-box-stage-frame"><div className={`event-list-box-stage${settings.darkBackground ? ' dark' : ''}`}>

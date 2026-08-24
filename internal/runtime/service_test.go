@@ -1922,7 +1922,7 @@ func TestServiceExportsAndImportsConfigurationOnly(t *testing.T) {
 		t.Fatal(err)
 	}
 	if _, err := service.store.SaveEventListBoxSettings(ctx, domain.EventListBoxSettings{
-		HiddenEventIDs: []string{rule.ID}, ItemsPerRow: 7, DarkBackground: true,
+		HiddenEventIDs: []string{rule.ID}, ItemsPerRow: 7, DarkBackground: true, HideBoxes: true, HideText: true,
 	}); err != nil {
 		t.Fatal(err)
 	}
@@ -1956,7 +1956,7 @@ func TestServiceExportsAndImportsConfigurationOnly(t *testing.T) {
 	if exported.Goals[0].PresetID != "" || exported.GoalSettings.PresetID != "" {
 		t.Fatalf("export leaked source preset identity: goal=%q settings=%q", exported.Goals[0].PresetID, exported.GoalSettings.PresetID)
 	}
-	if len(exported.OverlayWidgets) != 4 || exported.EventListBox.ItemsPerRow != 7 {
+	if len(exported.OverlayWidgets) != 4 || exported.EventListBox.ItemsPerRow != 7 || !exported.EventListBox.HideBoxes || !exported.EventListBox.HideText {
 		t.Fatalf("export omitted overlay configuration: widgets=%+v eventListBox=%+v", exported.OverlayWidgets, exported.EventListBox)
 	}
 	if err := service.DeleteEventRule(ctx, rule.ID); err != nil {
@@ -1999,7 +1999,7 @@ func TestServiceExportsAndImportsConfigurationOnly(t *testing.T) {
 		t.Fatalf("Overlay Gallery settings were not restored: %+v", importedWidgets[0])
 	}
 	importedEventList, _ := service.store.EventListBoxSettings(ctx)
-	if importedEventList.ItemsPerRow != 7 || !importedEventList.DarkBackground || len(importedEventList.HiddenEventIDs) != 1 || importedEventList.HiddenEventIDs[0] != rules[0].ID {
+	if importedEventList.ItemsPerRow != 7 || !importedEventList.DarkBackground || !importedEventList.HideBoxes || !importedEventList.HideText || len(importedEventList.HiddenEventIDs) != 1 || importedEventList.HiddenEventIDs[0] != rules[0].ID {
 		t.Fatalf("Event List Box settings or Event reference was not restored: %+v", importedEventList)
 	}
 }
@@ -2049,6 +2049,21 @@ func TestImportSettingsKeepsLegacyFormatOneCompatible(t *testing.T) {
 	}
 	if goalsAfter[0].Title != "Keep destination Goal" {
 		t.Fatalf("legacy import unexpectedly replaced newer Goal settings: %+v", goalsAfter[0])
+	}
+}
+
+func TestReadConfigArchiveKeepsFormatThreeEventListCompatible(t *testing.T) {
+	path := filepath.Join(t.TempDir(), "format-v3.json")
+	data := []byte(`{"formatVersion":3,"appVersion":"1.3.2","actions":[],"eventListBox":{"presetId":"","hiddenEventIds":[],"itemsPerRow":5,"darkBackground":false}}`)
+	if err := os.WriteFile(path, data, 0o600); err != nil {
+		t.Fatal(err)
+	}
+	archive, _, err := readConfigArchive(path)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if archive.FormatVersion != domain.RepeatGiftComboConfigArchiveFormatVersion || archive.EventListBox.HideBoxes || archive.EventListBox.HideText {
+		t.Fatalf("format v3 Event List Box defaults were not preserved: %+v", archive.EventListBox)
 	}
 }
 

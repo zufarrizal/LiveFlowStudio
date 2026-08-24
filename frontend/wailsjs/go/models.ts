@@ -262,6 +262,8 @@ export namespace domain {
 	    hiddenEventIds: string[];
 	    itemsPerRow: number;
 	    darkBackground: boolean;
+	    hideBoxes: boolean;
+	    hideText: boolean;
 	    // Go type: time
 	    updatedAt: any;
 
@@ -275,6 +277,8 @@ export namespace domain {
 	        this.hiddenEventIds = source["hiddenEventIds"];
 	        this.itemsPerRow = source["itemsPerRow"];
 	        this.darkBackground = source["darkBackground"];
+	        this.hideBoxes = source["hideBoxes"];
+	        this.hideText = source["hideText"];
 	        this.updatedAt = this.convertValues(source["updatedAt"], null);
 	    }
 

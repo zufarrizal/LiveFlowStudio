@@ -910,7 +910,7 @@ func (s *Store) importConfig(ctx context.Context, archive domain.ConfigArchive, 
 		return fmt.Errorf("setup settings: %w", err)
 	}
 	repeatGiftComboDelay := archive.RepeatGiftComboDelay
-	if archive.FormatVersion < domain.CurrentConfigArchiveFormatVersion {
+	if archive.FormatVersion < domain.RepeatGiftComboConfigArchiveFormatVersion {
 		for _, action := range archive.Actions {
 			if action.RepeatGiftComboDelay {
 				repeatGiftComboDelay = true
@@ -1115,9 +1115,9 @@ func (s *Store) importConfig(ctx context.Context, archive domain.ConfigArchive, 
 		if err != nil {
 			return err
 		}
-		if _, err := tx.ExecContext(ctx, `INSERT INTO event_list_box_settings(preset_id,hidden_event_ids_json,items_per_row,dark_background,updated_at)
-			VALUES(?,?,?,?,?) ON CONFLICT(preset_id) DO UPDATE SET hidden_event_ids_json=excluded.hidden_event_ids_json,items_per_row=excluded.items_per_row,dark_background=excluded.dark_background,updated_at=excluded.updated_at`,
-			presetID, hiddenEventIDsJSON, archive.EventListBox.ItemsPerRow, boolInt(archive.EventListBox.DarkBackground), stamp(now)); err != nil {
+		if _, err := tx.ExecContext(ctx, `INSERT INTO event_list_box_settings(preset_id,hidden_event_ids_json,items_per_row,dark_background,hide_boxes,hide_text,updated_at)
+			VALUES(?,?,?,?,?,?,?) ON CONFLICT(preset_id) DO UPDATE SET hidden_event_ids_json=excluded.hidden_event_ids_json,items_per_row=excluded.items_per_row,dark_background=excluded.dark_background,hide_boxes=excluded.hide_boxes,hide_text=excluded.hide_text,updated_at=excluded.updated_at`,
+			presetID, hiddenEventIDsJSON, archive.EventListBox.ItemsPerRow, boolInt(archive.EventListBox.DarkBackground), boolInt(archive.EventListBox.HideBoxes), boolInt(archive.EventListBox.HideText), stamp(now)); err != nil {
 			return err
 		}
 	}

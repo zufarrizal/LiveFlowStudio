@@ -4,6 +4,19 @@ Perubahan penting LiveFlow Studio dicatat di file ini. Repository bersifat priva
 
 ## Unreleased
 
+### Added
+
+- Event List Box kini memiliki opsi per preset untuk menyembunyikan box visual/caption dan menyembunyikan teks caption pada preview serta PNG hasil unduhan.
+- Minecraft Commands kini mendukung token Saweria terpisah: `{donator}`, `{amount}`, `{currency}`, dan `{message}`; token TikTok `{username}`, `{nickname}`, dan `{comment}` tidak lagi dipakai untuk data Saweria.
+
+### Changed
+
+- Export konfigurasi memakai `formatVersion: 4` untuk menyimpan style Event List Box; import format v1 sampai v3 tetap didukung dengan box dan teks terlihat sebagai default.
+
+### Security
+
+- `{comment}`, `{donator}`, dan `{message}` pada Minecraft Command dibatasi ke posisi isi command pesan dan replacement dilakukan satu kali, sehingga teks viewer/donatur tidak dapat mengubah struktur command atau memicu ekspansi token kedua.
+
 ## [1.3.2] - 2026-08-14
 
 ### Added

@@ -17,6 +17,8 @@ type ExportOptions = {
   items: EventListBoxExportItem[];
   columns: number;
   darkBackground: boolean;
+  hideBoxes: boolean;
+  hideText: boolean;
 };
 
 const rows = 4;
@@ -60,6 +62,7 @@ const drawIcon = (
   size: number,
   inset = 18,
   color = '#38bce5',
+  outlined = false,
 ) => {
   const [width, height, , , pathData] = icon.icon;
   const scale = Math.min((size - inset * 2) / width, (size - inset * 2) / height);
@@ -67,11 +70,15 @@ const drawIcon = (
   context.translate(x + (size - width * scale) / 2, y + (size - height * scale) / 2);
   context.scale(scale, scale);
   context.fillStyle = color;
+  if (outlined) {
+    context.shadowColor = 'rgba(8,15,21,.98)';
+    context.shadowBlur = 8;
+  }
   (Array.isArray(pathData) ? pathData : [pathData]).forEach((path) => context.fill(new Path2D(path)));
   context.restore();
 };
 
-const drawIconText = (context: CanvasRenderingContext2D, value: string, x: number, y: number, size: number) => {
+const drawIconText = (context: CanvasRenderingContext2D, value: string, x: number, y: number, size: number, outlined: boolean) => {
   let fontSize = Math.round(size * .27);
   const maximumWidth = size * .53;
   context.save();
@@ -84,6 +91,12 @@ const drawIconText = (context: CanvasRenderingContext2D, value: string, x: numbe
   }
   context.fillStyle = '#fff';
   context.font = `900 ${fontSize}px Arial, sans-serif`;
+  if (outlined) {
+    context.strokeStyle = 'rgba(8,15,21,.98)';
+    context.lineWidth = Math.max(4, Math.round(size * .04));
+    context.lineJoin = 'round';
+    context.strokeText(value, x + size / 2, y + size * .52, maximumWidth);
+  }
   context.fillText(value, x + size / 2, y + size * .52, maximumWidth);
   context.restore();
 };
@@ -104,6 +117,7 @@ const drawVisualText = (
   x: number,
   y: number,
   size: number,
+  outlined: boolean,
 ) => {
   const centerX = x + size / 2;
   const prefixSize = Math.max(18, Math.round(size * .2));
@@ -113,8 +127,15 @@ const drawVisualText = (
   context.textAlign = 'center';
   context.textBaseline = 'middle';
   context.font = `800 ${prefixSize}px Arial, sans-serif`;
+  if (outlined) {
+    context.strokeStyle = 'rgba(8,15,21,.98)';
+    context.lineWidth = Math.max(4, Math.round(size * .045));
+    context.lineJoin = 'round';
+    context.strokeText(visualText.prefix, centerX, y + size * .34, size * .82);
+  }
   context.fillText(visualText.prefix, centerX, y + size * .34, size * .82);
   context.font = `400 ${valueSize}px "Luckiest Guy", "Arial Black", sans-serif`;
+  if (outlined) context.strokeText(visualText.value, centerX, y + size * .63, size * .86);
   context.fillText(visualText.value, centerX, y + size * .63, size * .86);
   context.restore();
 };
@@ -144,7 +165,7 @@ const balancedLines = (context: CanvasRenderingContext2D, value: string, maximum
   return [truncate(complete)];
 };
 
-export async function createEventListBoxPNG({items, columns, darkBackground}: ExportOptions) {
+export async function createEventListBoxPNG({items, columns, darkBackground, hideBoxes, hideText}: ExportOptions) {
   const canvas = document.createElement('canvas');
   canvas.width = 1920;
   canvas.height = 1080;
@@ -186,22 +207,26 @@ export async function createEventListBoxPNG({items, columns, darkBackground}: Ex
     const cellY = expandedLayout ? row * rowPitch : padY + row * rowPitch;
     const captionWidth = cellWidth * (expandedLayout ? 1 : .9);
     context.font = `400 ${fontSize}px "Luckiest Guy", "Arial Black", sans-serif`;
-    const lines = balancedLines(context, item.title, captionWidth - 34);
+    const lines = hideText ? [] : balancedLines(context, item.title, captionWidth - 34);
     const singleLineHeight = 60;
     const doubleLineHeight = Math.round(94 * layoutScale);
-    const captionHeight = expandedLayout ? (lines.length > 1 ? doubleLineHeight : singleLineHeight) : 90;
+    const captionHeight = hideText ? 0 : expandedLayout ? (lines.length > 1 ? doubleLineHeight : singleLineHeight) : 90;
     const availableImageHeight = expandedLayout
-      ? rowPitch - verticalInset * 2 - visualGap - captionHeight
+      ? rowPitch - verticalInset * 2 - (hideText ? 0 : visualGap) - captionHeight
       : cellHeight * .57;
     const imageSize = Math.min(cellWidth * (expandedLayout ? .62 : .48), expandedLayout ? availableImageHeight : cellHeight * .57, imageLimit);
     const imageX = cellX + (cellWidth - imageSize) / 2;
-    const imageY = cellY + (expandedLayout ? verticalInset : 2);
-    roundedRect(context, imageX, imageY, imageSize, imageSize, 20);
-    context.fillStyle = 'rgba(15,23,30,.94)';
-    context.fill();
-    context.lineWidth = 4;
-    context.strokeStyle = 'rgba(8,15,21,.98)';
-    context.stroke();
+    const imageY = hideText
+      ? cellY + ((expandedLayout ? rowPitch : cellHeight) - imageSize) / 2
+      : cellY + (expandedLayout ? verticalInset : 2);
+    if (!hideBoxes) {
+      roundedRect(context, imageX, imageY, imageSize, imageSize, 20);
+      context.fillStyle = 'rgba(15,23,30,.94)';
+      context.fill();
+      context.lineWidth = 4;
+      context.strokeStyle = 'rgba(8,15,21,.98)';
+      context.stroke();
+    }
 
     let imageDrawn = false;
     if (item.imageUrl) {
@@ -224,7 +249,7 @@ export async function createEventListBoxPNG({items, columns, darkBackground}: Ex
       }
     }
     if (!imageDrawn) {
-      if (item.visualText) drawVisualText(context, item.visualText, imageX, imageY, imageSize);
+      if (item.visualText) drawVisualText(context, item.visualText, imageX, imageY, imageSize, hideBoxes);
       else {
         drawIcon(
           context,
@@ -234,24 +259,40 @@ export async function createEventListBoxPNG({items, columns, darkBackground}: Ex
           imageSize,
           expandedLayout ? Math.max(10, Math.round(imageSize * .075)) : 18,
           item.iconColor,
+          hideBoxes,
         );
-        if (item.iconText) drawIconText(context, item.iconText, imageX, imageY, imageSize);
+        if (item.iconText) drawIconText(context, item.iconText, imageX, imageY, imageSize, hideBoxes);
       }
     }
 
-    const captionX = cellX + (cellWidth - captionWidth) / 2;
-    const captionY = imageY + imageSize + visualGap;
-    roundedRect(context, captionX, captionY, captionWidth, captionHeight, 20);
-    context.fillStyle = 'rgba(15,23,30,.94)';
-    context.fill();
-    context.lineWidth = 4;
-    context.strokeStyle = 'rgba(8,15,21,.98)';
-    context.stroke();
-    context.fillStyle = '#fff';
-    context.font = `400 ${fontSize}px "Luckiest Guy", "Arial Black", sans-serif`;
-    const lineHeight = fontSize;
-    const firstY = captionY + captionHeight / 2 - ((lines.length - 1) * lineHeight) / 2 + 5;
-    lines.forEach((line, lineIndex) => context.fillText(line, cellX + cellWidth / 2, firstY + lineIndex * lineHeight));
+    if (!hideText) {
+      const captionX = cellX + (cellWidth - captionWidth) / 2;
+      const captionY = imageY + imageSize + visualGap;
+      if (!hideBoxes) {
+        roundedRect(context, captionX, captionY, captionWidth, captionHeight, 20);
+        context.fillStyle = 'rgba(15,23,30,.94)';
+        context.fill();
+        context.lineWidth = 4;
+        context.strokeStyle = 'rgba(8,15,21,.98)';
+        context.stroke();
+      }
+      context.fillStyle = '#fff';
+      context.font = `400 ${fontSize}px "Luckiest Guy", "Arial Black", sans-serif`;
+      context.textAlign = 'center';
+      context.textBaseline = 'middle';
+      const lineHeight = fontSize;
+      const firstY = captionY + captionHeight / 2 - ((lines.length - 1) * lineHeight) / 2 + 5;
+      lines.forEach((line, lineIndex) => {
+        const lineY = firstY + lineIndex * lineHeight;
+        if (hideBoxes) {
+          context.strokeStyle = 'rgba(8,15,21,.98)';
+          context.lineWidth = Math.max(5, Math.round(fontSize * .16));
+          context.lineJoin = 'round';
+          context.strokeText(line, cellX + cellWidth / 2, lineY);
+        }
+        context.fillText(line, cellX + cellWidth / 2, lineY);
+      });
+    }
   }
   return canvas.toDataURL('image/png');
 }

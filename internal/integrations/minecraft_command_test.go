@@ -18,20 +18,147 @@ func TestRenderMinecraftCommandSanitizesEventValues(t *testing.T) {
 	}
 }
 
-func TestRenderMinecraftCommandAllowsCommentTextInAnyCommand(t *testing.T) {
-	comment := `{"text":"Halo semua! 🔥 #Live"}`
-	command, err := RenderMinecraftCommand("tellraw @a {comment}", map[string]string{"comment": comment})
-	if err != nil {
-		t.Fatal(err)
-	}
-	if command != "tellraw @a "+comment {
-		t.Fatalf("command = %q, want comment preserved", command)
+func TestRenderMinecraftCommandBlocksCommentOutsideMessageCommand(t *testing.T) {
+	if _, err := RenderMinecraftCommand("tellraw @a {comment}", map[string]string{"comment": `{"text":"hello"}`}); err == nil {
+		t.Fatal("viewer comment was accepted outside a message command")
 	}
 }
 
 func TestRenderMinecraftCommandBlocksCommentLineBreak(t *testing.T) {
 	if _, err := RenderMinecraftCommand("say {comment}", map[string]string{"comment": "hello\nstop"}); err == nil {
 		t.Fatal("line break in viewer comment was accepted")
+	}
+}
+
+func TestRenderMinecraftCommandAllowsSeparatedSaweriaFields(t *testing.T) {
+	message := "Halo semua! 🔥 Terima kasih"
+	command, err := RenderMinecraftCommand("say {donator} donasi {currency} {amount}: {message}", map[string]string{
+		"donator": "Saweria Supporter", "amount": "10000", "currency": "IDR", "message": message,
+	})
+	if err != nil {
+		t.Fatal(err)
+	}
+	if command != "say Saweria Supporter donasi IDR 10000: "+message {
+		t.Fatalf("command = %q, want separated Saweria fields preserved", command)
+	}
+}
+
+func TestRenderMinecraftCommandRejectsInvalidSaweriaAmount(t *testing.T) {
+	if _, err := RenderMinecraftCommand("say {amount}", map[string]string{"amount": "10k"}); err == nil || !strings.Contains(err.Error(), "non-negative integer") {
+		t.Fatalf("error = %v, want invalid Saweria amount error", err)
+	}
+}
+
+func TestRenderMinecraftCommandBlocksDonatorOutsideMessageCommand(t *testing.T) {
+	if _, err := RenderMinecraftCommand("execute as {donator} run say ready", map[string]string{"donator": "Ayu run kill @a"}); err == nil || !strings.Contains(err.Error(), "only allowed as text") {
+		t.Fatalf("error = %v, want donator placement validation error", err)
+	}
+}
+
+func TestRenderMinecraftCommandBlocksSaweriaMessageLineBreak(t *testing.T) {
+	if _, err := RenderMinecraftCommand("say {message}", map[string]string{"message": "hello\nstop"}); err == nil {
+		t.Fatal("line break in Saweria donation message was accepted")
+	}
+}
+
+func TestRenderMinecraftCommandLimitsSaweriaMessageLength(t *testing.T) {
+	if _, err := RenderMinecraftCommand("say {message}", map[string]string{"message": strings.Repeat("a", 257)}); err == nil {
+		t.Fatal("Saweria donation message longer than 256 characters was accepted")
+	}
+}
+
+func TestRenderMinecraftCommandBlocksSaweriaMessageAsNestedCommandName(t *testing.T) {
+	_, err := RenderMinecraftCommand("execute as @a run {message}", map[string]string{"message": "kill @a"})
+	if err == nil || !strings.Contains(err.Error(), "only allowed as text") {
+		t.Fatalf("error = %v, want direct message command validation error", err)
+	}
+}
+
+func TestRenderMinecraftCommandBlocksSaweriaMessageInExecuteCommand(t *testing.T) {
+	_, err := RenderMinecraftCommand("execute as @a run say {message}", map[string]string{"message": "Terima kasih!"})
+	if err == nil || !strings.Contains(err.Error(), "only allowed as text") {
+		t.Fatalf("error = %v, want direct message command validation error", err)
+	}
+}
+
+func TestRenderMinecraftCommandBlocksSaweriaMessageFromInjectingExecuteRun(t *testing.T) {
+	_, err := RenderMinecraftCommand("execute as {message}", map[string]string{"message": "@a run kill @a"})
+	if err == nil {
+		t.Fatal("Saweria message was accepted as execute structure")
+	}
+}
+
+func TestRenderMinecraftCommandBlocksSaweriaMessageInsideExecuteArguments(t *testing.T) {
+	_, err := RenderMinecraftCommand("execute as {message} run say ready", map[string]string{"message": "@a"})
+	if err == nil || !strings.Contains(err.Error(), "only allowed as text") {
+		t.Fatalf("error = %v, want execute argument placement validation error", err)
+	}
+}
+
+func TestRenderMinecraftCommandDoesNotMisreadRunScoreHolder(t *testing.T) {
+	command := "execute if score run points matches 1 run say ready"
+	got, err := RenderMinecraftCommand(command, map[string]string{})
+	if err != nil {
+		t.Fatal(err)
+	}
+	if got != command {
+		t.Fatalf("command = %q, want %q", got, command)
+	}
+}
+
+func TestRenderMinecraftCommandBlocksNamespacedVariableCommandName(t *testing.T) {
+	_, err := RenderMinecraftCommand("minecraft:{message} @a", map[string]string{"message": "kill"})
+	if err == nil || !strings.Contains(err.Error(), "command name") {
+		t.Fatalf("error = %v, want command name validation error", err)
+	}
+}
+
+func TestRenderMinecraftCommandDoesNotTrustPluginMessageCommand(t *testing.T) {
+	_, err := RenderMinecraftCommand("plugin:say {message}", map[string]string{"message": "hello"})
+	if err == nil || !strings.Contains(err.Error(), "only allowed as text") {
+		t.Fatalf("error = %v, want untrusted plugin command validation error", err)
+	}
+}
+
+func TestRenderMinecraftCommandAllowsVanillaNamespacedMessageCommand(t *testing.T) {
+	command, err := RenderMinecraftCommand("minecraft:say {message}", map[string]string{"message": "hello"})
+	if err != nil {
+		t.Fatal(err)
+	}
+	if command != "minecraft:say hello" {
+		t.Fatalf("command = %q, want vanilla namespaced message command", command)
+	}
+}
+
+func TestRenderMinecraftCommandAllowsRunAsMessageText(t *testing.T) {
+	command, err := RenderMinecraftCommand("say run {message}", map[string]string{"message": "sekarang"})
+	if err != nil {
+		t.Fatal(err)
+	}
+	if command != "say run sekarang" {
+		t.Fatalf("command = %q, want run preserved as message text", command)
+	}
+}
+
+func TestRenderMinecraftCommandDoesNotExpandVariablesInsideSaweriaMessage(t *testing.T) {
+	command, err := RenderMinecraftCommand("say {donator}: {message}", map[string]string{
+		"donator": "Ayu", "message": "Halo {donator}",
+	})
+	if err != nil {
+		t.Fatal(err)
+	}
+	if command != "say Ayu: Halo {donator}" {
+		t.Fatalf("command = %q, want variable-like donor text preserved literally", command)
+	}
+}
+
+func TestRenderMinecraftCommandRendersMissingSaweriaMessageAsEmpty(t *testing.T) {
+	command, err := RenderMinecraftCommand("say [{message}]", map[string]string{})
+	if err != nil {
+		t.Fatal(err)
+	}
+	if command != "say []" {
+		t.Fatalf("command = %q, want empty Saweria message", command)
 	}
 }
 

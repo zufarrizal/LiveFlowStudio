@@ -218,6 +218,8 @@ type EventListBoxSettings struct {
 	HiddenEventIDs []string  `json:"hiddenEventIds"`
 	ItemsPerRow    int       `json:"itemsPerRow"`
 	DarkBackground bool      `json:"darkBackground"`
+	HideBoxes      bool      `json:"hideBoxes"`
+	HideText       bool      `json:"hideText"`
 	UpdatedAt      time.Time `json:"updatedAt"`
 }
 
@@ -827,9 +829,11 @@ type ShopCatalog struct {
 }
 
 const (
-	LegacyConfigArchiveFormatVersion       = 1
-	PresetScopedConfigArchiveFormatVersion = 2
-	CurrentConfigArchiveFormatVersion      = 3
+	LegacyConfigArchiveFormatVersion          = 1
+	PresetScopedConfigArchiveFormatVersion    = 2
+	RepeatGiftComboConfigArchiveFormatVersion = 3
+	EventListStyleConfigArchiveFormatVersion  = 4
+	CurrentConfigArchiveFormatVersion         = EventListStyleConfigArchiveFormatVersion
 )
 
 type ConfigArchive struct {
