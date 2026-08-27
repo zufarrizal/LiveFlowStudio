@@ -96,9 +96,13 @@ jobs:
         shell: powershell
         run: .\scripts\check-dead-code.ps1
 
-      - name: Install NSIS
+      - name: Install release tools
         shell: powershell
-        run: choco install nsis --version=3.12.0 --yes --no-progress
+        run: |
+          choco install nsis --version=3.12.0 --yes --no-progress
+          if ($LASTEXITCODE -ne 0) { throw "NSIS installation failed." }
+          choco install ripgrep --version=15.2.0 --yes --no-progress
+          if ($LASTEXITCODE -ne 0) { throw "ripgrep installation failed." }
 
       - name: Build release package
         shell: powershell
