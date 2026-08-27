@@ -57,6 +57,25 @@ jobs:
             Pop-Location
           }
 
+      - name: Build embedded frontends for Go analysis
+        shell: powershell
+        run: |
+          foreach ($workspace in @("frontend", "admin-app/frontend")) {
+            Push-Location $workspace
+            try {
+              npm ci
+              if ($LASTEXITCODE -ne 0) {
+                throw "Dependency installation failed in $workspace."
+              }
+              npm run build
+              if ($LASTEXITCODE -ne 0) {
+                throw "Frontend build failed in $workspace."
+              }
+            } finally {
+              Pop-Location
+            }
+          }
+
       - name: Vet Go modules
         shell: powershell
         run: |
