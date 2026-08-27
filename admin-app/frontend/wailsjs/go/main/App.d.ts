@@ -12,6 +12,8 @@ export function GetConfig():Promise<main.AdminConfigState>;
 
 export function ListUsers():Promise<Array<main.AdminUser>>;
 
+export function ResetUserDevice(arg1:string):Promise<void>;
+
 export function ResetUserPassword(arg1:string,arg2:string):Promise<void>;
 
 export function SaveConfig(arg1:string,arg2:string):Promise<void>;

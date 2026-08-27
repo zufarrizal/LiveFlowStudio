@@ -424,6 +424,6 @@ func actionSessionRequiresTikTokRoom(sourceSession string) bool {
 	sourceSession = strings.TrimSpace(sourceSession)
 	return sourceSession != "" &&
 		sourceSession != "simulator" &&
-		sourceSession != "action-preview" &&
+		sourceSession != domain.ActionPreviewSessionID &&
 		!strings.HasPrefix(sourceSession, "saweria:")
 }

@@ -9,13 +9,17 @@
 ## Sebelum build
 
 - Naikkan `info.productVersion` di `wails.json` dan `version` di `frontend/package.json` mengikuti Semantic Versioning; build harus gagal jika nilainya berbeda.
-- Pastikan Supabase production hanya mengekspos RPC pemeriksaan username dan RLS aktif.
-- Jalankan versi terbaru `supabase/auth.sql`; uji akun aktif, dinonaktifkan, dan kedaluwarsa.
+- Pastikan Supabase production hanya memberi client akses ke RPC owner-scoped untuk claim device/IP, status akun, pembacaan username, dan perubahan username; direct table writes tetap ditolak dan RLS aktif.
+- Jalankan versi terbaru `supabase/auth.sql`; uji akun aktif, dinonaktifkan, kedaluwarsa, first claim atomik, akses ulang dengan device+IP yang sama, penolakan device salah, penolakan IP salah, username unik, perubahan username sendiri, serta reset atomik yang mencabut token instalasi lama.
 - Pastikan tidak ada `service_role`, database password, cookie TikTok, atau credential test di source.
 - Jalankan `go run .\cmd\update-signing-key status`; cocokkan public key dan `keyId` dengan keyring produksi yang telah direview. Jangan menjalankan `init` jika credential sudah ada.
 - Pastikan backup terenkripsi tersedia sesuai key ceremony. Jangan mencetak, menyalin ke clipboard bersama, atau menyimpan seed/private key di workspace.
 - Jalankan seluruh test pada Windows 10/11 x64.
 - Uji Connect TikTok LIVE, gift combo, Event Simulator, OBS, Streamer.bot, Minecraft, audio lokal saat jendela aktif dan diminimize, media overlay, Overlay Gallery, dan uninstall.
+- Uji pergantian TikTok username saat offline dan saat room aktif; pastikan room username lama menerima `stream.end`, konfigurasi `user_id` tetap sama, dan katalog/watcher berpindah ke username baru.
+- Uji login pada instalasi/IP lain ditolak, lalu jalankan Reset device + IP dari LiveFlow Admin dan pastikan token instalasi lama tidak dapat mengklaim ulang akun.
+- Uji bridge Host Coins Counter pada loopback: snapshot, replay setelah reconnect, lifecycle room, gift final, sequence/deduplikasi, serta penolakan request tanpa bearer token.
+- Uji placeholder Minecraft untuk TikTok, Saweria, gift, dan MediaShare pada posisi command yang berbeda; pastikan line break/control character, URL media kosong, dan YouTube ID tidak valid ditolak.
 - Uji gift combo `x1 -> x3`, satu update delta lebih dari satu, Action dengan cooldown aktif, dan combo yang lebih besar daripada Queue Limit Overlay; jumlah eksekusi harus tetap sama dengan delta combo tanpa melewati batas keselamatan dispatcher.
 - Uji checkbox global **Add 0.5 delay** di atas tabel Actions pada setiap preset. Tanpa delay tambahan, seluruh Repeat Gift Combo tidak boleh menunggu 0,5 detik; saat aktif, seluruh Action combo memakai pacing 0,5 detik. Action visual tetap menunggu durasi visualnya agar tidak bertumpuk.
 - Uji **Test runs** pada nilai 1, beberapa pengulangan, dan batas 100; satu batch yang sudah diterima harus tetap menyelesaikan seluruh jumlah tanpa dibatasi cooldown yang dibuat oleh run pertama.
@@ -85,9 +89,11 @@ melakukan instalasi manual karena updater lama belum dapat mengautentikasi signa
 
 - Catat nama pembeli, email, tanggal pembelian, TikTok username, versi, dan status pembayaran.
 - Normalisasi username menjadi huruf kecil tanpa `@`.
-- Buat atau aktifkan mapping username pada `liveflow_accounts` melalui aplikasi Admin.
+- Buat atau aktifkan akun pada `liveflow_accounts` melalui aplikasi Admin, lalu pastikan username awal sudah dinormalisasi dan unik.
 - Jangan pernah membagikan Supabase `service_role` key kepada pembeli.
-- Login menggunakan akun uji dan pastikan RPC `get_my_tiktok_username` hanya mengembalikan mapping aktif yang belum kedaluwarsa.
+- Login menggunakan akun uji pada instalasi dan IP yang disetujui; pastikan first claim berhasil dan akses ulang hanya berhasil dengan pasangan device+IP yang sama.
+- Pastikan instalasi lain dan IP lain ditolak. Setelah Reset device + IP di LiveFlow Admin, pastikan token lama tetap dicabut dan instalasi baru dapat melakukan claim.
+- Ubah username melalui Setup; pastikan username duplikat ditolak, username baru terbaca oleh account access, dan URL Overlay berbasis username diperbarui pada OBS/TikTok LIVE Studio.
 - Kirim installer/ZIP dan checksum SHA-256 melalui kanal resmi.
 
 ## Authenticode signing (opsional)

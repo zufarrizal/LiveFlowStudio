@@ -152,7 +152,11 @@ func TestSaweriaCombinedSourcesExecuteOncePerIncomingEvent(t *testing.T) {
 	if err := engine.Refresh(context.Background()); err != nil {
 		t.Fatal(err)
 	}
-	media := domain.NormalizedEvent{ProviderEventID: "media-1", SessionID: "saweria:test", Trigger: domain.TriggerSaweriaMediaShare, SaweriaAmount: 10000, SaweriaCurrency: "IDR", User: domain.UserContext{ID: "donator", UniqueID: "Ayu", Nickname: "Ayu"}}
+	media := domain.NormalizedEvent{
+		ProviderEventID: "media-1", SessionID: "saweria:test", Trigger: domain.TriggerSaweriaMediaShare,
+		SaweriaAmount: 10000, SaweriaCurrency: "IDR", User: domain.UserContext{ID: "donator", UniqueID: "Ayu", Nickname: "Ayu"},
+		MediaType: "yt", MediaTitle: "Requested Video", MediaURL: "https://www.youtube.com/watch?v=video123",
+	}
 	engine.Process(context.Background(), media)
 	engine.Process(context.Background(), media)
 	if output.count() != 1 {
@@ -160,6 +164,11 @@ func TestSaweriaCombinedSourcesExecuteOncePerIncomingEvent(t *testing.T) {
 	}
 	if output.first().ActionID != action.ID {
 		t.Fatalf("expected one combined Saweria rule to win, got %q", output.first().ActionID)
+	}
+	for key, want := range map[string]string{"mediatype": media.MediaType, "mediatitle": media.MediaTitle, "mediaurl": media.MediaURL} {
+		if got := output.first().Context[key]; got != want {
+			t.Fatalf("MediaShare %s context=%q, want %q", key, got, want)
+		}
 	}
 	donation := media
 	donation.ProviderEventID = "alert-1"
@@ -636,7 +645,7 @@ func TestExecuteActionRepeatedQueuesPacedBatchThroughItsOwnCooldown(t *testing.T
 		t.Fatal(err)
 	}
 	event := domain.NormalizedEvent{
-		SessionID: "action-preview", Simulated: true,
+		SessionID: domain.ActionPreviewSessionID, Simulated: true,
 		User: domain.UserContext{ID: "simulated-user", UniqueID: "simulated_user"},
 	}
 	if err := engine.ExecuteActionRepeated(context.Background(), action.ID, event, 3); err != nil {

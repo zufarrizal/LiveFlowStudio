@@ -9,10 +9,6 @@ import (
 	"unicode"
 )
 
-var minecraftMessageCommands = map[string]struct{}{
-	"say": {}, "me": {}, "msg": {}, "tell": {}, "w": {},
-}
-
 var minecraftTemplateVariable = regexp.MustCompile(`\{([a-zA-Z][a-zA-Z0-9_]*)\}`)
 
 func ValidateMinecraftCommandTemplate(command string) error {
@@ -20,6 +16,7 @@ func ValidateMinecraftCommandTemplate(command string) error {
 		"username": "viewer_name", "nickname": "Viewer Name", "comment": "Hello stream",
 		"donator": "Saweria Supporter", "amount": "10000", "currency": "IDR", "message": "Thank you!",
 		"giftname": "Rose", "giftcount": "1",
+		"mediatype": "yt", "mediatitle": "Simulated MediaShare", "mediaurl": "https://www.youtube.com/watch?v=dQw4w9WgXcQ",
 	})
 	return err
 }
@@ -56,28 +53,22 @@ func RenderMinecraftCommand(command string, values map[string]string) (string, e
 	if err := rejectMinecraftControlCharacters(command); err != nil {
 		return "", fmt.Errorf("Minecraft command template: %w", err)
 	}
-	fields := strings.Fields(command)
-	if len(fields) == 0 || minecraftTemplateVariable.MatchString(fields[0]) {
-		return "", errors.New("Minecraft command name cannot be supplied by an event variable")
-	}
-	root := minecraftCommandBase(fields[0])
-	_, messageCommand := minecraftMessageCommands[root]
-
 	replacements := map[string]string{
 		"username": "", "nickname": "", "comment": "",
 		"donator": "", "amount": "", "currency": "", "message": "",
 		"giftname": "", "giftcount": "0",
+		"mediatype": "", "mediatitle": "", "mediaurl": "",
 	}
 	for _, match := range minecraftTemplateVariable.FindAllStringSubmatch(command, -1) {
 		if _, supported := replacements[match[1]]; !supported {
 			return "", fmt.Errorf("Minecraft command contains unknown event variable %s", match[0])
 		}
 	}
-	if err := validateMinecraftFreeTextPlacement(fields); err != nil {
-		return "", err
-	}
 	for key := range replacements {
 		replacements[key] = values[key]
+	}
+	if strings.Contains(command, "{mediaurl}") && strings.TrimSpace(replacements["mediaurl"]) == "" {
+		return "", errors.New("Minecraft {mediaurl} is empty for this event")
 	}
 	var err error
 	replacements["username"], err = safeMinecraftToken(replacements["username"], 64)
@@ -102,6 +93,10 @@ func RenderMinecraftCommand(command string, values map[string]string) (string, e
 	if err != nil {
 		return "", fmt.Errorf("currency: %w", err)
 	}
+	replacements["mediatype"], err = safeMinecraftToken(replacements["mediatype"], 32)
+	if err != nil {
+		return "", fmt.Errorf("mediatype: %w", err)
+	}
 	replacements["comment"], err = safeMinecraftMessage(replacements["comment"], 256)
 	if err != nil {
 		return "", fmt.Errorf("comment: %w", err)
@@ -110,12 +105,12 @@ func RenderMinecraftCommand(command string, values map[string]string) (string, e
 	if err != nil {
 		return "", fmt.Errorf("message: %w", err)
 	}
-	for _, key := range []string{"nickname", "donator", "giftname"} {
-		if messageCommand {
-			replacements[key], err = safeMinecraftMessage(replacements[key], 256)
-		} else {
-			replacements[key], err = safeMinecraftToken(replacements[key], 128)
-		}
+	replacements["mediaurl"], err = safeMinecraftMessage(replacements["mediaurl"], 2048)
+	if err != nil {
+		return "", fmt.Errorf("mediaurl: %w", err)
+	}
+	for _, key := range []string{"nickname", "donator", "giftname", "mediatitle"} {
+		replacements[key], err = safeMinecraftMessage(replacements[key], 256)
 		if err != nil {
 			return "", fmt.Errorf("%s: %w", key, err)
 		}
@@ -124,49 +119,6 @@ func RenderMinecraftCommand(command string, values map[string]string) (string, e
 		return replacements[token[1:len(token)-1]]
 	})
 	return strings.TrimSpace(command), nil
-}
-
-func minecraftCommandBase(field string) string {
-	field = strings.ToLower(strings.TrimPrefix(field, "/"))
-	if namespace := strings.LastIndexByte(field, ':'); namespace >= 0 {
-		if field[:namespace] != "minecraft" {
-			return ""
-		}
-		return field[namespace+1:]
-	}
-	return field
-}
-
-func validateMinecraftFreeTextPlacement(fields []string) error {
-	hasFreeText := false
-	for _, field := range fields {
-		if containsMinecraftFreeTextVariable(field) {
-			hasFreeText = true
-			break
-		}
-	}
-	if !hasFreeText {
-		return nil
-	}
-
-	root := minecraftCommandBase(fields[0])
-	messageStart := 1
-	if root == "msg" || root == "tell" || root == "w" {
-		messageStart++
-	}
-	if _, supported := minecraftMessageCommands[root]; !supported || messageStart >= len(fields) {
-		return errors.New("Minecraft {comment}, {donator}, and {message} variables are only allowed as text in say, me, msg, tell, or w commands")
-	}
-	for index := 0; index < messageStart; index++ {
-		if containsMinecraftFreeTextVariable(fields[index]) {
-			return errors.New("Minecraft {comment}, {donator}, and {message} variables cannot alter command arguments or structure")
-		}
-	}
-	return nil
-}
-
-func containsMinecraftFreeTextVariable(value string) bool {
-	return strings.Contains(value, "{comment}") || strings.Contains(value, "{donator}") || strings.Contains(value, "{message}")
 }
 
 func rejectMinecraftControlCharacters(value string) error {

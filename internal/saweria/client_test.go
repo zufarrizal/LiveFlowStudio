@@ -62,6 +62,30 @@ func TestParseMessageKeepsSaweriaDashboardMediaShareTestAsMediaShare(t *testing.
 	if events[0].Trigger != domain.TriggerSaweriaMediaShare || events[0].MediaType != "yt" {
 		t.Fatalf("Saweria MediaShare test was not classified correctly: %+v", events[0])
 	}
+	if events[0].MediaURL != "https://www.youtube.com/watch?v=RRKPkwBkz_0" {
+		t.Fatalf("MediaShare URL = %q, want canonical YouTube URL", events[0].MediaURL)
+	}
+}
+
+func TestMediaURLPrefersExplicitURLOverYouTubeID(t *testing.T) {
+	media := map[string]interface{}{
+		"type": "yt",
+		"id":   "RRKPkwBkz_0",
+		"url":  "https://youtu.be/explicit-url",
+	}
+	if got := mediaURL(media); got != "https://youtu.be/explicit-url" {
+		t.Fatalf("mediaURL() = %q, want explicit payload URL", got)
+	}
+}
+
+func TestMediaURLRejectsUnsafeYouTubeID(t *testing.T) {
+	media := map[string]interface{}{
+		"type": "yt",
+		"id":   "RRKPkwBkz_0&list=malicious",
+	}
+	if got := mediaURL(media); got != "" {
+		t.Fatalf("mediaURL() = %q, want unsafe media ID rejected", got)
+	}
 }
 
 func TestParseMessageIgnoresControlReplayAndOtherProducts(t *testing.T) {

@@ -16,6 +16,9 @@ const minecraftVariables = [
   {token: '{amount}', description: 'Saweria donation amount'},
   {token: '{currency}', description: 'Saweria currency code'},
   {token: '{message}', description: 'Saweria donation message'},
+  {token: '{mediatype}', description: 'Saweria MediaShare type'},
+  {token: '{mediatitle}', description: 'Saweria MediaShare title'},
+  {token: '{mediaurl}', description: 'Saweria MediaShare video URL'},
   {token: '{giftname}', description: 'Name of the received gift'},
   {token: '{giftcount}', description: 'Gift quantity or combo count'},
 ];
@@ -30,7 +33,7 @@ export function MinecraftEffectConfig({settings, onSettingChange}: Props) {
     <div className="minecraft-variable-help">
       <strong>Available event variables</strong>
       <div className="minecraft-variable-list">{minecraftVariables.map((variable) => <div key={variable.token}><code>{variable.token}</code><span>{variable.description}</span></div>)}</div>
-      <small>Saweria example: <code>say {'{donator}'} donasi {'{currency}'} {'{amount}'}: {'{message}'}</code>. {'{comment}'}, {'{donator}'}, and {'{message}'} are accepted only as message text in direct say, me, msg, tell, or w commands.</small>
+      <small>All variables can be used anywhere in a Minecraft command, including the command name and arguments. Event values cannot add a new command line.</small>
     </div>
   </div>;
 }

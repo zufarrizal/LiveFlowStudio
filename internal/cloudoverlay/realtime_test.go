@@ -25,6 +25,10 @@ func TestRealtimePublisherAuthenticatesAndSendsGoalAndScreenMessages(t *testing.
 			http.Error(writer, "unauthorized", http.StatusUnauthorized)
 			return
 		}
+		if request.Header.Get("X-LiveFlow-Device") != "AAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAA" {
+			http.Error(writer, "device unauthorized", http.StatusUnauthorized)
+			return
+		}
 		connection, err := (&websocket.Upgrader{CheckOrigin: func(*http.Request) bool { return true }}).Upgrade(writer, request, nil)
 		if err != nil {
 			return
@@ -47,6 +51,7 @@ func TestRealtimePublisherAuthenticatesAndSendsGoalAndScreenMessages(t *testing.
 	if err != nil {
 		t.Fatal(err)
 	}
+	publisher.SetDeviceToken("AAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAA")
 	defer publisher.Close()
 	publisher.SetRoomID("room-42")
 
@@ -92,6 +97,7 @@ func TestRealtimePublisherActivatesAndEndsTikTokRoom(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
+	publisher.SetDeviceToken("AAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAA")
 	defer publisher.Close()
 	ctx, cancel := context.WithTimeout(context.Background(), 3*time.Second)
 	defer cancel()
@@ -120,6 +126,7 @@ func TestRealtimePublisherSendsFullGoalSync(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
+	publisher.SetDeviceToken("AAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAA")
 	defer publisher.Close()
 	ctx, cancel := context.WithTimeout(context.Background(), 3*time.Second)
 	defer cancel()
@@ -146,6 +153,7 @@ func TestRealtimePublisherTryMethodsPreserveEnqueueOrder(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
+	publisher.SetDeviceToken("AAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAA")
 	defer publisher.Close()
 	publisher.SetRoomID("room-ordered")
 	publisher.SetUsername("waletagensi")
@@ -181,6 +189,7 @@ func TestRealtimePublisherBuildsShortWidgetURL(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
+	publisher.SetDeviceToken("AAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAA")
 	defer publisher.Close()
 	got := publisher.WidgetURL("@WaletAgensi", domain.WidgetGiftFeed)
 	want := "https://liveflow-overlay.liveflowstudio.workers.dev/waletagensi/widget/gift-feed"
@@ -214,6 +223,7 @@ func TestRealtimePublisherAnswersMediaRequest(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
+	publisher.SetDeviceToken("AAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAA")
 	defer publisher.Close()
 	publisher.SetMediaHandler(func(request MediaRequest) MediaResponse {
 		return MediaResponse{Status: http.StatusPartialContent, ContentType: "video/mp4", ContentRange: "bytes 0-2/3", Data: []byte{1, 2, 3}}
@@ -251,6 +261,7 @@ func TestRealtimePublisherTracksScreenStatus(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
+	publisher.SetDeviceToken("AAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAA")
 	defer publisher.Close()
 	publisher.SetScreenStatusHandler(func(status ScreenStatus) { updates <- status })
 	publisher.SetUsername("waletagensi")

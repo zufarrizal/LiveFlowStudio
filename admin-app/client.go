@@ -37,10 +37,13 @@ type authUsersResponse struct {
 }
 
 type accountMapping struct {
-	UserID         string     `json:"user_id"`
-	TikTokUsername string     `json:"tiktok_username"`
-	Active         bool       `json:"active"`
-	ExpiresAt      *time.Time `json:"expires_at"`
+	UserID          string     `json:"user_id"`
+	TikTokUsername  string     `json:"tiktok_username"`
+	Active          bool       `json:"active"`
+	ExpiresAt       *time.Time `json:"expires_at"`
+	DeviceTokenHash string     `json:"device_token_hash,omitempty"`
+	IPAddressHash   string     `json:"ip_address_hash,omitempty"`
+	DeviceBoundAt   *time.Time `json:"device_bound_at,omitempty"`
 }
 
 func newAdminClient(projectURL, secretKey string) (*adminClient, error) {
@@ -68,7 +71,7 @@ func (c *adminClient) listUsers(ctx context.Context) ([]AdminUser, error) {
 		return nil, err
 	}
 	var mappings []accountMapping
-	if err := c.request(ctx, http.MethodGet, "/rest/v1/liveflow_accounts?select=user_id,tiktok_username,active,expires_at", nil, &mappings); err != nil {
+	if err := c.request(ctx, http.MethodGet, "/rest/v1/liveflow_accounts?select=user_id,tiktok_username,active,expires_at,device_token_hash,ip_address_hash,device_bound_at", nil, &mappings); err != nil {
 		return nil, err
 	}
 	byUser := make(map[string]accountMapping, len(mappings))
@@ -80,7 +83,7 @@ func (c *adminClient) listUsers(ctx context.Context) ([]AdminUser, error) {
 	for _, user := range authResponse.Users {
 		mapping := byUser[user.ID]
 		expired := mapping.ExpiresAt != nil && !mapping.ExpiresAt.After(now)
-		item := AdminUser{ID: user.ID, Email: user.Email, TikTokUsername: mapping.TikTokUsername, Active: mapping.Active, Expired: expired, ExpiresAt: mapping.ExpiresAt, CreatedAt: user.CreatedAt, EmailConfirmed: user.EmailConfirmedAt != nil}
+		item := AdminUser{ID: user.ID, Email: user.Email, TikTokUsername: mapping.TikTokUsername, Active: mapping.Active, Expired: expired, ExpiresAt: mapping.ExpiresAt, CreatedAt: user.CreatedAt, EmailConfirmed: user.EmailConfirmedAt != nil, DeviceBound: mapping.DeviceTokenHash != "" && mapping.IPAddressHash != "", DeviceBoundAt: mapping.DeviceBoundAt}
 		if user.LastSignInAt != nil {
 			item.LastSignInAt = *user.LastSignInAt
 		}
@@ -184,6 +187,20 @@ func (c *adminClient) resetPassword(ctx context.Context, userID, password string
 		return errors.New("user ID is required and password must contain at least 8 characters")
 	}
 	return c.request(ctx, http.MethodPut, "/auth/v1/admin/users/"+url.PathEscape(userID), map[string]interface{}{"password": password}, nil)
+}
+
+func (c *adminClient) resetDevice(ctx context.Context, userID string) error {
+	if strings.TrimSpace(userID) == "" {
+		return errors.New("user ID is required")
+	}
+	var reset bool
+	if err := c.request(ctx, http.MethodPost, "/rest/v1/rpc/reset_liveflow_device", map[string]string{"p_user_id": userID}, &reset); err != nil {
+		return err
+	}
+	if !reset {
+		return errors.New("LiveFlow account mapping was not found")
+	}
+	return nil
 }
 
 func (c *adminClient) deleteUser(ctx context.Context, userID string) error {

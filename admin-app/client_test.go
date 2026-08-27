@@ -205,6 +205,29 @@ func TestNormalizeAdminUsername(t *testing.T) {
 	}
 }
 
+func TestResetDeviceRevokesOldTokenAndClearsDeviceAndIPThroughRPC(t *testing.T) {
+	var payload map[string]interface{}
+	server := httptest.NewServer(http.HandlerFunc(func(response http.ResponseWriter, request *http.Request) {
+		if request.Method != http.MethodPost || request.URL.Path != "/rest/v1/rpc/reset_liveflow_device" {
+			http.NotFound(response, request)
+			return
+		}
+		if err := json.NewDecoder(request.Body).Decode(&payload); err != nil {
+			t.Fatal(err)
+		}
+		_ = json.NewEncoder(response).Encode(true)
+	}))
+	defer server.Close()
+
+	client := &adminClient{projectURL: server.URL, secretKey: "test-secret", httpClient: server.Client()} // secret-scan: allow-test-fixture
+	if err := client.resetDevice(context.Background(), "user-1"); err != nil {
+		t.Fatal(err)
+	}
+	if payload["p_user_id"] != "user-1" || len(payload) != 1 {
+		t.Fatalf("unexpected reset RPC payload: %+v", payload)
+	}
+}
+
 func TestTrialExpirationSupportsPermanentAndRejectsInvalidDays(t *testing.T) {
 	permanent, err := trialExpiration(0)
 	if err != nil || permanent != nil {

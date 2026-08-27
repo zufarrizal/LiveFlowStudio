@@ -20,8 +20,11 @@ const (
 type Supabase struct {
 	projectURL     string
 	publishableKey string
+	accountAPIURL  string
 	httpClient     *http.Client
 }
+
+const defaultAccountAPIURL = "https://liveflow-overlay.liveflowstudio.workers.dev/api/account"
 
 func NewSupabase(projectURL, publishableKey string) (*Supabase, error) {
 	projectURL = strings.TrimRight(strings.TrimSpace(projectURL), "/")
@@ -34,8 +37,12 @@ func NewSupabase(projectURL, publishableKey string) (*Supabase, error) {
 	if publishableKey == "" {
 		return nil, errors.New("Supabase publishable key is required")
 	}
+	accountAPIURL := defaultAccountAPIURL
+	if parsed.Hostname() == "127.0.0.1" || parsed.Hostname() == "localhost" {
+		accountAPIURL = projectURL + "/api/account"
+	}
 	return &Supabase{
-		projectURL: projectURL, publishableKey: publishableKey,
+		projectURL: projectURL, publishableKey: publishableKey, accountAPIURL: accountAPIURL,
 		httpClient: &http.Client{Timeout: 8 * time.Second},
 	}, nil
 }
@@ -43,12 +50,13 @@ func NewSupabase(projectURL, publishableKey string) (*Supabase, error) {
 // VerifyAuthenticatedAssignment independently validates the Supabase access
 // token and its authoritative TikTok username mapping. The runtime service uses
 // this check instead of trusting values supplied by the desktop UI layer.
-func (s *Supabase) VerifyAuthenticatedAssignment(ctx context.Context, accessToken, userID, username string) error {
+func (s *Supabase) VerifyAuthenticatedAssignment(ctx context.Context, accessToken, deviceToken, userID, username string) error {
 	accessToken = strings.TrimSpace(accessToken)
 	userID = strings.TrimSpace(userID)
 	username = NormalizeTikTokUsername(username)
-	if accessToken == "" || userID == "" || username == "" {
-		return errors.New("authenticated Supabase token, user ID, and TikTok username are required")
+	deviceToken = strings.TrimSpace(deviceToken)
+	if accessToken == "" || deviceToken == "" || userID == "" || username == "" {
+		return errors.New("authenticated Supabase token, device identity, user ID, and TikTok username are required")
 	}
 
 	var user struct {
@@ -61,12 +69,20 @@ func (s *Supabase) VerifyAuthenticatedAssignment(ctx context.Context, accessToke
 		return errors.New("Supabase token does not belong to the requested user")
 	}
 
-	var assigned *string
-	if err := s.request(ctx, http.MethodPost, "/rest/v1/rpc/get_my_tiktok_username", accessToken, map[string]interface{}{}, &assigned); err != nil {
+	var access struct {
+		TikTokUsername string `json:"tiktok_username"`
+		Active         bool   `json:"active"`
+		Expired        bool   `json:"expired"`
+	}
+	if err := supabasehttp.DoJSON(ctx, s.httpClient, http.MethodPost, strings.TrimRight(s.accountAPIURL, "/")+"/access", map[string]interface{}{}, &access, supabasehttp.Options{
+		APIKey: s.publishableKey, BearerToken: accessToken, UserAgent: "LiveFlowStudio/1.0",
+		ContactName: "LiveFlow account service", MaxResponseBytes: 64 << 10,
+		ErrorFields: []string{"message", "error"}, ExtraHeaders: map[string]string{"X-LiveFlow-Device": deviceToken},
+	}); err != nil {
 		return fmt.Errorf("verify Supabase account mapping: %w", err)
 	}
-	if assigned == nil || NormalizeTikTokUsername(*assigned) != username {
-		return errors.New("Supabase account is inactive, expired, or assigned to another TikTok username")
+	if !access.Active || access.Expired || NormalizeTikTokUsername(access.TikTokUsername) != username {
+		return errors.New("Supabase account is inactive, expired, bound to another device or IP, or assigned to another TikTok username")
 	}
 	return nil
 }

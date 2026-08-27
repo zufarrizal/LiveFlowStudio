@@ -16,11 +16,11 @@ func TestSupabaseVerifiesAuthenticatedUserAndAssignment(t *testing.T) {
 		switch r.URL.Path {
 		case "/auth/v1/user":
 			_ = json.NewEncoder(w).Encode(map[string]string{"id": "user-1"})
-		case "/rest/v1/rpc/get_my_tiktok_username":
+		case "/api/account/access":
 			if r.Method != http.MethodPost {
 				t.Fatalf("unexpected RPC method %s", r.Method)
 			}
-			_, _ = w.Write([]byte(`"waletagensi"`))
+			_, _ = w.Write([]byte(`{"tiktok_username":"waletagensi","active":true}`))
 		default:
 			http.NotFound(w, r)
 		}
@@ -31,7 +31,7 @@ func TestSupabaseVerifiesAuthenticatedUserAndAssignment(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	if err := client.VerifyAuthenticatedAssignment(context.Background(), "access-token", "user-1", "  @WaletAgensi "); err != nil {
+	if err := client.VerifyAuthenticatedAssignment(context.Background(), "access-token", "AAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAA", "user-1", "  @WaletAgensi "); err != nil {
 		t.Fatal(err)
 	}
 }
@@ -41,8 +41,8 @@ func TestSupabaseRejectsMismatchedAuthenticatedAssignment(t *testing.T) {
 		switch r.URL.Path {
 		case "/auth/v1/user":
 			_ = json.NewEncoder(w).Encode(map[string]string{"id": "user-1"})
-		case "/rest/v1/rpc/get_my_tiktok_username":
-			_, _ = w.Write([]byte(`"different-user"`))
+		case "/api/account/access":
+			_, _ = w.Write([]byte(`{"tiktok_username":"different-user","active":true}`))
 		default:
 			http.NotFound(w, r)
 		}
@@ -52,8 +52,29 @@ func TestSupabaseRejectsMismatchedAuthenticatedAssignment(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	if err := client.VerifyAuthenticatedAssignment(context.Background(), "access-token", "user-1", "waletagensi"); err == nil {
+	if err := client.VerifyAuthenticatedAssignment(context.Background(), "access-token", "AAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAA", "user-1", "waletagensi"); err == nil {
 		t.Fatal("expected mismatched assignment to be rejected")
+	}
+}
+
+func TestSupabaseRejectsExpiredAuthenticatedAssignment(t *testing.T) {
+	server := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		switch r.URL.Path {
+		case "/auth/v1/user":
+			_ = json.NewEncoder(w).Encode(map[string]string{"id": "user-1"})
+		case "/api/account/access":
+			_, _ = w.Write([]byte(`{"tiktok_username":"waletagensi","active":true,"expired":true}`))
+		default:
+			http.NotFound(w, r)
+		}
+	}))
+	defer server.Close()
+	client, err := NewSupabase(server.URL, "publishable-test-key")
+	if err != nil {
+		t.Fatal(err)
+	}
+	if err := client.VerifyAuthenticatedAssignment(context.Background(), "access-token", "AAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAA", "user-1", "waletagensi"); err == nil {
+		t.Fatal("expected expired assignment to be rejected")
 	}
 }
 
@@ -70,7 +91,7 @@ func TestSupabaseRejectsTokenOwnedByAnotherUser(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	if err := client.VerifyAuthenticatedAssignment(context.Background(), "access-token", "forged-user", "waletagensi"); err == nil {
+	if err := client.VerifyAuthenticatedAssignment(context.Background(), "access-token", "AAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAA", "forged-user", "waletagensi"); err == nil {
 		t.Fatal("expected token and user ID mismatch to be rejected")
 	}
 }

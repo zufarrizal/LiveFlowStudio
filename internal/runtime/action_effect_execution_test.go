@@ -9,12 +9,33 @@ import (
 	"os"
 	"path/filepath"
 	"strconv"
+	"strings"
 	"sync"
 	"testing"
 	"time"
 
 	"LiveFlowStudio/internal/domain"
 )
+
+func TestExecuteEffectsRejectsMinecraftCommandWhenMediaURLIsMissing(t *testing.T) {
+	service := newAuthorizedTestService(t, nil, nil)
+	job := domain.ExecutionJob{
+		ID:      "missing-media-url",
+		Name:    "PopChat MediaShare",
+		Effects: []domain.EffectType{domain.EffectMinecraft},
+		Settings: map[string]interface{}{
+			"minecraft": "popchat media * {donator} {currency} {amount} {message} {mediaurl} 90",
+		},
+		Context: map[string]string{
+			"donator": "Someguy", "currency": "IDR", "amount": "69420", "message": "Play this",
+		},
+	}
+
+	err := service.executeEffects(context.Background(), job)
+	if err == nil || !strings.Contains(err.Error(), "{mediaurl} is empty") {
+		t.Fatalf("error = %v, want missing mediaurl render error", err)
+	}
+}
 
 func TestExecuteEffectsReportsEachResultAndContinuesAfterFailure(t *testing.T) {
 	service := newAuthorizedTestService(t, nil, nil)

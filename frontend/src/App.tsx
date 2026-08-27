@@ -33,7 +33,7 @@ import {initialScreens} from './mockData';
 import type {ActionEffectExecutionItem, ActionExecutionItem, ActionExecutionRecord, ActionExecutionStatus, ActionItem, ActionPreset, AudienceType, AuthState, EffectType, EventRule, OverlayScreen, SetupSettings, TikTokAuditEvent, TikTokEventCatalog, TriggerType, UpdateInfo} from './types';
 import {activeActionEffects, usesOverlayScreen} from './types';
 import {
-  CheckForUpdates, ConnectLive, CreateActionPreset, DeleteAction, DeleteActionPreset, DeleteEventRule, DownloadLatestUpdate, GetAuthState, GetBackendStatus, GetKeystrokeSafetyStatus, GetSetupSettings,
+  ChangeTikTokUsername, CheckForUpdates, ConnectLive, CreateActionPreset, DeleteAction, DeleteActionPreset, DeleteEventRule, DownloadLatestUpdate, GetAuthState, GetBackendStatus, GetKeystrokeSafetyStatus, GetSetupSettings,
   ExecuteActionRepeated, GetTikTokProfile, InstallDownloadedUpdate, ListActionExecutions, ListActionPresets, ListActions, ListEventRules, ListOverlayScreens, Login, Logout, RenameActionPreset, SaveAction, SaveEventRule,
   SelectActionPreset, SetActionsEnabled, SetKeystrokesStopped, SetOverlayQueueLimit, SetRepeatGiftComboDelay, SimulateEvent, SimulateGiftCombo,
 } from '../wailsjs/go/main/App';
@@ -928,7 +928,7 @@ function App() {
     message: desktopRuntime ? 'Checking your saved session...' : '', expired: false,
   });
   const [authLoading, setAuthLoading] = useState(desktopRuntime);
-  const tiktokCatalog = useTikTokCatalog(authState.authorized);
+  const tiktokCatalog = useTikTokCatalog(authState.authorized ? `${authState.email}\u0000${authState.tiktokUsername}` : '');
   const [module, setModule] = useState('Start');
   const [overlayLocation, setOverlayLocation] = useState('Overlay Gallery');
   const [live, setLive] = useState(false);
@@ -1020,6 +1020,12 @@ function App() {
     } finally {
       setAuthLoading(false);
     }
+  }, []);
+
+  const changeTikTokUsername = useCallback(async (username: string) => {
+    const state = await ChangeTikTokUsername(username);
+    setAuthState(state);
+    if (!state.authorized) throw new Error(state.message || 'The updated account could not be authorized.');
   }, []);
 
   const refreshProfile = useCallback(async (username: string) => {
@@ -1189,7 +1195,7 @@ function App() {
   const page = module === 'Start'
     ? <StartPage auditEvents={visibleAuditEvents} authorized={authState.authorized} avatarUrl={profile.avatarUrl} connecting={connecting} executionItems={executionItems} live={live} liveSupervisor={liveSupervisor} nickname={profile.nickname} onLiveReconnect={() => void restartLiveSupervisor().catch((error) => console.error('TikTok LIVE watcher restart failed:', publicErrorMessage(error)))} username={profile.username}/>
     : module === 'Setup'
-    ? <SetupPage accountEmail={authState.email} assignedUsername={authState.tiktokUsername} connecting={connecting} live={live} liveSupervisor={liveSupervisor} notify={notify} onConfigurationImported={tiktokCatalog.refresh} onLiveReconnect={restartLiveSupervisor} onLogout={logout} onSettingsSaved={(settings) => void refreshProfile(settings.tiktokUsername)}/>
+    ? <SetupPage accountEmail={authState.email} assignedUsername={authState.tiktokUsername} connecting={connecting} live={live} liveSupervisor={liveSupervisor} notify={notify} onConfigurationImported={tiktokCatalog.refresh} onLiveReconnect={restartLiveSupervisor} onLogout={logout} onSettingsSaved={(settings) => void refreshProfile(settings.tiktokUsername)} onUsernameChange={changeTikTokUsername}/>
     : module === 'Actions'
       ? <ActionsEventsPage auditEvents={visibleAuditEvents} executionItems={executionItems} notify={notify} tiktokCatalog={tiktokCatalog}/>
       : module === 'Shop'

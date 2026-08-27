@@ -10,6 +10,10 @@ export function CancelSettingsImport() {
   return window['go']['main']['App']['CancelSettingsImport']();
 }
 
+export function ChangeTikTokUsername(arg1) {
+  return window['go']['main']['App']['ChangeTikTokUsername'](arg1);
+}
+
 export function CheckForUpdates() {
   return window['go']['main']['App']['CheckForUpdates']();
 }

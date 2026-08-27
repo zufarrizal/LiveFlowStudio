@@ -21,8 +21,11 @@ export namespace main {
 	    active: boolean;
 	    expired: boolean;
 	    // Go type: time
-	    expiresAt: any;
+	    expiresAt?: any;
 	    emailConfirmed: boolean;
+	    deviceBound: boolean;
+	    // Go type: time
+	    deviceBoundAt?: any;
 	    // Go type: time
 	    createdAt: any;
 	    // Go type: time
@@ -41,6 +44,8 @@ export namespace main {
 	        this.expired = source["expired"];
 	        this.expiresAt = this.convertValues(source["expiresAt"], null);
 	        this.emailConfirmed = source["emailConfirmed"];
+	        this.deviceBound = source["deviceBound"];
+	        this.deviceBoundAt = this.convertValues(source["deviceBoundAt"], null);
 	        this.createdAt = this.convertValues(source["createdAt"], null);
 	        this.lastSignInAt = this.convertValues(source["lastSignInAt"], null);
 	    }

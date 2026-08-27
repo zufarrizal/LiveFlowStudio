@@ -33,6 +33,7 @@ type session struct {
 type SessionUpdate struct {
 	State       domain.AuthState
 	AccessToken string
+	DeviceToken string
 }
 
 type accountAccess struct {
@@ -40,21 +41,27 @@ type accountAccess struct {
 	Active         bool       `json:"active"`
 	Expired        bool       `json:"expired"`
 	ExpiresAt      *time.Time `json:"expires_at"`
+	DeviceBound    bool       `json:"device_bound"`
 }
+
+const defaultAccountAPIURL = "https://liveflow-overlay.liveflowstudio.workers.dev/api/account"
 
 type Client struct {
 	projectURL     string
 	publishableKey string
 	httpClient     *http.Client
 	vault          SessionVault
+	deviceVault    DeviceTokenVault
+	accountAPIURL  string
 	authorize      func(SessionUpdate) error
 	onChange       func(SessionUpdate)
 
-	opMu    sync.Mutex
-	mu      sync.RWMutex
-	session *session
-	state   domain.AuthState
-	cancel  context.CancelFunc
+	opMu        sync.Mutex
+	mu          sync.RWMutex
+	session     *session
+	deviceToken string
+	state       domain.AuthState
+	cancel      context.CancelFunc
 }
 
 func New(projectURL, publishableKey string, vault SessionVault) (*Client, error) {
@@ -67,11 +74,17 @@ func New(projectURL, publishableKey string, vault SessionVault) (*Client, error)
 	if publishableKey == "" {
 		return nil, errors.New("Supabase publishable key is required for Auth")
 	}
+	deviceVault := DeviceTokenVault(newMemoryDeviceTokenVault())
 	if vault == nil {
 		vault = NewDefaultVault()
+		deviceVault = newDefaultDeviceTokenVault()
+	}
+	accountAPIURL := defaultAccountAPIURL
+	if parsed.Hostname() == "127.0.0.1" || parsed.Hostname() == "localhost" {
+		accountAPIURL = projectURL + "/api/account"
 	}
 	return &Client{
-		projectURL: projectURL, publishableKey: publishableKey, vault: vault,
+		projectURL: projectURL, publishableKey: publishableKey, vault: vault, deviceVault: deviceVault, accountAPIURL: accountAPIURL,
 		httpClient: &http.Client{Timeout: 15 * time.Second},
 		state:      domain.AuthState{Message: "Sign in with the account invited by Admin."},
 	}, nil
@@ -200,6 +213,36 @@ func (c *Client) SignOut(ctx context.Context) error {
 	return nil
 }
 
+// UpdateTikTokUsername changes the signed-in account's current TikTok identity.
+// The account API derives the public IP at Cloudflare and Supabase verifies the
+// locally protected device token before applying the unique username mapping.
+func (c *Client) UpdateTikTokUsername(ctx context.Context, username string) (domain.AuthState, error) {
+	c.opMu.Lock()
+	defer c.opMu.Unlock()
+	current := c.currentSession()
+	if current == nil || strings.TrimSpace(current.AccessToken) == "" {
+		return domain.AuthState{}, errors.New("sign in before changing the TikTok username")
+	}
+	username = normalizeUsername(username)
+	if !validTikTokUsername(username) {
+		return domain.AuthState{}, errors.New("TikTok username must contain 2-24 letters, numbers, dots, or underscores")
+	}
+	deviceToken, err := c.loadDeviceToken()
+	if err != nil {
+		return domain.AuthState{}, fmt.Errorf("load device identity: %w", err)
+	}
+	var access accountAccess
+	if err := c.accountRequest(ctx, "/username", current.AccessToken, deviceToken, map[string]string{"tiktokUsername": username}, &access); err != nil {
+		// A network failure may happen after the server committed the mutation.
+		// Re-read authoritatively; if that also fails, resolveState stores a
+		// fail-closed unauthorized state and the runtime is disconnected by the
+		// onChange handler instead of continuing under the stale username.
+		state, _ := c.resolveState(ctx, current)
+		return state, err
+	}
+	return c.resolveAccess(current, access), nil
+}
+
 func (c *Client) refreshAndResolve(ctx context.Context, onlyIfNeeded bool) (domain.AuthState, error) {
 	current := c.currentSession()
 	if current == nil {
@@ -244,13 +287,21 @@ func (c *Client) refreshAndResolve(ctx context.Context, onlyIfNeeded bool) (doma
 }
 
 func (c *Client) resolveState(ctx context.Context, current *session) (domain.AuthState, error) {
-	access, err := c.liveFlowAccess(ctx, current)
+	deviceToken, err := c.loadDeviceToken()
+	if err != nil {
+		return c.setState(current, unverifiedState(current, fmt.Errorf("load device identity: %w", err))), nil
+	}
+	access, err := c.liveFlowAccess(ctx, current, deviceToken)
+	if err != nil {
+		return c.setState(current, unverifiedState(current, err)), nil
+	}
+	return c.resolveAccess(current, access), nil
+}
+
+func (c *Client) resolveAccess(current *session, access accountAccess) domain.AuthState {
 	state := domain.AuthState{
 		Authenticated: true, UserID: current.User.ID, Email: current.User.Email,
 		TikTokUsername: normalizeUsername(access.TikTokUsername), Expired: access.Expired, ExpiresAt: access.ExpiresAt,
-	}
-	if err != nil {
-		return c.setState(current, unverifiedState(current, err)), nil
 	}
 	state.Authorized = access.Active && !access.Expired && state.TikTokUsername != ""
 	if state.Authorized {
@@ -261,10 +312,14 @@ func (c *Client) resolveState(ctx context.Context, current *session) (domain.Aut
 		}
 	} else if state.Expired {
 		state.Message = "Your LiveFlow Studio account access period has expired."
+	} else if !access.Active {
+		state.Message = "This account is not active."
+	} else if !access.DeviceBound {
+		state.Message = "This account is not authorized on this device and public IP. Ask Admin to reset the device binding if this computer or network changed."
 	} else {
-		state.Message = "This account does not have an active TikTok username assigned by Admin."
+		state.Message = "This account does not have an active TikTok username."
 	}
-	return c.setState(current, state), nil
+	return c.setState(current, state)
 }
 
 func isTransientSupabaseError(err error) bool {
@@ -282,16 +337,21 @@ func isTransientSupabaseError(err error) bool {
 	return errors.As(err, &contactErr)
 }
 
-func (c *Client) liveFlowAccess(ctx context.Context, current *session) (accountAccess, error) {
-	var access *accountAccess
-	err := c.request(ctx, http.MethodPost, "/rest/v1/rpc/get_my_liveflow_access", current.AccessToken, map[string]interface{}{}, &access)
+func (c *Client) liveFlowAccess(ctx context.Context, current *session, deviceToken string) (accountAccess, error) {
+	var access accountAccess
+	err := c.accountRequest(ctx, "/access", current.AccessToken, deviceToken, map[string]interface{}{}, &access)
 	if err != nil {
 		return accountAccess{}, err
 	}
-	if access == nil {
-		return accountAccess{}, nil
-	}
-	return *access, nil
+	return access, nil
+}
+
+func (c *Client) accountRequest(ctx context.Context, path, accessToken, deviceToken string, payload, output interface{}) error {
+	return supabasehttp.DoJSON(ctx, c.httpClient, http.MethodPost, strings.TrimRight(c.accountAPIURL, "/")+path, payload, output, supabasehttp.Options{
+		APIKey: c.publishableKey, BearerToken: accessToken, UserAgent: "LiveFlowStudio/1.0",
+		ContactName: "LiveFlow account service", MaxResponseBytes: 64 << 10,
+		ErrorFields: []string{"message", "error"}, ExtraHeaders: map[string]string{"X-LiveFlow-Device": deviceToken},
+	})
 }
 
 func (c *Client) request(ctx context.Context, method, path, accessToken string, payload, output interface{}) error {
@@ -360,6 +420,9 @@ func (c *Client) setState(value *session, state domain.AuthState) domain.AuthSta
 	update := SessionUpdate{State: state}
 	if value != nil {
 		update.AccessToken = value.AccessToken
+		c.mu.RLock()
+		update.DeviceToken = c.deviceToken
+		c.mu.RUnlock()
 	}
 	if state.Authorized && c.authorize != nil {
 		// Store a fail-closed intermediate state while the backend performs
@@ -386,6 +449,35 @@ func (c *Client) setState(value *session, state domain.AuthState) domain.AuthSta
 	return state
 }
 
+func (c *Client) loadDeviceToken() (string, error) {
+	c.mu.RLock()
+	value := c.deviceToken
+	c.mu.RUnlock()
+	if validDeviceToken(value) {
+		return value, nil
+	}
+	value, err := loadOrCreateDeviceToken(c.deviceVault)
+	if err != nil {
+		return "", err
+	}
+	c.mu.Lock()
+	c.deviceToken = value
+	c.mu.Unlock()
+	return value, nil
+}
+
 func normalizeUsername(value string) string {
 	return strings.ToLower(strings.TrimSpace(strings.TrimLeft(strings.TrimSpace(value), "@")))
+}
+
+func validTikTokUsername(value string) bool {
+	if len(value) < 2 || len(value) > 24 {
+		return false
+	}
+	for _, character := range value {
+		if (character < 'a' || character > 'z') && (character < '0' || character > '9') && character != '.' && character != '_' {
+			return false
+		}
+	}
+	return true
 }

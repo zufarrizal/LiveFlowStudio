@@ -15,6 +15,8 @@ type AdminUser struct {
 	Expired        bool       `json:"expired"`
 	ExpiresAt      *time.Time `json:"expiresAt"`
 	EmailConfirmed bool       `json:"emailConfirmed"`
+	DeviceBound    bool       `json:"deviceBound"`
+	DeviceBoundAt  *time.Time `json:"deviceBoundAt"`
 	CreatedAt      time.Time  `json:"createdAt"`
 	LastSignInAt   time.Time  `json:"lastSignInAt"`
 }

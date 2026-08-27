@@ -1,6 +1,6 @@
 module LiveFlowStudio
 
-go 1.25.12
+go 1.26.6
 
 require (
 	github.com/PirateTok/live-go v0.0.0

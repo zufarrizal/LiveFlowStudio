@@ -78,7 +78,7 @@ func (a *App) startup(ctx context.Context) {
 				if update.AccessToken == "" {
 					return errors.New("Account is valid, but the authenticated session is incomplete.")
 				}
-				if configureErr := service.ConfigureCloudAuth(ctx, update.AccessToken, state.UserID, state.TikTokUsername); configureErr != nil {
+				if configureErr := service.ConfigureCloudAuth(ctx, update.AccessToken, update.DeviceToken, state.UserID, state.TikTokUsername); configureErr != nil {
 					return fmt.Errorf("Account is valid, but the application could not be configured: %w", configureErr)
 				}
 				if cleanupErr := a.updates.CleanupAfterSuccessfulLogin(); cleanupErr != nil {
@@ -178,6 +178,15 @@ func (a *App) Logout() error {
 		return err
 	}
 	return client.SignOut(a.ctx)
+}
+
+func (a *App) ChangeTikTokUsername(username string) (PublicAuthState, error) {
+	client, err := a.authClient()
+	if err != nil {
+		return PublicAuthState{}, err
+	}
+	state, err := client.UpdateTikTokUsername(a.ctx, username)
+	return publicAuthState(state), err
 }
 
 func (a *App) GetShopCatalog(force bool) (domain.ShopCatalog, error) {
@@ -281,7 +290,7 @@ func requireCurrentLiveAssignment(requestedUsername string, state domain.AuthSta
 		return "", errors.New("this account is no longer enabled by Admin")
 	}
 	if requestedUsername != assignedUsername {
-		return "", fmt.Errorf("Admin changed your TikTok username assignment to @%s; the app has been updated and the LIVE watcher will restart automatically", assignedUsername)
+		return "", fmt.Errorf("Your account now uses @%s; the app has been updated and the LIVE watcher will restart automatically", assignedUsername)
 	}
 	return assignedUsername, nil
 }

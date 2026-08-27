@@ -52,6 +52,7 @@ type RealtimePublisher struct {
 	cancel             context.CancelFunc
 	baseURL            string
 	token              string
+	deviceToken        string
 	dialer             *websocket.Dialer
 	requests           chan realtimeRequest
 	wake               chan struct{}
@@ -126,6 +127,23 @@ func (p *RealtimePublisher) SetToken(token string) {
 	changed := p.token != token
 	if changed {
 		p.token = token
+		p.credentialVersion++
+	}
+	p.mu.Unlock()
+	if changed {
+		select {
+		case p.wake <- struct{}{}:
+		default:
+		}
+	}
+}
+
+func (p *RealtimePublisher) SetDeviceToken(deviceToken string) {
+	deviceToken = strings.TrimSpace(deviceToken)
+	p.mu.Lock()
+	changed := p.deviceToken != deviceToken
+	if changed {
+		p.deviceToken = deviceToken
 		p.credentialVersion++
 	}
 	p.mu.Unlock()
@@ -372,12 +390,13 @@ func (p *RealtimePublisher) run() {
 	defer close(p.done)
 	backoff := time.Second
 	for {
-		username, token, credentialVersion, ok := p.waitForCredentials()
+		username, token, deviceToken, credentialVersion, ok := p.waitForCredentials()
 		if !ok {
 			return
 		}
 		connection, _, err := p.dialer.DialContext(p.ctx, p.publisherURL(username), http.Header{
 			"Authorization": []string{"Bearer " + token},
+			"X-LiveFlow-Device": []string{deviceToken},
 			"User-Agent":    []string{"LiveFlowStudio/1.0"},
 		})
 		if err != nil {
@@ -403,19 +422,20 @@ func (p *RealtimePublisher) run() {
 	}
 }
 
-func (p *RealtimePublisher) waitForCredentials() (string, string, uint64, bool) {
+func (p *RealtimePublisher) waitForCredentials() (string, string, string, uint64, bool) {
 	for {
 		p.mu.RLock()
 		username := p.username
 		token := p.token
+		deviceToken := p.deviceToken
 		version := p.credentialVersion
 		p.mu.RUnlock()
-		if username != "" && token != "" {
-			return username, token, version, true
+		if username != "" && token != "" && deviceToken != "" {
+			return username, token, deviceToken, version, true
 		}
 		select {
 		case <-p.ctx.Done():
-			return "", "", 0, false
+			return "", "", "", 0, false
 		case <-p.wake:
 		}
 	}

@@ -53,7 +53,7 @@ func TestClientSignsInResolvesUsernameAndRestoresSession(t *testing.T) {
 				"access_token": "access-1", "refresh_token": "refresh-1", "expires_in": 3600,
 				"user": map[string]interface{}{"id": "user-1", "email": "buyer@example.com", "app_metadata": map[string]interface{}{}},
 			})
-		case "/rest/v1/rpc/get_my_liveflow_access":
+		case "/api/account/access":
 			if request.Header.Get("Authorization") != "Bearer access-1" {
 				http.Error(writer, "wrong access token", http.StatusUnauthorized)
 				return
@@ -106,7 +106,7 @@ func TestClientRefreshesExpiredSessionAndSignsOut(t *testing.T) {
 				"access_token": "access-new", "refresh_token": "refresh-new", "expires_in": 3600,
 				"user": map[string]interface{}{"id": "user-2", "email": "user@example.com", "app_metadata": map[string]interface{}{}},
 			})
-		case "/rest/v1/rpc/get_my_liveflow_access":
+		case "/api/account/access":
 			_, _ = writer.Write([]byte(`{"tiktok_username":"streamer_name","active":true,"expired":false,"expires_at":null}`))
 		case "/auth/v1/logout":
 			logoutCalled = true
@@ -249,7 +249,7 @@ func TestClientKeepsAuthenticatedStateWhenAdminMappingIsMissing(t *testing.T) {
 				"access_token": "access", "refresh_token": "refresh", "expires_in": 3600,
 				"user": map[string]interface{}{"id": "user-3", "email": "pending@example.com", "app_metadata": map[string]interface{}{}},
 			})
-		case "/rest/v1/rpc/get_my_liveflow_access":
+		case "/api/account/access":
 			_, _ = writer.Write([]byte(`null`))
 		default:
 			http.NotFound(writer, request)
@@ -276,7 +276,7 @@ func TestClientRevalidateRevokesDisabledAccount(t *testing.T) {
 				"access_token": "access", "refresh_token": "refresh", "expires_in": 3600,
 				"user": map[string]interface{}{"id": "user-4", "email": "active@example.com", "app_metadata": map[string]interface{}{"tiktok_username": "stale_fallback"}},
 			})
-		case "/rest/v1/rpc/get_my_liveflow_access":
+		case "/api/account/access":
 			if enabled {
 				_, _ = writer.Write([]byte(`{"tiktok_username":"waletagensi","active":true,"expired":false,"expires_at":null}`))
 			} else {
@@ -309,7 +309,7 @@ func TestClientRevalidateAppliesAdminUsernameReassignment(t *testing.T) {
 				"access_token": "access", "refresh_token": "refresh", "expires_in": 3600,
 				"user": map[string]interface{}{"id": "user-5", "email": "reassigned@example.com", "app_metadata": map[string]interface{}{}},
 			})
-		case "/rest/v1/rpc/get_my_liveflow_access":
+		case "/api/account/access":
 			_ = json.NewEncoder(writer).Encode(accountAccess{TikTokUsername: assignedUsername, Active: true})
 		default:
 			http.NotFound(writer, request)
@@ -340,7 +340,7 @@ func TestClientFailsClosedDuringTemporarySupabaseFailure(t *testing.T) {
 				"access_token": "access", "refresh_token": "refresh", "expires_in": 3600,
 				"user": map[string]interface{}{"id": "user-grace", "email": "grace@example.com"},
 			})
-		case "/rest/v1/rpc/get_my_liveflow_access":
+		case "/api/account/access":
 			if !available {
 				http.Error(writer, "temporary outage", http.StatusServiceUnavailable)
 				return
@@ -377,7 +377,7 @@ func TestClientReportsExpiredTrialAtLogin(t *testing.T) {
 				"access_token": "access", "refresh_token": "refresh", "expires_in": 3600,
 				"user": map[string]interface{}{"id": "trial-user", "email": "trial@example.com", "app_metadata": map[string]interface{}{}},
 			})
-		case "/rest/v1/rpc/get_my_liveflow_access":
+		case "/api/account/access":
 			_ = json.NewEncoder(writer).Encode(accountAccess{TikTokUsername: "trialstreamer", Active: true, Expired: true, ExpiresAt: &expiredAt})
 		default:
 			http.NotFound(writer, request)
@@ -393,5 +393,104 @@ func TestClientReportsExpiredTrialAtLogin(t *testing.T) {
 	}
 	if !state.Authenticated || state.Authorized || !state.Expired || state.ExpiresAt == nil || !state.ExpiresAt.Equal(expiredAt) {
 		t.Fatalf("expired trial was not reported correctly: %+v", state)
+	}
+}
+
+func TestClientUpdatesTikTokUsernameThroughAccountService(t *testing.T) {
+	const deviceToken = "AAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAA"
+	server := httptest.NewTLSServer(http.HandlerFunc(func(writer http.ResponseWriter, request *http.Request) {
+		if request.URL.Path != "/api/account/username" {
+			http.NotFound(writer, request)
+			return
+		}
+		if request.Header.Get("Authorization") != "Bearer access" || request.Header.Get("X-LiveFlow-Device") != deviceToken {
+			http.Error(writer, "unauthorized", http.StatusUnauthorized)
+			return
+		}
+		var payload map[string]string
+		if err := json.NewDecoder(request.Body).Decode(&payload); err != nil || payload["tiktokUsername"] != "new.creator" {
+			http.Error(writer, "invalid username", http.StatusBadRequest)
+			return
+		}
+		_ = json.NewEncoder(writer).Encode(accountAccess{TikTokUsername: "new.creator", Active: true, DeviceBound: true})
+	}))
+	defer server.Close()
+
+	client, err := New(server.URL, "publishable-test", NewMemoryVault())
+	if err != nil {
+		t.Fatal(err)
+	}
+	client.httpClient = server.Client()
+	client.setSession(&session{AccessToken: "access", RefreshToken: "refresh", User: authUser{ID: "user-1", Email: "buyer@example.com"}})
+	client.deviceToken = deviceToken
+
+	state, err := client.UpdateTikTokUsername(context.Background(), " @@New.Creator ")
+	if err != nil {
+		t.Fatal(err)
+	}
+	if !state.Authorized || state.TikTokUsername != "new.creator" {
+		t.Fatalf("username update did not refresh authorization: %+v", state)
+	}
+}
+
+func TestClientRevalidatesAfterAmbiguousUsernameUpdateFailure(t *testing.T) {
+	const deviceToken = "AAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAA"
+	server := httptest.NewTLSServer(http.HandlerFunc(func(writer http.ResponseWriter, request *http.Request) {
+		switch request.URL.Path {
+		case "/api/account/username":
+			http.Error(writer, "response lost after commit", http.StatusServiceUnavailable)
+		case "/api/account/access":
+			_ = json.NewEncoder(writer).Encode(accountAccess{TikTokUsername: "new.creator", Active: true, DeviceBound: true})
+		default:
+			http.NotFound(writer, request)
+		}
+	}))
+	defer server.Close()
+
+	client, err := New(server.URL, "publishable-test", NewMemoryVault())
+	if err != nil {
+		t.Fatal(err)
+	}
+	client.httpClient = server.Client()
+	current := &session{AccessToken: "access", RefreshToken: "refresh", User: authUser{ID: "user-1", Email: "buyer@example.com"}}
+	client.setSession(current)
+	client.deviceToken = deviceToken
+	client.state = domain.AuthState{Authenticated: true, Authorized: true, UserID: "user-1", TikTokUsername: "old.creator"}
+
+	state, err := client.UpdateTikTokUsername(context.Background(), "new.creator")
+	if err == nil {
+		t.Fatal("expected the ambiguous mutation response error to be returned")
+	}
+	if !state.Authorized || state.TikTokUsername != "new.creator" || client.CachedState().TikTokUsername != "new.creator" {
+		t.Fatalf("authoritative revalidation did not replace stale username: state=%+v cached=%+v", state, client.CachedState())
+	}
+}
+
+func TestClientFailsClosedWhenUsernameUpdateAndRevalidationBothFail(t *testing.T) {
+	const deviceToken = "AAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAA"
+	server := httptest.NewTLSServer(http.HandlerFunc(func(writer http.ResponseWriter, request *http.Request) {
+		if request.URL.Path == "/api/account/username" || request.URL.Path == "/api/account/access" {
+			http.Error(writer, "account service unavailable", http.StatusServiceUnavailable)
+			return
+		}
+		http.NotFound(writer, request)
+	}))
+	defer server.Close()
+
+	client, err := New(server.URL, "publishable-test", NewMemoryVault())
+	if err != nil {
+		t.Fatal(err)
+	}
+	client.httpClient = server.Client()
+	client.setSession(&session{AccessToken: "access", RefreshToken: "refresh", User: authUser{ID: "user-1", Email: "buyer@example.com"}})
+	client.deviceToken = deviceToken
+	client.state = domain.AuthState{Authenticated: true, Authorized: true, UserID: "user-1", TikTokUsername: "old.creator"}
+
+	state, err := client.UpdateTikTokUsername(context.Background(), "new.creator")
+	if err == nil {
+		t.Fatal("expected username update failure")
+	}
+	if !state.Authenticated || state.Authorized || state.TikTokUsername != "" || client.CachedState().Authorized {
+		t.Fatalf("ambiguous failure did not revoke stale runtime authorization: state=%+v cached=%+v", state, client.CachedState())
 	}
 }

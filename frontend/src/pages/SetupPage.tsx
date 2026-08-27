@@ -1,7 +1,7 @@
-import {useEffect, useMemo, useState, type ReactNode} from 'react';
+import {useEffect, useMemo, useRef, useState, type ReactNode} from 'react';
 import {
   AlertTriangle, BadgeDollarSign, Check, CircleHelp, Download, ExternalLink, Eye,
-  EyeOff, Gamepad2, LoaderCircle, LogOut, RefreshCw, Save, Server,
+  EyeOff, Gamepad2, LoaderCircle, LogOut, Pencil, RefreshCw, Save, Server,
   Settings2, ShieldCheck, Upload, Wifi,
 } from 'lucide-react';
 import type {SaweriaConnectionStatus, SetupSettings} from '../types';
@@ -18,6 +18,7 @@ import {scrollElementIntoView} from '../lib/smoothScroll';
 import {productionSetupSections, productionUI} from '../productionFeatures';
 import {SectionSidebar, type SectionSidebarGroup, type SectionSidebarItem} from '../components/SectionSidebar';
 import {Modal} from '../components/Modal';
+import {isValidTikTokUsername, normalizeTikTokUsername} from '../domain/tiktokUsername';
 
 type SetupPageProps = {
   accountEmail: string;
@@ -27,6 +28,7 @@ type SetupPageProps = {
   liveSupervisor: {state: string; detail: string};
   onLiveReconnect: () => Promise<void>;
   onLogout: () => Promise<void>;
+  onUsernameChange: (username: string) => Promise<void>;
   onConfigurationImported: () => Promise<void>;
   onSettingsSaved: (settings: SetupSettings) => void;
   notify: (title: string, detail: string) => void;
@@ -90,7 +92,7 @@ function ConnectionFields({kind, address, port, onAddress, onPort, password, onP
   </div>;
 }
 
-export function SetupPage({accountEmail, assignedUsername, live, connecting, liveSupervisor, notify, onConfigurationImported, onLiveReconnect, onLogout, onSettingsSaved}: SetupPageProps) {
+export function SetupPage({accountEmail, assignedUsername, live, connecting, liveSupervisor, notify, onConfigurationImported, onLiveReconnect, onLogout, onSettingsSaved, onUsernameChange}: SetupPageProps) {
   const [settings, setSettings] = useState<SetupSettings>(defaults);
   const [savedSettings, setSavedSettings] = useState<SetupSettings>(defaults);
   const [loading, setLoading] = useState(true);
@@ -101,6 +103,11 @@ export function SetupPage({accountEmail, assignedUsername, live, connecting, liv
   const [saweriaStatus, setSaweriaStatus] = useState<SaweriaConnectionStatus>({configured: false, connected: false, state: 'disabled', detail: 'Save a stream key to enable Saweria events.'});
   const [usernameAccess, setUsernameAccess] = useState<UsernameAccess>({state: 'unknown', message: 'Save Setup once to validate this assignment with Supabase.'});
   const [importDialog, setImportDialog] = useState<ImportDialogState | null>(null);
+  const [usernameDialogOpen, setUsernameDialogOpen] = useState(false);
+  const [usernameDraft, setUsernameDraft] = useState('');
+  const [usernameSaving, setUsernameSaving] = useState(false);
+  const [usernameError, setUsernameError] = useState('');
+  const assignedUsernameRef = useRef(assignedUsername);
   const dirty = useMemo(() => JSON.stringify(settings) !== JSON.stringify(savedSettings), [settings, savedSettings]);
   const draftUsername = settings.tiktokUsername.trim().replace(/^@+/, '').toLowerCase();
   const storedUsername = savedSettings.tiktokUsername.trim().replace(/^@+/, '').toLowerCase();
@@ -117,7 +124,7 @@ export function SetupPage({accountEmail, assignedUsername, live, connecting, liv
       try {
         const stored = await GetSetupSettings();
         if (!cancelled) {
-          const loaded = {...defaults, ...stored, tiktokUsername: assignedUsername || stored.tiktokUsername} as SetupSettings;
+          const loaded = {...defaults, ...stored, tiktokUsername: normalizeTikTokUsername(assignedUsernameRef.current) || stored.tiktokUsername} as SetupSettings;
           setSettings(loaded); setSavedSettings(loaded);
         }
       } catch (error) {
@@ -128,6 +135,14 @@ export function SetupPage({accountEmail, assignedUsername, live, connecting, liv
     };
     void load();
     return () => {cancelled = true;};
+  }, []);
+
+  useEffect(() => {
+    const normalized = normalizeTikTokUsername(assignedUsername);
+    assignedUsernameRef.current = assignedUsername;
+    if (!normalized) return;
+    setSettings((current) => ({...current, tiktokUsername: normalized}));
+    setSavedSettings((current) => ({...current, tiktokUsername: normalized}));
   }, [assignedUsername]);
 
   useEffect(() => {
@@ -177,7 +192,7 @@ export function SetupPage({accountEmail, assignedUsername, live, connecting, liv
         const normalized = {...defaults, ...stored} as SetupSettings;
         setSettings(normalized); setSavedSettings(normalized);
         onSettingsSaved(normalized);
-        if (normalized.tiktokUsername) setUsernameAccess({state: 'allowed', message: `@${normalized.tiktokUsername} is allowed by Admin.`});
+        if (normalized.tiktokUsername) setUsernameAccess({state: 'allowed', message: `@${normalized.tiktokUsername} is verified for this account.`});
       } else {
         setSavedSettings(settings);
       }
@@ -187,6 +202,35 @@ export function SetupPage({accountEmail, assignedUsername, live, connecting, liv
       if (settings.tiktokUsername.trim()) setUsernameAccess({state: message.toLowerCase().includes('not allowed') ? 'denied' : 'error', message});
       notify('Settings were not saved', message);
     } finally {setSaving(false);}
+  };
+
+  const openUsernameDialog = () => {
+    setUsernameDraft(assignedUsername);
+    setUsernameError('');
+    setUsernameDialogOpen(true);
+  };
+
+  const changeUsername = async () => {
+    const normalized = normalizeTikTokUsername(usernameDraft);
+    if (!isValidTikTokUsername(normalized)) {
+      setUsernameError('Use 2-24 letters, numbers, dots, or underscores.');
+      return;
+    }
+    if (normalized === normalizeTikTokUsername(assignedUsername)) {
+      setUsernameError('Enter a different TikTok username.');
+      return;
+    }
+    setUsernameSaving(true);
+    setUsernameError('');
+    try {
+      await onUsernameChange(normalized);
+      setUsernameDialogOpen(false);
+      notify('TikTok username changed', `LiveFlow Studio now uses @${normalized}.`);
+    } catch (error) {
+      setUsernameError(publicErrorMessage(error, 'The TikTok username could not be changed.'));
+    } finally {
+      setUsernameSaving(false);
+    }
   };
 
   const restartLiveWatcher = async () => {
@@ -298,7 +342,7 @@ export function SetupPage({accountEmail, assignedUsername, live, connecting, liv
         <header className="setup-heading"><div><h1>Setup</h1><p>Connect the services and local tools used by your LiveFlow workspace.</p></div><button className="save-settings-button" disabled={!dirty || saving || loading} onClick={save} type="button">{saving ? <LoaderCircle className="spin" size={17}/> : <Save size={17}/>}Save settings</button></header>
 
         {loading ? <div className="setup-loading"><LoaderCircle className="spin"/>Loading configuration...</div> : <>
-          <section className="setup-card" id="setup-connect"><div className="setup-connect-grid"><div className="tiktok-name-field"><label><span>Authorized TikTok account <em>(Managed by Admin)</em></span><input readOnly value={settings.tiktokUsername} placeholder="Assigned @username"/></label><div className={`username-access ${usernameChanged ? 'unknown' : usernameAccess.state}`}>{usernameChanged || usernameAccess.state === 'unknown' ? <CircleHelp size={15}/> : usernameAccess.state === 'checking' ? <LoaderCircle className="spin" size={15}/> : usernameAccess.state === 'allowed' ? <ShieldCheck size={15}/> : <AlertTriangle size={15}/>}<span>{usernameChanged ? 'LiveFlow Studio is applying the latest account assignment.' : redactSensitiveText(usernameAccess.message)}</span></div></div><button className={`secondary-button live-button ${live ? 'connected' : ''}`} disabled={connecting} onClick={restartLiveWatcher} title={redactSensitiveText(liveSupervisor.detail)} type="button">{connecting ? <LoaderCircle className="spin" size={16}/> : <RefreshCw size={16}/>}{connecting ? 'Restarting...' : live ? 'Reconnect LIVE listener' : 'Check LIVE now'}</button></div><div className="integration-note"><Wifi size={20}/><span><strong>{live ? 'Connected to the LIVE room.' : liveSupervisor.state === 'backoff' ? 'Watcher is cooling down after TikTok throttled a check.' : liveSupervisor.state === 'checking' ? 'Checking the assigned account now.' : 'LIVE watcher is active.'}</strong> {redactSensitiveText(liveSupervisor.detail) || 'It starts automatically after login and connects when the assigned account goes LIVE.'}</span></div></section>
+          <section className="setup-card" id="setup-connect"><div className="setup-connect-grid"><div className="tiktok-name-field"><label><span>Active TikTok account <em>(Verified for this login)</em></span><input readOnly value={settings.tiktokUsername} placeholder="Account @username"/></label><div className={`username-access ${usernameChanged ? 'unknown' : usernameAccess.state}`}>{usernameChanged || usernameAccess.state === 'unknown' ? <CircleHelp size={15}/> : usernameAccess.state === 'checking' ? <LoaderCircle className="spin" size={15}/> : usernameAccess.state === 'allowed' ? <ShieldCheck size={15}/> : <AlertTriangle size={15}/>}<span>{usernameChanged ? 'LiveFlow Studio is applying the latest account username.' : redactSensitiveText(usernameAccess.message)}</span></div></div><button className={`secondary-button live-button ${live ? 'connected' : ''}`} disabled={connecting} onClick={restartLiveWatcher} title={redactSensitiveText(liveSupervisor.detail)} type="button">{connecting ? <LoaderCircle className="spin" size={16}/> : <RefreshCw size={16}/>}{connecting ? 'Restarting...' : live ? 'Reconnect LIVE listener' : 'Check LIVE now'}</button></div><div className="integration-note"><Wifi size={20}/><span><strong>{live ? 'Connected to the LIVE room.' : liveSupervisor.state === 'backoff' ? 'Watcher is cooling down after TikTok throttled a check.' : liveSupervisor.state === 'checking' ? 'Checking the account now.' : 'LIVE watcher is active.'}</strong> {redactSensitiveText(liveSupervisor.detail) || 'It starts automatically after login and connects when the account goes LIVE.'}</span></div></section>
 
           <section className="setup-card" id="setup-saweria"><h2>Saweria Events</h2><p>Use one stream key for both Donation Alert and MediaShare. LiveFlow opens one lightweight realtime connection, separates both event types, and reconnects automatically.</p><div className="saweria-setup-grid"><label className="saweria-key-field"><span>Saweria stream key</span><span className="password-input"><input autoComplete="new-password" type={showSaweriaKey ? 'text' : 'password'} value={settings.saweriaStreamKey} onChange={(event) => {patch('saweriaStreamKey', event.target.value); if (event.target.value) patch('clearSaweriaStreamKey', false);}} placeholder={settings.saweriaStreamKeyConfigured && !settings.clearSaweriaStreamKey ? 'Saved securely — enter only to replace' : 'Paste the streamKey value from a Saweria overlay URL'}/><button aria-label={`${showSaweriaKey ? 'Hide' : 'Show'} Saweria stream key`} onClick={() => setShowSaweriaKey((value) => !value)} type="button">{showSaweriaKey ? <EyeOff size={16}/> : <Eye size={16}/>}</button></span><small>Find it after <strong>streamKey=</strong> in either Saweria Alert or MediaShare overlay URL. {settings.clearSaweriaStreamKey ? 'The saved key will be removed when you save.' : settings.saweriaStreamKeyConfigured ? 'A key is saved securely; leave this field blank to keep it.' : 'No key is currently saved.'} {(settings.saweriaStreamKeyConfigured || settings.clearSaweriaStreamKey) && <button className="credential-clear-button" onClick={() => patch('clearSaweriaStreamKey', !settings.clearSaweriaStreamKey)} type="button">{settings.clearSaweriaStreamKey ? 'Keep saved key' : 'Remove saved key'}</button>}</small></label><div className="saweria-status-panel"><div className="saweria-status-title"><BadgeDollarSign size={20}/><strong>Realtime listeners</strong></div><div className="saweria-status-row"><span>Donation Alert</span><em className={`saweria-state ${saweriaStatus.state}`}><span/>{saweriaStatus.connected ? 'Connected' : saweriaStatus.configured ? saweriaStatus.state : 'Disabled'}</em></div><div className="saweria-status-row"><span>MediaShare</span><em className={`saweria-state ${saweriaStatus.state}`}><span/>{saweriaStatus.connected ? 'Connected' : saweriaStatus.configured ? saweriaStatus.state : 'Disabled'}</em></div><small>{redactSensitiveText(saweriaStatus.detail)}</small></div></div><div className="integration-note"><Wifi size={20}/><span>No Start button is needed. Use Remove saved key and Save settings to disable Saweria explicitly.</span></div></section>
 
@@ -308,7 +352,7 @@ export function SetupPage({accountEmail, assignedUsername, live, connecting, liv
 
           <section className="setup-card" id="setup-minecraft"><h2>Minecraft Connection</h2><p>Route Action commands into a compatible Minecraft world or server.</p><div className="integration-note"><Gamepad2 size={22}/><span>Choose one command bridge for a session: either the local client mod or the server plugin.</span><ExternalLink size={16}/></div><ConnectionFields kind="Minecraft" address={settings.minecraftAddress} port={settings.minecraftPort} onAddress={(value) => patch('minecraftAddress', value)} onPort={(value) => patch('minecraftPort', value)} password={settings.minecraftKey} onPassword={(value) => patch('minecraftKey', value)} credentialConfigured={settings.minecraftKeyConfigured} clearCredential={settings.clearMinecraftKey} onClearCredential={(value) => patch('clearMinecraftKey', value)} onTest={() => testConnection('Minecraft')} testing={testing === 'Minecraft'} extraField={<label><span>Command target</span><input value={settings.minecraftPlayer} onChange={(event) => patch('minecraftPlayer', event.target.value)} placeholder="@a"/><small>Server plugins use this value as the player context, including its original letter case.</small></label>}/></section>
 
-          <section className="setup-card" id="setup-account"><h2>Account access</h2><div className="account-placeholder"><ShieldCheck size={32}/><div><strong>{accountEmail}</strong><p>Admin has linked this login to TikTok @{assignedUsername}. Windows Credential Manager protects the saved session on this computer.</p></div><button className="secondary-button" onClick={() => void onLogout()} type="button"><LogOut size={16}/>Logout</button></div></section>
+          <section className="setup-card" id="setup-account"><h2>Account access</h2><div className="account-placeholder"><ShieldCheck size={32}/><div><strong>{accountEmail}</strong><p>This login uses TikTok @{assignedUsername} and is locked to this device and public IP. Windows Credential Manager protects its device identity and saved session.</p></div><div className="account-actions"><button className="secondary-button" disabled={usernameSaving} onClick={openUsernameDialog} type="button"><Pencil size={16}/>Change username</button><button className="secondary-button" onClick={() => void onLogout()} type="button"><LogOut size={16}/>Logout</button></div></div></section>
 
           <section className="setup-card" id="setup-transfer"><h2>Configuration transfer</h2><p>Create a portable JSON backup of the active preset and shared workspace settings, or load one on another installation. Audio files are not exported; missing MyInstants audio is downloaded automatically during import. LIVE activity and account credentials are excluded.</p><div className="button-row"><button className="secondary-button" disabled={Boolean(importDialog)} onClick={importConfiguration} type="button"><Upload size={16}/>Load configuration file</button><button className="secondary-button" disabled={Boolean(importDialog)} onClick={exportConfiguration} type="button"><Download size={16}/>Create backup file</button></div></section>
 
@@ -322,6 +366,10 @@ export function SetupPage({accountEmail, assignedUsername, live, connecting, liv
     </div>
 
     {importDialog && <ImportConfigurationModal state={importDialog} onCancel={() => void cancelConfigurationImport()} onConfirm={() => void confirmConfigurationImport()} onClose={() => setImportDialog(null)}/>}
+
+    {usernameDialogOpen && <Modal className="username-change-modal" closeDisabled={usernameSaving} footer={<><button className="modal-button muted" disabled={usernameSaving} onClick={() => setUsernameDialogOpen(false)} type="button">Cancel</button><button className="modal-button save" disabled={usernameSaving || !isValidTikTokUsername(usernameDraft) || normalizeTikTokUsername(usernameDraft) === normalizeTikTokUsername(assignedUsername)} onClick={() => void changeUsername()} type="button">{usernameSaving ? <LoaderCircle className="spin" size={15}/> : <Save size={15}/>}Change username</button></>} onClose={() => setUsernameDialogOpen(false)} title="Change TikTok username">
+      <div className="username-change-content"><p>Your email, device, and public IP binding stay the same. The LIVE watcher and username-based overlay URLs will switch to the new username.</p><label><span>New TikTok username</span><input autoFocus disabled={usernameSaving} onChange={(event) => {setUsernameDraft(event.target.value); setUsernameError('');}} placeholder="without @" value={usernameDraft}/><small>Use 2-24 letters, numbers, dots, or underscores.</small></label>{usernameError && <p className="username-change-error" role="alert">{redactSensitiveText(usernameError)}</p>}</div>
+    </Modal>}
 
   </>;
 }

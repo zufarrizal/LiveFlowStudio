@@ -901,5 +901,19 @@ func eventContext(event domain.NormalizedEvent) map[string]string {
 		context["currency"] = event.SaweriaCurrency
 		context["message"] = event.Comment
 	}
+	if event.Simulated && event.SessionID == domain.ActionPreviewSessionID {
+		context["username"] = "simulated_user"
+		context["nickname"] = "Simulated User"
+		context["comment"] = "Test comment"
+		context["donator"] = "Test Donator"
+		context["amount"] = "10000"
+		context["currency"] = "IDR"
+		context["message"] = "Test donation message"
+		context["giftname"] = "Rose"
+		context["giftcount"] = "1"
+		context["mediatype"] = domain.SimulatedMediaShareType
+		context["mediatitle"] = domain.SimulatedMediaShareTitle
+		context["mediaurl"] = domain.SimulatedMediaShareURL
+	}
 	return context
 }

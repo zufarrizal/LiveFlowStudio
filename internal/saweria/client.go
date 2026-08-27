@@ -332,7 +332,25 @@ func mediaURL(media map[string]interface{}) string {
 			}
 		}
 	}
+	mediaType := strings.ToLower(stringValue(media["type"]))
+	if (mediaType == "yt" || mediaType == "youtube") && validYouTubeVideoID(stringValue(media["id"])) {
+		return "https://www.youtube.com/watch?v=" + stringValue(media["id"])
+	}
 	return ""
+}
+func validYouTubeVideoID(value string) bool {
+	if len(value) < 6 || len(value) > 64 {
+		return false
+	}
+	for _, character := range value {
+		if (character < 'a' || character > 'z') &&
+			(character < 'A' || character > 'Z') &&
+			(character < '0' || character > '9') &&
+			character != '-' && character != '_' {
+			return false
+		}
+	}
+	return true
 }
 func streamSessionID(streamKey string) string {
 	hash := sha256.Sum256([]byte(streamKey))

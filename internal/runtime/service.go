@@ -21,6 +21,7 @@ import (
 	"LiveFlowStudio/internal/cloudoverlay"
 	"LiveFlowStudio/internal/domain"
 	"LiveFlowStudio/internal/engine"
+	"LiveFlowStudio/internal/hostcounter"
 	"LiveFlowStudio/internal/integrations"
 	"LiveFlowStudio/internal/localsecrets"
 	"LiveFlowStudio/internal/mediaassets"
@@ -81,6 +82,7 @@ type Service struct {
 	store                  *store.Store
 	monitor                *monitor.Monitor
 	overlay                *overlay.Server
+	hostCounter            *hostcounter.Server
 	engine                 *engine.Engine
 	actionDispatcher       *actionDispatcher
 	executionHistory       *actionExecutionHistory
@@ -150,6 +152,7 @@ type Service struct {
 	setupUsername          string
 	authorizedUsername     string
 	authAccessToken        string
+	authDeviceToken        string
 	authUserID             string
 	authRequired           bool
 }
@@ -303,6 +306,16 @@ func NewWithOptions(parent context.Context, emit EmitFunc, options Options) (*Se
 		cancel()
 		return nil, err
 	}
+	hostCounter, hostCounterErr := hostcounter.New(ctx, "")
+	if hostCounterErr == nil {
+		hostCounterErr = hostCounter.Start()
+	}
+	if hostCounterErr != nil {
+		s.monitor.Add("integration", "Host Counter unavailable", hostCounterErr.Error(), "warning")
+	} else {
+		s.hostCounter = hostCounter
+		s.monitor.Add("integration", "Host Counter bridge ready", "http://"+hostCounter.Address(), "success")
+	}
 	if s.cloudRealtime != nil {
 		s.cloudRealtime.SetUsername(s.setupUsername)
 	}
@@ -314,6 +327,9 @@ func NewWithOptions(parent context.Context, emit EmitFunc, options Options) (*Se
 	s.engine.SetJobDispatcher(s.actionDispatcher.Dispatch)
 	if err := s.engine.Refresh(ctx); err != nil {
 		_ = s.actionDispatcher.Close(context.Background())
+		if s.hostCounter != nil {
+			_ = s.hostCounter.Close(context.Background())
+		}
 		s.overlay.Close(context.Background())
 		repo.Close()
 		cancel()
@@ -335,7 +351,7 @@ func NewWithOptions(parent context.Context, emit EmitFunc, options Options) (*Se
 	return s, nil
 }
 
-func (s *Service) newRealtimePublisher(baseURL, token string) (*cloudoverlay.RealtimePublisher, error) {
+func (s *Service) newRealtimePublisher(baseURL, token, deviceToken string) (*cloudoverlay.RealtimePublisher, error) {
 	publisher, err := cloudoverlay.NewRealtimePublisher(s.ctx, baseURL, token, func(status cloudoverlay.RealtimeStatus) {
 		level := "warning"
 		title := "Cloudflare realtime disconnected"
@@ -351,6 +367,7 @@ func (s *Service) newRealtimePublisher(baseURL, token string) (*cloudoverlay.Rea
 	if err != nil {
 		return nil, err
 	}
+	publisher.SetDeviceToken(deviceToken)
 	publisher.SetMediaHandler(func(request cloudoverlay.MediaRequest) cloudoverlay.MediaResponse {
 		switch request.Kind {
 		case "picture":
@@ -517,6 +534,9 @@ func (s *Service) ingestLoop() {
 			if !event.Simulated {
 				s.publish("activity.audit", event)
 				if !isSaweriaEvent(event) {
+					if s.hostCounter != nil {
+						s.hostCounter.GiftFinal(event)
+					}
 					s.publish("tiktok.audit", event)
 				}
 			}
@@ -569,6 +589,11 @@ func (s *Service) Close() error {
 			errs = append(errs, err)
 		}
 	}
+	if s.hostCounter != nil {
+		if err := s.hostCounter.Close(ctx); err != nil {
+			errs = append(errs, err)
+		}
+	}
 	if s.overlay != nil {
 		if err := s.overlay.Close(ctx); err != nil {
 			errs = append(errs, err)
@@ -596,6 +621,22 @@ func (s *Service) handleLifecycle(lifecycle tiktok.Lifecycle) {
 		}
 	}
 	s.mu.Unlock()
+	if s.hostCounter != nil {
+		s.mu.RLock()
+		username := s.liveUsername
+		if username == "" {
+			username = s.setupUsername
+		}
+		s.mu.RUnlock()
+		switch lifecycle.State {
+		case "connected":
+			s.hostCounter.SessionStarted(lifecycle.SessionID, username, time.Now().UTC())
+		case "ended":
+			s.hostCounter.SessionEnded(previousSession, "live_ended", time.Now().UTC())
+		case "disconnected", "error", "reconnecting", "connecting":
+			s.hostCounter.SetState(lifecycle.State)
+		}
+	}
 	if lifecycle.State == "connected" {
 		storedSession, sessionErr := s.store.LiveSessionID(s.ctx)
 		if sessionErr != nil {
@@ -1180,7 +1221,7 @@ func (s *Service) ExecuteActionRepeated(ctx context.Context, id string, count in
 		return err
 	}
 	event := domain.NormalizedEvent{
-		SessionID:  "action-preview",
+		SessionID:  domain.ActionPreviewSessionID,
 		ReceivedAt: time.Now().UTC(),
 		Trigger:    domain.TriggerChat,
 		Simulated:  true,
@@ -1859,11 +1900,22 @@ func (s *Service) endRealtimeRoom(roomID string) {
 		return
 	}
 	s.mu.RLock()
-	realtime := s.cloudRealtime
 	username := s.liveUsername
 	if username == "" {
 		username = s.setupUsername
 	}
+	s.mu.RUnlock()
+	s.endRealtimeRoomFor(username, roomID)
+}
+
+func (s *Service) endRealtimeRoomFor(username, roomID string) {
+	username = accesscontrol.NormalizeTikTokUsername(username)
+	roomID = strings.TrimSpace(roomID)
+	if roomID == "" || username == "" || s.ctx.Err() != nil {
+		return
+	}
+	s.mu.RLock()
+	realtime := s.cloudRealtime
 	s.mu.RUnlock()
 	if realtime == nil || username == "" {
 		return
@@ -2658,17 +2710,18 @@ func (s *Service) SetupSettings(ctx context.Context) (domain.SetupSettings, erro
 	return settings, nil
 }
 
-func (s *Service) ConfigureCloudAuth(ctx context.Context, accessToken, userID, username string) error {
+func (s *Service) ConfigureCloudAuth(ctx context.Context, accessToken, deviceToken, userID, username string) error {
 	accessToken = strings.TrimSpace(accessToken)
+	deviceToken = strings.TrimSpace(deviceToken)
 	userID = strings.TrimSpace(userID)
 	username = accesscontrol.NormalizeTikTokUsername(username)
-	if accessToken == "" || userID == "" || username == "" {
-		return errors.New("authenticated Supabase session and assigned TikTok username are required")
+	if accessToken == "" || deviceToken == "" || userID == "" || username == "" {
+		return errors.New("authenticated Supabase session, device identity, and TikTok username are required")
 	}
 	if s.usernameAccess == nil {
 		return errors.New("Supabase authorization verifier is not configured")
 	}
-	if err := s.usernameAccess.VerifyAuthenticatedAssignment(ctx, accessToken, userID, username); err != nil {
+	if err := s.usernameAccess.VerifyAuthenticatedAssignment(ctx, accessToken, deviceToken, userID, username); err != nil {
 		return fmt.Errorf("verify authenticated Supabase assignment: %w", err)
 	}
 	s.presetMu.Lock()
@@ -2692,6 +2745,7 @@ func (s *Service) ConfigureCloudAuth(ctx context.Context, accessToken, userID, u
 	s.authRequired = true
 	s.authorizedUsername = username
 	s.authAccessToken = accessToken
+	s.authDeviceToken = deviceToken
 	s.authUserID = userID
 	s.mu.Unlock()
 	configured := false
@@ -2702,6 +2756,7 @@ func (s *Service) ConfigureCloudAuth(ctx context.Context, accessToken, userID, u
 		s.mu.Lock()
 		s.authorizedUsername = ""
 		s.authAccessToken = ""
+		s.authDeviceToken = ""
 		s.authUserID = ""
 		s.mu.Unlock()
 		if s.engine != nil {
@@ -2742,7 +2797,7 @@ func (s *Service) ConfigureCloudAuth(ctx context.Context, accessToken, userID, u
 	realtime := s.cloudRealtime
 	s.mu.Unlock()
 	if realtime == nil {
-		realtime, err = s.newRealtimePublisher(saved.PublicOverlayURL, accessToken)
+		realtime, err = s.newRealtimePublisher(saved.PublicOverlayURL, accessToken, deviceToken)
 		if err != nil {
 			return err
 		}
@@ -2751,6 +2806,7 @@ func (s *Service) ConfigureCloudAuth(ctx context.Context, accessToken, userID, u
 		s.mu.Unlock()
 	} else {
 		realtime.SetToken(accessToken)
+		realtime.SetDeviceToken(deviceToken)
 	}
 	s.mu.RLock()
 	roomID := s.sessionID
@@ -2784,6 +2840,7 @@ func (s *Service) ClearCloudAuth(ctx context.Context) {
 	s.authRequired = true
 	s.authorizedUsername = ""
 	s.authAccessToken = ""
+	s.authDeviceToken = ""
 	s.authUserID = ""
 	realtime := s.cloudRealtime
 	s.mu.Unlock()
@@ -2798,6 +2855,7 @@ func (s *Service) ClearCloudAuth(ctx context.Context) {
 		realtime.SetRoomID("")
 		realtime.SetUsername("")
 		realtime.SetToken("")
+		realtime.SetDeviceToken("")
 	}
 }
 
@@ -2873,16 +2931,16 @@ func (s *Service) CheckTikTokUsernameAccess(ctx context.Context, username string
 	authorizedUsername := s.authorizedUsername
 	s.mu.RUnlock()
 	if !authRequired || authorizedUsername == "" {
-		result.Message = "Sign in with an account assigned by Admin first."
+		result.Message = "Sign in with an active account first."
 		return result, nil
 	}
 	result.Allowed = username != "" && username == authorizedUsername
 	if result.Allowed {
-		result.Message = "This TikTok username is assigned to your account by Admin."
+		result.Message = "This is the current TikTok username for your account."
 	} else if username == "" {
 		result.Message = "Your account is assigned to @" + authorizedUsername + "."
 	} else {
-		result.Message = "This account can only use @" + authorizedUsername + "."
+		result.Message = "This account currently uses @" + authorizedUsername + "."
 	}
 	return result, nil
 }
@@ -3294,9 +3352,9 @@ func (s *Service) Simulate(trigger domain.TriggerType, condition string) error {
 		event.SaweriaCurrency = "IDR"
 		event.Comment = "Simulated Saweria support"
 		if trigger == domain.TriggerSaweriaMediaShare {
-			event.MediaType = "yt"
-			event.MediaTitle = "Simulated MediaShare"
-			event.MediaURL = "https://www.youtube.com/watch?v=dQw4w9WgXcQ"
+			event.MediaType = domain.SimulatedMediaShareType
+			event.MediaTitle = domain.SimulatedMediaShareTitle
+			event.MediaURL = domain.SimulatedMediaShareURL
 		}
 	}
 	select {

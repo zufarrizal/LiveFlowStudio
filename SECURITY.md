@@ -12,18 +12,21 @@ The following work is required before the first commercial production release. I
 
 Implementation status: completed and verified in the local source on 2026-08-09. Cloudflare production receives the publisher-lifetime enforcement only after the updated Worker is explicitly deployed.
 
-Build and CI require Go `1.25.12` or newer so shipped binaries do not use the vulnerable standard-library revisions rejected by `govulncheck`.
+Build and CI require Go `1.26.6` or newer so shipped binaries do not use the vulnerable standard-library revisions rejected by `govulncheck`.
 
 ## Commercial authorization boundary
 
 The following controls are implemented for the desktop production boundary:
 
 - Production builds pin the owner-controlled Supabase URL and publishable key; environment variables cannot replace the licensing authority.
-- The backend independently verifies that the access token belongs to the supplied Auth user and that `get_my_tiktok_username()` returns the exact assigned username.
+- The backend independently verifies the Supabase Auth user through the Cloudflare account service, including the locally protected installation token, the public IP observed by Cloudflare, account expiry, and the exact current username.
 - TikTok connection, event simulation, Actions execution, overlay publishing, and Goal mutation fail closed until an authenticated assignment is configured.
-- `get_my_tiktok_username()` requires an active `liveflow_accounts` record with a non-expired `expires_at` value.
-- `anon` has no access to `liveflow_accounts`; authenticated users have read-only access to their own non-secret assignment columns through an owner-scoped RLS policy, while all client writes remain denied. The application RPCs run as `SECURITY INVOKER` under those same restrictions.
+- `claim_my_liveflow_device()` atomically binds the first valid login; `get_my_tiktok_username()` and `update_my_tiktok_username()` require both the bound installation token and matching IP argument. The official desktop always reaches these RPCs through the Worker, which supplies the IP from `CF-Connecting-IP`; the database RPC alone does not prove that an arbitrary direct caller obtained an IP value from Cloudflare.
+- Supabase stores only SHA-256 hashes for the device token and public IP. The raw device token stays in Windows Credential Manager and the raw public IP is not stored in `liveflow_accounts`.
+- `anon` has no table or RPC access. Authenticated users retain owner-scoped read-only access to non-secret columns; narrowly scoped `SECURITY DEFINER` RPCs use `auth.uid()` and fixed empty `search_path` for device claiming, verification, and self-service username changes. Direct client table writes remain denied.
 - Local Setup, Goals, Screens, Action presets, Events, and integration credentials are isolated by immutable Supabase `user_id`; changing a TikTok username does not change ownership.
+- A changed installation identity or public IP fails closed until the owner resets both hashes in LiveFlow Admin. Reset atomically adds the previous device hash to the revocation list before clearing the pair, preventing a still-running old installation from reclaiming it. This intentionally means reinstallations, dynamic ISP addresses, VPN changes, and network moves can require an Admin reset.
+- Device enforcement identifies one protected LiveFlow Studio installation token, not immutable hardware. Windows Credential Manager protects the token from ordinary application access, but a Windows user with sufficient local access can copy credentials; this control is licensing enforcement, not hardware attestation or DRM.
 - Every update release requires an Ed25519 signature over the exact UTF-8 release manifest. The signed contract binds the installer and portable ZIP names, sizes, and SHA-256 digests. The updater and publisher trust only the embedded production keyring and fail closed on a missing, unknown, malformed, or invalid signature.
 - Release builds separately support optional Authenticode signing through a certificate in the Windows certificate store. The manifest records `authenticodeSigned`, while Ed25519 manifest signing remains mandatory even for an installer that Windows reports as Unknown Publisher.
 
@@ -78,9 +81,9 @@ The following controls are implemented for the desktop production boundary:
 
 ### 4. Constrain Minecraft Command input
 
-- Treat TikTok- and Saweria-derived variables such as `{username}`, `{comment}`, `{donator}`, `{amount}`, `{currency}`, and `{message}` as untrusted input.
-- Validate variable values before inserting them into a Minecraft command and reject line breaks, control characters, or command separators supported by the target integration.
-- Prefer restricted variables or explicit safe modes for command arguments; do not allow viewer text to alter the command structure.
+- Treat TikTok- and Saweria-derived variables such as `{username}`, `{comment}`, `{donator}`, `{amount}`, `{currency}`, `{message}`, `{mediatitle}`, and `{mediaurl}` as untrusted input.
+- Reject line breaks and control characters before inserting variable values into a Minecraft command so one event cannot add another command line.
+- Minecraft templates intentionally allow every supported variable anywhere, including the command name and arguments. Review templates carefully because free-text viewer and donor values can alter the resulting command structure.
 - Treat imported Minecraft Command Actions as dangerous and require explicit review before enabling them.
 - Preserve the existing loopback-only ServerTap connection requirement.
 
@@ -88,6 +91,6 @@ The following controls are implemented for the desktop production boundary:
 
 - Remove the `PUBLISHER_TOKENS_JSON` environment binding and its fallback authorization path from the Worker.
 - Supabase JWT verification plus the authenticated username-mapping RPC must be the only publisher authorization mechanism.
-- Keep viewer overlay URLs public, permanent, and username-based so TikTok LIVE Studio and OBS do not need to be reconfigured.
+- Keep viewer overlay URLs public and username-based. They remain stable while the account username is unchanged; after a username change, the owner must replace affected Browser Source URLs in TikTok LIVE Studio or OBS.
 - Do not place viewer tokens, random slugs, or authentication secrets in overlay URLs.
 - Viewers may render an overlay but must never be able to publish events, change state, or request publisher privileges.

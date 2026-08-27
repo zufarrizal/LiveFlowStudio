@@ -29,9 +29,11 @@ The browser bundle does not use Supabase credentials. The Worker reads `SUPABASE
 
 ## Supabase configuration
 
-Run `../supabase/auth.sql` once. The Worker verifies the desktop access token against Supabase JWKS and calls `get_my_tiktok_username()` using that user's JWT. Only a user assigned to the username in the WebSocket route can publish. The publishable key is safe to configure as a Worker variable; never use `service_role`.
+Run `../supabase/auth.sql` once. The Worker verifies the desktop access token and calls the device-aware RPCs using that user's JWT, desktop device token, and the public IP read only from Cloudflare's `CF-Connecting-IP`. Only the registered device and IP of a user mapped to the username in the WebSocket route can publish. The publishable key is safe to configure as a Worker variable; never use `service_role`.
 
 The browser overlay connects only to the Cloudflare Worker WebSocket. Broadcast payloads are not inserted into an application event table.
+
+This is a coordinated fail-closed migration: apply `../supabase/auth.sql`, deploy this Worker, and then distribute the matching desktop build in one maintenance window. Older desktop clients do not provide the required device identity.
 
 ## Cloudflare realtime migration
 
@@ -41,6 +43,8 @@ Available routes:
 
 ```text
 GET /api/liveflow/health
+POST /api/account/access
+POST /api/account/username
 WS  /ws/users/<username>/publisher
 WS  /ws/users/<username>/goals/<metric>
 WS  /ws/users/<username>/screens/<1-8>
@@ -49,7 +53,7 @@ GET /<username>/media/video/<asset-id>
 GET /<username>/media/picture/<asset-id>
 ```
 
-The publisher route requires `Authorization: Bearer <Supabase access token>`. The desktop app supplies it automatically after login. Supabase JWT verification and the authenticated username-mapping RPC are the only publisher authorization path. Subscriber routes do not expose publisher credentials, and a newly connected publisher replaces the previous publisher for that username. Each accepted publisher connection has a Worker-controlled five-minute deadline; the desktop reconnects before that deadline to reauthorize, while public subscriber connections remain unaffected.
+The account and publisher routes require both `Authorization: Bearer <Supabase access token>` and `X-LiveFlow-Device: <43-character base64url installation token>`. The desktop supplies them automatically. The first valid account access atomically binds the installation-token hash and public-IP hash; later requests must match both. Admin reset revokes the previous token hash before opening the account for a new installation identity. Subscriber routes do not expose publisher credentials, and a newly connected publisher replaces the previous publisher for that username. Each accepted publisher connection has a Worker-controlled five-minute deadline; the desktop reconnects before that deadline to reauthorize, while public subscriber connections remain unaffected.
 
 Publisher messages currently supported by the Durable Object are:
 

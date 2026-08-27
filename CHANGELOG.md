@@ -4,18 +4,39 @@ Perubahan penting LiveFlow Studio dicatat di file ini. Repository bersifat priva
 
 ## Unreleased
 
+## [1.4.0] - 2026-08-27
+
+### Security
+
+- Minimum Go toolchain dinaikkan ke `1.26.6` untuk menutup temuan standard-library yang terdeteksi `govulncheck` sebelum binary 1.4.0 dibangun.
+
 ### Added
 
+- Account login now binds one email to one device and one Cloudflare-derived public IP, with an owner-only reset action in LiveFlow Admin.
+- Users can change their current TikTok username from Setup > Account access without changing their email or account-scoped local configuration.
+- Device reset now revokes the previous installation-token hash atomically, and username changes end the old Cloudflare room before the publisher moves to the new username.
+- Bridge Host Coins Counter lokal pada `127.0.0.1:18081` menyediakan snapshot, WebSocket replay, lifecycle room, dan total gift final tanpa membuat watcher TikTok kedua.
+- Source instance, sequence, cumulative session coins, serta provider event ID memungkinkan consumer melakukan recovery dan deduplikasi.
 - Event List Box kini memiliki opsi per preset untuk menyembunyikan box visual/caption dan menyembunyikan teks caption pada preview serta PNG hasil unduhan.
 - Minecraft Commands kini mendukung token Saweria terpisah: `{donator}`, `{amount}`, `{currency}`, dan `{message}`; token TikTok `{username}`, `{nickname}`, dan `{comment}` tidak lagi dipakai untuk data Saweria.
+- Minecraft Commands kini menerima `{mediatype}`, `{mediatitle}`, dan `{mediaurl}` dari Saweria MediaShare, termasuk URL video aktual dari payload Saweria.
 
 ### Changed
 
 - Export konfigurasi memakai `formatVersion: 4` untuk menyimpan style Event List Box; import format v1 sampai v3 tetap didukung dengan box dan teks terlihat sebagai default.
+- Semua placeholder Minecraft Commands kini dapat dipakai di mana pun dalam template, termasuk nama command, argumen `execute`/`tellraw`, dan command plugin.
+- Test Action kini menyediakan nilai preview bawaan untuk seluruh placeholder TikTok, Saweria, MediaShare, dan gift sehingga command dapat diuji tanpa event LIVE.
+
+### Fixed
+
+- Payload Saweria MediaShare YouTube yang hanya menyediakan `media.id` kini menghasilkan URL video kanonis untuk `{mediaurl}`; Action dihentikan sebelum mengirim command Minecraft jika URL media tetap tidak tersedia.
 
 ### Security
 
-- `{comment}`, `{donator}`, dan `{message}` pada Minecraft Command dibatasi ke posisi isi command pesan dan replacement dilakukan satu kali, sehingga teks viewer/donatur tidak dapat mengubah struktur command atau memicu ekspansi token kedua.
+- Raw device tokens remain in Windows Credential Manager; Supabase stores only SHA-256 device/IP hashes and all account/publisher checks fail closed on a device or IP mismatch.
+- Bridge hanya bind ke loopback, memakai bearer token acak dari Windows Credential Manager, dan tidak mengirim identitas gifter, komentar, atau raw TikTok payload.
+- Nilai placeholder Minecraft tetap ditolak jika memuat line break/control character dan replacement dilakukan satu kali, sehingga satu event tidak dapat menambahkan baris command baru atau memicu ekspansi token kedua.
+- `media.id` YouTube divalidasi hanya boleh berisi huruf, angka, tanda hubung, dan garis bawah sebelum dipakai untuk membentuk `{mediaurl}`.
 
 ## [1.3.2] - 2026-08-14
 

@@ -1,7 +1,7 @@
 PERJANJIAN LISENSI PENGGUNA AKHIR (EULA)
-LIVEFLOW STUDIO 1.3.2
+LIVEFLOW STUDIO 1.4.0
 
-Terakhir diperbarui: 14 Agustus 2026
+Terakhir diperbarui: 27 Agustus 2026
 
 Perjanjian ini dibuat antara Zufar Rizal ("Pemberi Lisensi") dan pembeli atau pengguna LiveFlow Studio ("Pengguna"). Dengan memasang, menyalin, atau menggunakan aplikasi, Pengguna menyetujui ketentuan berikut.
 
@@ -9,7 +9,7 @@ Perjanjian ini dibuat antara Zufar Rizal ("Pemberi Lisensi") dan pembeli atau pe
 Pemberi Lisensi memberikan lisensi terbatas, non-eksklusif, tidak dapat dipindahtangankan, dan tidak dapat disublisensikan untuk menggunakan LiveFlow Studio bagi kebutuhan pribadi atau usaha Pengguna yang sah. Kepemilikan aplikasi, source code, merek, desain, dan materi proprietary tidak berpindah kepada Pengguna.
 
 2. AKUN DAN AKTIVASI
-Penggunaan aplikasi memerlukan akun LiveFlow Studio yang aktif. Fitur TikTok LIVE memerlukan TikTok username yang ditetapkan atau disetujui Admin. Pengguna bertanggung jawab menjaga kerahasiaan akun dan tidak boleh memberikan akses kepada pihak yang tidak berhak. Perubahan akun atau username dapat memerlukan verifikasi sesuai ketentuan penjualan yang berlaku.
+Penggunaan aplikasi memerlukan akun LiveFlow Studio yang aktif. Satu akun dibatasi ke satu identitas instalasi dan satu IP publik sampai binding di-reset oleh Admin. Pengguna dapat mengganti TikTok username aktifnya melalui aplikasi selama username tersebut belum digunakan akun lain. Pengguna bertanggung jawab menjaga kerahasiaan akun dan tidak boleh memberikan akses kepada pihak yang tidak berhak.
 
 3. LARANGAN
 Pengguna tidak boleh membagikan, menjual ulang, menyewakan, mempublikasikan, atau mendistribusikan installer, portable ZIP, akun, maupun salinan aplikasi kepada pihak lain. Pengguna tidak boleh menghapus pemberitahuan hak cipta, melewati pemeriksaan aktivasi, mengekstrak credential, atau melakukan reverse engineering kecuali sejauh yang secara tegas diizinkan oleh hukum yang berlaku.

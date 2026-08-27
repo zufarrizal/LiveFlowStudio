@@ -14,7 +14,8 @@ export type TikTokCatalogController = {
   refresh: () => Promise<void>;
 };
 
-export function useTikTokCatalog(enabled: boolean): TikTokCatalogController {
+export function useTikTokCatalog(identity: string): TikTokCatalogController {
+  const enabled = Boolean(identity);
   const [catalog, setCatalog] = useState<TikTokEventCatalog>(emptyTikTokCatalog);
   const [loading, setLoading] = useState(enabled && hasWailsRuntime());
   const [error, setError] = useTransientMessage();
@@ -41,7 +42,7 @@ export function useTikTokCatalog(enabled: boolean): TikTokCatalogController {
     } finally {
       if (active.current && version === requestVersion.current) setLoading(false);
     }
-  }, [enabled, setError]);
+  }, [enabled, identity, setError]);
 
   useEffect(() => {
     active.current = true;
@@ -66,7 +67,7 @@ export function useTikTokCatalog(enabled: boolean): TikTokCatalogController {
       requestVersion.current += 1;
       cancelCatalogListener();
     };
-  }, [enabled, load, setError]);
+  }, [enabled, identity, load, setError]);
 
   return {catalog, loading, error, refresh: () => load(true)};
 }

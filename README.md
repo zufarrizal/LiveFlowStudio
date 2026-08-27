@@ -5,7 +5,7 @@
 ![Wails](https://img.shields.io/badge/Wails-v2-CB3837)
 ![React](https://img.shields.io/badge/React-TypeScript-149ECA?logo=react&logoColor=white)
 ![Repository](https://img.shields.io/badge/Repository-Private-24292F?logo=github)
-![Version](https://img.shields.io/badge/Version-1.3.2-38C8ED)
+![Version](https://img.shields.io/badge/Version-1.4.0-38C8ED)
 
 LiveFlow Studio adalah aplikasi desktop Windows untuk mengubah interaksi TikTok LIVE menjadi Action otomatis. Gift, follow, share, subscribe, komentar, dan event lain dapat menjalankan media overlay, audio lokal, perintah Minecraft, keystroke, dan Goal update.
 
@@ -13,14 +13,14 @@ Konfigurasi automasi disimpan secara lokal di SQLite. Event TikTok hanya diterim
 
 > Repository ini bersifat privat dan proprietary. Jangan membagikan source code, aplikasi Admin, credential, atau database pelanggan.
 
-Versi source dan stable Latest terbaru adalah **LiveFlow Studio 1.3.2**. Paket belum memiliki Authenticode sehingga Windows dapat menampilkan `Unknown Publisher`, tetapi manifest dan checksum release tetap diverifikasi melalui Ed25519 oleh updater versi 1.3.0 dan sesudahnya.
+Versi source dan stable Latest terbaru adalah **LiveFlow Studio 1.4.0**. Paket belum memiliki Authenticode sehingga Windows dapat menampilkan `Unknown Publisher`, tetapi manifest dan checksum release tetap diverifikasi melalui Ed25519 oleh updater versi 1.3.0 dan sesudahnya.
 
 ## Ringkasan fitur
 
 - Login invite-only menggunakan Supabase Auth dengan sesi aman di Windows Credential Manager.
 - Dashboard Start untuk melihat kesiapan backend, Actions, Events, Overlay Screens, dan aktivitas LIVE terbaru.
 - Shop read-only untuk melihat katalog Zal Digital, menghubungi Store Support, dan meneruskan pembelian ke bot Telegram; aplikasi tidak memproses pembayaran atau pengiriman produk.
-- TikTok username ditentukan oleh Admin dan dikunci untuk setiap akun.
+- Setiap email memiliki satu username aktif yang dapat diganti sendiri dari LiveFlow Studio, serta satu binding device + IP yang hanya dapat di-reset oleh Admin.
 - Koneksi TikTok LIVE langsung melalui snapshot TikPirate `live-go` yang sudah dipin.
 - Auto-connect opsional memakai pemeriksaan status ringan dengan interval adaptif; polling berhenti sepenuhnya selama koneksi LIVE aktif dan dimulai kembali setelah LIVE berakhir.
 - Gift catalog beserta ikon, nama, dan diamond value; daftar diurutkan dari nilai terkecil.
@@ -54,12 +54,12 @@ Source code tetap berada di repository privat. Pembeli menerima installer dari k
 
 Rilis saat ini:
 
-- **Versi stable:** 1.3.2
-- **Halaman versi 1.3.2:** [v1.3.2](https://github.com/zufarrizal/LiveFlowStudio-Releases/releases/tag/v1.3.2)
-- **Catatan versi:** [LiveFlow Studio 1.3.2](docs/RELEASE_NOTES_1_3_2.md)
-- **Stable Latest:** [LiveFlow Studio 1.3.2](https://github.com/zufarrizal/LiveFlowStudio-Releases/releases/latest)
+- **Versi stable:** 1.4.0
+- **Halaman versi 1.4.0:** [v1.4.0](https://github.com/zufarrizal/LiveFlowStudio-Releases/releases/tag/v1.4.0)
+- **Catatan versi:** [LiveFlow Studio 1.4.0](docs/RELEASE_NOTES_1_4_0.md)
+- **Stable Latest:** [LiveFlow Studio 1.4.0](https://github.com/zufarrizal/LiveFlowStudio-Releases/releases/latest)
 - **Platform:** Windows 10/11 x64
-- **Verifikasi rilis 1.3.2:** `release-manifest.json`, `release-manifest-signatures.json`, dan `SHA256SUMS.txt` wajib tersedia bersama
+- **Verifikasi rilis 1.4.0:** `release-manifest.json`, `release-manifest-signatures.json`, dan `SHA256SUMS.txt` wajib tersedia bersama
 - **Rilis 1.2.1 lama:** manifest belum memiliki signature Ed25519; upgrade bootstrap ke 1.3.0 wajib mengikuti catatan manual di bawah
 - **Catatan:** installer saat ini belum memakai sertifikat code-signing komersial sehingga Windows dapat menampilkan `Unknown Publisher`
 
@@ -137,7 +137,7 @@ flowchart LR
 ```
 
 1. Pengguna login memakai akun yang dibuat oleh Admin.
-2. Aplikasi mengambil TikTok username yang dipetakan ke akun tersebut.
+2. Login pertama mengikat email ke satu identitas perangkat dan satu IP publik; aplikasi kemudian mengambil TikTok username aktif milik akun tersebut.
 3. Connector menerima event LIVE dan menormalkannya di memori.
 4. Rule engine mencocokkan event dengan Event aktif pada preset terpilih.
 5. Action masuk ke antrean memori terbatas. Target independen dapat dimulai bersamaan, sedangkan visual pada Overlay Screen yang sama mengikuti durasi playback secara berurutan dan Action keystroke memakai satu antrean global sampai seluruh Action selesai.
@@ -159,7 +159,7 @@ Jaminan pipeline yang diperiksa oleh automated test:
 - Microsoft Edge WebView2 Runtime; installer dapat memasangnya jika belum tersedia.
 - Koneksi internet untuk login, TikTok LIVE, gift catalog, Shop, cloud overlay, dan Sound Library.
 - Akun LiveFlow yang sudah dibuat dan diaktifkan oleh Admin.
-- TikTok username yang sudah dipetakan ke akun tersebut.
+- Satu perangkat dan satu IP publik tetap untuk setiap email; perpindahan perangkat, jaringan, atau penggunaan VPN memerlukan reset binding oleh Admin.
 - Plugin/server yang kompatibel jika memakai Minecraft.
 - [AutoIt](https://www.autoitscript.com/site/autoit/downloads/) yang sudah terpasang jika memakai Keystroke Action.
 
@@ -177,7 +177,7 @@ Selesaikan installer, lalu buka **LiveFlow Studio** dari Start Menu atau shortcu
 
 ### 2. Login
 
-Masukkan email dan password yang diberikan Admin. Jika akun belum aktif atau belum memiliki TikTok username, aplikasi akan menampilkan alasan penolakannya. Jika masa aktif trial telah habis, login ditolak dan modal kedaluwarsa menampilkan waktu berakhirnya akses.
+Masukkan email dan password yang diberikan Admin. Login pertama mengikat email tersebut ke identitas instalasi LiveFlow Studio dan IP publik saat ini. Login dari identitas instalasi atau IP lain ditolak sampai Admin menjalankan **Reset device + IP binding**. Reset mencabut token instalasi lama sebelum binding dikosongkan, sehingga aplikasi lama tidak dapat merebut binding kembali. Jika masa aktif trial telah habis, login ditolak dan modal kedaluwarsa menampilkan waktu berakhirnya akses.
 
 Sesi login dipulihkan otomatis saat aplikasi dibuka kembali. Gunakan tombol **Logout** pada header untuk keluar.
 
@@ -186,6 +186,7 @@ Sesi login dipulihkan otomatis saat aplikasi dibuka kembali. Gunakan tombol **Lo
 Pada halaman **Setup**:
 
 - pastikan Your TikTok Name sesuai akun;
+- gunakan **Account access -> Change username** untuk mengganti username tanpa mengganti email, device, atau binding IP;
 - periksa status watcher TikTok LIVE; watcher mulai otomatis setelah login;
 - masukkan Saweria stream key jika Donation Alert atau MediaShare akan dipakai;
 - konfigurasi Minecraft jika dibutuhkan;
@@ -194,7 +195,7 @@ Pada halaman **Setup**:
 
 Semua pengaturan Setup memakai penyimpanan eksplisit. Credential yang sudah tersimpan tidak pernah dikirim kembali ke WebView: kolom password/key tetap kosong dan hanya menampilkan status tersimpan. Biarkan kolom kosong untuk mempertahankan nilai lama, masukkan nilai baru untuk menggantinya, atau gunakan **Remove saved credential/key** lalu **Save settings** untuk menghapusnya.
 
-Data lokal mengikuti akun Supabase yang sedang login. Pergantian TikTok username oleh Admin tidak membuat konfigurasi baru karena kepemilikan menggunakan `user_id` yang stabil. Jika akun Supabase lain login pada Windows profile yang sama, akun tersebut mendapatkan Setup, Goal, Screen, Actions, Events, dan credential integrasinya sendiri.
+Data lokal mengikuti akun Supabase yang sedang login. Pergantian TikTok username dari LiveFlow Studio tidak membuat konfigurasi baru karena kepemilikan menggunakan `user_id` yang stabil. URL overlay berbasis username ikut berubah dan watcher LIVE otomatis berpindah ke username baru. Jika akun Supabase lain login pada Windows profile yang sama, akun tersebut mendapatkan Setup, Goal, Screen, Actions, Events, dan credential integrasinya sendiri.
 
 ### 4. Lihat produk di Shop
 
@@ -233,7 +234,7 @@ File Picture/GIF dan Video tidak disertakan ke JSON. Jalur file dari komputer as
 
 ### 6. Watcher TikTok LIVE otomatis
 
-Setelah login berhasil, aplikasi langsung mengawasi username yang ditetapkan Admin. Tombol Connect tidak diperlukan. Status header menampilkan **Watching**, **Checking**, **Backoff**, atau **Connected**.
+Setelah login berhasil, aplikasi langsung mengawasi username aktif akun. Tombol Connect tidak diperlukan. Status header menampilkan **Watching**, **Checking**, **Backoff**, atau **Connected**.
 
 Watcher memakai satu pemeriksaan HTTP JSON ringan sekitar setiap 10 detik dengan jitter kecil. Respons harus membawa `roomId` yang valid sekaligus status LIVE aktif; `roomId` sesi lama yang masih tersedia saat akun offline tidak dianggap LIVE. Pemeriksaan tidak saling tumpang tindih, bukan watcher halaman browser, dan tidak memuat ulang halaman LIVE penuh. Saat LIVE ditemukan, pemeriksaan berhenti dan event berikutnya diterima melalui WebSocket.
 
@@ -242,6 +243,16 @@ Ketika LIVE berakhir, watcher mulai kembali setelah 15 detik. Error jaringan bia
 Tombol **Check LIVE now** memulai ulang watcher dan menjalankan pemeriksaan langsung. Saat listener sudah tersambung, tombol berubah menjadi **Reconnect LIVE listener**. Tombol ini berguna untuk pemulihan manual, bukan syarat agar deteksi otomatis berjalan.
 
 Gift catalog dimuat saat aplikasi dibuka atau ketika pengguna meminta refresh. Username yang sedang offline tetap dapat memakai metadata gift yang berhasil ditemukan oleh connector, tetapi event realtime hanya masuk saat LIVE.
+
+### Bridge Host Coins Counter
+
+LiveFlow Studio menyediakan bridge accounting lokal pada `127.0.0.1:18081` untuk aplikasi Host Coins Counter and Duration. Bridge ini memakai watcher dan `NormalizedEvent` yang sama; tidak ada koneksi TikTok kedua.
+
+Bridge hanya mengirim lifecycle room, TikTok username pemilik LIVE, timestamp, provider event ID, dan total coin gift final. Historical event, simulasi, update combo sementara, identitas gifter, komentar, serta raw payload tidak diteruskan. Endpoint snapshot dan WebSocket hanya bind ke loopback dan meminta bearer token acak yang disimpan sebagai `LiveFlowStudio/HostCounterIntegration` di Windows Credential Manager.
+
+Host Counter harus dibuka dan host dipilih sebelum LIVE agar seluruh sesi tercatat. Reconnect dalam proses LiveFlow yang sama memakai sequence/replay; restart LiveFlow membuat source segment baru agar total lama di SQLite Host Counter tidak dihapus atau dihitung ulang.
+
+Endpoint bridge bukan API publik dan tidak boleh diekspos melalui firewall, reverse proxy, atau jaringan lokal.
 
 ## Actions dan efek
 
@@ -253,7 +264,8 @@ Gift catalog dimuat saat aplikasi dibuka atau ketika pengguna meminta refresh. U
 - Koneksi Saweria mulai otomatis setelah key disimpan dan pengguna login; gunakan **Remove saved key** lalu **Save settings** untuk menonaktifkannya.
 - Event dapat memilih **Saweria Alert**, **Saweria MediaShare**, atau keduanya, kemudian difilter berdasarkan nominal bebas, minimum, tepat, atau rentang.
 - Satu data Saweria hanya memilih satu rule Saweria pemenang agar Action tidak dieksekusi dua kali.
-- Data Saweria dapat diteruskan ke Action **Minecraft Commands** memakai `{donator}` untuk nama donatur, `{amount}` untuk nominal, `{currency}` untuk kode mata uang, dan `{message}` untuk pesan, misalnya `say {donator} donasi {currency} {amount}: {message}`. Token TikTok `{username}`, `{nickname}`, dan `{comment}` tetap terpisah serta kosong pada event Saweria. Pesan kosong menghasilkan teks kosong; line break/control character ditolak dan panjang maksimum 256 karakter. `{comment}`, `{donator}`, dan `{message}` hanya dapat dipakai sebagai isi command langsung `say`, `me`, `msg`, `tell`, atau `w`; ketiganya tidak diterima di dalam `execute` maupun sebagai nama atau argumen struktural command.
+- Data Saweria dapat diteruskan ke Action **Minecraft Commands** memakai `{donator}` untuk nama donatur, `{amount}` untuk nominal, `{currency}` untuk kode mata uang, dan `{message}` untuk pesan, misalnya `say {donator} donasi {currency} {amount}: {message}`. Token TikTok `{username}`, `{nickname}`, dan `{comment}` tetap terpisah serta kosong pada event Saweria. Semua placeholder dapat dipakai di mana pun dalam template, termasuk nama command, argumen `execute`/`tellraw`, dan command plugin. Pesan kosong menghasilkan teks kosong; line break/control character tetap ditolak agar satu event tidak menambahkan baris command baru, dan panjang teks maksimum 256 karakter.
+- Event Saweria MediaShare juga menyediakan `{mediatype}`, `{mediatitle}`, dan `{mediaurl}`. `{mediaurl}` memakai URL video dari payload Saweria; jika Saweria hanya mengirim `media.type=yt` dan `media.id`, LiveFlow membentuk URL YouTube kanonis setelah memvalidasi ID tersebut. Action yang memakai `{mediaurl}` akan gagal dengan pesan yang jelas dan tidak mengirim command Minecraft apabila URL tetap tidak tersedia. Ketiga placeholder kosong pada event yang tidak membawa media.
 - Data yang diterima hanya diproses di memori dan dapat dilihat sementara melalui Audit Log.
 
 ### Logika Repeat with gift combos
@@ -310,7 +322,9 @@ Efek yang berjalan langsung di PC antara lain:
 
 Keystroke Action menampilkan tautan unduh AutoIt langsung pada editor. Instal AutoIt sebelum menguji atau menjalankan keystroke saat LIVE. Test Action dan simulasi gift menunggu 5 detik sehingga fokus dapat dipindahkan ke aplikasi target sebelum Action dijalankan.
 
-Placeholder Minecraft yang tersedia ditampilkan langsung di bawah input command. Token TikTok menggunakan `{username}`, `{nickname}`, dan `{comment}`; token Saweria menggunakan `{donator}`, `{amount}`, `{currency}`, dan `{message}`; gift menggunakan `{giftname}` dan `{giftcount}`.
+Placeholder Minecraft yang tersedia ditampilkan langsung di bawah input command. Token TikTok menggunakan `{username}`, `{nickname}`, dan `{comment}`; token Saweria menggunakan `{donator}`, `{amount}`, `{currency}`, dan `{message}`; MediaShare menggunakan `{mediatype}`, `{mediatitle}`, dan `{mediaurl}`; gift menggunakan `{giftname}` dan `{giftcount}`.
+
+Tombol **Test Action** memakai nilai preview tetap agar semua placeholder dapat diuji tanpa menunggu event LIVE: `simulated_user`, `Simulated User`, `Test comment`, `Test Donator`, `10000`, `IDR`, `Test donation message`, `Rose`, gift count `1`, media type `yt`, judul `Simulated MediaShare`, dan URL video contoh YouTube. Nilai preview ini hanya berlaku pada Test Action dan tidak menggantikan data event LIVE atau simulasi Event.
 
 ## Overlay Screen, Goal Overlay, dan Overlay Gallery
 
@@ -341,7 +355,7 @@ Sidebar Overlays pada versi produksi awal hanya menampilkan **Overlay Gallery** 
 
 Setiap widget memiliki tombol Save, Copy URL, Test, dan Customize untuk warna, background, accent, serta jumlah item maksimum. Tombol Save pada Overlay Gallery dan Goal Overlays menggunakan tampilan yang sama dan hanya aktif setelah ada perubahan yang belum disimpan. Font dan ukuran teks menggunakan tampilan tetap agar konsisten. Setting disimpan di SQLite per Supabase `user_id`; isi feed/ranking hanya disimpan sementara untuk sesi LIVE aktif dan direset ketika sesi baru dimulai.
 
-URL publik tetap memakai TikTok username agar tidak perlu diubah di OBS atau TikTok LIVE Studio. Di balik URL tersebut, `roomId` TikTok menjadi batas sesi untuk Goal, Overlay Gallery, dan antrean Screen: reconnect ke room yang sama mempertahankan progres, sedangkan room baru mereset state transient tanpa menghapus konfigurasi, target, atau tampilan. Event terlambat dari room sebelumnya ditolak sebelum diproses oleh Goal, Overlay, maupun Actions & Events.
+URL publik memakai TikTok username dan tetap sama selama username akun tidak berubah. Setelah mengganti username dari Setup, salin ulang URL Overlay yang terdampak ke OBS atau TikTok LIVE Studio. Di balik URL tersebut, `roomId` TikTok menjadi batas sesi untuk Goal, Overlay Gallery, dan antrean Screen: reconnect ke room yang sama mempertahankan progres, sedangkan room baru mereset state transient tanpa menghapus konfigurasi, target, atau tampilan. Event terlambat dari room sebelumnya ditolak sebelum diproses oleh Goal, Overlay, maupun Actions & Events.
 
 Notifikasi keberhasilan dan kegagalan menggunakan satu pola toast yang sama seperti Actions & Events dan otomatis hilang setelah 3 detik. Pesan validasi yang melekat pada form tetap ditampilkan di dekat input terkait agar penyebabnya mudah ditemukan.
 
@@ -599,20 +613,20 @@ Admin, sesi Supabase, atau credential integrasi pelanggan.
 > `publish-github-release.ps1 -AllowUnsignedBootstrapLatest`. Pengecualian ini tidak berlaku
 > untuk versi lain dan tidak mengubah rekomendasi instalasi manual bagi pengguna 1.2.1.
 
-Output versi `1.3.2`:
+Output versi `1.4.0`:
 
 ```text
-release\LiveFlowStudio-1.3.2\LiveFlowStudio-Setup-1.3.2-x64.exe
-release\LiveFlowStudio-1.3.2\release-manifest.json
-release\LiveFlowStudio-1.3.2\release-manifest-signatures.json
-release\LiveFlowStudio-1.3.2-windows-x64.zip
+release\LiveFlowStudio-1.4.0\LiveFlowStudio-Setup-1.4.0-x64.exe
+release\LiveFlowStudio-1.4.0\release-manifest.json
+release\LiveFlowStudio-1.4.0\release-manifest-signatures.json
+release\LiveFlowStudio-1.4.0-windows-x64.zip
 ```
 
 Baca [RELEASE_CHECKLIST.md](RELEASE_CHECKLIST.md) sebelum mengirim aplikasi kepada pembeli. Verifikasi signature manifest, checksum, ukuran installer, dan status `authenticodeSigned` sebelum distribusi.
 
 ## Supabase untuk owner
 
-Jalankan atau jalankan ulang [supabase/auth.sql](supabase/auth.sql) melalui Supabase SQL Editor. Schema tersebut menggunakan satu tabel aplikasi, `liveflow_accounts`, untuk mapping username, status akses, dan masa aktif yang dibutuhkan aplikasi serta Cloudflare Worker. Supabase Auth tetap menyimpan kredensial secara internal di `auth.users`. Nilai `expires_at` `NULL` berarti permanen, sedangkan akun trial berisi waktu kedaluwarsa. Script juga memigrasikan instalasi dua tabel lama dan menghapus `allowed_tiktok_users` setelah datanya dipindahkan.
+Jalankan atau jalankan ulang [supabase/auth.sql](supabase/auth.sql) melalui Supabase SQL Editor. Schema tersebut menggunakan satu tabel aplikasi, `liveflow_accounts`, untuk username aktif, status akses, masa aktif, hash device, hash IP, dan daftar hash device yang telah dicabut. Raw device token dan raw IP tidak disimpan di database. Supabase Auth tetap menyimpan kredensial secara internal di `auth.users`. Nilai `expires_at` `NULL` berarti permanen, sedangkan akun trial berisi waktu kedaluwarsa. Script juga memigrasikan instalasi dua tabel lama dan menghapus `allowed_tiktok_users` setelah datanya dipindahkan.
 
 `admin-app` adalah aplikasi Wails terpisah untuk:
 
@@ -620,9 +634,10 @@ Jalankan atau jalankan ulang [supabase/auth.sql](supabase/auth.sql) melalui Supa
 - menyinkronkan Supabase Auth user dengan satu record `liveflow_accounts`;
 - membuat akun permanen atau trial berdasarkan jumlah hari;
 - menampilkan, memperpanjang, atau menghapus masa aktif akun;
-- mengubah email atau TikTok username;
+- mengubah email atau TikTok username sebagai operasi owner (pengguna juga dapat mengganti username miliknya dari LiveFlow Studio);
 - mengaktifkan/menonaktifkan akses;
 - mereset password;
+- melihat status binding dan mereset binding device + IP untuk perpindahan yang sah;
 - menghapus akun secara terkoordinasi.
 
 Build aplikasi Admin:
@@ -645,9 +660,11 @@ Root directory: cloud-overlay
 Build non-production branches: disabled (disarankan)
 ```
 
-Worker memvalidasi access token Supabase dan mapping username sebelum menerima publisher WebSocket. Tidak ada fallback publisher token; Supabase Auth adalah satu-satunya jalur autentikasi publisher. Koneksi publisher kedaluwarsa dari sisi Worker setelah lima menit dan harus melewati handshake Supabase lagi. Durable Object meneruskan Screen, Goal, dan Widget session realtime tanpa membuat tabel histori event.
+Worker mengambil IP publik dari `CF-Connecting-IP`, memvalidasi access token Supabase, device token, hash IP, dan mapping username sebelum menerima account request atau publisher WebSocket. Tidak ada fallback publisher token; Supabase Auth adalah satu-satunya jalur autentikasi publisher. Koneksi publisher kedaluwarsa dari sisi Worker setelah lima menit dan harus melewati handshake lengkap lagi. Durable Object meneruskan Screen, Goal, dan Widget session realtime tanpa membuat tabel histori event.
 
 Jangan menaruh Supabase `service_role`, database password, TikTok cookies, atau token pelanggan di Worker maupun source code.
+
+Perubahan binding device/IP adalah migrasi autentikasi yang fail-closed. Terapkan dalam satu maintenance window dengan urutan: jalankan `supabase/auth.sql`, deploy `cloud-overlay`, lalu distribusikan executable LiveFlow Studio baru. Client lama memang tidak dapat melewati RPC device-aware setelah migrasi selesai.
 
 ## Troubleshooting
 
@@ -662,12 +679,13 @@ Jangan menaruh Supabase `service_role`, database password, TikTok cookies, atau 
 - Pastikan email telah dibuat di Supabase Auth.
 - Pastikan `liveflow_accounts` memiliki `user_id` Auth yang benar.
 - Pastikan username aktif, belum kedaluwarsa, dan ejaannya sama tanpa tambahan `@`.
+- Jika device, instalasi Windows, Wi-Fi/ISP, IP publik, atau VPN berubah, buka LiveFlow Admin lalu jalankan **Reset device + IP binding**; token instalasi sebelumnya akan dicabut dan login berikutnya dengan identitas instalasi baru akan mengikat pasangan baru.
 - Jalankan ulang [supabase/auth.sql](supabase/auth.sql) jika RPC belum tersedia atau muncul `PGRST202`.
 
 ### Watcher TikTok LIVE tidak tersambung
 
 - Pastikan akun benar-benar sedang LIVE dan dapat dibuka publik.
-- Pastikan username Setup adalah username yang ditetapkan Admin.
+- Pastikan username Setup sama dengan username aktif pada **Account access**.
 - Periksa koneksi internet dan firewall.
 - Periksa status **Backoff**; aplikasi akan mencoba lagi otomatis setelah jeda perlindungan selesai.
 - Klik **Check LIVE now** untuk meminta pemeriksaan langsung.

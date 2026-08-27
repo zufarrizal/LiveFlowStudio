@@ -660,6 +660,16 @@ func (c CapabilitySet) Supports(trigger TriggerType) bool { return c[trigger] }
 // repeated Action tests so neither path can stack its own jobs.
 const ExecutionContextPacedSequence = "_pacedSequence"
 
+// ActionPreviewSessionID identifies jobs started from the manual Test Action
+// control rather than from a LIVE or Event Simulator event.
+const ActionPreviewSessionID = "action-preview"
+
+const (
+	SimulatedMediaShareType  = "yt"
+	SimulatedMediaShareTitle = "Simulated MediaShare"
+	SimulatedMediaShareURL   = "https://www.youtube.com/watch?v=dQw4w9WgXcQ"
+)
+
 type ExecutionJob struct {
 	ID        string                 `json:"id"`
 	ActionID  string                 `json:"actionId"`

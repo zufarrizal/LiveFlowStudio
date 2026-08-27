@@ -79,7 +79,7 @@ Audio, Minecraft, keystroke, OBS command, Streamer.bot, dan integrasi PC lainnya
 
 ## Mode akses saat ini
 
-Aplikasi desktop memakai Supabase Auth email/password. Worker memverifikasi access token pengguna dan mengambil username TikTok yang ditetapkan melalui RPC `get_my_tiktok_username()`. RPC hanya memberikan akses jika record `liveflow_accounts` aktif dan `expires_at` belum lewat. Browser Screen dan Goal hanya menjadi subscriber WebSocket publik dan tidak menerima token publisher.
+Aplikasi desktop memakai Supabase Auth email/password. Worker memverifikasi access token, device token, IP publik dari Cloudflare, dan username aktif melalui RPC device-aware. Login pertama mengikat hash device + IP; pengguna dapat mengganti username dari LiveFlow Studio tanpa mengganti `user_id`. Browser Screen dan Goal hanya menjadi subscriber WebSocket publik dan tidak menerima token publisher.
 
 Secret key atau `service_role` tidak dimasukkan ke repository, frontend, Worker, ataupun executable desktop. `SUPABASE_URL` dan publishable key pada `wrangler.jsonc` hanya menjadi konfigurasi koneksi Worker untuk memverifikasi publisher; data akun tetap berada di Supabase.
 
@@ -217,8 +217,8 @@ Aplikasi desktop mengirim `goals.sync`, `goal.update`, `overlay.job`, `overlay.c
 - Tahap 1 selesai: binding SQLite Durable Object per username, route health, WebSocket publisher, WebSocket Goal, WebSocket Screen, WebSocket Widget, autentikasi publisher, penyimpanan state Goal/Widget terbaru, dan broadcast job Screen.
 - Tahap 2 selesai di kode: publisher WebSocket backend Go, reconnect dengan backoff, heartbeat, pergantian username Setup/LIVE, initial `goals.sync`, delta `goal.update`, `overlay.job`, dan `overlay.clear`.
 - Subscriber browser Screen, Goal, dan Widget selesai dipindahkan ke WebSocket Cloudflare, termasuk reconnect, heartbeat, initial Goal/Widget state, `sessionId`, `sequence`, dan deduplikasi `jobId` pada antrean Screen.
-- Supabase Auth selesai di kode: login email/password invite-only, pemulihan sesi otomatis, refresh token di Windows Credential Manager, dan penguncian username berdasarkan tabel `liveflow_accounts`.
-- Worker memverifikasi access token melalui JWKS Supabase lalu memanggil `get_my_tiktok_username()` menggunakan JWT user. `service_role` tidak digunakan.
+- Supabase Auth selesai di kode: login email/password invite-only, pemulihan sesi otomatis, refresh token dan device token di Windows Credential Manager, binding satu device + IP, serta username aktif yang dapat diubah pengguna.
+- Worker memverifikasi access token Supabase lalu memanggil RPC dengan JWT user, device token, dan IP dari `CF-Connecting-IP`. `service_role` tidak digunakan.
 - Aplikasi desktop memasok access token Supabase tersebut ke publisher secara otomatis. Tidak ada fallback publisher token atau secret pada URL overlay.
 - Bundle browser production, publisher terautentikasi, WebSocket Screen/Goal/Widget, Goal, Widget test, dan Action Screen sudah diverifikasi oleh test otomatis. Publisher Supabase Realtime lama telah dihapus dari runtime desktop.
 

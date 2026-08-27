@@ -3,7 +3,7 @@
 **Status:** Draft siap implementasi  
 **Versi:** 1.4 — Go Desktop, TikPirate Connector, Supabase Cloud Overlay
 
-> Amendemen v1.5: Supabase menyimpan Auth user dan satu mapping akun ke TikTok username pada `liveflow_accounts`; data domain dan event tetap lokal/transient. Desktop memakai access token login untuk autentikasi publisher Cloudflare. Worker memverifikasi JWT melalui JWKS lalu memanggil RPC mapping sebagai user tersebut. Tidak ada `service_role` di desktop atau Worker. Public sign-up tidak tersedia; Admin mengundang user dan menetapkan username. Semua perintah PC dan audio tetap lokal.
+> Amendemen v1.6: Supabase menyimpan Auth user dan satu record `liveflow_accounts` per email. Pengguna dapat mengganti satu username aktif miliknya dari LiveFlow Studio, sedangkan login pertama mengikat akun ke satu token identitas instalasi dan satu IP publik yang diambil oleh Cloudflare. Database hanya menyimpan hash device, hash IP, dan hash token instalasi yang telah dicabut; pergantian instalasi/device/IP memerlukan reset owner melalui LiveFlow Admin. Data domain dan event tetap lokal/transient. Tidak ada `service_role` di desktop atau Worker. Public sign-up tetap tidak tersedia dan semua perintah PC/audio tetap lokal.
 **Tanggal riset:** 17 Juli 2026  
 **Halaman referensi:** <https://tikfinity.zerody.one/tiktok/actionsandevents>  
 **Sumber connector:** snapshot repository `third_party/live-go`, module `github.com/PirateTok/live-go`, berbasis commit `6697c56ac4809c581d075b2d0aeb70a6fb55e108`  
@@ -431,7 +431,7 @@ TikPirate/live-go membuat channel `events.Event` berbuffer 256. `connection.proc
 
 Minimal token yang didukung:
 
-`{username}`, `{nickname}`, `{comment}`, `{donator}`, `{amount}`, `{currency}`, `{message}`, `{giftname}`, `{giftcount}`, `{coins}`, `{likes}`, `{productname}`, `{teamlevel}`, `{eventtype}`.
+`{username}`, `{nickname}`, `{comment}`, `{donator}`, `{amount}`, `{currency}`, `{message}`, `{mediatype}`, `{mediatitle}`, `{mediaurl}`, `{giftname}`, `{giftcount}`, `{coins}`, `{likes}`, `{productname}`, `{teamlevel}`, `{eventtype}`.
 
 - Token yang tidak tersedia menjadi string kosong dan menghasilkan warning di log.
 - Text output harus di-escape sesuai target: HTML untuk overlay, chat-safe untuk chatbot, dan shell/command-safe untuk adapter command.
@@ -720,9 +720,9 @@ Server bind ke `127.0.0.1` dan menolak Host/Origin yang tidak diizinkan. Remote/
 8. Event masuk langsung dari TikPirate/live-go, diproses dari memory queue, lalu dibuang setelah execute.
 9. Logout menghentikan live connection, membersihkan seluruh event/queue/cooldown state dari memori, menutup SQLite, dan menghapus token dari credential vault.
 
-Supabase tidak pernah mengetahui TikTok username yang sedang di-track, konfigurasi Action, Event Rule, media, maupun hasil eksekusi.
+Supabase menyimpan satu TikTok username aktif untuk setiap `user_id`, status akses, masa aktif, serta hash binding identitas instalasi dan IP publik. Supabase tidak menyimpan konfigurasi Action, Event Rule, media, raw event, maupun hasil eksekusi.
 
-Gunakan OS single-instance mutex agar dua proses aplikasi pada mesin yang sama tidak membuka database user dan TikTok connection yang sama. Karena Supabase hanya Auth, pencegahan dua perangkat berbeda menjalankan channel yang sama berada di luar scope cloud dan harus dijelaskan kepada pengguna.
+Gunakan OS single-instance mutex agar dua proses aplikasi pada mesin yang sama tidak membuka database user dan TikTok connection yang sama. Cloudflare mengambil IP publik dari `CF-Connecting-IP`; RPC Supabase mencocokkan hash token instalasi dan hash IP. Perangkat atau IP lain gagal tertutup sampai owner mereset binding melalui LiveFlow Admin, yang mencabut hash token lama sebelum pasangan baru dapat diklaim.
 
 ## 10. Validasi
 
@@ -976,7 +976,7 @@ Observasi tanpa akun LIVE/integrasi aktif tidak dapat membuka pilihan dinamis te
 9. Apakah satu Action perlu urutan Effect eksplisit atau semua Effect berjalan bersamaan.
 10. Apakah optional TikTok session cookie diperlukan untuk room terbatas/18+, serta UX penyimpanannya di OS credential vault tanpa pernah memasukkannya ke log.
 11. Retensi media lokal dan kebijakan backup konfigurasi.
-13. Kebijakan ketika akun yang sama menjalankan channel sama di dua perangkat, karena Supabase hanya Auth dan tidak dipakai untuk coordination.
+13. Observasi perpindahan jaringan publik yang sah: akun sudah dibatasi ke satu installation token dan satu IP publik, sehingga perubahan IP memerlukan Reset device + IP oleh owner melalui LiveFlow Admin sebelum instalasi dapat melakukan claim ulang.
 14. Bukti payload transaksi untuk trigger TikTok Shop purchase; `EventOecLiveShopping` saat ini hanya berisi metadata product/shopping dan tidak boleh dianggap sebagai purchase.
 
 Keputusan terbuka tidak boleh diisi dengan menebak perilaku proprietary. Gunakan spike integrasi, capability API aktual, dan uji pengguna.

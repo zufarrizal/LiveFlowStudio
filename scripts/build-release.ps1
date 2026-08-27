@@ -1,6 +1,6 @@
 [CmdletBinding()]
 param(
-    [string]$Version = "1.3.2",
+    [string]$Version = "1.4.0",
     [switch]$SkipTests
 )
 
@@ -93,20 +93,48 @@ function Assert-Amd64PE([string]$Path) {
 Push-Location $workspace
 try {
     if (-not $SkipTests) {
-        go test ./...
-        if ($LASTEXITCODE -ne 0) { throw "Go tests gagal" }
-
         Push-Location (Join-Path $workspace "frontend")
         try {
             npm ci
             if ($LASTEXITCODE -ne 0) { throw "npm ci gagal" }
             npm run test:catalog-search
             if ($LASTEXITCODE -ne 0) { throw "Catalog search tests gagal" }
+            npm run test:event-list-box
+            if ($LASTEXITCODE -ne 0) { throw "Event List Box tests gagal" }
+            npm run test:tiktok-username
+            if ($LASTEXITCODE -ne 0) { throw "TikTok username tests gagal" }
+            npm run check:unused
+            if ($LASTEXITCODE -ne 0) { throw "Unused frontend check gagal" }
             npm run build
             if ($LASTEXITCODE -ne 0) { throw "Frontend build gagal" }
         } finally {
             Pop-Location
         }
+
+        Push-Location (Join-Path $workspace "admin-app\frontend")
+        try {
+            npm ci
+            if ($LASTEXITCODE -ne 0) { throw "Admin npm ci gagal" }
+            npm run build
+            if ($LASTEXITCODE -ne 0) { throw "Admin frontend build gagal" }
+        } finally {
+            Pop-Location
+        }
+
+        Push-Location (Join-Path $workspace "cloud-overlay")
+        try {
+            npm ci
+            if ($LASTEXITCODE -ne 0) { throw "Cloud overlay npm ci gagal" }
+            npm test
+            if ($LASTEXITCODE -ne 0) { throw "Cloud overlay tests gagal" }
+            npm run build
+            if ($LASTEXITCODE -ne 0) { throw "Cloud overlay build gagal" }
+        } finally {
+            Pop-Location
+        }
+
+        go test ./...
+        if ($LASTEXITCODE -ne 0) { throw "Go tests gagal" }
     }
 
     $credentialRegex = 'sb_secret_[A-Za-z0-9_-]{16,}|SUPABASE_SERVICE_ROLE\s*[:=]|postgres(?:ql)?://|-----BEGIN (?:RSA |EC |OPENSSH )?PRIVATE KEY-----|github_pat_[A-Za-z0-9_]{20,}|gh[pousr]_[A-Za-z0-9]{20,}|(?i)(?:password|secret|access[_-]?token|refresh[_-]?token|api[_-]?key)\w*\s*(?:=|:)\s*(?:\x22[^\x22]{8,}\x22|\x27[^\x27]{8,}\x27)'

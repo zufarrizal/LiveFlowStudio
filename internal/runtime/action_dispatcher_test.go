@@ -316,7 +316,7 @@ func TestActionSessionRequiresTikTokRoom(t *testing.T) {
 	}{
 		{name: "empty", sourceSession: "", want: false},
 		{name: "simulator", sourceSession: "simulator", want: false},
-		{name: "action preview", sourceSession: "action-preview", want: false},
+		{name: "action preview", sourceSession: domain.ActionPreviewSessionID, want: false},
 		{name: "Saweria", sourceSession: "saweria:stream-hash", want: false},
 		{name: "Saweria with whitespace", sourceSession: "  saweria:stream-hash  ", want: false},
 		{name: "TikTok room", sourceSession: "room-123", want: true},

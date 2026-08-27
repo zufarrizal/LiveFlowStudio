@@ -46,18 +46,19 @@ func waitForContext(ctx context.Context, delay time.Duration) bool {
 func (s *Service) verifyAutoLiveAuthorization(ctx context.Context, username string) error {
 	s.mu.RLock()
 	token := s.authAccessToken
+	deviceToken := s.authDeviceToken
 	userID := s.authUserID
 	authorizedUsername := s.authorizedUsername
 	verifier := s.usernameAccess
 	s.mu.RUnlock()
 	username = accesscontrol.NormalizeTikTokUsername(username)
-	if token == "" || userID == "" || authorizedUsername == "" || username != authorizedUsername {
+	if token == "" || deviceToken == "" || userID == "" || authorizedUsername == "" || username != authorizedUsername {
 		return errors.New("the authenticated TikTok assignment is no longer available")
 	}
 	if verifier == nil {
 		return errors.New("Supabase authorization verifier is not configured")
 	}
-	if err := verifier.VerifyAuthenticatedAssignment(ctx, token, userID, username); err != nil {
+	if err := verifier.VerifyAuthenticatedAssignment(ctx, token, deviceToken, userID, username); err != nil {
 		return fmt.Errorf("revalidate Supabase assignment: %w", err)
 	}
 	return nil
@@ -272,6 +273,11 @@ func (s *Service) disconnectLiveConnector() {
 	s.mu.Lock()
 	cancel := s.connectorCancel
 	done := s.connectorDone
+	previousSession := s.sessionID
+	previousUsername := s.liveUsername
+	if previousUsername == "" {
+		previousUsername = s.setupUsername
+	}
 	s.connectorCancel = nil
 	s.connectorDone = nil
 	s.live = false
@@ -281,6 +287,10 @@ func (s *Service) disconnectLiveConnector() {
 	realtime := s.cloudRealtime
 	s.eventCatalog.Online = false
 	s.mu.Unlock()
+	// End the old username-scoped cloud room before switching publisher
+	// identity. Otherwise its Durable Object can retain Goals, Widgets, and
+	// Screen queues after a username change or logout.
+	s.endRealtimeRoomFor(previousUsername, previousSession)
 	if realtime != nil {
 		realtime.SetUsername(setupUsername)
 	}

@@ -9,7 +9,7 @@
   "info": {
     "companyName": "Zufar Rizal",
     "productName": "LiveFlow Admin",
-    "productVersion": "1.0.0",
+    "productVersion": "1.1.0",
     "copyright": "Copyright (c) 2026 Zufar Rizal. All rights reserved.",
     "comments": "Local Supabase account management for LiveFlow Studio."
   },
