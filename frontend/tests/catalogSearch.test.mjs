@@ -5,6 +5,7 @@ import {matchesSaweriaEventRule, suggestedSaweriaTestAmount} from '../src/domain
 import {telegramBotURL, telegramProductURL} from '../src/lib/telegramLinks.ts';
 import {publicErrorMessage, redactDiagnosticText, redactSensitiveText} from '../src/lib/publicErrors.ts';
 import {activeActionEffects} from '../src/types.ts';
+import {validateActionEffectSettings} from '../src/domain/actionEffects.ts';
 import {actionExecutionReducer, initialActionExecutionState, mergeExecutionSnapshot, reconcileEffectEvent, reconcileExecutionEvent, reconcilePendingEffect} from '../src/domain/actionExecution.ts';
 
 const items = [
@@ -55,6 +56,9 @@ assert.doesNotMatch(redactDiagnosticText(String.raw`open C:\Users\Customer\AppDa
 
 assert.deepEqual(activeActionEffects({effects: ['picture', 'audio', 'video'], disabledEffects: ['picture', 'video']}), ['audio']);
 assert.deepEqual(activeActionEffects({effects: ['audio'], disabledEffects: []}), ['audio']);
+assert.deepEqual(validateActionEffectSettings(['audio'], {audioAsset: 'standalone.mp3'}), []);
+assert.deepEqual(validateActionEffectSettings(['goal'], {}), []);
+assert.deepEqual(validateActionEffectSettings([], {}), []);
 
 const executionAt = (jobId, status, updatedAt, effectTypes = ['audio']) => ({
   jobId, actionId: `action-${jobId}`, actionName: jobId, status, target: 'Local audio', detail: status,
@@ -140,5 +144,8 @@ assert.match(appSource, /SetRepeatGiftComboDelay/);
 assert.match(appSource, /SetRepeatGiftComboDelay\(activePreset\.id, value\)/);
 assert.match(appSource, /<span>Add 0\.5 delay<\/span>/);
 assert.match(appSource, /activePreset\?\.repeatGiftComboDelay/);
+assert.match(appSource, /if \(!desktopRuntime\) return;/);
+assert.doesNotMatch(appSource, /if \(!desktopRuntime \|\| !authState\.authorized\) return;\s*let cancelled = false;\s*const check/);
+assert.match(appSource, /<LoginPage[\s\S]*\{updatePrompt\}/);
 
 process.stdout.write('Catalog search, simulator delay, global repeat combo pacing, Saweria message token, AutoIt requirement, Shop Telegram checkout and support, inline Action, and gift refresh assertions passed.\n');

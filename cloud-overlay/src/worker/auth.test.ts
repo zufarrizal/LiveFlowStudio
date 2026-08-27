@@ -123,7 +123,7 @@ describe('publisher authentication', () => {
     }));
   });
 
-  it('rejects another device or IP when the atomic claim fails', async () => {
+  it('rejects another device when the atomic claim fails', async () => {
     vi.stubGlobal('fetch', vi.fn()
       .mockResolvedValueOnce(Response.json({id: 'user-id', aud: 'authenticated', role: 'authenticated'}))
       .mockResolvedValueOnce(Response.json(false))
@@ -143,7 +143,7 @@ describe('publisher authentication', () => {
     await expect(claimLiveFlowAccount('access-token', deviceToken, ipAddress, env)).resolves.toEqual({ok: true, access: expired});
   });
 
-  it('updates a username through the bound device and IP', async () => {
+  it('updates a username through the bound device', async () => {
     const access = {tiktok_username: 'new.creator', active: true, expired: false, device_bound: true};
     const fetchMock = vi.fn()
       .mockResolvedValueOnce(Response.json({id: 'user-id', aud: 'authenticated', role: 'authenticated'}))

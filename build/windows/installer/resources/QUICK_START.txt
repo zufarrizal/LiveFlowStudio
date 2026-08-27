@@ -1,4 +1,4 @@
-LIVEFLOW STUDIO 1.4.0 - PANDUAN MULAI
+LIVEFLOW STUDIO 1.4.1 - PANDUAN MULAI
 
 Terakhir diperbarui: 27 Agustus 2026
 
@@ -10,8 +10,8 @@ KEBUTUHAN
 - AutoIt yang sudah dipasang jika menggunakan Keystroke Action: https://www.autoitscript.com/site/autoit/downloads/
 
 1. INSTALASI ATAU PORTABLE
-- Installer: jalankan LiveFlowStudio-Setup-1.4.0-x64.exe, baca dan setujui EULA, lalu selesaikan instalasi.
-- Portable: ekstrak seluruh isi LiveFlowStudio-1.4.0-windows-x64.zip, lalu jalankan LiveFlowStudio.exe.
+- Installer: jalankan LiveFlowStudio-Setup-1.4.1-x64.exe, baca dan setujui EULA, lalu selesaikan instalasi.
+- Portable: ekstrak seluruh isi LiveFlowStudio-1.4.1-windows-x64.zip, lalu jalankan LiveFlowStudio.exe.
 - Jangan menjalankan aplikasi langsung dari dalam ZIP.
 - Cocokkan SHA-256 file dengan SHA256SUMS.txt sebelum menjalankan aplikasi.
 
@@ -72,12 +72,12 @@ Konfigurasi dan media lokal berada di:
 Credential integrasi sensitif disimpan per akun di Windows Credential Manager dan tidak ikut dalam export konfigurasi. Tutup aplikasi sebelum membuat backup folder data.
 
 10. UPDATE
-- Setelah login, aplikasi memeriksa release stabil terbaru.
+- Sejak startup, termasuk di layar login, aplikasi memeriksa release stabil terbaru tanpa memerlukan akun Supabase.
 - Installer update hanya dijalankan setelah checksum berhasil diverifikasi dan Pengguna memberikan persetujuan.
 - Windows dapat menampilkan Unknown Publisher karena installer belum memakai sertifikat code-signing komersial.
 
 TROUBLESHOOTING
-- Login ditolak: pastikan akun masih aktif; jika instalasi atau IP berubah, minta Admin menjalankan Reset device + IP binding.
+- Login ditolak: pastikan akun masih aktif; jika komputer atau identitas instalasi berubah, minta Admin menjalankan Reset device binding. Perubahan IP atau VPN pada device yang sama tidak memerlukan reset.
 - TikTok tidak connect: pastikan username benar, akun sedang LIVE, koneksi internet tersedia, lalu klik Check LIVE now.
 - Gift tidak ditemukan: klik Refresh gifts dan periksa koneksi internet.
 - Import audio gagal: pastikan URL sumber berasal dari MyInstants dan jaringan tidak memblokir download.

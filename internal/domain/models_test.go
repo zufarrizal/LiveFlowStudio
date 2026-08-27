@@ -41,6 +41,26 @@ func TestActionValidateAndActiveEffectsSupportTemporarilyDisabledEffects(t *test
 	}
 }
 
+func TestEveryProductionEffectCanBeTheOnlyActiveEffect(t *testing.T) {
+	for _, effect := range []EffectType{
+		EffectAnimation, EffectPicture, EffectAudio, EffectVideo, EffectYouTube,
+		EffectAlert, EffectMinecraft, EffectKeystroke, EffectGoal,
+	} {
+		t.Run(string(effect), func(t *testing.T) {
+			action := Action{
+				ID: "single-" + string(effect), Name: "Single " + string(effect), Enabled: true,
+				Effects: []EffectType{effect}, Screen: 1, Duration: 1, Volume: 100,
+			}
+			if err := action.Validate(); err != nil {
+				t.Fatalf("single-effect Action was rejected: %v", err)
+			}
+			if active := ActiveActionEffects(action); !reflect.DeepEqual(active, []EffectType{effect}) {
+				t.Fatalf("active effects=%v, want only %v", active, effect)
+			}
+		})
+	}
+}
+
 func TestEventRuleValidateRejectsInvalidNumericConditions(t *testing.T) {
 	tests := []struct {
 		name      string

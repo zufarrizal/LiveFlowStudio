@@ -19,7 +19,7 @@ function jsonResponse(body: unknown, status = 200): Response {
 function accountError(error: string, status: number): Response {
   const messages: Record<string, string> = {
     authentication_required: 'Sign in again before using this account.',
-    device_or_ip_mismatch: 'This email is already linked to another device or public IP. Ask Admin to reset the device binding.',
+    device_or_ip_mismatch: 'This email is already linked to another device. Ask Admin to reset the device binding.',
     invalid_tiktok_username: 'TikTok username must contain 2-24 letters, numbers, dots, or underscores.',
     tiktok_username_already_used: 'This TikTok username is already linked to another account.',
     account_not_enabled: 'This account is not active or its access period has expired.',

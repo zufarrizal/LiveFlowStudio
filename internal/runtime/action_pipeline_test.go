@@ -2,11 +2,70 @@ package runtime
 
 import (
 	"context"
+	"os"
+	"path/filepath"
 	"testing"
 	"time"
 
 	"LiveFlowStudio/internal/domain"
 )
+
+func TestAudioOnlyActionRunsCompletePipeline(t *testing.T) {
+	player := newRecordingAudioPlayer()
+	service := newAuthorizedTestService(t, nil, func(options *Options) {
+		options.LocalAudioPlayer = player
+	})
+	if err := os.MkdirAll(service.audioDirectory, 0o700); err != nil {
+		t.Fatal(err)
+	}
+	asset := "standalone.mp3"
+	if err := os.WriteFile(filepath.Join(service.audioDirectory, asset), []byte("ID3-standalone-audio"), 0o600); err != nil {
+		t.Fatal(err)
+	}
+
+	ctx := context.Background()
+	action, err := service.SaveAction(ctx, domain.Action{
+		Name: "Standalone local sound", Enabled: true, Effects: []domain.EffectType{domain.EffectAudio},
+		Screen: 1, Duration: 1, Volume: 37, EffectSettings: map[string]interface{}{"audioAsset": asset},
+	})
+	if err != nil {
+		t.Fatal(err)
+	}
+	if _, err := service.SaveEventRule(ctx, domain.EventRule{
+		Active: true, Audience: domain.AudienceEveryone, Trigger: domain.TriggerFollow, AllActionIDs: []string{action.ID},
+	}); err != nil {
+		t.Fatal(err)
+	}
+
+	if err := service.Simulate(domain.TriggerFollow, ""); err != nil {
+		t.Fatal(err)
+	}
+	select {
+	case playback := <-player.requests:
+		if playback.Path != filepath.Join(service.audioDirectory, asset) || playback.Volume != 37 {
+			t.Fatalf("audio-only playback=%+v", playback)
+		}
+	case <-time.After(2 * time.Second):
+		t.Fatal("audio-only Action did not reach the local audio player")
+	}
+}
+
+func TestDisabledEffectConfigurationDoesNotBlockIndependentActiveEffect(t *testing.T) {
+	service := newTestService(t, nil, nil)
+	saved, err := service.SaveAction(context.Background(), domain.Action{
+		Name: "Independent goal", Enabled: true,
+		Effects:         []domain.EffectType{domain.EffectAudio, domain.EffectPicture, domain.EffectGoal},
+		DisabledEffects: []domain.EffectType{domain.EffectAudio, domain.EffectPicture},
+		Screen:          1, Duration: 1, Volume: 100,
+		EffectSettings: map[string]interface{}{"goalMetric": string(domain.GoalCustom1), "goalOperation": "add", "goalValue": 1},
+	})
+	if err != nil {
+		t.Fatalf("disabled effects blocked the active Goal effect: %v", err)
+	}
+	if active := domain.ActiveActionEffects(saved); len(active) != 1 || active[0] != domain.EffectGoal {
+		t.Fatalf("active effects=%v, want Goal only", active)
+	}
+}
 
 func TestSimulatedEventRunsCompleteActionPipeline(t *testing.T) {
 	service := newAuthorizedTestService(t, nil, nil)

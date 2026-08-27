@@ -362,10 +362,10 @@ func (s *Service) StartInstaller() error {
 	return nil
 }
 
-// CleanupAfterSuccessfulLogin removes installers left by an older application
-// version. A marker outside the update cache ensures each installed version
-// performs this check only once, and only after authorization has succeeded.
-func (s *Service) CleanupAfterSuccessfulLogin() error {
+// CleanupAfterStartup removes installers left by an older application version.
+// A marker outside the update cache ensures each installed version performs
+// this check only once. Update maintenance must not depend on account login.
+func (s *Service) CleanupAfterStartup() error {
 	s.cleanupMu.Lock()
 	defer s.cleanupMu.Unlock()
 	if s.cleanupDone {

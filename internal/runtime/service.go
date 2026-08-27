@@ -1079,7 +1079,7 @@ func (s *Service) SaveAction(ctx context.Context, action domain.Action) (domain.
 	} else {
 		action.EffectSettings = cloneInterfaceMap(action.EffectSettings)
 	}
-	if actionHasEffect(action, domain.EffectAudio) {
+	if actionHasActiveEffect(action, domain.EffectAudio) {
 		sourceURL := settingText(action.EffectSettings, "audioSourceURL")
 		asset := settingText(action.EffectSettings, "audioAsset")
 		if sourceURL == "" && asset == "" {
@@ -1093,7 +1093,7 @@ func (s *Service) SaveAction(ctx context.Context, action domain.Action) (domain.
 			action.EffectSettings["audioAsset"] = downloaded
 		}
 	}
-	if actionHasEffect(action, domain.EffectPicture) {
+	if actionHasActiveEffect(action, domain.EffectPicture) {
 		sourcePath := settingText(action.EffectSettings, "pictureSourcePath")
 		asset := settingText(action.EffectSettings, "pictureAsset")
 		if sourcePath == "" && asset == "" {
@@ -1111,7 +1111,7 @@ func (s *Service) SaveAction(ctx context.Context, action domain.Action) (domain.
 			}
 		}
 	}
-	if actionHasEffect(action, domain.EffectVideo) {
+	if actionHasActiveEffect(action, domain.EffectVideo) {
 		sourcePath := settingText(action.EffectSettings, "videoSourcePath")
 		asset := settingText(action.EffectSettings, "videoAsset")
 		if sourcePath == "" && asset == "" {
@@ -1129,7 +1129,7 @@ func (s *Service) SaveAction(ctx context.Context, action domain.Action) (domain.
 			}
 		}
 	}
-	if actionHasEffect(action, domain.EffectAlert) {
+	if actionHasActiveEffect(action, domain.EffectAlert) {
 		if settingText(action.EffectSettings, "alertText") == "" {
 			action.EffectSettings["alertText"] = "Thanks for {giftname}!"
 		}
@@ -1137,12 +1137,12 @@ func (s *Service) SaveAction(ctx context.Context, action domain.Action) (domain.
 			action.EffectSettings["alertColor"] = "#dfdfdf"
 		}
 	}
-	if actionHasEffect(action, domain.EffectMinecraft) {
+	if actionHasActiveEffect(action, domain.EffectMinecraft) {
 		if err := integrations.ValidateMinecraftCommandTemplate(settingText(action.EffectSettings, "minecraft")); err != nil {
 			return action, fmt.Errorf("invalid Minecraft command: %w", err)
 		}
 	}
-	if actionHasEffect(action, domain.EffectKeystroke) {
+	if actionHasActiveEffect(action, domain.EffectKeystroke) {
 		normalized, err := integrations.NormalizeKeystroke(settingText(action.EffectSettings, "keystroke"))
 		if err != nil {
 			return action, fmt.Errorf("invalid keystroke: %w", err)
@@ -1181,6 +1181,15 @@ func (s *Service) LoadSoundPreview(ctx context.Context, audioURL string) (string
 
 func actionHasEffect(action domain.Action, wanted domain.EffectType) bool {
 	for _, effect := range action.Effects {
+		if effect == wanted {
+			return true
+		}
+	}
+	return false
+}
+
+func actionHasActiveEffect(action domain.Action, wanted domain.EffectType) bool {
+	for _, effect := range domain.ActiveActionEffects(action) {
 		if effect == wanted {
 			return true
 		}

@@ -65,6 +65,9 @@ func NewApp() *App { return &App{shop: shop.New(), updates: updater.New(configur
 
 func (a *App) startup(ctx context.Context) {
 	a.ctx = ctx
+	if cleanupErr := a.updates.CleanupAfterStartup(); cleanupErr != nil {
+		log.Printf("LiveFlow Studio update cleanup will retry after the next startup: %v", cleanupErr)
+	}
 	service, err := backend.New(ctx, func(topic string, data interface{}) { wailsruntime.EventsEmit(ctx, topic, data) })
 	var authClient *auth.Client
 	if err == nil {
@@ -80,9 +83,6 @@ func (a *App) startup(ctx context.Context) {
 				}
 				if configureErr := service.ConfigureCloudAuth(ctx, update.AccessToken, update.DeviceToken, state.UserID, state.TikTokUsername); configureErr != nil {
 					return fmt.Errorf("Account is valid, but the application could not be configured: %w", configureErr)
-				}
-				if cleanupErr := a.updates.CleanupAfterSuccessfulLogin(); cleanupErr != nil {
-					log.Printf("LiveFlow Studio update cleanup will retry after the next successful login: %v", cleanupErr)
 				}
 				return nil
 			})

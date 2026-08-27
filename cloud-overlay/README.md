@@ -29,7 +29,7 @@ The browser bundle does not use Supabase credentials. The Worker reads `SUPABASE
 
 ## Supabase configuration
 
-Run `../supabase/auth.sql` once. The Worker verifies the desktop access token and calls the device-aware RPCs using that user's JWT, desktop device token, and the public IP read only from Cloudflare's `CF-Connecting-IP`. Only the registered device and IP of a user mapped to the username in the WebSocket route can publish. The publishable key is safe to configure as a Worker variable; never use `service_role`.
+Run `../supabase/auth.sql` once. The Worker verifies the desktop access token and calls the device-aware RPCs using that user's JWT, desktop device token, and the public IP read only from Cloudflare's `CF-Connecting-IP`. Only the registered device of a user mapped to the username in the WebSocket route can publish. A verified device may change networks; its last observed public-IP hash is refreshed without requiring an Admin reset. The publishable key is safe to configure as a Worker variable; never use `service_role`.
 
 The browser overlay connects only to the Cloudflare Worker WebSocket. Broadcast payloads are not inserted into an application event table.
 
@@ -53,7 +53,7 @@ GET /<username>/media/video/<asset-id>
 GET /<username>/media/picture/<asset-id>
 ```
 
-The account and publisher routes require both `Authorization: Bearer <Supabase access token>` and `X-LiveFlow-Device: <43-character base64url installation token>`. The desktop supplies them automatically. The first valid account access atomically binds the installation-token hash and public-IP hash; later requests must match both. Admin reset revokes the previous token hash before opening the account for a new installation identity. Subscriber routes do not expose publisher credentials, and a newly connected publisher replaces the previous publisher for that username. Each accepted publisher connection has a Worker-controlled five-minute deadline; the desktop reconnects before that deadline to reauthorize, while public subscriber connections remain unaffected.
+The account and publisher routes require both `Authorization: Bearer <Supabase access token>` and `X-LiveFlow-Device: <43-character base64url installation token>`. The desktop supplies them automatically. The first valid account access atomically binds the installation-token hash and public-IP hash. Later requests must match the device; the current Cloudflare-derived IP refreshes the stored IP hash but an IP change alone does not block that device. Admin reset revokes the previous token hash before opening the account for a new installation identity. Subscriber routes do not expose publisher credentials, and a newly connected publisher replaces the previous publisher for that username. Each accepted publisher connection has a Worker-controlled five-minute deadline; the desktop reconnects before that deadline to reauthorize, while public subscriber connections remain unaffected.
 
 Publisher messages currently supported by the Durable Object are:
 

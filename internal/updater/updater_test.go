@@ -246,7 +246,7 @@ func TestCurrentUnsignedReleaseDoesNotRequireUpdateSignature(t *testing.T) {
 	}
 }
 
-func TestCleanupAfterSuccessfulLoginRunsOnlyOncePerInstalledVersion(t *testing.T) {
+func TestCleanupAfterStartupRunsOnlyOncePerInstalledVersion(t *testing.T) {
 	parent := t.TempDir()
 	cacheRoot := filepath.Join(parent, "updates")
 	oldInstaller := filepath.Join(cacheRoot, "1.1.1", "LiveFlowStudio-Setup-1.1.1-x64.exe")
@@ -258,7 +258,7 @@ func TestCleanupAfterSuccessfulLoginRunsOnlyOncePerInstalledVersion(t *testing.T
 	}
 
 	service := newService("1.1.2", "", cacheRoot, &http.Client{})
-	if err := service.CleanupAfterSuccessfulLogin(); err != nil {
+	if err := service.CleanupAfterStartup(); err != nil {
 		t.Fatal(err)
 	}
 	if _, err := os.Stat(oldInstaller); !errors.Is(err, os.ErrNotExist) {
@@ -277,7 +277,7 @@ func TestCleanupAfterSuccessfulLoginRunsOnlyOncePerInstalledVersion(t *testing.T
 	if err := os.WriteFile(sameVersionInstaller, []byte("next update"), 0o600); err != nil {
 		t.Fatal(err)
 	}
-	if err := service.CleanupAfterSuccessfulLogin(); err != nil {
+	if err := service.CleanupAfterStartup(); err != nil {
 		t.Fatal(err)
 	}
 	if _, err := os.Stat(sameVersionInstaller); err != nil {
@@ -285,7 +285,7 @@ func TestCleanupAfterSuccessfulLoginRunsOnlyOncePerInstalledVersion(t *testing.T
 	}
 
 	nextVersion := newService("1.1.3", "", cacheRoot, &http.Client{})
-	if err := nextVersion.CleanupAfterSuccessfulLogin(); err != nil {
+	if err := nextVersion.CleanupAfterStartup(); err != nil {
 		t.Fatal(err)
 	}
 	if _, err := os.Stat(sameVersionInstaller); !errors.Is(err, os.ErrNotExist) {

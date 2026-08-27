@@ -127,8 +127,9 @@ to authenticated
 using ((select auth.uid()) = user_id);
 
 -- The first valid desktop login claims the account for one locally generated
--- device token. Repeated calls from that device are idempotent; another device
--- cannot replace the binding. Only the owner-side Admin app may reset it.
+-- device token. Repeated calls from that device stay authorized when its public
+-- IP changes and refresh the last observed IP hash. Another device cannot
+-- replace the binding; only the owner-side Admin app may reset it.
 create or replace function public.claim_my_liveflow_device(p_device_token text, p_ip_address text)
 returns boolean
 language plpgsql
@@ -157,7 +158,10 @@ begin
   set device_token_hash = supplied_hash,
       ip_address_hash = supplied_ip_hash,
       device_bound_at = coalesce(account.device_bound_at, now()),
-      updated_at = case when account.device_token_hash is null then now() else account.updated_at end
+      updated_at = case
+        when account.device_token_hash is null or account.ip_address_hash is distinct from supplied_ip_hash then now()
+        else account.updated_at
+      end
   where account.user_id = auth.uid()
     and account.active = true
     and (account.expires_at is null or account.expires_at > now())
@@ -167,7 +171,7 @@ begin
         and account.ip_address_hash is null
         and not (supplied_hash = any(account.revoked_device_token_hashes))
       )
-      or (account.device_token_hash = supplied_hash and account.ip_address_hash = supplied_ip_hash)
+      or account.device_token_hash = supplied_hash
     )
   returning true into claimed;
 
@@ -213,8 +217,9 @@ $$;
 revoke all on function public.reset_liveflow_device(uuid) from public, anon, authenticated;
 grant execute on function public.reset_liveflow_device(uuid) to service_role;
 
--- Keep the established RPC name for the Worker, but require the bound device
--- token. Calls from an old client that omit the defaulted argument return null.
+-- Keep the established RPC signature for deployed Workers, but authorize by
+-- the bound device token. The IP argument is retained for wire compatibility;
+-- claim_my_liveflow_device already refreshed the IP for this verified device.
 drop function if exists public.get_my_tiktok_username();
 drop function if exists public.get_my_tiktok_username(text);
 create or replace function public.get_my_tiktok_username(p_device_token text default null, p_ip_address text default null)
@@ -230,9 +235,7 @@ as $$
     and account.active = true
     and (account.expires_at is null or account.expires_at > now())
     and p_device_token ~ '^[A-Za-z0-9_-]{43}$'
-    and p_ip_address is not null
     and account.device_token_hash = pg_catalog.encode(extensions.digest(p_device_token, 'sha256'), 'hex')
-    and account.ip_address_hash = pg_catalog.encode(extensions.digest(p_device_token || ':' || pg_catalog.host(p_ip_address::pg_catalog.inet), 'sha256'), 'hex')
   limit 1;
 $$;
 
@@ -253,7 +256,6 @@ as $$
 declare
   normalized_username text := lower(trim(leading '@' from trim(p_tiktok_username)));
   supplied_hash text;
-  supplied_ip_hash text;
   updated_account public.liveflow_accounts%rowtype;
 begin
   if auth.uid() is null then
@@ -266,14 +268,7 @@ begin
     raise exception using errcode = '42501', message = 'This device identity is invalid.';
   end if;
 
-  begin
-    p_ip_address := pg_catalog.host(p_ip_address::pg_catalog.inet);
-  exception when invalid_text_representation then
-    raise exception using errcode = '42501', message = 'This network identity is invalid.';
-  end;
-
   supplied_hash := pg_catalog.encode(extensions.digest(p_device_token, 'sha256'), 'hex');
-  supplied_ip_hash := pg_catalog.encode(extensions.digest(p_device_token || ':' || p_ip_address, 'sha256'), 'hex');
   update public.liveflow_accounts as account
   set tiktok_username = normalized_username,
       updated_at = now()
@@ -281,7 +276,6 @@ begin
     and account.active = true
     and (account.expires_at is null or account.expires_at > now())
     and account.device_token_hash = supplied_hash
-    and account.ip_address_hash = supplied_ip_hash
   returning account.* into updated_account;
 
   if updated_account.user_id is null then

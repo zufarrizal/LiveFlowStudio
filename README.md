@@ -5,7 +5,7 @@
 ![Wails](https://img.shields.io/badge/Wails-v2-CB3837)
 ![React](https://img.shields.io/badge/React-TypeScript-149ECA?logo=react&logoColor=white)
 ![Repository](https://img.shields.io/badge/Repository-Private-24292F?logo=github)
-![Version](https://img.shields.io/badge/Version-1.4.0-38C8ED)
+![Version](https://img.shields.io/badge/Source-1.4.1-38C8ED)
 
 LiveFlow Studio adalah aplikasi desktop Windows untuk mengubah interaksi TikTok LIVE menjadi Action otomatis. Gift, follow, share, subscribe, komentar, dan event lain dapat menjalankan media overlay, audio lokal, perintah Minecraft, keystroke, dan Goal update.
 
@@ -13,19 +13,20 @@ Konfigurasi automasi disimpan secara lokal di SQLite. Event TikTok hanya diterim
 
 > Repository ini bersifat privat dan proprietary. Jangan membagikan source code, aplikasi Admin, credential, atau database pelanggan.
 
-Versi source dan stable Latest terbaru adalah **LiveFlow Studio 1.4.0**. Paket belum memiliki Authenticode sehingga Windows dapat menampilkan `Unknown Publisher`, tetapi manifest dan checksum release tetap diverifikasi melalui Ed25519 oleh updater versi 1.3.0 dan sesudahnya.
+Versi source dan stable Latest terbaru adalah **LiveFlow Studio 1.4.1**. Paket belum memiliki Authenticode sehingga Windows dapat menampilkan `Unknown Publisher`, tetapi manifest dan checksum release tetap diverifikasi melalui Ed25519 oleh updater versi 1.3.0 dan sesudahnya.
 
 ## Ringkasan fitur
 
 - Login invite-only menggunakan Supabase Auth dengan sesi aman di Windows Credential Manager.
 - Dashboard Start untuk melihat kesiapan backend, Actions, Events, Overlay Screens, dan aktivitas LIVE terbaru.
 - Shop read-only untuk melihat katalog Zal Digital, menghubungi Store Support, dan meneruskan pembelian ke bot Telegram; aplikasi tidak memproses pembayaran atau pengiriman produk.
-- Setiap email memiliki satu username aktif yang dapat diganti sendiri dari LiveFlow Studio, serta satu binding device + IP yang hanya dapat di-reset oleh Admin.
+- Setiap email memiliki satu username aktif yang dapat diganti sendiri dari LiveFlow Studio serta satu binding device yang hanya dapat di-reset oleh Admin. Device yang sama boleh berpindah IP/jaringan tanpa reset; IP Cloudflare terbaru hanya dicatat ulang setelah device terverifikasi.
 - Koneksi TikTok LIVE langsung melalui snapshot TikPirate `live-go` yang sudah dipin.
 - Auto-connect opsional memakai pemeriksaan status ringan dengan interval adaptif; polling berhenti sepenuhnya selama koneksi LIVE aktif dan dimulai kembali setelah LIVE berakhir.
 - Gift catalog beserta ikon, nama, dan diamond value; daftar diurutkan dari nilai terkecil.
 - Saweria Donation Alert dan MediaShare realtime menggunakan satu stream key, satu koneksi ringan, serta reconnect otomatis yang tidak bergantung pada koneksi TikTok LIVE.
 - Actions & Events tersimpan di SQLite dan langsung digunakan oleh rule engine Go.
+- Setiap Action dapat berisi satu effect saja. Effect aktif divalidasi dan dijalankan secara mandiri; effect lain yang dinonaktifkan sementara tidak menghalangi penyimpanan atau eksekusinya.
 - Maksimal 10 preset Actions, Events, dan Goal Overlay untuk setiap akun Supabase.
 - Event List Box membuat gambar referensi PNG 1920 × 1080 dari Event pada preset aktif, sepenuhnya lokal tanpa cloud upload.
 - Setup, Goals, Screens, Overlay Gallery, preset, dan credential integrasi dipisahkan berdasarkan Supabase `user_id`.
@@ -39,7 +40,7 @@ Versi source dan stable Latest terbaru adalah **LiveFlow Studio 1.4.0**. Paket b
 - Follow hanya memicu Action satu kali untuk setiap viewer dalam satu sesi LIVE; unfollow lalu follow kembali pada `roomId` yang sama tidak menghasilkan eksekusi tambahan.
 - Delapan Overlay Screen, Goal Overlay, serta Overlay Gallery realtime melalui URL HTTPS Cloudflare Workers.
 - Picture/GIF dan video tetap lokal, kemudian direlay sementara ke cloud overlay saat dibutuhkan.
-- Audio tersimpan dan diputar oleh player Windows di backend aplikasi desktop, tetap berjalan ketika jendela diminimize.
+- Audio dapat menjadi satu-satunya effect dalam Action, tersimpan dan diputar oleh player Windows di backend aplikasi desktop, serta tetap berjalan ketika jendela diminimize tanpa memerlukan Overlay Screen atau effect visual.
 - Integrasi lokal yang aktif pada rilis awal: Minecraft command dan keystroke.
 - Goal realtime untuk likes, followers, subscribers, shares, diamonds, gifts, dan nilai custom.
 - MyInstants Sound Library dengan preview, pencarian, dan penyimpanan audio lokal.
@@ -47,6 +48,7 @@ Versi source dan stable Latest terbaru adalah **LiveFlow Studio 1.4.0**. Paket b
 - Import/export konfigurasi JSON portabel lintas akun untuk Setup, preset aktif, Action, Event, Screen, Goal, Overlay Gallery, dan Event List Box tanpa membawa identitas, credential, progress sesi, atau file audio akun asal; audio MyInstants yang belum tersedia dipulihkan otomatis saat import.
 - Aplikasi Admin terpisah untuk registrasi, edit akun, reset password, dan pengelolaan akses.
 - Pemeriksaan update otomatis melalui repository GitHub Release publik khusus binary. Metadata release diverifikasi dengan signature Ed25519, installer diverifikasi dengan SHA-256, dan pemasangan tetap memerlukan persetujuan pengguna.
+- Pemeriksaan, download, dan pemasangan update tersedia langsung dari layar login; akun Supabase tidak diperlukan untuk memperbarui aplikasi.
 
 ## Update aplikasi
 
@@ -54,18 +56,18 @@ Source code tetap berada di repository privat. Pembeli menerima installer dari k
 
 Rilis saat ini:
 
-- **Versi stable:** 1.4.0
-- **Halaman versi 1.4.0:** [v1.4.0](https://github.com/zufarrizal/LiveFlowStudio-Releases/releases/tag/v1.4.0)
-- **Catatan versi:** [LiveFlow Studio 1.4.0](docs/RELEASE_NOTES_1_4_0.md)
-- **Stable Latest:** [LiveFlow Studio 1.4.0](https://github.com/zufarrizal/LiveFlowStudio-Releases/releases/latest)
+- **Versi stable:** 1.4.1
+- **Halaman versi 1.4.1:** [v1.4.1](https://github.com/zufarrizal/LiveFlowStudio-Releases/releases/tag/v1.4.1)
+- **Catatan versi:** [LiveFlow Studio 1.4.1](docs/RELEASE_NOTES_1_4_1.md)
+- **Stable Latest:** [LiveFlow Studio 1.4.1](https://github.com/zufarrizal/LiveFlowStudio-Releases/releases/latest)
 - **Platform:** Windows 10/11 x64
-- **Verifikasi rilis 1.4.0:** `release-manifest.json`, `release-manifest-signatures.json`, dan `SHA256SUMS.txt` wajib tersedia bersama
+- **Verifikasi rilis 1.4.1:** `release-manifest.json`, `release-manifest-signatures.json`, dan `SHA256SUMS.txt` wajib tersedia bersama
 - **Rilis 1.2.1 lama:** manifest belum memiliki signature Ed25519; upgrade bootstrap ke 1.3.0 wajib mengikuti catatan manual di bawah
 - **Catatan:** installer saat ini belum memakai sertifikat code-signing komersial sehingga Windows dapat menampilkan `Unknown Publisher`
 
-Setelah login berhasil, aplikasi memeriksa release stabil terbaru saat startup dan secara berkala setiap enam jam. Jika versi baru tersedia, pengguna dapat mengunduhnya dari modal aplikasi. Backend hanya menerima URL aset dari repository release resmi, memverifikasi exact-byte manifest dengan keyring Ed25519 produksi, menolak urutan versi yang rollback, menyimpan installer di cache lokal, memverifikasi checksum manifest, lalu meminta persetujuan sebelum membuka installer.
+Sejak startup, termasuk saat masih berada di layar login, aplikasi memeriksa release stabil terbaru dan mengulang pemeriksaan setiap enam jam. Jika versi baru tersedia, pengguna dapat mengunduhnya dari modal aplikasi tanpa akun Supabase. Backend hanya menerima URL aset dari repository release resmi, memverifikasi exact-byte manifest dengan keyring Ed25519 produksi, menolak urutan versi yang rollback, menyimpan installer di cache lokal, memverifikasi checksum manifest, lalu meminta persetujuan sebelum membuka installer.
 
-Pada login pertama yang berhasil setelah versi baru dipasang, aplikasi menghapus seluruh installer lama di cache update dan mencatat versi yang sudah dibersihkan. Versi aplikasi yang sama tidak memeriksa folder itu lagi. Cleanup baru dijalankan kembali setelah versi aplikasi berikutnya terpasang; jika penghapusan gagal, aplikasi tidak menulis marker dan akan mencoba lagi setelah login berhasil berikutnya.
+Pada startup pertama setelah versi baru dipasang, aplikasi menghapus seluruh installer lama di cache update dan mencatat versi yang sudah dibersihkan. Versi aplikasi yang sama tidak memeriksa folder itu lagi. Cleanup baru dijalankan kembali setelah versi aplikasi berikutnya terpasang; jika penghapusan gagal, aplikasi tidak menulis marker dan akan mencoba lagi pada startup berikutnya.
 
 Untuk menerbitkan versi baru:
 
@@ -73,7 +75,7 @@ Untuk menerbitkan versi baru:
 2. Tambahkan release notes di `docs/RELEASE_NOTES_<versi>.md` dengan titik diganti underscore.
 3. Perbarui `docs/PUBLIC_RELEASE_README.md` dengan versi dan ringkasan terbaru.
 4. Pastikan update signing key produksi tersedia melalui Windows Credential Manager atau environment variable yang aman, lalu jalankan `build-installer.bat`.
-5. Jalankan `powershell -ExecutionPolicy Bypass -File .\scripts\publish-github-release.ps1`. Untuk v1.3.2 atau v1.4.0 unsigned yang telah disetujui owner secara eksplisit, tambahkan `-AllowUnsignedStableLatest`; publisher menolak versi unsigned lain. Script juga menyinkronkan README ke repository release publik.
+5. Jalankan `powershell -ExecutionPolicy Bypass -File .\scripts\publish-github-release.ps1`. Untuk versi unsigned yang telah disetujui owner dan tercantum eksplisit pada publisher, tambahkan `-AllowUnsignedStableLatest`; publisher menolak versi unsigned lain. Script juga menyinkronkan README ke repository release publik.
 
 Release yang sudah dipublikasikan tidak boleh ditimpa. Gunakan nomor versi baru agar checksum dan update pelanggan tetap deterministik.
 
@@ -177,7 +179,7 @@ Selesaikan installer, lalu buka **LiveFlow Studio** dari Start Menu atau shortcu
 
 ### 2. Login
 
-Masukkan email dan password yang diberikan Admin. Login pertama mengikat email tersebut ke identitas instalasi LiveFlow Studio dan IP publik saat ini. Login dari identitas instalasi atau IP lain ditolak sampai Admin menjalankan **Reset device + IP binding**. Reset mencabut token instalasi lama sebelum binding dikosongkan, sehingga aplikasi lama tidak dapat merebut binding kembali. Jika masa aktif trial telah habis, login ditolak dan modal kedaluwarsa menampilkan waktu berakhirnya akses.
+Masukkan email dan password yang diberikan Admin. Login pertama mengikat email tersebut ke identitas instalasi LiveFlow Studio dan mencatat hash IP publik saat ini. Identitas instalasi yang sama tetap dapat login setelah berpindah Wi-Fi, ISP, IP publik, atau VPN; hash IP terbarunya diperbarui setelah device terverifikasi. Login dari identitas instalasi lain ditolak sampai Admin menjalankan **Reset device binding**. Reset mencabut token instalasi lama sebelum binding dikosongkan, sehingga aplikasi lama tidak dapat merebut binding kembali. Jika masa aktif trial telah habis, login ditolak dan modal kedaluwarsa menampilkan waktu berakhirnya akses.
 
 Sesi login dipulihkan otomatis saat aplikasi dibuka kembali. Gunakan tombol **Logout** pada header untuk keluar.
 
@@ -186,7 +188,7 @@ Sesi login dipulihkan otomatis saat aplikasi dibuka kembali. Gunakan tombol **Lo
 Pada halaman **Setup**:
 
 - pastikan Your TikTok Name sesuai akun;
-- gunakan **Account access -> Change username** untuk mengganti username tanpa mengganti email, device, atau binding IP;
+- gunakan **Account access -> Change username** untuk mengganti username tanpa mengganti email atau device;
 - periksa status watcher TikTok LIVE; watcher mulai otomatis setelah login;
 - masukkan Saweria stream key jika Donation Alert atau MediaShare akan dipakai;
 - konfigurasi Minecraft jika dibutuhkan;
@@ -613,13 +615,13 @@ Admin, sesi Supabase, atau credential integrasi pelanggan.
 > `publish-github-release.ps1 -AllowUnsignedBootstrapLatest`. Pengecualian ini tidak berlaku
 > untuk versi lain dan tidak mengubah rekomendasi instalasi manual bagi pengguna 1.2.1.
 
-Output versi `1.4.0`:
+Output versi `1.4.1`:
 
 ```text
-release\LiveFlowStudio-1.4.0\LiveFlowStudio-Setup-1.4.0-x64.exe
-release\LiveFlowStudio-1.4.0\release-manifest.json
-release\LiveFlowStudio-1.4.0\release-manifest-signatures.json
-release\LiveFlowStudio-1.4.0-windows-x64.zip
+release\LiveFlowStudio-1.4.1\LiveFlowStudio-Setup-1.4.1-x64.exe
+release\LiveFlowStudio-1.4.1\release-manifest.json
+release\LiveFlowStudio-1.4.1\release-manifest-signatures.json
+release\LiveFlowStudio-1.4.1-windows-x64.zip
 ```
 
 Baca [RELEASE_CHECKLIST.md](RELEASE_CHECKLIST.md) sebelum mengirim aplikasi kepada pembeli. Verifikasi signature manifest, checksum, ukuran installer, dan status `authenticodeSigned` sebelum distribusi.
@@ -637,7 +639,7 @@ Jalankan atau jalankan ulang [supabase/auth.sql](supabase/auth.sql) melalui Supa
 - mengubah email atau TikTok username sebagai operasi owner (pengguna juga dapat mengganti username miliknya dari LiveFlow Studio);
 - mengaktifkan/menonaktifkan akses;
 - mereset password;
-- melihat status binding dan mereset binding device + IP untuk perpindahan yang sah;
+- melihat status binding dan mereset device untuk perpindahan komputer atau instalasi yang sah;
 - menghapus akun secara terkoordinasi.
 
 Build aplikasi Admin:
@@ -660,11 +662,11 @@ Root directory: cloud-overlay
 Build non-production branches: disabled (disarankan)
 ```
 
-Worker mengambil IP publik dari `CF-Connecting-IP`, memvalidasi access token Supabase, device token, hash IP, dan mapping username sebelum menerima account request atau publisher WebSocket. Tidak ada fallback publisher token; Supabase Auth adalah satu-satunya jalur autentikasi publisher. Koneksi publisher kedaluwarsa dari sisi Worker setelah lima menit dan harus melewati handshake lengkap lagi. Durable Object meneruskan Screen, Goal, dan Widget session realtime tanpa membuat tabel histori event.
+Worker mengambil IP publik dari `CF-Connecting-IP`, memvalidasi access token Supabase, device token, dan mapping username sebelum menerima account request atau publisher WebSocket. IP terbaru dicatat sebagai hash hanya setelah device terikat berhasil diverifikasi; perubahan IP pada device yang sama tidak memerlukan reset. Tidak ada fallback publisher token; Supabase Auth adalah satu-satunya jalur autentikasi publisher. Koneksi publisher kedaluwarsa dari sisi Worker setelah lima menit dan harus melewati handshake lengkap lagi. Durable Object meneruskan Screen, Goal, dan Widget session realtime tanpa membuat tabel histori event.
 
 Jangan menaruh Supabase `service_role`, database password, TikTok cookies, atau token pelanggan di Worker maupun source code.
 
-Perubahan binding device/IP adalah migrasi autentikasi yang fail-closed. Terapkan dalam satu maintenance window dengan urutan: jalankan `supabase/auth.sql`, deploy `cloud-overlay`, lalu distribusikan executable LiveFlow Studio baru. Client lama memang tidak dapat melewati RPC device-aware setelah migrasi selesai.
+Perubahan binding device adalah migrasi autentikasi yang fail-closed. Terapkan dalam satu maintenance window dengan urutan: jalankan `supabase/auth.sql`, deploy `cloud-overlay`, lalu distribusikan executable LiveFlow Studio baru. Client lama memang tidak dapat melewati RPC device-aware setelah migrasi selesai.
 
 ## Troubleshooting
 
@@ -679,7 +681,7 @@ Perubahan binding device/IP adalah migrasi autentikasi yang fail-closed. Terapka
 - Pastikan email telah dibuat di Supabase Auth.
 - Pastikan `liveflow_accounts` memiliki `user_id` Auth yang benar.
 - Pastikan username aktif, belum kedaluwarsa, dan ejaannya sama tanpa tambahan `@`.
-- Jika device, instalasi Windows, Wi-Fi/ISP, IP publik, atau VPN berubah, buka LiveFlow Admin lalu jalankan **Reset device + IP binding**; token instalasi sebelumnya akan dicabut dan login berikutnya dengan identitas instalasi baru akan mengikat pasangan baru.
+- Jika komputer, instalasi Windows, atau identitas device berubah, buka LiveFlow Admin lalu jalankan **Reset device binding**; token instalasi sebelumnya akan dicabut dan login berikutnya mengikat device baru. Perubahan Wi-Fi/ISP, IP publik, atau VPN pada device yang sama tidak memerlukan reset.
 - Jalankan ulang [supabase/auth.sql](supabase/auth.sql) jika RPC belum tersedia atau muncul `PGRST202`.
 
 ### Watcher TikTok LIVE tidak tersambung

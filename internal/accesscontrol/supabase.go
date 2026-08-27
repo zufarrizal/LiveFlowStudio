@@ -82,7 +82,7 @@ func (s *Supabase) VerifyAuthenticatedAssignment(ctx context.Context, accessToke
 		return fmt.Errorf("verify Supabase account mapping: %w", err)
 	}
 	if !access.Active || access.Expired || NormalizeTikTokUsername(access.TikTokUsername) != username {
-		return errors.New("Supabase account is inactive, expired, bound to another device or IP, or assigned to another TikTok username")
+		return errors.New("Supabase account is inactive, expired, bound to another device, or assigned to another TikTok username")
 	}
 	return nil
 }

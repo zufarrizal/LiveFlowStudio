@@ -2,7 +2,18 @@
 
 Perubahan penting LiveFlow Studio dicatat di file ini. Repository bersifat privat; changelog tidak menggantikan release manifest dan checksum yang dihasilkan oleh build release.
 
-## Unreleased
+## [1.4.1] - 2026-08-27
+
+### Changed
+
+- Editor Action kini hanya menampilkan pengaturan runtime yang dipakai oleh effect aktif: durasi/screen untuk visual dan volume untuk media bersuara.
+- Login sekarang memprioritaskan binding device: device yang sama tetap sah saat IP publik berubah, sedangkan device berbeda tetap memerlukan reset Admin. Hash IP terbaru diperbarui hanya setelah token device yang terikat berhasil diverifikasi.
+- Pemeriksaan, download, pemasangan, dan pembersihan cache update tidak lagi menunggu login Supabase; dialog update juga tampil di layar login.
+
+### Fixed
+
+- Setiap effect produksi dapat menjadi satu-satunya effect aktif dalam Action; audio-only berjalan melalui pipeline lokal tanpa Overlay Screen atau effect pendamping.
+- Effect yang dinonaktifkan sementara tidak lagi ikut memvalidasi, mengunduh, atau menyalin aset saat Action lain yang aktif disimpan.
 
 ## [1.4.0] - 2026-08-27
 

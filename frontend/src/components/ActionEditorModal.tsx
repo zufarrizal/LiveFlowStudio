@@ -47,7 +47,8 @@ export function ActionEditorModal({action, onClose, onSave}: Props) {
   const settings = form.effectSettings ?? {};
   const keystrokeHoldMs = Number(settings.keystrokeHoldMs ?? 50);
   const keystrokePressCount = Number(settings.keystrokePressCount ?? 1);
-  const validationErrors = validateActionEffectSettings(form.effects, settings);
+  const activeEffects = activeActionEffects(form);
+  const validationErrors = validateActionEffectSettings(activeEffects, settings);
   const keystrokeHoldInvalid = validationErrors.includes('keystroke-hold-invalid');
   const keystrokePressCountInvalid = validationErrors.includes('keystroke-press-count-invalid');
   const update = <K extends keyof ActionItem>(key: K, value: ActionItem[K]) => setForm((old) => ({...old, [key]: value}));
@@ -68,7 +69,8 @@ export function ActionEditorModal({action, onClose, onSave}: Props) {
       };
     });
   };
-  const usesOverlay = usesOverlayScreen(activeActionEffects(form));
+  const usesOverlay = usesOverlayScreen(activeEffects);
+  const usesVolume = activeEffects.some((effect) => effect === 'audio' || effect === 'video' || effect === 'youtube');
   const save = async () => {
     setSaving(true);
     try {
@@ -95,8 +97,8 @@ export function ActionEditorModal({action, onClose, onSave}: Props) {
 
         <div className="settings-title">Action runtime</div>
         <div className="settings-form">
-          <label><span>Visual duration</span><span className="input-suffix"><input type="number" min="1" value={form.duration} onChange={(e) => update('duration', Number(e.target.value))}/><em>sec.</em></span></label>
-          <label><span>Media volume</span><span className="range-row"><input type="range" min="0" max="100" value={form.volume} onChange={(e) => update('volume', Number(e.target.value))}/><output>{form.volume}</output></span></label>
+          {usesOverlay && <label><span>Visual duration</span><span className="input-suffix"><input type="number" min="1" value={form.duration} onChange={(e) => update('duration', Number(e.target.value))}/><em>sec.</em></span></label>}
+          {usesVolume && <label><span>Media volume</span><span className="range-row"><input type="range" min="0" max="100" value={form.volume} onChange={(e) => update('volume', Number(e.target.value))}/><output>{form.volume}</output></span></label>}
           <div className="action-route-transition" key={usesOverlay ? 'overlay' : 'local'}>{usesOverlay ? <label><span>Visual output screen</span><select value={form.screen} onChange={(e) => update('screen', Number(e.target.value))}>{Array.from({length: 8}, (_, index) => <option key={index} value={index + 1}>Screen {index + 1}</option>)}</select></label> : <div className="local-action-note">Every selected effect runs on this computer, so this Action does not use an Overlay Screen.</div>}</div>
           <label><span>Global Cooldown</span><span className="input-suffix"><input type="number" min="0" value={form.globalCooldown} onChange={(e) => update('globalCooldown', Number(e.target.value))}/><em>seconds</em></span></label>
           <label><span>User Cooldown</span><span className="input-suffix"><input type="number" min="0" value={form.userCooldown} onChange={(e) => update('userCooldown', Number(e.target.value))}/><em>seconds</em></span></label>

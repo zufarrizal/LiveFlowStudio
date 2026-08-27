@@ -693,7 +693,7 @@ function ActionsEventsPage({auditEvents, executionItems, notify, tiktokCatalog}:
             <label className="grid-search"><Search size={18}/><input aria-label="Find an Action" value={actionSearch} onChange={(e) => setActionSearch(e.target.value)} placeholder="Find an Action by name..."/>{actionSearch && <button aria-label="Clear action search" onClick={() => setActionSearch('')} type="button"><X size={14}/></button>}</label>
           </div>
           <div className="data-grid action-grid">
-            <table><thead><tr><th>Enabled</th><th>Action name</th><th>Output</th><th>Duration</th><th className="media-column" title="Animation"><FontAwesomeIcon icon={faWandMagicSparkles}/></th><th className="media-column" title="Picture / GIF"><FontAwesomeIcon icon={faImage}/></th><th className="media-column" title="Sound"><FontAwesomeIcon icon={faVolumeHigh}/></th><th className="media-column" title="Video"><FontAwesomeIcon icon={faVideo}/></th><th className="media-column youtube-column" title="YouTube"><FontAwesomeIcon icon={faYoutube}/></th><th>Internal note</th><th>Controls</th></tr></thead>
+            <table><thead><tr><th>Enabled</th><th>Action name</th><th>Output</th><th>Visual duration</th><th className="media-column" title="Animation"><FontAwesomeIcon icon={faWandMagicSparkles}/></th><th className="media-column" title="Picture / GIF"><FontAwesomeIcon icon={faImage}/></th><th className="media-column" title="Sound"><FontAwesomeIcon icon={faVolumeHigh}/></th><th className="media-column" title="Video"><FontAwesomeIcon icon={faVideo}/></th><th className="media-column youtube-column" title="YouTube"><FontAwesomeIcon icon={faYoutube}/></th><th>Internal note</th><th>Controls</th></tr></thead>
               <tbody>{filteredActions.map((action) => {
                 const rowBusy = savingActionRows.has(action.id);
                 const activeEffects = activeActionEffects(action);
@@ -702,7 +702,7 @@ function ActionsEventsPage({auditEvents, executionItems, notify, tiktokCatalog}:
                   <td><input aria-label={`Enable ${action.name}`} type="checkbox" checked={action.enabled} disabled={rowBusy} onChange={(e) => void toggleAction(action, e.target.checked)}/></td>
                   <td><span className="action-name-inline"><strong className="action-name-cell">{action.name}</strong>{rowBusy && <LoaderCircle className="spin" size={13}/>}</span></td>
                   <td><span className={usesOverlay ? 'screen-pill' : 'local-pill'}>{usesOverlay ? `Screen ${action.screen}` : 'Local PC'}</span></td>
-                  <td><input
+                  <td>{usesOverlay ? <input
                     aria-label={`Duration for ${action.name}`}
                     className="inline-duration-input"
                     disabled={rowBusy}
@@ -719,7 +719,7 @@ function ActionsEventsPage({auditEvents, executionItems, notify, tiktokCatalog}:
                     step="1"
                     type="number"
                     value={durationDrafts[action.id] ?? String(action.duration)}
-                  /></td>
+                  /> : <span className="inline-effect-empty" title="Local-only Actions do not use visual duration">—</span>}</td>
                   <td className="media-column"><InlineEffectToggle action={action} busy={rowBusy} effect="animation" icon={faWandMagicSparkles} onToggle={(item, effect) => void toggleActionEffect(item, effect)}/></td>
                   <td className="media-column"><InlineEffectToggle action={action} busy={rowBusy} effect="picture" icon={faImage} onToggle={(item, effect) => void toggleActionEffect(item, effect)}/></td>
                   <td className="media-column"><InlineEffectToggle action={action} busy={rowBusy} effect="audio" icon={faVolumeHigh} onToggle={(item, effect) => void toggleActionEffect(item, effect)}/></td>
@@ -972,7 +972,7 @@ function App() {
   }, [desktopRuntime]);
 
   useEffect(() => {
-    if (!desktopRuntime || !authState.authorized) return;
+    if (!desktopRuntime) return;
     let cancelled = false;
     const check = async () => {
       if (cancelled || updateCheckInFlight.current) return;
@@ -996,7 +996,7 @@ function App() {
       window.clearTimeout(timer);
       window.clearInterval(interval);
     };
-  }, [authState.authorized, desktopRuntime]);
+  }, [desktopRuntime]);
 
   const login = useCallback(async (email: string, password: string) => {
     setAuthLoading(true);
@@ -1206,12 +1206,20 @@ function App() {
           ? <SupportPage/>
       : <div className="module-placeholder"><h1>{module}</h1><p>This module uses the shared LiveFlow header and navigation. Its feature page will be implemented in a later stage.</p></div>;
 
-  if (authLoading || !authState.authorized) return <LoginPage loading={authLoading} onLogin={login} onLogout={logout} state={authState}/>;
+  const updatePrompt = updateInfo?.available
+    ? <UpdateModal busy={updateBusy} error={updateError} info={updateInfo} onClose={() => setUpdateInfo(null)} onDownload={() => void downloadUpdate()} onInstall={() => void installUpdate()}/>
+    : null;
+
+  if (authLoading || !authState.authorized) return <>
+    <LoginPage loading={authLoading} onLogin={login} onLogout={logout} state={authState}/>
+    <ToastStack items={toasts} onDismiss={dismissToast}/>
+    {updatePrompt}
+  </>;
 
   return <>
     <AppShell activeModule={module} avatarUrl={profile.avatarUrl} connecting={connecting} expiresAt={authState.expiresAt} giftCatalogCount={tiktokCatalog.catalog.gifts.length} giftCatalogError={tiktokCatalog.error} giftCatalogLoading={tiktokCatalog.loading} live={live} liveSupervisor={liveSupervisor} location={location} nickname={profile.nickname} onGiftRefresh={() => void tiktokCatalog.refresh()} onLiveReconnect={() => void restartLiveSupervisor().catch((error) => console.error('TikTok LIVE watcher restart failed:', publicErrorMessage(error)))} onLogout={() => void logout()} onNavigate={setModule} username={profile.username}>{page}</AppShell>
     <ToastStack items={toasts} onDismiss={dismissToast}/>
-    {updateInfo?.available && <UpdateModal busy={updateBusy} error={updateError} info={updateInfo} onClose={() => setUpdateInfo(null)} onDownload={() => void downloadUpdate()} onInstall={() => void installUpdate()}/>}
+    {updatePrompt}
   </>;
 }
 

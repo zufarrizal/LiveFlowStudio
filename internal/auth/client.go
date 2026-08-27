@@ -315,7 +315,7 @@ func (c *Client) resolveAccess(current *session, access accountAccess) domain.Au
 	} else if !access.Active {
 		state.Message = "This account is not active."
 	} else if !access.DeviceBound {
-		state.Message = "This account is not authorized on this device and public IP. Ask Admin to reset the device binding if this computer or network changed."
+		state.Message = "This account is not authorized on this device. Ask Admin to reset the device binding if this computer changed."
 	} else {
 		state.Message = "This account does not have an active TikTok username."
 	}
