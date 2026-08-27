@@ -1,6 +1,6 @@
 # LiveFlow Studio 1.4.0
 
-Versi 1.4.0 memperbarui sistem akun, menambahkan bridge lokal Host Coins Counter, memperluas Event List Box, dan membuat data Minecraft Commands dari TikTok, Saweria, serta MediaShare lebih konsisten dan aman.
+Versi 1.4.0 memperbarui sistem akun, menambahkan bridge lokal Host Coins Counter, memperluas Event List Box, dan membuat data Minecraft Commands dari TikTok, Saweria, serta MediaShare lebih konsisten dengan perlindungan single-line.
 
 ## Akun dan TikTok username
 

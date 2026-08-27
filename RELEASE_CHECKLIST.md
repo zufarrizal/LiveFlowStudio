@@ -79,10 +79,10 @@ autentik dan verifikasi checksum di luar repository release. Mode aman default m
 1.3.0 menjadi Latest, pengguna 1.2.1 tetap diarahkan melakukan instalasi manual karena
 updater lama belum dapat mengautentikasi signature Ed25519.
 
-Khusus versi 1.3.2, owner telah menyetujui release unsigned sebagai stable Latest melalui
-switch `-AllowUnsignedStableLatest`; publisher menolak switch tersebut untuk versi lain.
-Manifest Ed25519, checksum, build, smoke test, source `main` yang sudah sama dengan
-`origin/main`, dan aset publik tetap wajib diverifikasi. Pengguna 1.2.1 tetap diarahkan
+Khusus versi 1.3.2 dan 1.4.0, owner telah menyetujui release unsigned sebagai stable Latest
+melalui switch `-AllowUnsignedStableLatest`; publisher menolak switch tersebut untuk versi
+unsigned lain. Manifest Ed25519, checksum, build, smoke test, source `main` yang sudah sama
+dengan `origin/main`, dan aset publik tetap wajib diverifikasi. Pengguna 1.2.1 tetap diarahkan
 melakukan instalasi manual karena updater lama belum dapat mengautentikasi signature Ed25519.
 
 ## Aktivasi pembeli

@@ -73,7 +73,7 @@ Untuk menerbitkan versi baru:
 2. Tambahkan release notes di `docs/RELEASE_NOTES_<versi>.md` dengan titik diganti underscore.
 3. Perbarui `docs/PUBLIC_RELEASE_README.md` dengan versi dan ringkasan terbaru.
 4. Pastikan update signing key produksi tersedia melalui Windows Credential Manager atau environment variable yang aman, lalu jalankan `build-installer.bat`.
-5. Jalankan `powershell -ExecutionPolicy Bypass -File .\scripts\publish-github-release.ps1`. Khusus v1.3.2 unsigned yang telah disetujui owner secara eksplisit, tambahkan `-AllowUnsignedStableLatest`; switch ini ditolak untuk versi lain. Script juga menyinkronkan README ke repository release publik.
+5. Jalankan `powershell -ExecutionPolicy Bypass -File .\scripts\publish-github-release.ps1`. Untuk v1.3.2 atau v1.4.0 unsigned yang telah disetujui owner secara eksplisit, tambahkan `-AllowUnsignedStableLatest`; publisher menolak versi unsigned lain. Script juga menyinkronkan README ke repository release publik.
 
 Release yang sudah dipublikasikan tidak boleh ditimpa. Gunakan nomor versi baru agar checksum dan update pelanggan tetap deterministik.
 

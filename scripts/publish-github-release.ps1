@@ -24,8 +24,9 @@ if (@($ManualBootstrapPrerelease, $AllowUnsignedBootstrapLatest, $AllowUnsignedS
 if ($AllowUnsignedBootstrapLatest -and $Version -cne "1.3.0") {
     throw "AllowUnsignedBootstrapLatest is a one-time owner-approved exception for version 1.3.0 only."
 }
-if ($AllowUnsignedStableLatest -and $Version -cne "1.3.2") {
-    throw "AllowUnsignedStableLatest is an owner-approved exception for version 1.3.2 only."
+$ownerApprovedUnsignedStableVersions = @("1.3.2", "1.4.0")
+if ($AllowUnsignedStableLatest -and $Version -cnotin $ownerApprovedUnsignedStableVersions) {
+    throw "AllowUnsignedStableLatest is limited to explicitly owner-approved versions: $($ownerApprovedUnsignedStableVersions -join ', ')."
 }
 if ([string]::IsNullOrWhiteSpace($NotesFile)) {
     $NotesFile = Join-Path $workspace "docs\RELEASE_NOTES_$($Version.Replace('.', '_')).md"
