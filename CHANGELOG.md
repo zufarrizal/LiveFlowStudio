@@ -9,6 +9,7 @@ Perubahan penting LiveFlow Studio dicatat di file ini. Repository bersifat priva
 ### Security
 
 - Minimum Go toolchain dinaikkan ke `1.26.6` untuk menutup temuan standard-library yang terdeteksi `govulncheck` sebelum binary 1.4.0 dibangun.
+- Dependency tidak langsung Echo milik Wails dinaikkan ke `4.15.3` untuk menutup bypass encoded-slash yang dilaporkan Dependabot pada dev server.
 
 ### Added
 
