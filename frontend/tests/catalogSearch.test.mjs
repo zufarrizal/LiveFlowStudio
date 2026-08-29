@@ -3,7 +3,7 @@ import {readFileSync} from 'node:fs';
 import {searchCatalogItems} from '../src/lib/catalogSearch.ts';
 import {matchesSaweriaEventRule, suggestedSaweriaTestAmount} from '../src/domain/saweriaRule.ts';
 import {telegramBotURL, telegramProductURL} from '../src/lib/telegramLinks.ts';
-import {publicErrorMessage, redactDiagnosticText, redactSensitiveText} from '../src/lib/publicErrors.ts';
+import {publicErrorMessage, redactDiagnosticText, redactSensitiveText, sanitizePublicText} from '../src/lib/publicErrors.ts';
 import {activeActionEffects} from '../src/types.ts';
 import {validateActionEffectSettings} from '../src/domain/actionEffects.ts';
 import {actionExecutionReducer, initialActionExecutionState, mergeExecutionSnapshot, reconcileEffectEvent, reconcileExecutionEvent, reconcilePendingEffect} from '../src/domain/actionExecution.ts';
@@ -53,6 +53,9 @@ const redactedHeaders = redactSensitiveText("Authorization: Basic dXNlcjpwYXNz\n
 assert.doesNotMatch(redactedHeaders, /dXNlcjpwYXNz|customer-cookie|token with spaces/);
 assert.match(redactSensitiveText(String.raw`Export saved to C:\Users\Customer\Documents\LiveFlow.json`), /C:\\Users\\Customer/);
 assert.doesNotMatch(redactDiagnosticText(String.raw`open C:\Users\Customer\AppData\Local\LiveFlowStudio\app.db: denied`), /Customer|AppData/);
+const sanitizedArchitecture = sanitizePublicText('Supabase authorization failed while the Cloudflare realtime publisher saved SQLite state from the Wails backend.');
+assert.doesNotMatch(sanitizedArchitecture, /Supabase|Cloudflare|publisher|SQLite|Wails|backend/i);
+assert.match(sanitizedArchitecture, /account verification|online overlay connection|local storage|desktop application/i);
 
 assert.deepEqual(activeActionEffects({effects: ['picture', 'audio', 'video'], disabledEffects: ['picture', 'video']}), ['audio']);
 assert.deepEqual(activeActionEffects({effects: ['audio'], disabledEffects: []}), ['audio']);
@@ -119,6 +122,9 @@ assert.match(appSource, /visibilitychange/);
 assert.match(setupSource, /onConfigurationImported\(\)/);
 assert.match(setupSource, /Remove saved key/);
 assert.match(setupSource, /Saved securely/);
+assert.match(setupSource, /minecraftKey: 'change_me'/);
+assert.match(setupSource, /serverTap \|\| showPassword \? 'text' : 'password'/);
+assert.match(setupSource, /The saved key remains visible/);
 assert.doesNotMatch(adminAppSource, /Live@3Flow|defaultUserPassword/);
 assert.match(adminAppSource, /Set a unique replacement password/);
 assert.match(shopSource, /Store Support/);

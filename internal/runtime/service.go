@@ -347,17 +347,17 @@ func NewWithOptions(parent context.Context, emit EmitFunc, options Options) (*Se
 	s.runBackground(s.goalBroadcastLoop)
 	startupUsername := strings.TrimSpace(strings.TrimPrefix(strings.TrimSpace(setup.TikTokUsername), "@"))
 	s.scheduleGiftCatalogLoad(startupUsername)
-	s.monitor.Add("system", "Backend ready", "TikPirate memory-only pipeline started", "success")
+	s.monitor.Add("system", "Application ready", "Live event processing started", "success")
 	return s, nil
 }
 
 func (s *Service) newRealtimePublisher(baseURL, token, deviceToken string) (*cloudoverlay.RealtimePublisher, error) {
 	publisher, err := cloudoverlay.NewRealtimePublisher(s.ctx, baseURL, token, func(status cloudoverlay.RealtimeStatus) {
 		level := "warning"
-		title := "Cloudflare realtime disconnected"
+		title := "Online overlays disconnected"
 		if status.Connected {
 			level = "success"
-			title = "Cloudflare realtime connected"
+			title = "Online overlays connected"
 		}
 		s.monitor.Add("overlay", title, fmt.Sprintf("@%s · %s", status.Username, status.Detail), level)
 		s.publishOverlayScreenStatuses()
@@ -1374,8 +1374,8 @@ func (s *Service) EnqueueContext(ctx context.Context, job domain.ExecutionJob) e
 		return publishErr
 	})
 	if err != nil {
-		classified := apperrors.Wrap(apperrors.KindOf(err), fmt.Sprintf("Cloudflare overlay delivery after %d attempt(s)", attempts), err)
-		s.monitor.Add("overlay", "Cloudflare overlay delivery failed", classified.Error(), "warning")
+		classified := apperrors.Wrap(apperrors.KindOf(err), fmt.Sprintf("online overlay delivery after %d attempt(s)", attempts), err)
+		s.monitor.Add("overlay", "Online overlay delivery failed", classified.Error(), "warning")
 		return classified
 	}
 	detail := fmt.Sprintf("@%s · Screen %d", username, job.Screen)
@@ -1487,7 +1487,7 @@ func (s *Service) TestOverlayWidget(ctx context.Context, kind domain.OverlayWidg
 	if err := realtime.PublishWidgetTest(ctx, username, kind); err != nil {
 		return err
 	}
-	s.monitor.Add("overlays", "Cloud widget test sent", fmt.Sprintf("@%s Â· %s", username, kind), "success")
+	s.monitor.Add("overlays", "Cloud widget test sent", fmt.Sprintf("@%s · %s", username, kind), "success")
 	return nil
 }
 
@@ -1869,7 +1869,7 @@ func (s *Service) syncRealtimeSession(username string) {
 	realtime.SetRoomID(roomID)
 	goals, err := s.store.ListGoals(s.ctx)
 	if err != nil {
-		s.monitor.Add("goals", "Cloudflare goal sync failed", err.Error(), "warning")
+		s.monitor.Add("goals", "Goal sync failed", err.Error(), "warning")
 		return
 	}
 	widgets, err := s.store.ListOverlayWidgets(s.ctx)
@@ -1885,7 +1885,7 @@ func (s *Service) syncRealtimeSession(username string) {
 			return
 		}
 	} else if err := realtime.PublishGoals(ctx, username, goals); err != nil {
-		s.monitor.Add("goals", "Cloudflare goal sync failed", err.Error(), "warning")
+		s.monitor.Add("goals", "Goal sync failed", err.Error(), "warning")
 		return
 	}
 	if err := realtime.PublishWidgetSettings(ctx, username, widgets); err != nil {
@@ -1958,16 +1958,16 @@ func (s *Service) syncRealtimeGoals(username string) {
 	}
 	goals, err := s.store.ListGoals(s.ctx)
 	if err != nil {
-		s.monitor.Add("goals", "Cloudflare goal sync failed", err.Error(), "warning")
+		s.monitor.Add("goals", "Goal sync failed", err.Error(), "warning")
 		return
 	}
 	ctx, cancel := context.WithTimeout(s.ctx, 5*time.Second)
 	defer cancel()
 	if err := realtime.PublishGoals(ctx, username, goals); err != nil {
-		s.monitor.Add("goals", "Cloudflare goal sync failed", err.Error(), "warning")
+		s.monitor.Add("goals", "Goal sync failed", err.Error(), "warning")
 		return
 	}
-	s.monitor.Add("goals", "Cloudflare goals synced", fmt.Sprintf("@%s · %d goals", username, len(goals)), "success")
+	s.monitor.Add("goals", "Goals synced", fmt.Sprintf("@%s · %d goals", username, len(goals)), "success")
 }
 
 func (s *Service) syncRealtimeWidgets(username string) {
@@ -2053,7 +2053,7 @@ func (s *Service) publishRealtimeGoal(goal domain.GoalOverlay, reportFailure boo
 	}
 	if err := realtime.TryPublishGoal(username, goal); err != nil && reportFailure &&
 		!errors.Is(err, cloudoverlay.ErrRealtimeUnavailable) {
-		s.monitor.Add("goals", "Cloudflare goal update failed", err.Error(), "warning")
+		s.monitor.Add("goals", "Goal update failed", err.Error(), "warning")
 	}
 }
 
@@ -2531,6 +2531,10 @@ func remapImportedArchiveIDs(archive *domain.ConfigArchive) error {
 
 func applyIntegrationCredentialStatus(settings *domain.SetupSettings, credentials localsecrets.IntegrationCredentials) {
 	clearIntegrationCredentials(settings)
+	settings.MinecraftKey = credentials.MinecraftKey
+	if settings.MinecraftKey == "" {
+		settings.MinecraftKey = domain.DefaultMinecraftKey
+	}
 	settings.OBSPasswordConfigured = credentials.OBSPassword != ""
 	settings.StreamerbotPasswordConfigured = credentials.StreamerbotPassword != ""
 	settings.MinecraftKeyConfigured = credentials.MinecraftKey != ""
@@ -2607,6 +2611,10 @@ func (s *Service) saveSetupSettings(ctx context.Context, settings domain.SetupSe
 	// LIVE monitoring is an authenticated runtime invariant. Keep the legacy
 	// field enabled for configuration archive compatibility.
 	settings.AutoConnectTikTokLive = true
+	settings.ClearMinecraftKey = false
+	if strings.TrimSpace(settings.MinecraftKey) == "" {
+		settings.MinecraftKey = domain.DefaultMinecraftKey
+	}
 	if err := settings.Validate(); err != nil {
 		return settings, err
 	}
@@ -2623,6 +2631,7 @@ func (s *Service) saveSetupSettings(ctx context.Context, settings domain.SetupSe
 	s.credentialMu.Unlock()
 	redacted := settings
 	applyIntegrationCredentialStatus(&redacted, localsecrets.IntegrationCredentials{})
+	redacted.MinecraftKey = ""
 	saved, err := s.store.SaveSetupSettings(ctx, redacted)
 	if err != nil {
 		return settings, err

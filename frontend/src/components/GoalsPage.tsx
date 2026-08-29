@@ -131,7 +131,7 @@ export function GoalsPage({notify, onLocationChange}: {notify: (title: string, d
         dirtyGoalFields.current.delete(goal.metric);
         setGoals((current) => current.map((item) => item.metric === goal.metric ? saved as GoalOverlay : item));
         setSavedGoals((current) => current.map((item) => item.metric === goal.metric ? saved as GoalOverlay : item));
-        notify('Goal saved', `${goal.label} was saved to SQLite and sent to Cloudflare.`);
+        notify('Goal saved', `${goal.label} is ready on its overlay.`);
         setCustomizing(null);
       } catch (error) {
         notify('Goal was not saved', error instanceof Error ? error.message : String(error));
@@ -144,7 +144,7 @@ export function GoalsPage({notify, onLocationChange}: {notify: (title: string, d
         const saved = await SaveGoalSettings(new domain.GoalSettings(settings));
         setSettings(saved as GoalSettings);
         setSavedSettings(saved as GoalSettings);
-        notify('Goal settings saved', 'Custom Goal settings were saved to SQLite.');
+        notify('Goal settings saved', 'Custom Goal settings are ready.');
       } catch (error) {
         notify('Goal settings were not saved', error instanceof Error ? error.message : String(error));
       }
@@ -210,7 +210,7 @@ export function GoalsPage({notify, onLocationChange}: {notify: (title: string, d
       <section className="goals-intro">
         <div className="goals-intro-heading"><h1>Goal Overlays</h1></div>
         <p>Build on-stream milestones for Likes, Shares, Follows, viewers, coins, subscribers, or your own custom counter.</p>
-        <p>LiveFlow Studio tracks room progress locally and sends only the latest display snapshot to each permanent Cloudflare URL.</p>
+        <p>LiveFlow Studio keeps each Goal current on its permanent overlay URL without saving viewer activity history.</p>
         {!loading && goals.length > 0 && !goals[0].url && <div className="goals-warning">An authorized TikTok assignment is required before LiveFlow Studio can create public Goal URLs.</div>}
       </section>
 

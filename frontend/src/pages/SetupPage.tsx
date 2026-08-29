@@ -49,7 +49,7 @@ const defaults: SetupSettings = {
   saweriaStreamKey: '', saweriaStreamKeyConfigured: false, clearSaweriaStreamKey: false,
   obsAddress: '127.0.0.1', obsPort: 4455, obsPassword: '', obsPasswordConfigured: false, clearObsPassword: false,
   streamerbotAddress: '127.0.0.1', streamerbotPort: 8080, streamerbotEndpoint: '/', streamerbotPassword: '', streamerbotPasswordConfigured: false, clearStreamerbotPassword: false, minecraftPlayer: '@a',
-  minecraftAddress: '127.0.0.1', minecraftPort: 4567, minecraftKey: '', minecraftKeyConfigured: false, clearMinecraftKey: false, useLocalizedGiftNames: true,
+  minecraftAddress: '127.0.0.1', minecraftPort: 4567, minecraftKey: 'change_me', minecraftKeyConfigured: false, clearMinecraftKey: false, useLocalizedGiftNames: true,
   publicOverlayURL: '',
   useDisplayNames: true, processFirstEmoteOnly: true, queueKeystrokesByScreen: true,
   tiktokLanguage: 'en-US',
@@ -81,12 +81,13 @@ function ConnectionFields({kind, address, port, onAddress, onPort, password, onP
   onClearCredential: (clear: boolean) => void; onTest: () => void; testing: boolean; extraField?: ReactNode;
 }) {
   const [showPassword, setShowPassword] = useState(false);
-  const credentialLabel = kind === 'Minecraft' ? 'ServerTap Key' : 'Password';
-  const credentialPlaceholder = kind === 'Minecraft' ? 'Required when useKeyAuth=true' : 'Optional credential';
+  const serverTap = kind === 'Minecraft';
+  const credentialLabel = serverTap ? 'ServerTap Key' : 'Password';
+  const credentialPlaceholder = serverTap ? 'change_me' : 'Optional credential';
   return <div className="connection-fields">
     <label><span>IP / Address</span><input value={address} onChange={(event) => onAddress(event.target.value)} placeholder="127.0.0.1"/></label>
     <label><span>Port</span><input type="number" min="1" max="65535" value={port} onChange={(event) => onPort(Number(event.target.value))}/></label>
-    <label><span>{credentialLabel}</span><span className="password-input"><input autoComplete="new-password" type={showPassword ? 'text' : 'password'} value={password} onChange={(event) => {onPassword(event.target.value); if (event.target.value) onClearCredential(false);}} placeholder={credentialConfigured && !clearCredential ? 'Saved securely — enter only to replace' : credentialPlaceholder}/><button aria-label={`${showPassword ? 'Hide' : 'Show'} ${kind} credential`} onClick={() => setShowPassword((value) => !value)} type="button">{showPassword ? <EyeOff size={16}/> : <Eye size={16}/>}</button></span><small>{clearCredential ? 'The saved credential will be removed when you save.' : credentialConfigured ? 'A credential is saved securely. Leave this field blank to keep it.' : 'No credential is currently saved.'} {(credentialConfigured || clearCredential) && <button className="credential-clear-button" onClick={() => onClearCredential(!clearCredential)} type="button">{clearCredential ? 'Keep saved credential' : 'Remove saved credential'}</button>}</small></label>
+    <label><span>{credentialLabel}</span><span className={`password-input${serverTap ? ' always-visible' : ''}`}><input autoComplete={serverTap ? 'off' : 'new-password'} type={serverTap || showPassword ? 'text' : 'password'} value={password} onChange={(event) => {onPassword(event.target.value); if (event.target.value) onClearCredential(false);}} placeholder={credentialConfigured && !clearCredential && !serverTap ? 'Saved securely — enter only to replace' : credentialPlaceholder}/>{!serverTap && <button aria-label={`${showPassword ? 'Hide' : 'Show'} ${kind} credential`} onClick={() => setShowPassword((value) => !value)} type="button">{showPassword ? <EyeOff size={16}/> : <Eye size={16}/>}</button>}</span>{serverTap ? <small>Default: <strong>change_me</strong>. The saved key remains visible and can be changed to match ServerTap.</small> : <small>{clearCredential ? 'The saved credential will be removed when you save.' : credentialConfigured ? 'A credential is saved securely. Leave this field blank to keep it.' : 'No credential is currently saved.'} {(credentialConfigured || clearCredential) && <button className="credential-clear-button" onClick={() => onClearCredential(!clearCredential)} type="button">{clearCredential ? 'Keep saved credential' : 'Remove saved credential'}</button>}</small>}</label>
     {extraField && <div className="connection-extra-field">{extraField}</div>}
     <button className="secondary-button" disabled={testing} onClick={onTest} type="button">{testing ? <LoaderCircle className="spin" size={16}/> : <Wifi size={16}/>} Test Connection</button>
   </div>;
@@ -101,7 +102,7 @@ export function SetupPage({accountEmail, assignedUsername, live, connecting, liv
   const [testing, setTesting] = useState('');
   const [showSaweriaKey, setShowSaweriaKey] = useState(false);
   const [saweriaStatus, setSaweriaStatus] = useState<SaweriaConnectionStatus>({configured: false, connected: false, state: 'disabled', detail: 'Save a stream key to enable Saweria events.'});
-  const [usernameAccess, setUsernameAccess] = useState<UsernameAccess>({state: 'unknown', message: 'Save Setup once to validate this assignment with Supabase.'});
+  const [usernameAccess, setUsernameAccess] = useState<UsernameAccess>({state: 'unknown', message: 'Save Setup once to verify this account.'});
   const [importDialog, setImportDialog] = useState<ImportDialogState | null>(null);
   const [usernameDialogOpen, setUsernameDialogOpen] = useState(false);
   const [usernameDraft, setUsernameDraft] = useState('');
@@ -158,11 +159,11 @@ export function SetupPage({accountEmail, assignedUsername, live, connecting, liv
 
   useEffect(() => {
     if (!hasWailsRuntime() || !storedUsername) {
-      setUsernameAccess({state: 'unknown', message: 'Save Setup once to validate this assignment with Supabase.'});
+      setUsernameAccess({state: 'unknown', message: 'Save Setup once to verify this account.'});
       return;
     }
     let cancelled = false;
-    setUsernameAccess({state: 'checking', message: `Checking @${storedUsername} with Supabase...`});
+    setUsernameAccess({state: 'checking', message: `Verifying @${storedUsername}...`});
     void CheckTikTokUsernameAccess(storedUsername).then((result) => {
       if (!cancelled) setUsernameAccess({state: result.allowed ? 'allowed' : 'denied', message: result.message});
     }).catch((error) => {
@@ -247,7 +248,7 @@ export function SetupPage({accountEmail, assignedUsername, live, connecting, liv
     }
     try {
       if (!hasWailsRuntime()) {
-        notify('Desktop app required', 'TikTok LIVE connections run from the Wails desktop application.');
+        notify('Desktop app required', 'TikTok LIVE connections run from the desktop application.');
         return;
       }
       await onLiveReconnect();
@@ -259,7 +260,7 @@ export function SetupPage({accountEmail, assignedUsername, live, connecting, liv
     try {
       if (!hasWailsRuntime()) {
         await new Promise((resolve) => window.setTimeout(resolve, 450));
-        notify(`${name} preview`, 'Connection tests run from the Wails desktop application.');
+        notify(`${name} preview`, 'Connection tests run from the desktop application.');
         return;
       }
       const result = name === 'OBS'
@@ -276,7 +277,7 @@ export function SetupPage({accountEmail, assignedUsername, live, connecting, liv
     scrollElementIntoView(`setup-${id}`);
   };
   const importConfiguration = async () => {
-    if (!hasWailsRuntime()) {notify('Desktop app required', 'Open the Wails desktop application to choose a configuration file.'); return;}
+    if (!hasWailsRuntime()) {notify('Desktop app required', 'Open the desktop application to choose a configuration file.'); return;}
     setImportDialog({status: 'selecting', stage: 'selecting', detail: 'Choose a LiveFlow Studio JSON configuration file.', current: 0, total: 0});
     try {
       const preview = await PrepareSettingsImport();
@@ -321,7 +322,7 @@ export function SetupPage({accountEmail, assignedUsername, live, connecting, liv
     if (!running) setImportDialog(null);
   };
   const exportConfiguration = async () => {
-    if (!hasWailsRuntime()) {notify('Desktop app required', 'Open the Wails desktop application to export configuration.'); return;}
+    if (!hasWailsRuntime()) {notify('Desktop app required', 'Open the desktop application to export configuration.'); return;}
     try {
       const path = await ExportSettings();
       if (path) notify('Settings exported', path);
@@ -344,7 +345,7 @@ export function SetupPage({accountEmail, assignedUsername, live, connecting, liv
         {loading ? <div className="setup-loading"><LoaderCircle className="spin"/>Loading configuration...</div> : <>
           <section className="setup-card" id="setup-connect"><div className="setup-connect-grid"><div className="tiktok-name-field"><label><span>Active TikTok account <em>(Verified for this login)</em></span><input readOnly value={settings.tiktokUsername} placeholder="Account @username"/></label><div className={`username-access ${usernameChanged ? 'unknown' : usernameAccess.state}`}>{usernameChanged || usernameAccess.state === 'unknown' ? <CircleHelp size={15}/> : usernameAccess.state === 'checking' ? <LoaderCircle className="spin" size={15}/> : usernameAccess.state === 'allowed' ? <ShieldCheck size={15}/> : <AlertTriangle size={15}/>}<span>{usernameChanged ? 'LiveFlow Studio is applying the latest account username.' : redactSensitiveText(usernameAccess.message)}</span></div></div><button className={`secondary-button live-button ${live ? 'connected' : ''}`} disabled={connecting} onClick={restartLiveWatcher} title={redactSensitiveText(liveSupervisor.detail)} type="button">{connecting ? <LoaderCircle className="spin" size={16}/> : <RefreshCw size={16}/>}{connecting ? 'Restarting...' : live ? 'Reconnect LIVE listener' : 'Check LIVE now'}</button></div><div className="integration-note"><Wifi size={20}/><span><strong>{live ? 'Connected to the LIVE room.' : liveSupervisor.state === 'backoff' ? 'Watcher is cooling down after TikTok throttled a check.' : liveSupervisor.state === 'checking' ? 'Checking the account now.' : 'LIVE watcher is active.'}</strong> {redactSensitiveText(liveSupervisor.detail) || 'It starts automatically after login and connects when the account goes LIVE.'}</span></div></section>
 
-          <section className="setup-card" id="setup-saweria"><h2>Saweria Events</h2><p>Use one stream key for both Donation Alert and MediaShare. LiveFlow opens one lightweight realtime connection, separates both event types, and reconnects automatically.</p><div className="saweria-setup-grid"><label className="saweria-key-field"><span>Saweria stream key</span><span className="password-input"><input autoComplete="new-password" type={showSaweriaKey ? 'text' : 'password'} value={settings.saweriaStreamKey} onChange={(event) => {patch('saweriaStreamKey', event.target.value); if (event.target.value) patch('clearSaweriaStreamKey', false);}} placeholder={settings.saweriaStreamKeyConfigured && !settings.clearSaweriaStreamKey ? 'Saved securely — enter only to replace' : 'Paste the streamKey value from a Saweria overlay URL'}/><button aria-label={`${showSaweriaKey ? 'Hide' : 'Show'} Saweria stream key`} onClick={() => setShowSaweriaKey((value) => !value)} type="button">{showSaweriaKey ? <EyeOff size={16}/> : <Eye size={16}/>}</button></span><small>Find it after <strong>streamKey=</strong> in either Saweria Alert or MediaShare overlay URL. {settings.clearSaweriaStreamKey ? 'The saved key will be removed when you save.' : settings.saweriaStreamKeyConfigured ? 'A key is saved securely; leave this field blank to keep it.' : 'No key is currently saved.'} {(settings.saweriaStreamKeyConfigured || settings.clearSaweriaStreamKey) && <button className="credential-clear-button" onClick={() => patch('clearSaweriaStreamKey', !settings.clearSaweriaStreamKey)} type="button">{settings.clearSaweriaStreamKey ? 'Keep saved key' : 'Remove saved key'}</button>}</small></label><div className="saweria-status-panel"><div className="saweria-status-title"><BadgeDollarSign size={20}/><strong>Realtime listeners</strong></div><div className="saweria-status-row"><span>Donation Alert</span><em className={`saweria-state ${saweriaStatus.state}`}><span/>{saweriaStatus.connected ? 'Connected' : saweriaStatus.configured ? saweriaStatus.state : 'Disabled'}</em></div><div className="saweria-status-row"><span>MediaShare</span><em className={`saweria-state ${saweriaStatus.state}`}><span/>{saweriaStatus.connected ? 'Connected' : saweriaStatus.configured ? saweriaStatus.state : 'Disabled'}</em></div><small>{redactSensitiveText(saweriaStatus.detail)}</small></div></div><div className="integration-note"><Wifi size={20}/><span>No Start button is needed. Use Remove saved key and Save settings to disable Saweria explicitly.</span></div></section>
+          <section className="setup-card" id="setup-saweria"><h2>Saweria Events</h2><p>Use one stream key for both Donation Alert and MediaShare. LiveFlow receives both event types automatically and reconnects when needed.</p><div className="saweria-setup-grid"><label className="saweria-key-field"><span>Saweria stream key</span><span className="password-input"><input autoComplete="new-password" type={showSaweriaKey ? 'text' : 'password'} value={settings.saweriaStreamKey} onChange={(event) => {patch('saweriaStreamKey', event.target.value); if (event.target.value) patch('clearSaweriaStreamKey', false);}} placeholder={settings.saweriaStreamKeyConfigured && !settings.clearSaweriaStreamKey ? 'Saved securely — enter only to replace' : 'Paste the streamKey value from a Saweria overlay URL'}/><button aria-label={`${showSaweriaKey ? 'Hide' : 'Show'} Saweria stream key`} onClick={() => setShowSaweriaKey((value) => !value)} type="button">{showSaweriaKey ? <EyeOff size={16}/> : <Eye size={16}/>}</button></span><small>Find it after <strong>streamKey=</strong> in either Saweria Alert or MediaShare overlay URL. {settings.clearSaweriaStreamKey ? 'The saved key will be removed when you save.' : settings.saweriaStreamKeyConfigured ? 'A key is saved securely; leave this field blank to keep it.' : 'No key is currently saved.'} {(settings.saweriaStreamKeyConfigured || settings.clearSaweriaStreamKey) && <button className="credential-clear-button" onClick={() => patch('clearSaweriaStreamKey', !settings.clearSaweriaStreamKey)} type="button">{settings.clearSaweriaStreamKey ? 'Keep saved key' : 'Remove saved key'}</button>}</small></label><div className="saweria-status-panel"><div className="saweria-status-title"><BadgeDollarSign size={20}/><strong>Event connections</strong></div><div className="saweria-status-row"><span>Donation Alert</span><em className={`saweria-state ${saweriaStatus.state}`}><span/>{saweriaStatus.connected ? 'Connected' : saweriaStatus.configured ? saweriaStatus.state : 'Disabled'}</em></div><div className="saweria-status-row"><span>MediaShare</span><em className={`saweria-state ${saweriaStatus.state}`}><span/>{saweriaStatus.connected ? 'Connected' : saweriaStatus.configured ? saweriaStatus.state : 'Disabled'}</em></div><small>{redactSensitiveText(saweriaStatus.detail)}</small></div></div><div className="integration-note"><Wifi size={20}/><span>No Start button is needed. Use Remove saved key and Save settings to disable Saweria explicitly.</span></div></section>
 
           {productionUI.setupOBS && <section className="setup-card" id="setup-obs"><h2>OBS Connection</h2><p>Give LiveFlow Actions permission to change scenes and control sources in OBS.</p><p>Use OBS 28 or newer and turn on its WebSocket server from Tools → WebSocket Server Settings.</p><ConnectionFields kind="OBS" address={settings.obsAddress} port={settings.obsPort} onAddress={(value) => patch('obsAddress', value)} onPort={(value) => patch('obsPort', value)} password={settings.obsPassword} onPassword={(value) => patch('obsPassword', value)} credentialConfigured={settings.obsPasswordConfigured} clearCredential={settings.clearObsPassword} onClearCredential={(value) => patch('clearObsPassword', value)} onTest={() => testConnection('OBS')} testing={testing === 'OBS'}/></section>}
 
@@ -352,7 +353,7 @@ export function SetupPage({accountEmail, assignedUsername, live, connecting, liv
 
           <section className="setup-card" id="setup-minecraft"><h2>Minecraft Connection</h2><p>Route Action commands into a compatible Minecraft world or server.</p><div className="integration-note"><Gamepad2 size={22}/><span>Choose one command bridge for a session: either the local client mod or the server plugin.</span><ExternalLink size={16}/></div><ConnectionFields kind="Minecraft" address={settings.minecraftAddress} port={settings.minecraftPort} onAddress={(value) => patch('minecraftAddress', value)} onPort={(value) => patch('minecraftPort', value)} password={settings.minecraftKey} onPassword={(value) => patch('minecraftKey', value)} credentialConfigured={settings.minecraftKeyConfigured} clearCredential={settings.clearMinecraftKey} onClearCredential={(value) => patch('clearMinecraftKey', value)} onTest={() => testConnection('Minecraft')} testing={testing === 'Minecraft'} extraField={<label><span>Command target</span><input value={settings.minecraftPlayer} onChange={(event) => patch('minecraftPlayer', event.target.value)} placeholder="@a"/><small>Server plugins use this value as the player context, including its original letter case.</small></label>}/></section>
 
-          <section className="setup-card" id="setup-account"><h2>Account access</h2><div className="account-placeholder"><ShieldCheck size={32}/><div><strong>{accountEmail}</strong><p>This login uses TikTok @{assignedUsername} and is locked to this device and public IP. Windows Credential Manager protects its device identity and saved session.</p></div><div className="account-actions"><button className="secondary-button" disabled={usernameSaving} onClick={openUsernameDialog} type="button"><Pencil size={16}/>Change username</button><button className="secondary-button" onClick={() => void onLogout()} type="button"><LogOut size={16}/>Logout</button></div></div></section>
+          <section className="setup-card" id="setup-account"><h2>Account access</h2><div className="account-placeholder"><ShieldCheck size={32}/><div><strong>{accountEmail}</strong><p>This login uses TikTok @{assignedUsername} and is approved for this installation. Network changes on the same device do not require a reset.</p></div><div className="account-actions"><button className="secondary-button" disabled={usernameSaving} onClick={openUsernameDialog} type="button"><Pencil size={16}/>Change username</button><button className="secondary-button" onClick={() => void onLogout()} type="button"><LogOut size={16}/>Logout</button></div></div></section>
 
           <section className="setup-card" id="setup-transfer"><h2>Configuration transfer</h2><p>Create a portable JSON backup of the active preset and shared workspace settings, or load one on another installation. Audio files are not exported; missing MyInstants audio is downloaded automatically during import. LIVE activity and account credentials are excluded.</p><div className="button-row"><button className="secondary-button" disabled={Boolean(importDialog)} onClick={importConfiguration} type="button"><Upload size={16}/>Load configuration file</button><button className="secondary-button" disabled={Boolean(importDialog)} onClick={exportConfiguration} type="button"><Download size={16}/>Create backup file</button></div></section>
 
@@ -368,7 +369,7 @@ export function SetupPage({accountEmail, assignedUsername, live, connecting, liv
     {importDialog && <ImportConfigurationModal state={importDialog} onCancel={() => void cancelConfigurationImport()} onConfirm={() => void confirmConfigurationImport()} onClose={() => setImportDialog(null)}/>}
 
     {usernameDialogOpen && <Modal className="username-change-modal" closeDisabled={usernameSaving} footer={<><button className="modal-button muted" disabled={usernameSaving} onClick={() => setUsernameDialogOpen(false)} type="button">Cancel</button><button className="modal-button save" disabled={usernameSaving || !isValidTikTokUsername(usernameDraft) || normalizeTikTokUsername(usernameDraft) === normalizeTikTokUsername(assignedUsername)} onClick={() => void changeUsername()} type="button">{usernameSaving ? <LoaderCircle className="spin" size={15}/> : <Save size={15}/>}Change username</button></>} onClose={() => setUsernameDialogOpen(false)} title="Change TikTok username">
-      <div className="username-change-content"><p>Your email, device, and public IP binding stay the same. The LIVE watcher and username-based overlay URLs will switch to the new username.</p><label><span>New TikTok username</span><input autoFocus disabled={usernameSaving} onChange={(event) => {setUsernameDraft(event.target.value); setUsernameError('');}} placeholder="without @" value={usernameDraft}/><small>Use 2-24 letters, numbers, dots, or underscores.</small></label>{usernameError && <p className="username-change-error" role="alert">{redactSensitiveText(usernameError)}</p>}</div>
+      <div className="username-change-content"><p>Your email and device approval stay the same. LIVE monitoring and overlay URLs will switch to the new username.</p><label><span>New TikTok username</span><input autoFocus disabled={usernameSaving} onChange={(event) => {setUsernameDraft(event.target.value); setUsernameError('');}} placeholder="without @" value={usernameDraft}/><small>Use 2-24 letters, numbers, dots, or underscores.</small></label>{usernameError && <p className="username-change-error" role="alert">{redactSensitiveText(usernameError)}</p>}</div>
     </Modal>}
 
   </>;

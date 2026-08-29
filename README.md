@@ -5,7 +5,7 @@
 ![Wails](https://img.shields.io/badge/Wails-v2-CB3837)
 ![React](https://img.shields.io/badge/React-TypeScript-149ECA?logo=react&logoColor=white)
 ![Repository](https://img.shields.io/badge/Repository-Private-24292F?logo=github)
-![Version](https://img.shields.io/badge/Source-1.4.1-38C8ED)
+![Version](https://img.shields.io/badge/Source-1.4.2-38C8ED)
 
 LiveFlow Studio adalah aplikasi desktop Windows untuk mengubah interaksi TikTok LIVE menjadi Action otomatis. Gift, follow, share, subscribe, komentar, dan event lain dapat menjalankan media overlay, audio lokal, perintah Minecraft, keystroke, dan Goal update.
 
@@ -13,7 +13,7 @@ Konfigurasi automasi disimpan secara lokal di SQLite. Event TikTok hanya diterim
 
 > Repository ini bersifat privat dan proprietary. Jangan membagikan source code, aplikasi Admin, credential, atau database pelanggan.
 
-Versi source dan stable Latest terbaru adalah **LiveFlow Studio 1.4.1**. Paket belum memiliki Authenticode sehingga Windows dapat menampilkan `Unknown Publisher`, tetapi manifest dan checksum release tetap diverifikasi melalui Ed25519 oleh updater versi 1.3.0 dan sesudahnya.
+Versi source dan stable Latest terbaru adalah **LiveFlow Studio 1.4.2**. Paket belum memiliki Authenticode sehingga Windows dapat menampilkan `Unknown Publisher`, tetapi manifest dan checksum release tetap diverifikasi melalui Ed25519 oleh updater versi 1.3.0 dan sesudahnya.
 
 ## Ringkasan fitur
 
@@ -56,12 +56,12 @@ Source code tetap berada di repository privat. Pembeli menerima installer dari k
 
 Rilis saat ini:
 
-- **Versi stable:** 1.4.1
-- **Halaman versi 1.4.1:** [v1.4.1](https://github.com/zufarrizal/LiveFlowStudio-Releases/releases/tag/v1.4.1)
-- **Catatan versi:** [LiveFlow Studio 1.4.1](docs/RELEASE_NOTES_1_4_1.md)
-- **Stable Latest:** [LiveFlow Studio 1.4.1](https://github.com/zufarrizal/LiveFlowStudio-Releases/releases/latest)
+- **Versi stable:** 1.4.2
+- **Halaman versi 1.4.2:** [v1.4.2](https://github.com/zufarrizal/LiveFlowStudio-Releases/releases/tag/v1.4.2)
+- **Catatan versi:** [LiveFlow Studio 1.4.2](docs/RELEASE_NOTES_1_4_2.md)
+- **Stable Latest:** [LiveFlow Studio 1.4.2](https://github.com/zufarrizal/LiveFlowStudio-Releases/releases/latest)
 - **Platform:** Windows 10/11 x64
-- **Verifikasi rilis 1.4.1:** `release-manifest.json`, `release-manifest-signatures.json`, dan `SHA256SUMS.txt` wajib tersedia bersama
+- **Verifikasi rilis 1.4.2:** `release-manifest.json`, `release-manifest-signatures.json`, dan `SHA256SUMS.txt` wajib tersedia bersama
 - **Rilis 1.2.1 lama:** manifest belum memiliki signature Ed25519; upgrade bootstrap ke 1.3.0 wajib mengikuti catatan manual di bawah
 - **Catatan:** installer saat ini belum memakai sertifikat code-signing komersial sehingga Windows dapat menampilkan `Unknown Publisher`
 
@@ -400,7 +400,7 @@ Folder data utama:
     └── gifts\
 ```
 
-Tutup aplikasi sebelum menyalin folder tersebut untuk backup. Jangan membagikan `app.db` karena tetap memuat konfigurasi operasional pengguna. Password integrasi dan Minecraft ServerTap key tidak disimpan di SQLite maupun dimasukkan ke file export konfigurasi.
+Tutup aplikasi sebelum menyalin folder tersebut untuk backup. Jangan membagikan `app.db` karena tetap memuat konfigurasi operasional pengguna. Password integrasi dan Minecraft ServerTap key tidak disimpan di SQLite maupun dimasukkan ke file export konfigurasi. Khusus ServerTap Key, form Setup memakai default `change_me` dan menampilkan kembali nilai yang tersimpan; password integrasi lain tetap write-only.
 
 ## Arsitektur dan teknologi
 
@@ -615,13 +615,13 @@ Admin, sesi Supabase, atau credential integrasi pelanggan.
 > `publish-github-release.ps1 -AllowUnsignedBootstrapLatest`. Pengecualian ini tidak berlaku
 > untuk versi lain dan tidak mengubah rekomendasi instalasi manual bagi pengguna 1.2.1.
 
-Output versi `1.4.1`:
+Output versi `1.4.2`:
 
 ```text
-release\LiveFlowStudio-1.4.1\LiveFlowStudio-Setup-1.4.1-x64.exe
-release\LiveFlowStudio-1.4.1\release-manifest.json
-release\LiveFlowStudio-1.4.1\release-manifest-signatures.json
-release\LiveFlowStudio-1.4.1-windows-x64.zip
+release\LiveFlowStudio-1.4.2\LiveFlowStudio-Setup-1.4.2-x64.exe
+release\LiveFlowStudio-1.4.2\release-manifest.json
+release\LiveFlowStudio-1.4.2\release-manifest-signatures.json
+release\LiveFlowStudio-1.4.2-windows-x64.zip
 ```
 
 Baca [RELEASE_CHECKLIST.md](RELEASE_CHECKLIST.md) sebelum mengirim aplikasi kepada pembeli. Verifikasi signature manifest, checksum, ukuran installer, dan status `authenticodeSigned` sebelum distribusi.

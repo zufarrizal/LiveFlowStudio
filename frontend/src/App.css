@@ -242,6 +242,7 @@
 .two-field-grid { width: min(100%,700px); margin: 23px 0 13px; display: grid; grid-template-columns: 1fr 1fr; gap: 18px; }
 .text-button { padding: 5px 0; display: inline-flex; align-items: center; gap: 4px; border: 0; color: #29a6cf; background: transparent; cursor: pointer; font-size: var(--font-control); }
 .connection-fields { width: min(100%,700px); margin-top: 23px; display: grid; grid-template-columns: minmax(0,1.4fr) minmax(95px,.7fr) minmax(0,1.5fr); gap: 14px; align-items: start; }.connection-fields > label { width: 100%; min-width: 0; }.connection-fields > label > input { width: 100%; box-sizing: border-box; }.connection-extra-field { width: 100%; min-width: 0; grid-column: 1 / -1; }.connection-extra-field > label { width: min(100%,430px); margin: 0; }.connection-extra-field input { width: 100%; box-sizing: border-box; }.connection-fields .secondary-button { grid-column: 1 / -1; justify-self: start; margin-top: 4px; }.password-input { width: 100%; height: 37px; display: flex; }.password-input input { min-width: 0; flex: 1; border-radius: 3px 0 0 3px; }.password-input button { width: 38px; height: 37px; flex: 0 0 38px; display: grid; place-items: center; border: 1px solid #4d4d4d; border-left: 0; color: #aaa; background: #303030; cursor: pointer; }
+.password-input.always-visible input { border-radius: 3px; }
 .password-input input::-ms-reveal, .password-input input::-ms-clear { display: none; }
 .credential-clear-button { margin-left: 6px; padding: 0; border: 0; background: transparent; color: #ee6b91; font: inherit; font-weight: 800; cursor: pointer; text-decoration: underline; text-underline-offset: 2px; }
 .credential-clear-button:hover { color: #ff8aaa; }
@@ -1165,11 +1166,16 @@
 .support-button.donation { grid-area: button; position: relative; width: 100%; min-height: 54px; padding: 7px 15px; overflow: hidden; box-shadow: 0 9px 23px rgb(201 37 88 / 23%); }
 .support-button.donation::before { position: absolute; inset: 0; background: linear-gradient(110deg,transparent 25%,rgb(255 255 255 / 18%) 48%,transparent 70%); content: ''; transform: translateX(-120%); animation: support-button-shine 4.2s ease-in-out infinite; }
 .support-button.donation > svg,.support-button.donation > span { position: relative; z-index: 1; }.support-button.donation > svg:first-child { font-size: 16px; }.support-button.donation > span { flex: 1; display: grid; gap: 1px; text-align: left; }.support-button.donation > span strong { font-size: 13px; }.support-button.donation > span small { color: #ffd3df; font-size: 10px; font-weight: 400; }
+.support-about { margin-top: 16px; padding: 12px 14px; display: flex; align-items: center; justify-content: center; gap: 9px; border: 1px solid #354243; border-radius: 10px; color: #819294; background: rgb(29 36 37 / 72%); }
+.support-about > svg { color: #72cfe1; font-size: 14px; }
+.support-about > span { display: flex; align-items: baseline; gap: 7px; }
+.support-about strong { color: #c9d4d5; font-size: 11px; font-weight: 700; }
+.support-about small { color: #819294; font-size: 10px; }
 @keyframes support-button-shine { 0%,70% { transform: translateX(-120%); } 100% { transform: translateX(120%); } }
 
 @media (max-width: 1050px) { .donation-card .support-card-content { grid-template-columns: minmax(300px,.9fr) minmax(400px,1.1fr); column-gap: 18px; } }
 @media (max-width: 850px) { .donation-card .support-card-content { display: flex; } .donation-card .support-cost-list { margin-top: 12px; } }
-@media (max-width: 600px) { .donation-card .support-cost-list { grid-template-columns: 1fr; } }
+@media (max-width: 600px) { .donation-card .support-cost-list { grid-template-columns: 1fr; } .support-about > span { flex-direction: column; align-items: flex-start; gap: 1px; } }
 
 /* Start dashboard. */
 .start-page { width: min(1160px,calc(100% - 48px)); margin: 0 auto; padding: 26px 0 70px; }

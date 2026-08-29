@@ -143,7 +143,7 @@ export function StartPage({live, connecting, username, nickname, avatarUrl, auth
         <span className="page-kicker">LIVE CONTROL</span>
         <h1>Start</h1>
         <p>Your control desk for turning TikTok LIVE and Saweria activity into real-time game and stream reactions.</p>
-        <p>Confirm each connection path, enter the room, and watch activity move through LiveFlow Studio.</p>
+        <p>Confirm the essentials, enter the room, and watch LiveFlow Studio respond to incoming activity.</p>
       </header>
 
       <section className="start-hero modern-reveal">
@@ -159,8 +159,8 @@ export function StartPage({live, connecting, username, nickname, avatarUrl, auth
       </section>
 
       <section className="start-status-grid modern-reveal delay-one">
-        <article><span className="start-status-icon good"><FontAwesomeIcon icon={faDatabase}/></span><div><small>LOCAL DATABASE</small><strong>{loading ? 'Checking...' : snapshot.ready ? 'Ready' : 'Unavailable'}</strong><p>{snapshot.ready ? 'Workspace data is available' : 'Local service did not respond'}</p></div></article>
-        <article><span className={`start-status-icon${snapshot.actionsEnabled ? ' good' : ''}`}><FontAwesomeIcon icon={faBolt}/></span><div><small>ACTION ENGINE</small><strong>{snapshot.actionCount} active</strong><p>{snapshot.presetName}</p></div></article>
+        <article><span className="start-status-icon good"><FontAwesomeIcon icon={faDatabase}/></span><div><small>APP DATA</small><strong>{loading ? 'Checking...' : snapshot.ready ? 'Ready' : 'Unavailable'}</strong><p>{snapshot.ready ? 'Your settings are available' : 'Application data is temporarily unavailable'}</p></div></article>
+        <article><span className={`start-status-icon${snapshot.actionsEnabled ? ' good' : ''}`}><FontAwesomeIcon icon={faBolt}/></span><div><small>ACTIONS</small><strong>{snapshot.actionCount} active</strong><p>{snapshot.presetName}</p></div></article>
         <article><span className="start-status-icon overlay"><FontAwesomeIcon icon={faLayerGroup}/></span><div><small>OVERLAY SCREENS</small><strong>{snapshot.overlayReady} ready</strong><p>{snapshot.overlayTotal} visual lanes available</p></div></article>
         <article><span className={`start-status-icon${live ? ' good' : ''}`}><FontAwesomeIcon icon={faSatelliteDish}/></span><div><small>LIVE SESSION</small><strong>{watcherStatus}</strong><p>{username ? redactSensitiveText(liveSupervisor.detail) || `Watching @${username}` : 'TikTok username not set'}</p></div></article>
       </section>
@@ -174,9 +174,9 @@ export function StartPage({live, connecting, username, nickname, avatarUrl, auth
         </article>
 
         <article className="start-dashboard-card readiness-card">
-          <div className="start-card-heading"><div><h2>Connection readiness</h2><p>The four paths LiveFlow Studio checks before running a complete interaction.</p></div><strong className="readiness-score">{readyCount}/{readiness.length}</strong></div>
+          <div className="start-card-heading"><div><h2>Connection readiness</h2><p>Everything needed before LiveFlow Studio can run a complete interaction.</p></div><strong className="readiness-score">{readyCount}/{readiness.length}</strong></div>
           <ul>{readiness.map((item) => <li className={item.complete ? 'complete' : ''} key={item.label}><FontAwesomeIcon icon={item.complete ? faCheckCircle : faCircle}/><span><strong>{item.label}</strong><small>{item.detail}</small></span></li>)}</ul>
-          {recentExecutions.length > 0 && <div className="start-last-action"><span>LAST ACTION</span><strong>{recentExecutions[0].actionName}</strong><small>{recentExecutions[0].status} · {recentExecutions[0].target || 'Local engine'}</small></div>}
+          {recentExecutions.length > 0 && <div className="start-last-action"><span>LAST ACTION</span><strong>{recentExecutions[0].actionName}</strong><small>{recentExecutions[0].status} · {redactSensitiveText(recentExecutions[0].target) || 'Local action'}</small></div>}
         </article>
       </section>
     </div>

@@ -2,8 +2,9 @@ import {FontAwesomeIcon} from '@fortawesome/react-fontawesome';
 import {faGithub, faInstagram, faThreads} from '@fortawesome/free-brands-svg-icons';
 import {
   faArrowUpRightFromSquare, faBookOpen, faBug, faCloudArrowUp, faCodeBranch, faEnvelope,
-  faGlobe, faHeart, faPuzzlePiece, faServer, faShieldHalved,
+  faCircleInfo, faGlobe, faHeart, faPuzzlePiece, faServer, faShieldHalved,
 } from '@fortawesome/free-solid-svg-icons';
+import packageMetadata from '../../package.json';
 import {openExternal} from '../lib/externalLinks';
 
 const SUPPORT_EMAIL = 'zufarrizal24@gmail.com';
@@ -67,8 +68,8 @@ export function SupportPage() {
             </div>
             <div className="support-cost-list">
               <span><FontAwesomeIcon icon={faShieldHalved}/><span><strong>Keamanan akun</strong><small>Autentikasi, otorisasi, dan perlindungan akses pengguna</small></span></span>
-              <span><FontAwesomeIcon icon={faServer}/><span><strong>Layanan online</strong><small>Supabase, Cloudflare Worker, dan pemeliharaan infrastruktur</small></span></span>
-              <span><FontAwesomeIcon icon={faCloudArrowUp}/><span><strong>Overlay tetap tersedia</strong><small>Menjaga publisher dan tampilan cloud tetap stabil saat LIVE</small></span></span>
+              <span><FontAwesomeIcon icon={faServer}/><span><strong>Layanan online</strong><small>Menjaga login, data akun, dan fitur online tetap tersedia</small></span></span>
+              <span><FontAwesomeIcon icon={faCloudArrowUp}/><span><strong>Overlay tetap tersedia</strong><small>Menjaga pengiriman dan tampilan overlay tetap stabil saat LIVE</small></span></span>
               <span><FontAwesomeIcon icon={faCodeBranch}/><span><strong>Adaptasi perubahan TikTok</strong><small>Menyesuaikan konektor saat sistem TikTok LIVE berubah</small></span></span>
               <span><FontAwesomeIcon icon={faBug}/><span><strong>Perbaikan dan kompatibilitas</strong><small>Bug fix serta dukungan Windows, OBS, dan LIVE Studio</small></span></span>
               <span><FontAwesomeIcon icon={faPuzzlePiece}/><span><strong>Fitur interaktif baru</strong><small>Action, Event, Overlay, dan integrasi game berikutnya</small></span></span>
@@ -81,6 +82,11 @@ export function SupportPage() {
           </div>
         </section>
       </div>
+
+      <footer className="support-about" aria-label="Informasi aplikasi">
+        <FontAwesomeIcon icon={faCircleInfo}/>
+        <span><strong>LiveFlow Studio</strong><small>Versi {packageMetadata.version}</small></span>
+      </footer>
     </div>
   );
 }

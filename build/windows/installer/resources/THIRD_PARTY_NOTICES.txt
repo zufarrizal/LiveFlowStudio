@@ -1,6 +1,6 @@
-LIVEFLOW STUDIO 1.4.1 - THIRD-PARTY NOTICES
+LIVEFLOW STUDIO 1.4.2 - THIRD-PARTY NOTICES
 
-Terakhir diperbarui: 27 Agustus 2026
+Terakhir diperbarui: 29 Agustus 2026
 
 LiveFlow Studio menyertakan atau menggunakan komponen open-source dan runtime pihak ketiga berikut. Nama produk, merek, dan hak cipta tetap milik pemiliknya masing-masing.
 

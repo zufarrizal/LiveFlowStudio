@@ -1,6 +1,6 @@
-LIVEFLOW STUDIO 1.4.1 - PANDUAN MULAI
+LIVEFLOW STUDIO 1.4.2 - PANDUAN MULAI
 
-Terakhir diperbarui: 27 Agustus 2026
+Terakhir diperbarui: 29 Agustus 2026
 
 KEBUTUHAN
 - Windows 10 atau Windows 11 64-bit (x64).
@@ -10,16 +10,17 @@ KEBUTUHAN
 - AutoIt yang sudah dipasang jika menggunakan Keystroke Action: https://www.autoitscript.com/site/autoit/downloads/
 
 1. INSTALASI ATAU PORTABLE
-- Installer: jalankan LiveFlowStudio-Setup-1.4.1-x64.exe, baca dan setujui EULA, lalu selesaikan instalasi.
-- Portable: ekstrak seluruh isi LiveFlowStudio-1.4.1-windows-x64.zip, lalu jalankan LiveFlowStudio.exe.
+- Installer: jalankan LiveFlowStudio-Setup-1.4.2-x64.exe, baca dan setujui EULA, lalu selesaikan instalasi.
+- Portable: ekstrak seluruh isi LiveFlowStudio-1.4.2-windows-x64.zip, lalu jalankan LiveFlowStudio.exe.
 - Jangan menjalankan aplikasi langsung dari dalam ZIP.
 - Cocokkan SHA-256 file dengan SHA256SUMS.txt sebelum menjalankan aplikasi.
 
 2. LOGIN DAN SETUP
 - Login menggunakan email dan password yang diberikan Admin.
-- Login pertama mengikat akun ke identitas instalasi dan IP publik saat ini. Pergantian instalasi, jaringan, atau VPN dapat memerlukan reset Admin.
+- Login pertama mengikat akun ke instalasi yang disetujui. Perubahan jaringan atau VPN pada perangkat yang sama tidak memerlukan reset; instalasi berbeda memerlukan reset Admin.
 - TikTok username aktif dapat diganti melalui Account access tanpa mengganti email atau konfigurasi lokal akun.
 - Konfigurasikan Minecraft atau integrasi lain jika diperlukan.
+- ServerTap Key menggunakan default change_me, selalu terlihat, dan tetap terisi setelah Save settings. Ubah hanya jika key pada ServerTap berbeda.
 - Klik Test Connection, lalu klik Save settings untuk menyimpan perubahan.
 
 3. TIKTOK LIVE DAN GIFT CATALOG
@@ -69,10 +70,10 @@ KEBUTUHAN
 Konfigurasi dan media lokal berada di:
 %LOCALAPPDATA%\LiveFlowStudio\
 
-Credential integrasi sensitif disimpan per akun di Windows Credential Manager dan tidak ikut dalam export konfigurasi. Tutup aplikasi sebelum membuat backup folder data.
+Credential integrasi sensitif disimpan secara aman per akun dan tidak ikut dalam export konfigurasi. Tutup aplikasi sebelum membuat backup folder data.
 
 10. UPDATE
-- Sejak startup, termasuk di layar login, aplikasi memeriksa release stabil terbaru tanpa memerlukan akun Supabase.
+- Sejak startup, termasuk di layar login, aplikasi memeriksa release stabil terbaru tanpa memerlukan akun aktif.
 - Installer update hanya dijalankan setelah checksum berhasil diverifikasi dan Pengguna memberikan persetujuan.
 - Windows dapat menampilkan Unknown Publisher karena installer belum memakai sertifikat code-signing komersial.
 

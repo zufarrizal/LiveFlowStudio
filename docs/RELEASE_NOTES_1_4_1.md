@@ -9,24 +9,24 @@ Versi 1.4.1 memperbaiki kemandirian Action effect, membuat binding akun tetap sa
 - Effect yang dinonaktifkan sementara tidak lagi memblokir penyimpanan effect aktif karena konfigurasi atau asetnya belum tersedia.
 - Editor hanya menampilkan durasi visual, screen, dan volume ketika effect aktif memang membutuhkannya.
 
-## Device dan IP
+## Device dan jaringan
 
 - Satu email tetap terikat ke satu identitas instalasi LiveFlow Studio.
-- Device yang sama dapat berpindah Wi-Fi, ISP, IP publik, atau VPN tanpa reset Admin.
-- Hash IP terbaru diperbarui hanya setelah token device yang terikat berhasil diverifikasi.
-- Device berbeda tetap ditolak sampai Admin menjalankan **Reset device binding**; berada pada IP yang sama tidak memberi akses ke device kedua.
+- Device yang sama dapat berpindah Wi-Fi, ISP, atau VPN tanpa reset Admin.
+- Perubahan jaringan tetap aman selama aplikasi berjalan pada instalasi yang sudah diverifikasi.
+- Device berbeda tetap ditolak sampai Admin menjalankan **Reset device binding**.
 
 ## Update tanpa login
 
-- Pemeriksaan update otomatis berjalan sebelum login Supabase.
+- Pemeriksaan update otomatis berjalan sebelum login.
 - Dialog download dan pemasangan update tersedia dari layar login, termasuk untuk akun yang belum aktif atau sudah kedaluwarsa.
 - Pembersihan cache installer lama berjalan saat startup dan tidak lagi menunggu login berhasil.
-- Manifest Ed25519, high-water mark rilis, pembatasan host download, ukuran file, dan checksum SHA-256 tetap diverifikasi.
+- Informasi rilis bertanda tangan, perlindungan rollback, sumber download, ukuran file, dan checksum tetap diverifikasi.
 
-## Status server
+## Status layanan
 
-- Schema Supabase produksi sudah menerapkan kebijakan device yang sama boleh berubah IP.
-- Cloudflare Worker produksi sudah dideploy dengan pesan binding device yang sesuai.
+- Layanan akun produksi sudah menerapkan kebijakan perubahan jaringan untuk device yang sama.
+- Layanan online produksi sudah menggunakan pesan verifikasi device yang sesuai.
 
 ## Catatan distribusi
 

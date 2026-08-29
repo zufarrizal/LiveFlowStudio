@@ -1800,9 +1800,9 @@ func TestIntegrationCredentialsMigrateOutOfSQLiteAndExports(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	if loaded.OBSPassword != "" || loaded.StreamerbotPassword != "" || loaded.MinecraftKey != "" || loaded.SaweriaStreamKey != "" ||
+	if loaded.OBSPassword != "" || loaded.StreamerbotPassword != "" || loaded.MinecraftKey != "minecraft-secret" || loaded.SaweriaStreamKey != "" ||
 		!loaded.OBSPasswordConfigured || !loaded.StreamerbotPasswordConfigured || !loaded.MinecraftKeyConfigured || !loaded.SaweriaStreamKeyConfigured {
-		t.Fatalf("migrated credentials were exposed or not marked configured: %+v", loaded)
+		t.Fatalf("migrated credentials did not preserve the visible ServerTap key or configured status: %+v", loaded)
 	}
 	migrated, err := vault.Load(localAccountOwner)
 	if err != nil || migrated.OBSPassword != "obs-secret" || migrated.StreamerbotPassword != "streamer-secret" || migrated.MinecraftKey != "minecraft-secret" || migrated.SaweriaStreamKey != "saweria-secret" {
@@ -1837,7 +1837,7 @@ func TestIntegrationCredentialsMigrateOutOfSQLiteAndExports(t *testing.T) {
 	}
 }
 
-func TestSetupCredentialsAreWriteOnlyPreservedAndExplicitlyCleared(t *testing.T) {
+func TestSetupCredentialsKeepServerTapKeyVisibleAndOtherCredentialsWriteOnly(t *testing.T) {
 	vault := localsecrets.NewMemoryVault()
 	service := newAuthorizedTestService(t, nil, func(options *Options) {
 		options.IntegrationVault = vault
@@ -1849,8 +1849,8 @@ func TestSetupCredentialsAreWriteOnlyPreservedAndExplicitlyCleared(t *testing.T)
 	if err != nil {
 		t.Fatal(err)
 	}
-	if saved.OBSPassword != "" || saved.MinecraftKey != "" || !saved.OBSPasswordConfigured || !saved.MinecraftKeyConfigured {
-		t.Fatalf("save response exposed credentials or omitted status: %+v", saved)
+	if saved.OBSPassword != "" || saved.MinecraftKey != "write-only-minecraft" || !saved.OBSPasswordConfigured || !saved.MinecraftKeyConfigured {
+		t.Fatalf("save response did not keep only the ServerTap key visible: %+v", saved)
 	}
 
 	saved.OBSAddress = "127.0.0.2"
@@ -1859,18 +1859,18 @@ func TestSetupCredentialsAreWriteOnlyPreservedAndExplicitlyCleared(t *testing.T)
 		t.Fatal(err)
 	}
 	credentials, err := vault.Load(localAccountOwner)
-	if err != nil || credentials.OBSPassword != "write-only-obs" || credentials.MinecraftKey != "write-only-minecraft" || !preserved.OBSPasswordConfigured || !preserved.MinecraftKeyConfigured {
-		t.Fatalf("blank write-only fields did not preserve credentials: response=%+v credentials=%+v err=%v", preserved, credentials, err)
+	if err != nil || credentials.OBSPassword != "write-only-obs" || credentials.MinecraftKey != "write-only-minecraft" || preserved.MinecraftKey != "write-only-minecraft" || !preserved.OBSPasswordConfigured || !preserved.MinecraftKeyConfigured {
+		t.Fatalf("saved credentials or visible ServerTap key were not preserved: response=%+v credentials=%+v err=%v", preserved, credentials, err)
 	}
 
 	preserved.ClearMinecraftKey = true
-	cleared, err := service.SaveSetupSettings(context.Background(), preserved)
+	kept, err := service.SaveSetupSettings(context.Background(), preserved)
 	if err != nil {
 		t.Fatal(err)
 	}
 	credentials, err = vault.Load(localAccountOwner)
-	if err != nil || credentials.OBSPassword != "write-only-obs" || credentials.MinecraftKey != "" || !cleared.OBSPasswordConfigured || cleared.MinecraftKeyConfigured || cleared.ClearMinecraftKey {
-		t.Fatalf("explicit clear did not remove only the selected credential: response=%+v credentials=%+v err=%v", cleared, credentials, err)
+	if err != nil || credentials.OBSPassword != "write-only-obs" || credentials.MinecraftKey != "write-only-minecraft" || kept.MinecraftKey != "write-only-minecraft" || !kept.OBSPasswordConfigured || !kept.MinecraftKeyConfigured || kept.ClearMinecraftKey {
+		t.Fatalf("ServerTap key was cleared or hidden: response=%+v credentials=%+v err=%v", kept, credentials, err)
 	}
 }
 
@@ -1934,7 +1934,8 @@ func TestAuthenticatedAccountsUseSeparateSetupGoalsScreensAndCredentials(t *test
 	if err != nil {
 		t.Fatal(err)
 	}
-	if settingsTwo.TikTokUsername != "creator_two" || settingsTwo.OBSAddress != "127.0.0.1" || settingsTwo.OBSPasswordConfigured || settingsTwo.MinecraftKeyConfigured {
+	if settingsTwo.TikTokUsername != "creator_two" || settingsTwo.OBSAddress != "127.0.0.1" || settingsTwo.OBSPasswordConfigured ||
+		settingsTwo.MinecraftKey != domain.DefaultMinecraftKey || !settingsTwo.MinecraftKeyConfigured {
 		t.Fatalf("second account inherited first Setup or credentials: %+v", settingsTwo)
 	}
 	goalsTwo, err := service.ListGoals(context.Background())
@@ -1963,7 +1964,7 @@ func TestAuthenticatedAccountsUseSeparateSetupGoalsScreensAndCredentials(t *test
 	if err != nil {
 		t.Fatal(err)
 	}
-	if restoredOne.TikTokUsername != "creator_one" || restoredOne.OBSAddress != "127.0.0.11" || restoredOne.OBSPassword != "" || restoredOne.MinecraftKey != "" || !restoredOne.OBSPasswordConfigured || !restoredOne.MinecraftKeyConfigured {
+	if restoredOne.TikTokUsername != "creator_one" || restoredOne.OBSAddress != "127.0.0.11" || restoredOne.OBSPassword != "" || restoredOne.MinecraftKey != "one-minecraft-secret" || !restoredOne.OBSPasswordConfigured || !restoredOne.MinecraftKeyConfigured {
 		t.Fatalf("first account Setup or credentials were not restored: %+v", restoredOne)
 	}
 	credentialsOne, err := vault.Load("user-one")

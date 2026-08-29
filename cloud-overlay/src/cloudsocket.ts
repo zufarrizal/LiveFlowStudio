@@ -68,7 +68,7 @@ export class CloudOverlaySocket {
   private connect(): void {
     if (this.stopped) return;
     this.clearRetry();
-    this.onState('Connecting to Cloudflare...');
+    this.onState('Connecting...');
     const socket = new WebSocket(cloudWebSocketURL(location.origin, this.path));
     this.socket = socket;
 
@@ -76,7 +76,7 @@ export class CloudOverlaySocket {
       if (socket !== this.socket) return;
       this.retryAttempt = 0;
       this.lastMessageAt = Date.now();
-      this.onState('Connected to Cloudflare');
+      this.onState('Connected');
       this.startHeartbeat(socket);
     });
     socket.addEventListener('message', (event) => {
@@ -88,11 +88,11 @@ export class CloudOverlaySocket {
         if (isRecord(message) && message.type === 'pong') return;
         this.onMessage(message);
       } catch {
-        this.onState('Cloudflare sent an invalid message.');
+        this.onState('The connection returned invalid data.');
       }
     });
     socket.addEventListener('error', () => {
-      if (socket === this.socket) this.onState('Cloudflare connection error.');
+      if (socket === this.socket) this.onState('Connection error.');
     });
     socket.addEventListener('close', () => {
       if (socket !== this.socket) return;

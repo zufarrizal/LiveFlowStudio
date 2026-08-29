@@ -89,7 +89,7 @@ function connectScreenCloudflare(username: string, screen: number): void {
     if (job) queue.enqueue(job);
   }, (status) => {
     setStatus(`${status}: @${username} / Screen ${screen}`);
-    if (status === 'Connected to Cloudflare') socket.send({type: 'screen.state', ...queue.snapshot()});
+    if (status === 'Connected') socket.send({type: 'screen.state', ...queue.snapshot()});
   });
   socket.start();
   addEventListener('beforeunload', () => socket.stop(), {once: true});

@@ -1,6 +1,6 @@
-LIVEFLOW STUDIO 1.4.1 - PEMBERITAHUAN PRIVASI
+LIVEFLOW STUDIO 1.4.2 - PEMBERITAHUAN PRIVASI
 
-Terakhir diperbarui: 27 Agustus 2026
+Terakhir diperbarui: 29 Agustus 2026
 
 1. RUANG LINGKUP
 Dokumen ini menjelaskan data yang diproses oleh aplikasi desktop LiveFlow Studio. Layanan pihak ketiga yang dibuka atau dihubungi aplikasi dapat memiliki kebijakan privasi sendiri.

@@ -2,6 +2,17 @@
 
 Perubahan penting LiveFlow Studio dicatat di file ini. Repository bersifat privat; changelog tidak menggantikan release manifest dan checksum yang dihasilkan oleh build release.
 
+## [Unreleased]
+
+## [1.4.2] - 2026-08-29
+
+### Changed
+
+- Copy production, status dinamis, overlay debug, dan materi release publik kini memakai bahasa berorientasi pengguna tanpa menampilkan nama penyedia backend, database, framework desktop, protokol internal, atau mekanisme penyimpanan credential.
+- Pesan yang berasal dari service internal melewati sanitasi terpusat sebelum ditampilkan sebagai error, status, tooltip, toast, atau detail eksekusi.
+- Halaman Support kini menampilkan versi aplikasi dari metadata build agar pengguna dapat menyertakannya saat meminta bantuan.
+- ServerTap Key kini memakai default `change_me`, selalu terlihat, dan tetap terisi setelah pengaturan disimpan; credential integrasi lain tetap disamarkan.
+
 ## [1.4.1] - 2026-08-27
 
 ### Changed

@@ -906,11 +906,13 @@ type ImportProgress struct {
 	Detail  string `json:"detail"`
 }
 
+const DefaultMinecraftKey = "change_me"
+
 func DefaultSetupSettings() SetupSettings {
 	return SetupSettings{
 		OBSAddress: "127.0.0.1", OBSPort: 4455, StreamerbotAddress: "127.0.0.1",
 		StreamerbotPort: 8080, StreamerbotEndpoint: "/", MinecraftPlayer: "@a",
-		MinecraftAddress: "127.0.0.1", MinecraftPort: 4567, UseLocalizedGiftNames: true,
+		MinecraftAddress: "127.0.0.1", MinecraftPort: 4567, MinecraftKey: DefaultMinecraftKey, UseLocalizedGiftNames: true,
 		UseDisplayNames: true, ProcessFirstEmoteOnly: true, QueueKeystrokesByScreen: true, AutoConnectTikTokLive: true,
 		TikTokLanguage: "en-US",
 	}

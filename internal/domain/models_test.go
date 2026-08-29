@@ -6,6 +6,16 @@ import (
 	"testing"
 )
 
+func TestDefaultSetupSettingsUsesServerTapDefaultKey(t *testing.T) {
+	settings := DefaultSetupSettings()
+	if DefaultMinecraftKey != "change_me" {
+		t.Fatalf("DefaultMinecraftKey = %q, want change_me", DefaultMinecraftKey)
+	}
+	if settings.MinecraftKey != DefaultMinecraftKey {
+		t.Fatalf("Minecraft key = %q, want %q", settings.MinecraftKey, DefaultMinecraftKey)
+	}
+}
+
 func TestOverlayEffectsContainsOnlyWidgetMedia(t *testing.T) {
 	all := []EffectType{
 		EffectAnimation, EffectPicture, EffectAudio, EffectVideo, EffectYouTube, EffectAlert,

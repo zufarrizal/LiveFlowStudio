@@ -23,7 +23,7 @@ import {useCountdown} from './hooks/useCountdown';
 import {useTikTokCatalog, type TikTokCatalogController} from './hooks/useTikTokCatalog';
 import {useToasts} from './hooks/useToasts';
 import {copyToClipboard} from './lib/clipboard';
-import {publicErrorMessage} from './lib/publicErrors';
+import {publicErrorMessage, redactDiagnosticText} from './lib/publicErrors';
 import {hasWailsRuntime} from './lib/wailsRuntime';
 import {SetupPage} from './pages/SetupPage';
 import {ShopPage} from './pages/ShopPage';
@@ -404,7 +404,7 @@ function ActionsEventsPage({auditEvents, executionItems, notify, tiktokCatalog}:
       upsertAction(saved);
       await refreshPresetSummary();
       setActionEditor(null);
-      notify('Action saved to SQLite', saved.name);
+      notify('Action saved', saved.name);
     } catch (error) {
       notify('Action was not saved', error instanceof Error ? error.message : String(error));
     }
@@ -478,7 +478,7 @@ function ActionsEventsPage({auditEvents, executionItems, notify, tiktokCatalog}:
       upsertEvent(saved);
       await refreshPresetSummary();
       setEventEditor(null);
-      notify('Event saved to SQLite', `${triggerLabels[saved.trigger]} rule persisted`);
+      notify('Event saved', `${triggerLabels[saved.trigger]} rule is ready`);
     } catch (error) {
       notify('Event was not saved', error instanceof Error ? error.message : String(error));
     }
@@ -487,7 +487,7 @@ function ActionsEventsPage({auditEvents, executionItems, notify, tiktokCatalog}:
     try {
       if (hasWailsRuntime()) await SetActionsEnabled(value);
       setEnabled(value);
-      notify(value ? 'Actions enabled' : 'Actions disabled', 'Global state saved to SQLite');
+      notify(value ? 'Actions enabled' : 'Actions disabled', 'The global setting was saved');
     } catch (error) {
       notify('Global state was not saved', error instanceof Error ? error.message : String(error));
     }
@@ -595,7 +595,7 @@ function ActionsEventsPage({auditEvents, executionItems, notify, tiktokCatalog}:
         for (const screen of changed) await SetOverlayQueueLimit(screen.id, screen.queueLimit);
       }
       setSavedQueueLimits(queueLimitsByScreen(screens));
-      notify('Overlay settings saved to SQLite', `${changed.length} screen queue setting(s) updated`);
+      notify('Overlay settings saved', `${changed.length} screen queue setting(s) updated`);
     } catch (error) {
       notify('Overlay settings were not saved', error instanceof Error ? error.message : String(error));
     } finally {
@@ -613,7 +613,7 @@ function ActionsEventsPage({auditEvents, executionItems, notify, tiktokCatalog}:
       notify('Gift simulation scheduled', `${label} x${giftTestCount} starts in ${MANUAL_TEST_DELAY_SECONDS} seconds, then uses random 0.2-1.0 second input intervals.`);
     }
     try {
-      if (!hasWailsRuntime()) throw new Error('Run the Wails desktop app to execute simulated events.');
+      if (!hasWailsRuntime()) throw new Error('Open the desktop application to execute simulated events.');
       if (delayed) {
         await SimulateGiftCombo(condition, giftTestCount);
       } else {
@@ -621,7 +621,7 @@ function ActionsEventsPage({auditEvents, executionItems, notify, tiktokCatalog}:
       }
       notify(`${label} simulated`, delayed && giftTestCount > 1
         ? `${giftTestCount} gifts were sent as one combo with random 0.2-1.0 second input intervals.`
-        : 'Sent through the backend rule engine and discarded after processing');
+        : 'Processed by the same Action matcher as a real event, then discarded');
     } catch (error) {
       notify(`${label} simulation failed`, error instanceof Error ? error.message : String(error));
     } finally {
@@ -867,7 +867,7 @@ function ActionsEventsPage({auditEvents, executionItems, notify, tiktokCatalog}:
             </table>
             {!auditEvents.length && <div className="grid-empty audit-empty">Waiting for new TikTok LIVE or Saweria data...</div>}
           </div>
-          <p className="audit-retention-note">LiveFlow Studio keeps only 15 recent inputs in memory and never writes this activity history to SQLite, Supabase, or local files.</p>
+          <p className="audit-retention-note">LiveFlow Studio keeps only 15 recent inputs temporarily and does not save this activity history.</p>
         </section>
 
         <section className="reference-section execution-log-section">
@@ -885,8 +885,8 @@ function ActionsEventsPage({auditEvents, executionItems, notify, tiktokCatalog}:
                 <td><span className={`execution-status ${item.status}`}><span/>{executionStatusLabels[item.status]}</span></td>
                 <td>{item.effects.length > 0 ? <div className="execution-effects">{item.effects.map((effect) => <div className="execution-effect" key={`${item.jobId}:${effect.effectIndex}`}>
                   <span className={`execution-effect-status ${effect.status}`} title={executionStatusLabels[effect.status]}><span/></span>
-                  <span className="execution-effect-copy"><strong>{effect.label}</strong><small title={effect.detail}>{effect.target} · {effect.detail}</small></span>
-                </div>)}</div> : <span className="execution-detail" title={item.detail}>{item.detail || '--'}</span>}</td>
+                  <span className="execution-effect-copy"><strong>{effect.label}</strong><small title={redactDiagnosticText(effect.detail)}>{redactDiagnosticText(effect.target)} · {redactDiagnosticText(effect.detail)}</small></span>
+                </div>)}</div> : <span className="execution-detail" title={redactDiagnosticText(item.detail)}>{redactDiagnosticText(item.detail) || '--'}</span>}</td>
               </tr>)}</tbody>
             </table>
             {!executionItems.length && <div className="grid-empty audit-empty">Waiting for an Event to trigger an Action...</div>}

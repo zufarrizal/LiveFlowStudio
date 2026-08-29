@@ -81,7 +81,7 @@ export function OverlayGallery({goalURL, onNotify}: {goalURL: string; onNotify: 
         setSettings((current) => ({...current, [kind]: saved}));
         setSavedSettings((current) => ({...current, [kind]: saved}));
         setCustomizing(null);
-        onNotify('Overlay widget saved', `${widgets.find((widget) => widget.kind === kind)?.title ?? 'Widget'} settings were saved to SQLite and Cloudflare.`);
+        onNotify('Overlay widget saved', `${widgets.find((widget) => widget.kind === kind)?.title ?? 'Widget'} settings are ready.`);
       } catch (error) {
         onNotify('Overlay widget was not saved', error instanceof Error ? error.message : String(error));
       }
@@ -99,7 +99,7 @@ export function OverlayGallery({goalURL, onNotify}: {goalURL: string; onNotify: 
     await runSaving(`test-${widget.kind}`, async () => {
       try {
         await TestOverlayWidget(widget.kind);
-        onNotify('Overlay test sent', `${widget.title} test was sent through Cloudflare.`);
+        onNotify('Overlay test sent', `${widget.title} received the test.`);
       } catch (error) {
         onNotify('Overlay test failed', error instanceof Error ? error.message : String(error));
       }
