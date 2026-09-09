@@ -4,6 +4,27 @@ Perubahan penting LiveFlow Studio dicatat di file ini. Repository bersifat priva
 
 ## [Unreleased]
 
+## [1.5.0] - 2026-09-09
+
+### Added
+
+- Setiap akun memiliki Overlay ID acak 8 digit yang unik dan stabil sebagai identitas seluruh URL Screen, Goal, Widget, media, serta koneksi publisher.
+
+### Changed
+
+- Login sekarang memakai satu sesi Supabase aktif per akun; login terbaru langsung menggantikan sesi aplikasi dan publisher sebelumnya.
+- Perubahan TikTok username tidak lagi mengubah Overlay ID, URL Browser Source, atau konfigurasi lokal berbasis akun.
+- LiveFlow Admin menampilkan Overlay ID sebagai nilai read-only saat membuat, melihat, atau mengubah akun.
+
+### Removed
+
+- Binding device, hash IP publik, token instalasi, serta tindakan reset device dihapus dari aplikasi, database, cloud overlay, dan Admin.
+
+### Migration
+
+- Sesi login yang dibuat sebelum migrasi harus login kembali satu kali.
+- URL overlay lama berbasis TikTok username harus diganti dengan URL Overlay ID 8 digit yang ditampilkan aplikasi.
+
 ## [1.4.2] - 2026-08-29
 
 ### Changed

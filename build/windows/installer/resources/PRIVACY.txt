@@ -1,6 +1,6 @@
-LIVEFLOW STUDIO 1.4.2 - PEMBERITAHUAN PRIVASI
+LIVEFLOW STUDIO 1.5.0 - PEMBERITAHUAN PRIVASI
 
-Terakhir diperbarui: 29 Agustus 2026
+Terakhir diperbarui: 9 September 2026
 
 1. RUANG LINGKUP
 Dokumen ini menjelaskan data yang diproses oleh aplikasi desktop LiveFlow Studio. Layanan pihak ketiga yang dibuka atau dihubungi aplikasi dapat memiliki kebijakan privasi sendiri.
@@ -14,7 +14,7 @@ Database utama adalah app.db. TikTok event mentah, Live Execution Log, dan state
 
 3. DATA YANG DIKIRIM MELALUI INTERNET
 - Email dan password login dikirim langsung ke Supabase Auth melalui koneksi HTTPS. Sesi login yang dihasilkan disimpan secara lokal melalui Windows Credential Manager.
-- Identitas akun, TikTok username aktif, hash token identitas instalasi, dan hash IP publik diproses oleh Supabase untuk autentikasi serta pemeriksaan izin penggunaan. Raw token instalasi disimpan melalui Windows Credential Manager; database tidak menyimpan raw token atau raw IP.
+- Identitas akun, TikTok username aktif, Overlay ID 8 digit, dan ID sesi aktif diproses oleh Supabase untuk autentikasi serta pemeriksaan izin penggunaan. Database tidak menyimpan token instalasi, hash perangkat, atau hash IP publik.
 - Permintaan koneksi dan metadata LIVE dikirim ke endpoint TikTok yang diperlukan agar watcher dan event LIVE berfungsi.
 - Jika Saweria diaktifkan, stream key digunakan untuk membuat koneksi realtime langsung ke Saweria. Stream key disimpan di Windows Credential Manager dan tidak dikirim ke Supabase.
 - Efek visual, Goal, dan widget dikirim sementara melalui Cloudflare agar dapat ditampilkan oleh Browser Source. Media lokal tidak disimpan permanen di cloud storage LiveFlow Studio.

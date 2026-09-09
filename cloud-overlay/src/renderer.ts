@@ -56,7 +56,7 @@ function localMediaURL(kind: 'video' | 'picture', assetId: string, pathname: str
   if (!pattern.test(assetId)) return '';
   const route = parseOverlayRoute(pathname);
   if (route?.kind !== 'screen') return '';
-  return `${origin}/${encodeURIComponent(route.username)}/media/${kind}/${encodeURIComponent(assetId.toLowerCase())}`;
+  return `${origin}/${encodeURIComponent(route.overlayID)}/media/${kind}/${encodeURIComponent(assetId.toLowerCase())}`;
 }
 
 export function localVideoURL(assetId: string, pathname = location.pathname, origin = location.origin): string {

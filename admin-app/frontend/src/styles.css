@@ -27,4 +27,4 @@
 th,td,.access-period strong,.row-action,.empty { font-size: var(--font-label); line-height: var(--line-height-body); }
 .confirmation-content p { font-size: var(--font-control); line-height: var(--line-height-body); }
 .notice strong { font-size: var(--font-control); line-height: var(--line-height-body); }
-.device-status { display: block; margin-top: 5px; color: #7f8b8d; font-size: 9px; }.device-reset { min-height: 37px; display: inline-flex; align-items: center; justify-content: center; gap: 7px; border: 1px solid #426f7d; border-radius: 4px; color: #9adbed; background: #253c43; }
+.overlay-id { font-family: Consolas, "Courier New", monospace; color: #9adbed; letter-spacing: .08em; white-space: nowrap; }

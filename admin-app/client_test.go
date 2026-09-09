@@ -23,7 +23,7 @@ func TestListUsersCombinesAuthAndAccountMappings(t *testing.T) {
 		case strings.HasPrefix(request.URL.Path, "/auth/v1/admin/users"):
 			_ = json.NewEncoder(response).Encode(authUsersResponse{Users: []authUser{{ID: "user-1", Email: "buyer@example.com", CreatedAt: created, EmailConfirmedAt: &created}}})
 		case request.URL.Path == "/rest/v1/liveflow_accounts":
-			_ = json.NewEncoder(response).Encode([]accountMapping{{UserID: "user-1", TikTokUsername: "waletagensi", Active: true}})
+			_ = json.NewEncoder(response).Encode([]accountMapping{{UserID: "user-1", TikTokUsername: "waletagensi", OverlayID: "48372615", Active: true}})
 		default:
 			http.NotFound(response, request)
 		}
@@ -35,7 +35,7 @@ func TestListUsersCombinesAuthAndAccountMappings(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	if len(users) != 1 || users[0].TikTokUsername != "waletagensi" || !users[0].Active || !users[0].EmailConfirmed {
+	if len(users) != 1 || users[0].TikTokUsername != "waletagensi" || users[0].OverlayID != "48372615" || !users[0].Active || !users[0].EmailConfirmed {
 		t.Fatalf("unexpected combined users: %+v", users)
 	}
 }
@@ -108,7 +108,7 @@ func TestCreateUserWritesAuthAndAccountMapping(t *testing.T) {
 				t.Fatalf("trial expiry was not set to approximately 7 days: %v", payload[0].ExpiresAt)
 			}
 			writes["account"] = true
-			response.WriteHeader(http.StatusCreated)
+			_ = json.NewEncoder(response).Encode([]accountMapping{{UserID: "new-user", TikTokUsername: "waletagensi", OverlayID: "48372615", Active: true, ExpiresAt: payload[0].ExpiresAt}})
 		default:
 			http.NotFound(response, request)
 		}
@@ -120,8 +120,8 @@ func TestCreateUserWritesAuthAndAccountMapping(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	if created.TikTokUsername != "waletagensi" || created.ExpiresAt == nil || !writes["auth"] || !writes["account"] {
-		t.Fatalf("registration did not write Auth and account mapping: created=%+v writes=%+v", created, writes)
+	if created.TikTokUsername != "waletagensi" || created.OverlayID != "48372615" || created.ExpiresAt == nil || !writes["auth"] || !writes["account"] {
+		t.Fatalf("registration did not return the generated overlay ID: created=%+v writes=%+v", created, writes)
 	}
 }
 
@@ -140,10 +140,17 @@ func TestUpdateUserUpdatesAuthAndAccountMapping(t *testing.T) {
 			server := httptest.NewServer(http.HandlerFunc(func(response http.ResponseWriter, request *http.Request) {
 				switch {
 				case request.Method == http.MethodGet && request.URL.Path == "/rest/v1/liveflow_accounts":
-					_ = json.NewEncoder(response).Encode([]accountMapping{{UserID: "user-1", TikTokUsername: "waletagensi", Active: true}})
+					_ = json.NewEncoder(response).Encode([]accountMapping{{UserID: "user-1", TikTokUsername: "waletagensi", OverlayID: "48372615", Active: true}})
 				case request.Method == http.MethodPost && request.URL.Path == "/rest/v1/liveflow_accounts":
+					var payload []accountMapping
+					if err := json.NewDecoder(request.Body).Decode(&payload); err != nil {
+						t.Fatal(err)
+					}
+					if len(payload) != 1 || payload[0].OverlayID != "" {
+						t.Fatalf("username update attempted to replace overlay ID: %+v", payload)
+					}
 					mappingWritten = true
-					response.WriteHeader(http.StatusCreated)
+					_ = json.NewEncoder(response).Encode([]accountMapping{{UserID: "user-1", TikTokUsername: payload[0].TikTokUsername, OverlayID: "48372615", Active: payload[0].Active, ExpiresAt: payload[0].ExpiresAt}})
 				case request.Method == http.MethodPut && request.URL.Path == "/auth/v1/admin/users/user-1":
 					if err := json.NewDecoder(request.Body).Decode(&authPayload); err != nil {
 						t.Fatal(err)
@@ -202,29 +209,6 @@ func TestNormalizeAdminUsername(t *testing.T) {
 	}
 	if _, err := normalizeAdminUsername("not valid!"); err == nil {
 		t.Fatal("expected invalid username error")
-	}
-}
-
-func TestResetDeviceRevokesOldTokenAndClearsDeviceAndIPThroughRPC(t *testing.T) {
-	var payload map[string]interface{}
-	server := httptest.NewServer(http.HandlerFunc(func(response http.ResponseWriter, request *http.Request) {
-		if request.Method != http.MethodPost || request.URL.Path != "/rest/v1/rpc/reset_liveflow_device" {
-			http.NotFound(response, request)
-			return
-		}
-		if err := json.NewDecoder(request.Body).Decode(&payload); err != nil {
-			t.Fatal(err)
-		}
-		_ = json.NewEncoder(response).Encode(true)
-	}))
-	defer server.Close()
-
-	client := &adminClient{projectURL: server.URL, secretKey: "test-secret", httpClient: server.Client()} // secret-scan: allow-test-fixture
-	if err := client.resetDevice(context.Background(), "user-1"); err != nil {
-		t.Fatal(err)
-	}
-	if payload["p_user_id"] != "user-1" || len(payload) != 1 {
-		t.Fatalf("unexpected reset RPC payload: %+v", payload)
 	}
 }
 

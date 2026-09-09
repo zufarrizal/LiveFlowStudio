@@ -46,19 +46,19 @@ func waitForContext(ctx context.Context, delay time.Duration) bool {
 func (s *Service) verifyAutoLiveAuthorization(ctx context.Context, username string) error {
 	s.mu.RLock()
 	token := s.authAccessToken
-	deviceToken := s.authDeviceToken
 	userID := s.authUserID
 	authorizedUsername := s.authorizedUsername
+	overlayID := s.overlayID
 	verifier := s.usernameAccess
 	s.mu.RUnlock()
 	username = accesscontrol.NormalizeTikTokUsername(username)
-	if token == "" || deviceToken == "" || userID == "" || authorizedUsername == "" || username != authorizedUsername {
+	if token == "" || userID == "" || authorizedUsername == "" || overlayID == "" || username != authorizedUsername {
 		return errors.New("the authenticated TikTok assignment is no longer available")
 	}
 	if verifier == nil {
 		return errors.New("Supabase authorization verifier is not configured")
 	}
-	if err := verifier.VerifyAuthenticatedAssignment(ctx, token, deviceToken, userID, username); err != nil {
+	if err := verifier.VerifyAuthenticatedAssignment(ctx, token, userID, username, overlayID); err != nil {
 		return fmt.Errorf("revalidate Supabase assignment: %w", err)
 	}
 	return nil
@@ -217,11 +217,7 @@ func (s *Service) startLiveConnector(username string) error {
 	s.connectorCancel = cancel
 	s.connectorDone = done
 	s.liveUsername = username
-	realtime := s.cloudRealtime
 	s.mu.Unlock()
-	if realtime != nil {
-		realtime.SetUsername(username)
-	}
 	go s.runLiveConnector(connectorCtx, done, username)
 	return nil
 }
@@ -254,12 +250,7 @@ func (s *Service) runLiveConnector(ctx context.Context, done chan struct{}, user
 	s.live = false
 	s.liveUsername = ""
 	s.sessionID = ""
-	setupUsername := s.setupUsername
-	realtime := s.cloudRealtime
 	s.mu.Unlock()
-	if realtime != nil {
-		realtime.SetUsername(setupUsername)
-	}
 	if ctx.Err() == nil {
 		s.publish("live.status", tiktok.Lifecycle{
 			State:  "monitoring",
@@ -274,26 +265,14 @@ func (s *Service) disconnectLiveConnector() {
 	cancel := s.connectorCancel
 	done := s.connectorDone
 	previousSession := s.sessionID
-	previousUsername := s.liveUsername
-	if previousUsername == "" {
-		previousUsername = s.setupUsername
-	}
 	s.connectorCancel = nil
 	s.connectorDone = nil
 	s.live = false
 	s.sessionID = ""
 	s.liveUsername = ""
-	setupUsername := s.setupUsername
-	realtime := s.cloudRealtime
 	s.eventCatalog.Online = false
 	s.mu.Unlock()
-	// End the old username-scoped cloud room before switching publisher
-	// identity. Otherwise its Durable Object can retain Goals, Widgets, and
-	// Screen queues after a username change or logout.
-	s.endRealtimeRoomFor(previousUsername, previousSession)
-	if realtime != nil {
-		realtime.SetUsername(setupUsername)
-	}
+	s.endRealtimeRoom(previousSession)
 	s.resetOverlayWidgetStates()
 	s.publish("tiktok.catalog", s.EventCatalog())
 	if cancel != nil {

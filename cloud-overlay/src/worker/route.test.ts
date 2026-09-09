@@ -1,27 +1,30 @@
 import {describe, expect, it} from 'vitest';
 import {parseWorkerWebSocketRoute} from './route';
 
+const overlayID = '48372615';
+
 describe('Worker WebSocket route', () => {
-  it('parses publisher, goal, and screen routes', () => {
-    expect(parseWorkerWebSocketRoute('/ws/users/@WaletAgensi/publisher')).toEqual({
-      kind: 'publisher', username: 'waletagensi',
+  it('parses publisher, goal, screen, and widget routes by overlay ID', () => {
+    expect(parseWorkerWebSocketRoute(`/ws/overlays/${overlayID}/publisher`)).toEqual({
+      kind: 'publisher', overlayID,
     });
-    expect(parseWorkerWebSocketRoute('/ws/users/waletagensi/goals/likes')).toEqual({
-      kind: 'goal', username: 'waletagensi', metric: 'likes',
+    expect(parseWorkerWebSocketRoute(`/ws/overlays/${overlayID}/goals/likes`)).toEqual({
+      kind: 'goal', overlayID, metric: 'likes',
     });
-    expect(parseWorkerWebSocketRoute('/ws/users/waletagensi/screens/8')).toEqual({
-      kind: 'screen', username: 'waletagensi', screen: 8,
+    expect(parseWorkerWebSocketRoute(`/ws/overlays/${overlayID}/screens/8`)).toEqual({
+      kind: 'screen', overlayID, screen: 8,
     });
-    expect(parseWorkerWebSocketRoute('/ws/users/waletagensi/widgets/gift-feed')).toEqual({
-      kind: 'widget', username: 'waletagensi', widget: 'gift-feed',
+    expect(parseWorkerWebSocketRoute(`/ws/overlays/${overlayID}/widgets/gift-feed`)).toEqual({
+      kind: 'widget', overlayID, widget: 'gift-feed',
     });
   });
 
-  it('rejects unsupported metrics, screens, and extra path segments', () => {
-    expect(parseWorkerWebSocketRoute('/ws/users/waletagensi/goals/unknown')).toBeNull();
-    expect(parseWorkerWebSocketRoute('/ws/users/waletagensi/screens/9')).toBeNull();
-    expect(parseWorkerWebSocketRoute('/ws/users/waletagensi/widgets/unknown')).toBeNull();
-    expect(parseWorkerWebSocketRoute('/ws/users/waletagensi/publisher/extra')).toBeNull();
-    expect(parseWorkerWebSocketRoute('/ws/users/%ZZ/publisher')).toBeNull();
+  it('rejects usernames, malformed IDs, unsupported values, and extra segments', () => {
+    expect(parseWorkerWebSocketRoute('/ws/overlays/waletagensi/publisher')).toBeNull();
+    expect(parseWorkerWebSocketRoute('/ws/overlays/1234567/publisher')).toBeNull();
+    expect(parseWorkerWebSocketRoute(`/ws/overlays/${overlayID}/goals/unknown`)).toBeNull();
+    expect(parseWorkerWebSocketRoute(`/ws/overlays/${overlayID}/screens/9`)).toBeNull();
+    expect(parseWorkerWebSocketRoute(`/ws/overlays/${overlayID}/widgets/unknown`)).toBeNull();
+    expect(parseWorkerWebSocketRoute(`/ws/overlays/${overlayID}/publisher/extra`)).toBeNull();
   });
 });

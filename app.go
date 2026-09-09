@@ -81,7 +81,7 @@ func (a *App) startup(ctx context.Context) {
 				if update.AccessToken == "" {
 					return errors.New("Account is valid, but the authenticated session is incomplete.")
 				}
-				if configureErr := service.ConfigureCloudAuth(ctx, update.AccessToken, update.DeviceToken, state.UserID, state.TikTokUsername); configureErr != nil {
+				if configureErr := service.ConfigureCloudAuth(ctx, update.AccessToken, state.UserID, state.TikTokUsername, state.OverlayID); configureErr != nil {
 					return fmt.Errorf("Account is valid, but the application could not be configured: %w", configureErr)
 				}
 				return nil
@@ -92,6 +92,7 @@ func (a *App) startup(ctx context.Context) {
 				}
 				wailsruntime.EventsEmit(ctx, "auth.updated", publicAuthState(update.State))
 			})
+			service.SetSessionReplacedHandler(authClient.InvalidateSupersededSession)
 			authClient.Start(ctx)
 		}
 	}

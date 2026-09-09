@@ -1,5 +1,9 @@
 import {afterEach, describe, expect, it, vi} from 'vitest';
-import {LiveFlowUserHub, publisherConnectionLifetimeMs} from './hub';
+import {LiveFlowUserHub, publisherConnectionLifetimeMs, publisherReplacedCloseCode, publisherReplacedCloseReason} from './hub';
+import type {WorkerWebSocketRoute} from './route';
+
+type PublisherRoute = Extract<WorkerWebSocketRoute, {kind: 'publisher'}>;
+type TestHub = {acceptSocket: (socket: WebSocket, route: PublisherRoute) => Promise<void>};
 
 const activePublisherAttachment = () => ({role: 'publisher', expiresAt: Number.MAX_SAFE_INTEGER});
 
@@ -25,7 +29,7 @@ describe('LiveFlow media relay', () => {
     const state = {getWebSockets: (tag: string) => tag === 'publisher' ? [publisher] : []};
     hub = new LiveFlowUserHub(state as unknown as DurableObjectState);
     const asset = `${'a'.repeat(64)}.mp4`;
-    const response = await hub.fetch(new Request(`https://overlay.example/waletagensi/media/video/${asset}`, {
+    const response = await hub.fetch(new Request(`https://overlay.example/48372615/media/video/${asset}`, {
       headers: {Range: 'bytes=0-2'},
     }));
 
@@ -38,7 +42,7 @@ describe('LiveFlow media relay', () => {
     const state = {getWebSockets: () => []};
     const hub = new LiveFlowUserHub(state as unknown as DurableObjectState);
     const asset = `${'b'.repeat(64)}.mp4`;
-    const response = await hub.fetch(new Request(`https://overlay.example/waletagensi/media/video/${asset}`));
+    const response = await hub.fetch(new Request(`https://overlay.example/48372615/media/video/${asset}`));
     expect(response.status).toBe(503);
     expect(await response.text()).toContain('publisher is offline');
   });
@@ -62,7 +66,7 @@ describe('LiveFlow media relay', () => {
     const state = {getWebSockets: (tag: string) => tag === 'publisher' ? [publisher] : []};
     hub = new LiveFlowUserHub(state as unknown as DurableObjectState);
     const asset = `${'c'.repeat(64)}.gif`;
-    const response = await hub.fetch(new Request(`https://overlay.example/waletagensi/media/picture/${asset}`));
+    const response = await hub.fetch(new Request(`https://overlay.example/48372615/media/picture/${asset}`));
 
     expect(response.status).toBe(200);
     expect(response.headers.get('Content-Type')).toBe('image/gif');
@@ -83,7 +87,7 @@ describe('LiveFlow media relay', () => {
     const hub = new LiveFlowUserHub(state as unknown as DurableObjectState);
     const asset = `${'d'.repeat(64)}.mp4`;
 
-    const response = await hub.fetch(new Request(`https://overlay.example/waletagensi/media/video/${asset}`));
+    const response = await hub.fetch(new Request(`https://overlay.example/48372615/media/video/${asset}`));
 
     expect(response.status).toBe(503);
     expect(closes).toEqual([[1008, 'Publisher authorization expired; reconnect.']]);
@@ -122,9 +126,12 @@ describe('LiveFlow publisher connection lifetime', () => {
       },
     };
     const hub = new LiveFlowUserHub(state as unknown as DurableObjectState);
-    const acceptPublisher = (socket: TestSocket) => (
-      hub as unknown as {acceptSocket: (socket: WebSocket, route: {kind: 'publisher'; username: string}) => Promise<void>}
-    ).acceptSocket(socket as unknown as WebSocket, {kind: 'publisher', username: 'waletagensi'});
+    // The test intentionally exercises the private socket admission boundary.
+    const testHub = hub as unknown as TestHub;
+    const acceptPublisher = (socket: TestSocket) => testHub.acceptSocket(
+      socket as unknown as WebSocket,
+      {kind: 'publisher', overlayID: '48372615'},
+    );
     const first = makeSocket();
     vi.spyOn(Date, 'now').mockReturnValue(1_000_000);
 
@@ -135,7 +142,7 @@ describe('LiveFlow publisher connection lifetime', () => {
     const replacement = makeSocket();
     await acceptPublisher(replacement);
 
-    expect(first.closes).toEqual([[1012, 'Publisher replaced by a new connection.']]);
+    expect(first.closes).toEqual([[publisherReplacedCloseCode, publisherReplacedCloseReason]]);
     expect(replacement.attachment).toEqual({role: 'publisher', expiresAt: 1_240_000 + publisherConnectionLifetimeMs});
   });
 

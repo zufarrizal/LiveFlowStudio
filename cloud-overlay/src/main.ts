@@ -26,38 +26,38 @@ function setStatus(status: string): void {
 
 const route = parseOverlayRoute(location.pathname);
 if (!route) {
-  setStatus('Invalid URL. Use /<username>/screen/<1-8>, /<username>/goal/<metric>, or /<username>/widget/<kind>.');
+  setStatus('Invalid URL. Use /<overlay-id>/screen/<1-8>, /<overlay-id>/goal/<metric>, or /<overlay-id>/widget/<kind>.');
 } else {
   if (route.kind === 'screen') {
     if (demoEnabled) {
       const queue = new OverlayQueue(stage, route.screen, 20, (state) => setStatus(queueStateText(state)));
       queue.enqueue(demoJob(route.screen));
-      setStatus(`Demo: @${route.username} / Screen ${route.screen}`);
+      setStatus(`Demo: Overlay ${route.overlayID} / Screen ${route.screen}`);
     } else {
-      connectScreenCloudflare(route.username, route.screen);
+      connectScreenCloudflare(route.overlayID, route.screen);
     }
   } else if (route.kind === 'goal' && demoEnabled) {
     renderGoal(stage, demoGoal(route.metric));
-    setStatus(`Demo: @${route.username} / Goal ${route.metric}`);
+    setStatus(`Demo: Overlay ${route.overlayID} / Goal ${route.metric}`);
   } else if (route.kind === 'goal') {
-    connectGoalCloudflare(route.username, route.metric);
+    connectGoalCloudflare(route.overlayID, route.metric);
   } else if (demoEnabled) {
     renderWidget(stage, demoWidgetState(route.widget));
-    setStatus(`Demo: @${route.username} / Widget ${route.widget}`);
+    setStatus(`Demo: Overlay ${route.overlayID} / Widget ${route.widget}`);
   } else {
-    connectWidgetCloudflare(route.username, route.widget);
+    connectWidgetCloudflare(route.overlayID, route.widget);
   }
 }
 
-function connectWidgetCloudflare(username: string, widget: WidgetKind): void {
+function connectWidgetCloudflare(overlayID: string, widget: WidgetKind): void {
   const order = new MessageOrder();
-  const socket = new CloudOverlaySocket(`/ws/users/${encodeURIComponent(username)}/widgets/${widget}`, (message) => {
+  const socket = new CloudOverlaySocket(`/ws/overlays/${encodeURIComponent(overlayID)}/widgets/${widget}`, (message) => {
     if (!order.accept(message) || message == null || typeof message !== 'object') return;
     if (!('type' in message) || message.type !== 'widget.state' || !('entries' in message) || !Array.isArray(message.entries)) return;
     const active = !('active' in message) || message.active !== false;
     renderWidget(stage, {...message, kind: widget, active, entries: message.entries} as WidgetState);
     setStatus(active ? `Widget updated: ${message.entries.length} entries` : 'Widget is non-active');
-  }, (status) => setStatus(`${status}: @${username} / Widget ${widget}`));
+  }, (status) => setStatus(`${status}: Overlay ${overlayID} / Widget ${widget}`));
   socket.start();
   addEventListener('beforeunload', () => socket.stop(), {once: true});
 }
@@ -68,7 +68,7 @@ function queueStateText(state: OverlayQueueState): string {
   return 'Ready';
 }
 
-function connectScreenCloudflare(username: string, screen: number): void {
+function connectScreenCloudflare(overlayID: string, screen: number): void {
   const order = new MessageOrder();
   let socket: CloudOverlaySocket;
   const reportState = (state: OverlayQueueState): void => {
@@ -76,7 +76,7 @@ function connectScreenCloudflare(username: string, screen: number): void {
     socket?.send({type: 'screen.state', status: state.status, queueDepth: state.queueDepth});
   };
   const queue = new OverlayQueue(stage, screen, 20, reportState);
-  socket = new CloudOverlaySocket(`/ws/users/${encodeURIComponent(username)}/screens/${screen}`, (message) => {
+  socket = new CloudOverlaySocket(`/ws/overlays/${encodeURIComponent(overlayID)}/screens/${screen}`, (message) => {
     if (!order.accept(message) || message == null || typeof message !== 'object') return;
     if ('type' in message && message.type === 'overlay.clear') {
       queue.clear();
@@ -88,23 +88,23 @@ function connectScreenCloudflare(username: string, screen: number): void {
     const job = extractOverlayJob(message);
     if (job) queue.enqueue(job);
   }, (status) => {
-    setStatus(`${status}: @${username} / Screen ${screen}`);
+    setStatus(`${status}: Overlay ${overlayID} / Screen ${screen}`);
     if (status === 'Connected') socket.send({type: 'screen.state', ...queue.snapshot()});
   });
   socket.start();
   addEventListener('beforeunload', () => socket.stop(), {once: true});
 }
 
-function connectGoalCloudflare(username: string, metric: GoalMetric): void {
+function connectGoalCloudflare(overlayID: string, metric: GoalMetric): void {
   const order = new MessageOrder();
-  const socket = new CloudOverlaySocket(`/ws/users/${encodeURIComponent(username)}/goals/${metric}`, (message) => {
+  const socket = new CloudOverlaySocket(`/ws/overlays/${encodeURIComponent(overlayID)}/goals/${metric}`, (message) => {
     if (!order.accept(message) || message == null || typeof message !== 'object') return;
     if ('type' in message && message.type !== 'goal.state') return;
     const goal = extractGoalState(message, metric);
     if (!goal) return;
     renderGoal(stage, goal);
     setStatus(`Goal updated: ${goal.current} / ${goal.target}`);
-  }, (status) => setStatus(`${status}: @${username} / Goal ${metric}`));
+  }, (status) => setStatus(`${status}: Overlay ${overlayID} / Goal ${metric}`));
   socket.start();
   addEventListener('beforeunload', () => socket.stop(), {once: true});
 }

@@ -112,14 +112,6 @@ func (a *App) ResetUserPassword(userID, password string) error {
 	return client.resetPassword(a.ctx, userID, password)
 }
 
-func (a *App) ResetUserDevice(userID string) error {
-	client, err := a.configuredClient()
-	if err != nil {
-		return err
-	}
-	return client.resetDevice(a.ctx, userID)
-}
-
 func (a *App) DeleteUser(userID string) error {
 	client, err := a.configuredClient()
 	if err != nil {

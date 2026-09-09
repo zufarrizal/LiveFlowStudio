@@ -1,5 +1,5 @@
 export namespace domain {
-
+	
 	export class Action {
 	    id: string;
 	    name: string;
@@ -21,11 +21,11 @@ export namespace domain {
 	    createdAt: any;
 	    // Go type: time
 	    updatedAt: any;
-
+	
 	    static createFrom(source: any = {}) {
 	        return new Action(source);
 	    }
-
+	
 	    constructor(source: any = {}) {
 	        if ('string' === typeof source) source = JSON.parse(source);
 	        this.id = source["id"];
@@ -47,7 +47,7 @@ export namespace domain {
 	        this.createdAt = this.convertValues(source["createdAt"], null);
 	        this.updatedAt = this.convertValues(source["updatedAt"], null);
 	    }
-
+	
 		convertValues(a: any, classs: any, asMap: boolean = false): any {
 		    if (!a) {
 		        return a;
@@ -76,11 +76,11 @@ export namespace domain {
 	    detail: string;
 	    // Go type: time
 	    updatedAt: any;
-
+	
 	    static createFrom(source: any = {}) {
 	        return new ActionEffectExecutionItem(source);
 	    }
-
+	
 	    constructor(source: any = {}) {
 	        if ('string' === typeof source) source = JSON.parse(source);
 	        this.jobId = source["jobId"];
@@ -92,7 +92,7 @@ export namespace domain {
 	        this.detail = source["detail"];
 	        this.updatedAt = this.convertValues(source["updatedAt"], null);
 	    }
-
+	
 		convertValues(a: any, classs: any, asMap: boolean = false): any {
 		    if (!a) {
 		        return a;
@@ -123,11 +123,11 @@ export namespace domain {
 	    createdAt: any;
 	    // Go type: time
 	    updatedAt: any;
-
+	
 	    static createFrom(source: any = {}) {
 	        return new ActionExecutionItem(source);
 	    }
-
+	
 	    constructor(source: any = {}) {
 	        if ('string' === typeof source) source = JSON.parse(source);
 	        this.jobId = source["jobId"];
@@ -140,7 +140,7 @@ export namespace domain {
 	        this.createdAt = this.convertValues(source["createdAt"], null);
 	        this.updatedAt = this.convertValues(source["updatedAt"], null);
 	    }
-
+	
 		convertValues(a: any, classs: any, asMap: boolean = false): any {
 		    if (!a) {
 		        return a;
@@ -162,17 +162,17 @@ export namespace domain {
 	export class ActionExecutionRecord {
 	    execution: ActionExecutionItem;
 	    effects: ActionEffectExecutionItem[];
-
+	
 	    static createFrom(source: any = {}) {
 	        return new ActionExecutionRecord(source);
 	    }
-
+	
 	    constructor(source: any = {}) {
 	        if ('string' === typeof source) source = JSON.parse(source);
 	        this.execution = this.convertValues(source["execution"], ActionExecutionItem);
 	        this.effects = this.convertValues(source["effects"], ActionEffectExecutionItem);
 	    }
-
+	
 		convertValues(a: any, classs: any, asMap: boolean = false): any {
 		    if (!a) {
 		        return a;
@@ -203,11 +203,11 @@ export namespace domain {
 	    createdAt: any;
 	    // Go type: time
 	    updatedAt: any;
-
+	
 	    static createFrom(source: any = {}) {
 	        return new ActionPreset(source);
 	    }
-
+	
 	    constructor(source: any = {}) {
 	        if ('string' === typeof source) source = JSON.parse(source);
 	        this.id = source["id"];
@@ -220,7 +220,7 @@ export namespace domain {
 	        this.createdAt = this.convertValues(source["createdAt"], null);
 	        this.updatedAt = this.convertValues(source["updatedAt"], null);
 	    }
-
+	
 		convertValues(a: any, classs: any, asMap: boolean = false): any {
 		    if (!a) {
 		        return a;
@@ -244,11 +244,11 @@ export namespace domain {
 	    success: boolean;
 	    message: string;
 	    latencyMs: number;
-
+	
 	    static createFrom(source: any = {}) {
 	        return new ConnectionTestResult(source);
 	    }
-
+	
 	    constructor(source: any = {}) {
 	        if ('string' === typeof source) source = JSON.parse(source);
 	        this.service = source["service"];
@@ -266,11 +266,11 @@ export namespace domain {
 	    hideText: boolean;
 	    // Go type: time
 	    updatedAt: any;
-
+	
 	    static createFrom(source: any = {}) {
 	        return new EventListBoxSettings(source);
 	    }
-
+	
 	    constructor(source: any = {}) {
 	        if ('string' === typeof source) source = JSON.parse(source);
 	        this.presetId = source["presetId"];
@@ -281,7 +281,7 @@ export namespace domain {
 	        this.hideText = source["hideText"];
 	        this.updatedAt = this.convertValues(source["updatedAt"], null);
 	    }
-
+	
 		convertValues(a: any, classs: any, asMap: boolean = false): any {
 		    if (!a) {
 		        return a;
@@ -315,11 +315,11 @@ export namespace domain {
 	    createdAt: any;
 	    // Go type: time
 	    updatedAt: any;
-
+	
 	    static createFrom(source: any = {}) {
 	        return new EventRule(source);
 	    }
-
+	
 	    constructor(source: any = {}) {
 	        if ('string' === typeof source) source = JSON.parse(source);
 	        this.id = source["id"];
@@ -335,7 +335,7 @@ export namespace domain {
 	        this.createdAt = this.convertValues(source["createdAt"], null);
 	        this.updatedAt = this.convertValues(source["updatedAt"], null);
 	    }
-
+	
 		convertValues(a: any, classs: any, asMap: boolean = false): any {
 		    if (!a) {
 		        return a;
@@ -367,11 +367,11 @@ export namespace domain {
 	    remainingColor: string;
 	    showTitle: boolean;
 	    parallelogram: boolean;
-
+	
 	    static createFrom(source: any = {}) {
 	        return new GoalAppearance(source);
 	    }
-
+	
 	    constructor(source: any = {}) {
 	        if ('string' === typeof source) source = JSON.parse(source);
 	        this.font = source["font"];
@@ -407,11 +407,11 @@ export namespace domain {
 	    url: string;
 	    // Go type: time
 	    updatedAt: any;
-
+	
 	    static createFrom(source: any = {}) {
 	        return new GoalOverlay(source);
 	    }
-
+	
 	    constructor(source: any = {}) {
 	        if ('string' === typeof source) source = JSON.parse(source);
 	        this.presetId = source["presetId"];
@@ -432,7 +432,7 @@ export namespace domain {
 	        this.url = source["url"];
 	        this.updatedAt = this.convertValues(source["updatedAt"], null);
 	    }
-
+	
 		convertValues(a: any, classs: any, asMap: boolean = false): any {
 		    if (!a) {
 		        return a;
@@ -455,11 +455,11 @@ export namespace domain {
 	    presetId: string;
 	    resetCustomOnConnect: boolean;
 	    pollMode: boolean;
-
+	
 	    static createFrom(source: any = {}) {
 	        return new GoalSettings(source);
 	    }
-
+	
 	    constructor(source: any = {}) {
 	        if ('string' === typeof source) source = JSON.parse(source);
 	        this.presetId = source["presetId"];
@@ -472,11 +472,11 @@ export namespace domain {
 	    goals: GoalOverlay[];
 	    settings: GoalSettings;
 	    actions: Action[];
-
+	
 	    static createFrom(source: any = {}) {
 	        return new GoalPresetSnapshot(source);
 	    }
-
+	
 	    constructor(source: any = {}) {
 	        if ('string' === typeof source) source = JSON.parse(source);
 	        this.presetId = source["presetId"];
@@ -484,7 +484,7 @@ export namespace domain {
 	        this.settings = this.convertValues(source["settings"], GoalSettings);
 	        this.actions = this.convertValues(source["actions"], Action);
 	    }
-
+	
 		convertValues(a: any, classs: any, asMap: boolean = false): any {
 		    if (!a) {
 		        return a;
@@ -503,7 +503,7 @@ export namespace domain {
 		    return a;
 		}
 	}
-
+	
 	export class ImportPreview {
 	    path: string;
 	    fileName: string;
@@ -517,11 +517,11 @@ export namespace domain {
 	    audioReused: number;
 	    mediaActionsDisabled: number;
 	    missingMedia: string[];
-
+	
 	    static createFrom(source: any = {}) {
 	        return new ImportPreview(source);
 	    }
-
+	
 	    constructor(source: any = {}) {
 	        if ('string' === typeof source) source = JSON.parse(source);
 	        this.path = source["path"];
@@ -555,11 +555,11 @@ export namespace domain {
 	    configurationApplied: boolean;
 	    runtimeReady: boolean;
 	    runtimeWarning: string;
-
+	
 	    static createFrom(source: any = {}) {
 	        return new ImportResult(source);
 	    }
-
+	
 	    constructor(source: any = {}) {
 	        if ('string' === typeof source) source = JSON.parse(source);
 	        this.path = source["path"];
@@ -584,11 +584,11 @@ export namespace domain {
 	    stopped: boolean;
 	    active: number;
 	    maxPressesPerMinute: number;
-
+	
 	    static createFrom(source: any = {}) {
 	        return new KeystrokeSafetyStatus(source);
 	    }
-
+	
 	    constructor(source: any = {}) {
 	        if ('string' === typeof source) source = JSON.parse(source);
 	        this.stopped = source["stopped"];
@@ -602,11 +602,11 @@ export namespace domain {
 	    status: string;
 	    queueDepth: number;
 	    url: string;
-
+	
 	    static createFrom(source: any = {}) {
 	        return new OverlayScreen(source);
 	    }
-
+	
 	    constructor(source: any = {}) {
 	        if ('string' === typeof source) source = JSON.parse(source);
 	        this.id = source["id"];
@@ -630,11 +630,11 @@ export namespace domain {
 	    value: number;
 	    // Go type: time
 	    receivedAt: any;
-
+	
 	    static createFrom(source: any = {}) {
 	        return new OverlayWidgetEntry(source);
 	    }
-
+	
 	    constructor(source: any = {}) {
 	        if ('string' === typeof source) source = JSON.parse(source);
 	        this.id = source["id"];
@@ -650,7 +650,7 @@ export namespace domain {
 	        this.value = source["value"];
 	        this.receivedAt = this.convertValues(source["receivedAt"], null);
 	    }
-
+	
 		convertValues(a: any, classs: any, asMap: boolean = false): any {
 		    if (!a) {
 		        return a;
@@ -679,11 +679,11 @@ export namespace domain {
 	    url: string;
 	    // Go type: time
 	    updatedAt: any;
-
+	
 	    static createFrom(source: any = {}) {
 	        return new OverlayWidgetSettings(source);
 	    }
-
+	
 	    constructor(source: any = {}) {
 	        if ('string' === typeof source) source = JSON.parse(source);
 	        this.kind = source["kind"];
@@ -695,7 +695,7 @@ export namespace domain {
 	        this.url = source["url"];
 	        this.updatedAt = this.convertValues(source["updatedAt"], null);
 	    }
-
+	
 		convertValues(a: any, classs: any, asMap: boolean = false): any {
 		    if (!a) {
 		        return a;
@@ -718,18 +718,18 @@ export namespace domain {
 	    kind: string;
 	    active: boolean;
 	    entries: OverlayWidgetEntry[];
-
+	
 	    static createFrom(source: any = {}) {
 	        return new OverlayWidgetState(source);
 	    }
-
+	
 	    constructor(source: any = {}) {
 	        if ('string' === typeof source) source = JSON.parse(source);
 	        this.kind = source["kind"];
 	        this.active = source["active"];
 	        this.entries = this.convertValues(source["entries"], OverlayWidgetEntry);
 	    }
-
+	
 		convertValues(a: any, classs: any, asMap: boolean = false): any {
 		    if (!a) {
 		        return a;
@@ -755,11 +755,11 @@ export namespace domain {
 	    detail: string;
 	    // Go type: time
 	    updatedAt: any;
-
+	
 	    static createFrom(source: any = {}) {
 	        return new SaweriaConnectionStatus(source);
 	    }
-
+	
 	    constructor(source: any = {}) {
 	        if ('string' === typeof source) source = JSON.parse(source);
 	        this.configured = source["configured"];
@@ -768,7 +768,7 @@ export namespace domain {
 	        this.detail = source["detail"];
 	        this.updatedAt = this.convertValues(source["updatedAt"], null);
 	    }
-
+	
 		convertValues(a: any, classs: any, asMap: boolean = false): any {
 		    if (!a) {
 		        return a;
@@ -816,11 +816,11 @@ export namespace domain {
 	    processFirstEmoteOnly: boolean;
 	    queueKeystrokesByScreen: boolean;
 	    tiktokLanguage: string;
-
+	
 	    static createFrom(source: any = {}) {
 	        return new SetupSettings(source);
 	    }
-
+	
 	    constructor(source: any = {}) {
 	        if ('string' === typeof source) source = JSON.parse(source);
 	        this.tiktokUsername = source["tiktokUsername"];
@@ -862,11 +862,11 @@ export namespace domain {
 	    badge: string;
 	    deliveryMode: string;
 	    inStock: boolean;
-
+	
 	    static createFrom(source: any = {}) {
 	        return new ShopProduct(source);
 	    }
-
+	
 	    constructor(source: any = {}) {
 	        if ('string' === typeof source) source = JSON.parse(source);
 	        this.id = source["id"];
@@ -883,18 +883,18 @@ export namespace domain {
 	    products: ShopProduct[];
 	    botUsername: string;
 	    paymentsReady: boolean;
-
+	
 	    static createFrom(source: any = {}) {
 	        return new ShopCatalog(source);
 	    }
-
+	
 	    constructor(source: any = {}) {
 	        if ('string' === typeof source) source = JSON.parse(source);
 	        this.products = this.convertValues(source["products"], ShopProduct);
 	        this.botUsername = source["botUsername"];
 	        this.paymentsReady = source["paymentsReady"];
 	    }
-
+	
 		convertValues(a: any, classs: any, asMap: boolean = false): any {
 		    if (!a) {
 		        return a;
@@ -913,17 +913,17 @@ export namespace domain {
 		    return a;
 		}
 	}
-
+	
 	export class SoundLibraryItem {
 	    id: string;
 	    name: string;
 	    pageUrl: string;
 	    audioUrl: string;
-
+	
 	    static createFrom(source: any = {}) {
 	        return new SoundLibraryItem(source);
 	    }
-
+	
 	    constructor(source: any = {}) {
 	        if ('string' === typeof source) source = JSON.parse(source);
 	        this.id = source["id"];
@@ -937,11 +937,11 @@ export namespace domain {
 	    name: string;
 	    coins: number;
 	    imageUrl: string;
-
+	
 	    static createFrom(source: any = {}) {
 	        return new TikTokCatalogItem(source);
 	    }
-
+	
 	    constructor(source: any = {}) {
 	        if ('string' === typeof source) source = JSON.parse(source);
 	        this.id = source["id"];
@@ -959,11 +959,11 @@ export namespace domain {
 	    fanStickers: TikTokCatalogItem[];
 	    // Go type: time
 	    updatedAt: any;
-
+	
 	    static createFrom(source: any = {}) {
 	        return new TikTokEventCatalog(source);
 	    }
-
+	
 	    constructor(source: any = {}) {
 	        if ('string' === typeof source) source = JSON.parse(source);
 	        this.username = source["username"];
@@ -974,7 +974,7 @@ export namespace domain {
 	        this.fanStickers = this.convertValues(source["fanStickers"], TikTokCatalogItem);
 	        this.updatedAt = this.convertValues(source["updatedAt"], null);
 	    }
-
+	
 		convertValues(a: any, classs: any, asMap: boolean = false): any {
 		    if (!a) {
 		        return a;
@@ -997,11 +997,11 @@ export namespace domain {
 	    username: string;
 	    nickname: string;
 	    avatarUrl: string;
-
+	
 	    static createFrom(source: any = {}) {
 	        return new TikTokProfile(source);
 	    }
-
+	
 	    constructor(source: any = {}) {
 	        if ('string' === typeof source) source = JSON.parse(source);
 	        this.username = source["username"];
@@ -1013,11 +1013,11 @@ export namespace domain {
 	    username: string;
 	    allowed: boolean;
 	    message: string;
-
+	
 	    static createFrom(source: any = {}) {
 	        return new TikTokUsernameAccessResult(source);
 	    }
-
+	
 	    constructor(source: any = {}) {
 	        if ('string' === typeof source) source = JSON.parse(source);
 	        this.username = source["username"];
@@ -1029,7 +1029,7 @@ export namespace domain {
 }
 
 export namespace main {
-
+	
 	export class PublicAuthState {
 	    authenticated: boolean;
 	    authorized: boolean;
@@ -1039,11 +1039,11 @@ export namespace main {
 	    expired: boolean;
 	    // Go type: time
 	    expiresAt?: any;
-
+	
 	    static createFrom(source: any = {}) {
 	        return new PublicAuthState(source);
 	    }
-
+	
 	    constructor(source: any = {}) {
 	        if ('string' === typeof source) source = JSON.parse(source);
 	        this.authenticated = source["authenticated"];
@@ -1054,7 +1054,7 @@ export namespace main {
 	        this.expired = source["expired"];
 	        this.expiresAt = this.convertValues(source["expiresAt"], null);
 	    }
-
+	
 		convertValues(a: any, classs: any, asMap: boolean = false): any {
 		    if (!a) {
 		        return a;
@@ -1078,11 +1078,11 @@ export namespace main {
 	    live: boolean;
 	    actionsEnabled: boolean;
 	    saweria: domain.SaweriaConnectionStatus;
-
+	
 	    static createFrom(source: any = {}) {
 	        return new PublicBackendStatus(source);
 	    }
-
+	
 	    constructor(source: any = {}) {
 	        if ('string' === typeof source) source = JSON.parse(source);
 	        this.ready = source["ready"];
@@ -1090,7 +1090,7 @@ export namespace main {
 	        this.actionsEnabled = source["actionsEnabled"];
 	        this.saweria = this.convertValues(source["saweria"], domain.SaweriaConnectionStatus);
 	    }
-
+	
 		convertValues(a: any, classs: any, asMap: boolean = false): any {
 		    if (!a) {
 		        return a;
@@ -1113,7 +1113,7 @@ export namespace main {
 }
 
 export namespace updater {
-
+	
 	export class Info {
 	    available: boolean;
 	    currentVersion: string;
@@ -1124,11 +1124,11 @@ export namespace updater {
 	    webUrl: string;
 	    installerName: string;
 	    downloaded: boolean;
-
+	
 	    static createFrom(source: any = {}) {
 	        return new Info(source);
 	    }
-
+	
 	    constructor(source: any = {}) {
 	        if ('string' === typeof source) source = JSON.parse(source);
 	        this.available = source["available"];
@@ -1144,3 +1144,4 @@ export namespace updater {
 	}
 
 }
+

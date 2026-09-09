@@ -9,15 +9,15 @@
 ## Sebelum build
 
 - Naikkan `info.productVersion` di `wails.json` dan `version` di `frontend/package.json` mengikuti Semantic Versioning; build harus gagal jika nilainya berbeda.
-- Pastikan Supabase production hanya memberi client akses ke RPC owner-scoped untuk claim device, pencatatan hash IP, status akun, pembacaan username, dan perubahan username; direct table writes tetap ditolak dan RLS aktif.
-- Jalankan versi terbaru `supabase/auth.sql`; uji akun aktif, dinonaktifkan, kedaluwarsa, first claim atomik, akses ulang pada device yang sama setelah IP berubah, penolakan device berbeda meskipun IP sama, username unik, perubahan username sendiri, serta reset atomik yang mencabut token instalasi lama.
+- Pastikan Supabase production hanya memberi client akses ke RPC owner-scoped untuk aktivasi sesi, status akun, pembacaan Overlay ID, dan perubahan username; direct table writes tetap ditolak dan RLS aktif.
+- Jalankan versi terbaru `supabase/auth.sql`; uji akun aktif, dinonaktifkan, kedaluwarsa, aktivasi sesi terbaru, penolakan sesi lama, username unik, perubahan username sendiri tanpa perubahan Overlay ID, serta format/keunikan Overlay ID 8 digit.
 - Pastikan tidak ada `service_role`, database password, cookie TikTok, atau credential test di source.
 - Jalankan `go run .\cmd\update-signing-key status`; cocokkan public key dan `keyId` dengan keyring produksi yang telah direview. Jangan menjalankan `init` jika credential sudah ada.
 - Pastikan backup terenkripsi tersedia sesuai key ceremony. Jangan mencetak, menyalin ke clipboard bersama, atau menyimpan seed/private key di workspace.
 - Jalankan seluruh test pada Windows 10/11 x64.
 - Uji Connect TikTok LIVE, gift combo, Event Simulator, OBS, Streamer.bot, Minecraft, audio lokal saat jendela aktif dan diminimize, media overlay, Overlay Gallery, dan uninstall.
-- Uji pergantian TikTok username saat offline dan saat room aktif; pastikan room username lama menerima `stream.end`, konfigurasi `user_id` tetap sama, dan katalog/watcher berpindah ke username baru.
-- Uji login pada instalasi lain ditolak, lalu jalankan Reset device binding dari LiveFlow Admin dan pastikan token instalasi lama tidak dapat mengklaim ulang akun. Pastikan perubahan Wi-Fi, ISP, IP publik, atau VPN pada instalasi yang sama tidak memerlukan reset.
+- Uji pergantian TikTok username saat offline dan saat room aktif; pastikan room aktif menerima `stream.end`, Overlay ID dan URL Browser Source tetap sama, konfigurasi `user_id` tetap sama, dan katalog/watcher berpindah ke username baru.
+- Uji login kedua pada akun yang sama; pastikan publisher dan sesi aplikasi lama diputus, credential lokalnya dihapus, serta hanya sesi login terbaru yang dapat mempublikasikan.
 - Uji bridge Host Coins Counter pada loopback: snapshot, replay setelah reconnect, lifecycle room, gift final, sequence/deduplikasi, serta penolakan request tanpa bearer token.
 - Uji placeholder Minecraft untuk TikTok, Saweria, gift, dan MediaShare pada posisi command yang berbeda; pastikan line break/control character, URL media kosong, dan YouTube ID tidak valid ditolak.
 - Uji gift combo `x1 -> x3`, satu update delta lebih dari satu, Action dengan cooldown aktif, dan combo yang lebih besar daripada Queue Limit Overlay; jumlah eksekusi harus tetap sama dengan delta combo tanpa melewati batas keselamatan dispatcher.
@@ -79,7 +79,7 @@ autentik dan verifikasi checksum di luar repository release. Mode aman default m
 1.3.0 menjadi Latest, pengguna 1.2.1 tetap diarahkan melakukan instalasi manual karena
 updater lama belum dapat mengautentikasi signature Ed25519.
 
-Khusus versi 1.3.2, 1.4.0, 1.4.1, dan 1.4.2, owner telah menyetujui release unsigned sebagai stable Latest
+Khusus versi 1.3.2, 1.4.0, 1.4.1, 1.4.2, dan 1.5.0, owner telah menyetujui release unsigned sebagai stable Latest
 melalui switch `-AllowUnsignedStableLatest`; publisher menolak switch tersebut untuk versi
 unsigned lain. Manifest Ed25519, checksum, build, smoke test, source `main` yang sudah sama
 dengan `origin/main`, dan aset publik tetap wajib diverifikasi. Pengguna 1.2.1 tetap diarahkan
@@ -91,9 +91,9 @@ melakukan instalasi manual karena updater lama belum dapat mengautentikasi signa
 - Normalisasi username menjadi huruf kecil tanpa `@`.
 - Buat atau aktifkan akun pada `liveflow_accounts` melalui aplikasi Admin, lalu pastikan username awal sudah dinormalisasi dan unik.
 - Jangan pernah membagikan Supabase `service_role` key kepada pembeli.
-- Login menggunakan akun uji pada instalasi yang disetujui; pastikan first claim berhasil dan akses ulang tetap berhasil ketika IP publik berubah pada device yang sama.
-- Pastikan instalasi lain ditolak meskipun memakai IP yang sama. Setelah Reset device binding di LiveFlow Admin, pastikan token lama tetap dicabut dan instalasi baru dapat melakukan claim.
-- Ubah username melalui Setup; pastikan username duplikat ditolak, username baru terbaca oleh account access, dan URL Overlay berbasis username diperbarui pada OBS/TikTok LIVE Studio.
+- Login menggunakan akun uji dan pastikan sesi tersebut menjadi sesi aktif akun.
+- Login pada aplikasi/perangkat lain dan pastikan sesi lama segera tidak aktif serta tidak dapat mempublikasikan ulang.
+- Ubah username melalui Setup; pastikan username duplikat ditolak, username baru terbaca oleh account access, dan Overlay ID serta seluruh URL OBS/TikTok LIVE Studio tetap sama.
 - Kirim installer/ZIP dan checksum SHA-256 melalui kanal resmi.
 
 ## Authenticode signing (opsional)

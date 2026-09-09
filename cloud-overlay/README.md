@@ -29,31 +29,32 @@ The browser bundle does not use Supabase credentials. The Worker reads `SUPABASE
 
 ## Supabase configuration
 
-Run `../supabase/auth.sql` once. The Worker verifies the desktop access token and calls the device-aware RPCs using that user's JWT, desktop device token, and the public IP read only from Cloudflare's `CF-Connecting-IP`. Only the registered device of a user mapped to the username in the WebSocket route can publish. A verified device may change networks; its last observed public-IP hash is refreshed without requiring an Admin reset. The publishable key is safe to configure as a Worker variable; never use `service_role`.
+Run `../supabase/auth.sql` once. The Worker validates each desktop access token through owner-scoped RPCs. The JWT `session_id` must match the account's active session, and publisher authorization must match the stable 8-digit Overlay ID. Configure only the publishable key in the Worker; never use `service_role`.
 
 The browser overlay connects only to the Cloudflare Worker WebSocket. Broadcast payloads are not inserted into an application event table.
 
-This is a coordinated fail-closed migration: apply `../supabase/auth.sql`, deploy this Worker, and then distribute the matching desktop build in one maintenance window. Older desktop clients do not provide the required device identity.
+This is a coordinated fail-closed migration: apply `../supabase/auth.sql`, deploy this Worker, and then distribute the matching desktop build in one maintenance window.
 
 ## Cloudflare realtime migration
 
-The Worker exposes a SQLite-backed Durable Object per username so public URLs remain stable. Inside that Durable Object, TikTok `roomId` scopes transient Goal, Widget, and Screen state. Reconnecting the same room preserves progress; activating a new room clears the previous room's transient state and rejects delayed updates from that room.
+The Worker exposes a SQLite-backed Durable Object per Overlay ID so public URLs remain stable across TikTok username changes. Inside that Durable Object, TikTok `roomId` scopes transient Goal, Widget, and Screen state. Reconnecting the same room preserves progress; activating a new room clears the previous room's transient state and rejects delayed updates from that room.
 
 Available routes:
 
 ```text
 GET /api/liveflow/health
+POST /api/account/activate
 POST /api/account/access
 POST /api/account/username
-WS  /ws/users/<username>/publisher
-WS  /ws/users/<username>/goals/<metric>
-WS  /ws/users/<username>/screens/<1-8>
-WS  /ws/users/<username>/widgets/<gift-feed|chat|top-gifter|top-liker>
-GET /<username>/media/video/<asset-id>
-GET /<username>/media/picture/<asset-id>
+WS  /ws/overlays/<overlay-id>/publisher
+WS  /ws/overlays/<overlay-id>/goals/<metric>
+WS  /ws/overlays/<overlay-id>/screens/<1-8>
+WS  /ws/overlays/<overlay-id>/widgets/<gift-feed|chat|top-gifter|top-liker>
+GET /<overlay-id>/media/video/<asset-id>
+GET /<overlay-id>/media/picture/<asset-id>
 ```
 
-The account and publisher routes require both `Authorization: Bearer <Supabase access token>` and `X-LiveFlow-Device: <43-character base64url installation token>`. The desktop supplies them automatically. The first valid account access atomically binds the installation-token hash and public-IP hash. Later requests must match the device; the current Cloudflare-derived IP refreshes the stored IP hash but an IP change alone does not block that device. Admin reset revokes the previous token hash before opening the account for a new installation identity. Subscriber routes do not expose publisher credentials, and a newly connected publisher replaces the previous publisher for that username. Each accepted publisher connection has a Worker-controlled five-minute deadline; the desktop reconnects before that deadline to reauthorize, while public subscriber connections remain unaffected.
+Account and publisher routes require `Authorization: Bearer <Supabase access token>`. Login activation records the newest Supabase `session_id` as the only active LiveFlow session and requests `scope=others` revocation for older refresh tokens. A new publisher connection closes the previous publisher with close code `4001`, causing the old desktop to clear its local session. Subscriber routes do not expose publisher credentials. Publisher authorization is revalidated by the Worker on each reconnect.
 
 Publisher messages currently supported by the Durable Object are:
 
@@ -81,9 +82,9 @@ Saved local videos and Picture/GIF files are requested on demand through the aut
 Production overlay:
 
 ```text
-https://liveflow-overlay.<account>.workers.dev/waletagensi/screen/1
-https://liveflow-overlay.<account>.workers.dev/waletagensi/goal/likes
-https://liveflow-overlay.<account>.workers.dev/waletagensi/widget/gift-feed
+https://liveflow-overlay.<account>.workers.dev/48372615/screen/1
+https://liveflow-overlay.<account>.workers.dev/48372615/goal/likes
+https://liveflow-overlay.<account>.workers.dev/48372615/widget/gift-feed
 ```
 
 URL Widget production tidak memerlukan query parameter. Konfigurasi warna, background, accent, jumlah item, dan status aktif diterima dari publisher lalu disertakan pada state realtime Widget. Font dan ukuran teks bersifat tetap.
@@ -91,8 +92,8 @@ URL Widget production tidak memerlukan query parameter. Konfigurasi warna, backg
 Transparent overlays show nothing until an Action is received. Test rendering without the desktop publisher by adding `demo=1`:
 
 ```text
-https://liveflow-overlay.<account>.workers.dev/waletagensi/screen/1?demo=1
-https://liveflow-overlay.<account>.workers.dev/waletagensi/widget/top-gifter?demo=1
+https://liveflow-overlay.<account>.workers.dev/48372615/screen/1?demo=1
+https://liveflow-overlay.<account>.workers.dev/48372615/widget/top-gifter?demo=1
 ```
 
 Add `debug=1` to display connection diagnostics. Do not use debug mode in the permanent TikTok LIVE Studio Browser Source URL.

@@ -15,8 +15,8 @@ export type OverlayJob = {
 };
 
 export type ScreenOverlayRoute = {
-	kind: 'screen';
-  username: string;
+  kind: 'screen';
+  overlayID: string;
   screen: number;
   topic: string;
 };
@@ -55,7 +55,7 @@ export type GoalState = {
 
 export type GoalOverlayRoute = {
   kind: 'goal';
-  username: string;
+  overlayID: string;
   metric: GoalMetric;
   topic: string;
 };
@@ -95,7 +95,7 @@ export type WidgetState = {
 
 export type WidgetOverlayRoute = {
   kind: 'widget';
-  username: string;
+  overlayID: string;
   widget: WidgetKind;
   topic: string;
 };

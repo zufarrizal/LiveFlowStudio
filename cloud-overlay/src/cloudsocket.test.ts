@@ -3,10 +3,10 @@ import {cloudWebSocketURL, MessageOrder} from './cloudsocket';
 
 describe('Cloudflare overlay WebSocket', () => {
   it('builds secure and local WebSocket URLs', () => {
-    expect(cloudWebSocketURL('https://liveflow-overlay.example.workers.dev', '/ws/users/waletagensi/screens/1'))
-      .toBe('wss://liveflow-overlay.example.workers.dev/ws/users/waletagensi/screens/1');
-    expect(cloudWebSocketURL('http://127.0.0.1:5173', '/ws/users/waletagensi/goals/likes'))
-      .toBe('ws://127.0.0.1:5173/ws/users/waletagensi/goals/likes');
+    expect(cloudWebSocketURL('https://liveflow-overlay.example.workers.dev', '/ws/overlays/48372615/screens/1'))
+      .toBe('wss://liveflow-overlay.example.workers.dev/ws/overlays/48372615/screens/1');
+    expect(cloudWebSocketURL('http://127.0.0.1:5173', '/ws/overlays/48372615/goals/likes'))
+      .toBe('ws://127.0.0.1:5173/ws/overlays/48372615/goals/likes');
   });
 
   it('rejects stale sequences in one session and accepts a new session', () => {

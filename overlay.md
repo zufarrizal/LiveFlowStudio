@@ -5,19 +5,19 @@ Status: publisher Go, Durable Object, dan subscriber browser Cloudflare sudah di
 ## URL production
 
 ```text
-https://liveflow-overlay.liveflowstudio.workers.dev/<username>/screen/<1-8>
+https://liveflow-overlay.liveflowstudio.workers.dev/<overlay-id-8-digit>/screen/<1-8>
 ```
 
 Contoh:
 
 ```text
-https://liveflow-overlay.liveflowstudio.workers.dev/waletagensi/screen/1
+https://liveflow-overlay.liveflowstudio.workers.dev/48372615/screen/1
 ```
 
-Goal Overlay memakai Worker yang sama dengan URL per username dan metric:
+Goal Overlay memakai Worker yang sama dengan URL per Overlay ID dan metric:
 
 ```text
-https://liveflow-overlay.liveflowstudio.workers.dev/<username>/goal/<metric>
+https://liveflow-overlay.liveflowstudio.workers.dev/<overlay-id-8-digit>/goal/<metric>
 ```
 
 Metric yang tersedia: `likes`, `shares`, `follows`, `viewers`, `coins`, `subscribers`, `custom1`, `custom2`, dan `custom3`.
@@ -25,13 +25,13 @@ Metric yang tersedia: `likes`, `shares`, `follows`, `viewers`, `coins`, `subscri
 Contoh:
 
 ```text
-https://liveflow-overlay.liveflowstudio.workers.dev/waletagensi/goal/likes
+https://liveflow-overlay.liveflowstudio.workers.dev/48372615/goal/likes
 ```
 
-Overlay Gallery memakai URL per username dan jenis Widget:
+Overlay Gallery memakai URL per Overlay ID dan jenis Widget:
 
 ```text
-https://liveflow-overlay.liveflowstudio.workers.dev/<username>/widget/<nama-overlay>
+https://liveflow-overlay.liveflowstudio.workers.dev/<overlay-id-8-digit>/widget/<nama-overlay>
 ```
 
 Jenis Widget yang tersedia: `gift-feed`, `chat`, `top-gifter`, dan `top-liker`.
@@ -49,7 +49,7 @@ TikTok LIVE / Event Simulator
        -> efek PC dijalankan lokal
        -> efek visual dikirim melalui WebSocket publisher Cloudflare
        -> progres Goal disimpan di SQLite lalu sync/delta dikirim ke Cloudflare
-    -> Durable Object per username
+    -> Durable Object per Overlay ID
     -> WebSocket subscriber Screen / Goal / Widget
     -> TikTok LIVE Studio / OBS
 ```
@@ -69,9 +69,9 @@ Audio, Minecraft, keystroke, OBS command, Streamer.bot, dan integrasi PC lainnya
 - Payload Action dikirim sementara melalui WebSocket publisher Cloudflare.
 - Overlay menerima payload melalui WebSocket subscriber Cloudflare.
 - Raw event TikTok dan execution history tidak dimasukkan ke SQLite maupun tabel event Supabase.
-- Koneksi dipisahkan berdasarkan username dan screen: `/ws/users/<username>/screens/<1-8>`.
-- Koneksi Goal dipisahkan berdasarkan username dan metric: `/ws/users/<username>/goals/<metric>`.
-- Koneksi Widget dipisahkan berdasarkan username dan jenis: `/ws/users/<username>/widgets/<kind>`.
+- Koneksi dipisahkan berdasarkan Overlay ID dan screen: `/ws/overlays/<overlay-id>/screens/<1-8>`.
+- Koneksi Goal dipisahkan berdasarkan Overlay ID dan metric: `/ws/overlays/<overlay-id>/goals/<metric>`.
+- Koneksi Widget dipisahkan berdasarkan Overlay ID dan jenis: `/ws/overlays/<overlay-id>/widgets/<kind>`.
 - Konfigurasi dan nilai Goal disimpan di SQLite lokal; raw event TikTok tetap tidak disimpan.
 - Konfigurasi Widget disimpan di SQLite lokal per Supabase `user_id`; daftar Gift Feed, Chat, Top Gifter, dan Top Liker hanya menjadi state sesi sementara.
 - Initial Goal sync dikirim ketika publisher terhubung. Durable Object menyimpan state Goal terakhir dan langsung memberikannya kepada browser source yang baru dibuka.
@@ -79,19 +79,18 @@ Audio, Minecraft, keystroke, OBS command, Streamer.bot, dan integrasi PC lainnya
 
 ## Mode akses saat ini
 
-Aplikasi desktop memakai Supabase Auth email/password. Worker memverifikasi access token, device token, IP publik dari Cloudflare, dan username aktif melalui RPC device-aware. Login pertama mengikat hash device + IP; pengguna dapat mengganti username dari LiveFlow Studio tanpa mengganti `user_id`. Browser Screen dan Goal hanya menjadi subscriber WebSocket publik dan tidak menerima token publisher.
-
+Aplikasi desktop memakai Supabase Auth email/password. JWT `session_id` menentukan satu sesi aktif per akun; login yang lebih baru menggantikan sesi sebelumnya. Worker memverifikasi access token, sesi aktif, dan Overlay ID melalui RPC owner-scoped. Overlay ID adalah identifier routing publik 8 digit yang stabil dan tidak berubah saat TikTok username diganti. Browser Screen, Goal, dan Widget hanya menjadi subscriber WebSocket publik dan tidak menerima token publisher.
 Secret key atau `service_role` tidak dimasukkan ke repository, frontend, Worker, ataupun executable desktop. `SUPABASE_URL` dan publishable key pada `wrangler.jsonc` hanya menjadi konfigurasi koneksi Worker untuk memverifikasi publisher; data akun tetap berada di Supabase.
 
 ## Rancangan runtime Cloudflare
 
-Jalur data Goal dan Screen telah dipindahkan ke Cloudflare Worker + Durable Object. Supabase digunakan untuk autentikasi dan mapping username publisher, bukan untuk menyimpan raw event TikTok.
+Jalur data Goal dan Screen telah dipindahkan ke Cloudflare Worker + Durable Object. Supabase digunakan untuk autentikasi, sesi aktif, dan mapping Overlay ID publisher, bukan untuk menyimpan raw event TikTok.
 
 ```text
 Aplikasi lokal
     -> hanya mengirim state atau job yang berubah
     -> Cloudflare Worker
-    -> Durable Object per username
+    -> Durable Object per Overlay ID
        -> state Goal terbaru
        -> WebSocket per Goal metric
         -> WebSocket per nomor Screen
@@ -191,12 +190,12 @@ Widget menampilkan data sesi LIVE tanpa menyimpan raw event sebagai histori:
 ### Endpoint dan channel target
 
 ```text
-WS   /ws/users/<username>/publisher
-WS   /ws/users/<username>/goals/<metric>
-WS   /ws/users/<username>/screens/<1-8>
-WS   /ws/users/<username>/widgets/<gift-feed|chat|top-gifter|top-liker>
-HTTP /<username>/media/video/<asset-id>
-HTTP /<username>/media/picture/<asset-id>
+WS   /ws/overlays/<overlay-id>/publisher
+WS   /ws/overlays/<overlay-id>/goals/<metric>
+WS   /ws/overlays/<overlay-id>/screens/<1-8>
+WS   /ws/overlays/<overlay-id>/widgets/<gift-feed|chat|top-gifter|top-liker>
+HTTP /<overlay-id>/media/video/<asset-id>
+HTTP /<overlay-id>/media/picture/<asset-id>
 ```
 
 Aplikasi desktop mengirim `goals.sync`, `goal.update`, `overlay.job`, `overlay.clear`, `widgets.config`, `widget.config`, `widget.event`, `widget.snapshot`, `widget.test`, `widgets.reset`, dan respons media melalui WebSocket publisher. Koneksi publisher memakai access token Supabase dari sesi pengguna; token tidak ditaruh di URL overlay dan tidak boleh dicatat di log.
@@ -204,21 +203,21 @@ Aplikasi desktop mengirim `goals.sync`, `goal.update`, `overlay.job`, `overlay.c
 ### Urutan migrasi dari Supabase Realtime
 
 1. Tambahkan Durable Object dan endpoint publisher pada Worker.
-2. Tambahkan autentikasi publisher per username.
+2. Tambahkan autentikasi publisher per Overlay ID dan sesi Supabase aktif.
 3. Buat WebSocket Goal dan Screen pada Worker.
 4. Ubah aplikasi desktop agar melakukan `goals.sync` sekali dan mengirim delta berikutnya.
 5. Ubah halaman cloud overlay agar berlangganan WebSocket Cloudflare. Selesai di kode.
 6. Tambahkan reconnect, initial state, `sessionId`, `sequence`, dan deduplikasi `jobId`. Selesai di kode.
 7. Setelah deployment production terverifikasi, hapus publisher Supabase Realtime lama dari aplikasi. Selesai di kode; publisher dan subscriber overlay tidak lagi memakai Supabase Realtime.
-8. Pertahankan Supabase hanya untuk Auth dan satu tabel `liveflow_accounts` sebagai otorisasi username.
+8. Pertahankan Supabase hanya untuk Auth dan satu tabel `liveflow_accounts` sebagai otorisasi sesi, username, dan Overlay ID.
 
 ### Status implementasi
 
-- Tahap 1 selesai: binding SQLite Durable Object per username, route health, WebSocket publisher, WebSocket Goal, WebSocket Screen, WebSocket Widget, autentikasi publisher, penyimpanan state Goal/Widget terbaru, dan broadcast job Screen.
-- Tahap 2 selesai di kode: publisher WebSocket backend Go, reconnect dengan backoff, heartbeat, pergantian username Setup/LIVE, initial `goals.sync`, delta `goal.update`, `overlay.job`, dan `overlay.clear`.
+- Tahap 1 selesai: binding SQLite Durable Object per Overlay ID, route health, WebSocket publisher, WebSocket Goal, WebSocket Screen, WebSocket Widget, autentikasi publisher, penyimpanan state Goal/Widget terbaru, dan broadcast job Screen.
+- Tahap 2 selesai di kode: publisher WebSocket backend Go, reconnect dengan backoff, heartbeat, perubahan username tanpa perubahan Overlay ID, initial `goals.sync`, delta `goal.update`, `overlay.job`, dan `overlay.clear`.
 - Subscriber browser Screen, Goal, dan Widget selesai dipindahkan ke WebSocket Cloudflare, termasuk reconnect, heartbeat, initial Goal/Widget state, `sessionId`, `sequence`, dan deduplikasi `jobId` pada antrean Screen.
-- Supabase Auth selesai di kode: login email/password invite-only, pemulihan sesi otomatis, refresh token dan device token di Windows Credential Manager, binding satu device + IP, serta username aktif yang dapat diubah pengguna.
-- Worker memverifikasi access token Supabase lalu memanggil RPC dengan JWT user, device token, dan IP dari `CF-Connecting-IP`. `service_role` tidak digunakan.
+- Supabase Auth selesai di kode: login email/password invite-only, pemulihan sesi otomatis, refresh token di Windows Credential Manager, satu sesi aktif per akun, serta username aktif yang dapat diubah pengguna tanpa mengganti Overlay ID.
+- Worker memverifikasi access token Supabase lalu memanggil RPC menggunakan JWT user untuk memvalidasi `session_id` dan Overlay ID. `service_role` tidak digunakan.
 - Aplikasi desktop memasok access token Supabase tersebut ke publisher secara otomatis. Tidak ada fallback publisher token atau secret pada URL overlay.
 - Bundle browser production, publisher terautentikasi, WebSocket Screen/Goal/Widget, Goal, Widget test, dan Action Screen sudah diverifikasi oleh test otomatis. Publisher Supabase Realtime lama telah dihapus dari runtime desktop.
 
@@ -231,7 +230,7 @@ Picture/GIF, audio, dan video tetap disimpan di komputer pengguna. File tidak di
 Contoh URL publik:
 
 ```text
-https://liveflow-overlay.liveflowstudio.workers.dev/<username>/media/<video|picture>/<asset-id>
+https://liveflow-overlay.liveflowstudio.workers.dev/<overlay-id>/media/<video|picture>/<asset-id>
 ```
 
 URL hanya memakai `asset-id`; nama folder dan lokasi file asli pada komputer tidak boleh dikirim ke browser atau dicatat di log Cloudflare.
@@ -240,8 +239,8 @@ URL hanya memakai `asset-id`; nama folder dan lokasi file asli pada komputer tid
 
 ```text
 Cloud Overlay / TikTok Studio
-    -> GET workers.dev/<username>/media/<asset-id>
-    -> Worker meneruskan permintaan ke Durable Object username
+    -> GET workers.dev/<overlay-id>/media/<asset-id>
+    -> Worker meneruskan permintaan ke Durable Object Overlay ID
     -> Durable Object mengirim media.request melalui WebSocket publisher
     -> Aplikasi Go membaca file lokal berdasarkan asset-id
     -> Aplikasi mengirim metadata dan potongan base64 berukuran maksimal 1 MB melalui WebSocket
@@ -319,12 +318,12 @@ Pengembang tetap perlu:
 
 ### Status relay video dan Picture/GIF
 
-- Route `/<username>/media/video/<asset-id>` sudah diterapkan pada Worker.
+- Route `/<overlay-id>/media/video/<asset-id>` sudah diterapkan pada Worker.
 - Durable Object meminta byte range video melalui koneksi publisher yang terautentikasi.
 - Backend Go hanya membaca nama asset video hash yang valid dari direktori media lokal.
 - Setiap response dibatasi maksimal 1 MB dan dikembalikan sebagai HTTP `206 Partial Content` dengan `Content-Range`.
 - Video tidak diunggah atau disimpan permanen di Supabase maupun Cloudflare.
-- Route `/<username>/media/picture/<asset-id>` sudah diterapkan untuk PNG, JPG/JPEG, GIF, dan WebP.
+- Route `/<overlay-id>/media/picture/<asset-id>` sudah diterapkan untuk PNG, JPG/JPEG, GIF, dan WebP.
 - Backend Go mengirim potongan Picture/GIF maksimal 1 MB; Worker menyatukannya hingga batas 25 MB sebelum mengirim file lengkap ke browser.
 - Picture/GIF tidak diunggah atau disimpan permanen di Supabase maupun Cloudflare.
 

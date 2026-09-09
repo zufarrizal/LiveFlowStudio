@@ -48,15 +48,15 @@ func NewSupabase(projectURL, publishableKey string) (*Supabase, error) {
 }
 
 // VerifyAuthenticatedAssignment independently validates the Supabase access
-// token and its authoritative TikTok username mapping. The runtime service uses
-// this check instead of trusting values supplied by the desktop UI layer.
-func (s *Supabase) VerifyAuthenticatedAssignment(ctx context.Context, accessToken, deviceToken, userID, username string) error {
+// token, active login session, TikTok assignment, and stable Overlay ID. The
+// runtime uses this check instead of trusting values supplied by the WebView.
+func (s *Supabase) VerifyAuthenticatedAssignment(ctx context.Context, accessToken, userID, username, overlayID string) error {
 	accessToken = strings.TrimSpace(accessToken)
 	userID = strings.TrimSpace(userID)
 	username = NormalizeTikTokUsername(username)
-	deviceToken = strings.TrimSpace(deviceToken)
-	if accessToken == "" || deviceToken == "" || userID == "" || username == "" {
-		return errors.New("authenticated Supabase token, device identity, user ID, and TikTok username are required")
+	overlayID = strings.TrimSpace(overlayID)
+	if accessToken == "" || userID == "" || username == "" || !validOverlayID(overlayID) {
+		return errors.New("authenticated Supabase token, user ID, TikTok username, and Overlay ID are required")
 	}
 
 	var user struct {
@@ -71,20 +71,34 @@ func (s *Supabase) VerifyAuthenticatedAssignment(ctx context.Context, accessToke
 
 	var access struct {
 		TikTokUsername string `json:"tiktok_username"`
+		OverlayID      string `json:"overlay_id"`
 		Active         bool   `json:"active"`
 		Expired        bool   `json:"expired"`
+		SessionActive  bool   `json:"session_active"`
 	}
 	if err := supabasehttp.DoJSON(ctx, s.httpClient, http.MethodPost, strings.TrimRight(s.accountAPIURL, "/")+"/access", map[string]interface{}{}, &access, supabasehttp.Options{
 		APIKey: s.publishableKey, BearerToken: accessToken, UserAgent: "LiveFlowStudio/1.0",
 		ContactName: "LiveFlow account service", MaxResponseBytes: 64 << 10,
-		ErrorFields: []string{"message", "error"}, ExtraHeaders: map[string]string{"X-LiveFlow-Device": deviceToken},
+		ErrorFields: []string{"message", "error"},
 	}); err != nil {
 		return fmt.Errorf("verify Supabase account mapping: %w", err)
 	}
-	if !access.Active || access.Expired || NormalizeTikTokUsername(access.TikTokUsername) != username {
-		return errors.New("Supabase account is inactive, expired, bound to another device, or assigned to another TikTok username")
+	if !access.Active || access.Expired || !access.SessionActive || NormalizeTikTokUsername(access.TikTokUsername) != username || strings.TrimSpace(access.OverlayID) != overlayID {
+		return errors.New("Supabase account is inactive, expired, superseded, or assigned to another TikTok/Overlay identity")
 	}
 	return nil
+}
+
+func validOverlayID(value string) bool {
+	if len(value) != 8 {
+		return false
+	}
+	for _, char := range value {
+		if char < '0' || char > '9' {
+			return false
+		}
+	}
+	return true
 }
 
 func (s *Supabase) request(ctx context.Context, method, path, accessToken string, payload, output interface{}) error {

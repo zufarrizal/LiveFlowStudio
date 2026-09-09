@@ -29,6 +29,8 @@ type MediaChunk = {message: MediaResponseMessage; bytes: Uint8Array};
 
 const maximumPictureBytes = 25 * 1024 * 1024;
 export const publisherConnectionLifetimeMs = 5 * 60 * 1000;
+export const publisherReplacedCloseCode = 4001;
+export const publisherReplacedCloseReason = 'This login was replaced by a newer session.';
 const publisherExpiredCloseCode = 1008;
 const publisherExpiredCloseReason = 'Publisher authorization expired; reconnect.';
 
@@ -184,7 +186,7 @@ export class LiveFlowUserHub implements DurableObject {
   private async acceptSocket(socket: WebSocket, route: WorkerWebSocketRoute): Promise<void> {
     if (route.kind === 'publisher') {
       for (const existing of this.state.getWebSockets('publisher')) {
-        existing.close(1012, 'Publisher replaced by a new connection.');
+        existing.close(publisherReplacedCloseCode, publisherReplacedCloseReason);
       }
       this.state.acceptWebSocket(socket, ['publisher']);
       socket.serializeAttachment({

@@ -222,12 +222,7 @@ func (s *Service) reloadImportedRuntime(ctx context.Context, setup domain.SetupS
 	}
 	s.mu.Lock()
 	s.setupUsername = setup.TikTokUsername
-	realtime := s.cloudRealtime
-	activeUsername := s.liveUsername
 	s.mu.Unlock()
-	if realtime != nil && activeUsername == "" {
-		realtime.SetUsername(setup.TikTokUsername)
-	}
 	screens, err := s.store.ListOverlayScreens(ctx)
 	if err != nil {
 		warnings = append(warnings, "Overlay screens: "+err.Error())
@@ -244,9 +239,9 @@ func (s *Service) reloadImportedRuntime(ctx context.Context, setup domain.SetupS
 	} else {
 		s.setWidgetActiveSettings(widgets)
 		s.resetOverlayWidgetStates()
-		username, realtime := s.goalUsername()
-		if realtime != nil && username != "" {
-			s.runBackground(func() { s.syncRealtimeWidgets(username) })
+		overlayID, realtime := s.overlayIdentity()
+		if realtime != nil && overlayID != "" {
+			s.runBackground(func() { s.syncRealtimeWidgets(overlayID) })
 		}
 	}
 	return strings.Join(warnings, "; ")

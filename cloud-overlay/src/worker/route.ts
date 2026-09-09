@@ -1,11 +1,11 @@
-import {parseGoalMetric, parseScreenNumber, parseUsername, parseWidgetKind} from '../route-validation';
+import {parseGoalMetric, parseOverlayID, parseScreenNumber, parseWidgetKind} from '../route-validation';
 import type {GoalMetric, WidgetKind} from '../types';
 
 export type WorkerWebSocketRoute =
-  | {kind: 'publisher'; username: string}
-  | {kind: 'goal'; username: string; metric: GoalMetric}
-  | {kind: 'widget'; username: string; widget: WidgetKind}
-  | {kind: 'screen'; username: string; screen: number};
+  | {kind: 'publisher'; overlayID: string}
+  | {kind: 'goal'; overlayID: string; metric: GoalMetric}
+  | {kind: 'widget'; overlayID: string; widget: WidgetKind}
+  | {kind: 'screen'; overlayID: string; screen: number};
 
 export function parseWorkerWebSocketRoute(pathname: string): WorkerWebSocketRoute | null {
   let parts: string[];
@@ -14,28 +14,28 @@ export function parseWorkerWebSocketRoute(pathname: string): WorkerWebSocketRout
   } catch {
     return null;
   }
-  if (parts.length < 4 || parts[0].toLowerCase() !== 'ws' || parts[1].toLowerCase() !== 'users') return null;
+  if (parts.length < 4 || parts[0].toLowerCase() !== 'ws' || parts[1].toLowerCase() !== 'overlays') return null;
 
-  const username = parseUsername(parts[2]);
-  if (!username) return null;
+  const overlayID = parseOverlayID(parts[2]);
+  if (!overlayID) return null;
 
   if (parts.length === 4 && parts[3].toLowerCase() === 'publisher') {
-    return {kind: 'publisher', username};
+    return {kind: 'publisher', overlayID};
   }
 
   if (parts.length === 5 && parts[3].toLowerCase() === 'goals') {
     const metric = parseGoalMetric(parts[4]);
-    return metric ? {kind: 'goal', username, metric} : null;
+    return metric ? {kind: 'goal', overlayID, metric} : null;
   }
 
   if (parts.length === 5 && parts[3].toLowerCase() === 'screens') {
     const screen = parseScreenNumber(parts[4]);
-    return screen == null ? null : {kind: 'screen', username, screen};
+    return screen == null ? null : {kind: 'screen', overlayID, screen};
   }
 
   if (parts.length === 5 && parts[3].toLowerCase() === 'widgets') {
     const widget = parseWidgetKind(parts[4]);
-    return widget ? {kind: 'widget', username, widget} : null;
+    return widget ? {kind: 'widget', overlayID, widget} : null;
   }
 
   return null;

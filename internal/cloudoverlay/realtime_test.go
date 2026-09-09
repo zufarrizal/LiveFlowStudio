@@ -14,19 +14,17 @@ import (
 	"github.com/gorilla/websocket"
 )
 
+const testOverlayID = "48372615"
+
 func TestRealtimePublisherAuthenticatesAndSendsGoalAndScreenMessages(t *testing.T) {
 	messages := make(chan map[string]interface{}, 4)
 	server := httptest.NewServer(http.HandlerFunc(func(writer http.ResponseWriter, request *http.Request) {
-		if request.URL.Path != "/ws/users/waletagensi/publisher" {
+		if request.URL.Path != "/ws/overlays/"+testOverlayID+"/publisher" {
 			http.Error(writer, "unexpected path", http.StatusNotFound)
 			return
 		}
 		if request.Header.Get("Authorization") != "Bearer publisher-secret" {
 			http.Error(writer, "unauthorized", http.StatusUnauthorized)
-			return
-		}
-		if request.Header.Get("X-LiveFlow-Device") != "AAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAA" {
-			http.Error(writer, "device unauthorized", http.StatusUnauthorized)
 			return
 		}
 		connection, err := (&websocket.Upgrader{CheckOrigin: func(*http.Request) bool { return true }}).Upgrade(writer, request, nil)
@@ -51,7 +49,6 @@ func TestRealtimePublisherAuthenticatesAndSendsGoalAndScreenMessages(t *testing.
 	if err != nil {
 		t.Fatal(err)
 	}
-	publisher.SetDeviceToken("AAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAA")
 	defer publisher.Close()
 	publisher.SetRoomID("room-42")
 
@@ -59,11 +56,11 @@ func TestRealtimePublisherAuthenticatesAndSendsGoalAndScreenMessages(t *testing.
 	defer cancel()
 	goal := domain.DefaultGoalOverlays()[0]
 	goal.Current = 64
-	if err := publisher.PublishGoal(ctx, "@WaletAgensi", goal); err != nil {
+	if err := publisher.PublishGoal(ctx, testOverlayID, goal); err != nil {
 		t.Fatal(err)
 	}
 	job := domain.ExecutionJob{ID: "job-1", Screen: 3, Effects: []domain.EffectType{domain.EffectAlert}}
-	if err := publisher.Publish(ctx, "waletagensi", job, 12); err != nil {
+	if err := publisher.Publish(ctx, testOverlayID, job, 12); err != nil {
 		t.Fatal(err)
 	}
 
@@ -97,19 +94,18 @@ func TestRealtimePublisherActivatesAndEndsTikTokRoom(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	publisher.SetDeviceToken("AAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAA")
 	defer publisher.Close()
 	ctx, cancel := context.WithTimeout(context.Background(), 3*time.Second)
 	defer cancel()
 	goals := domain.DefaultGoalOverlays()[:1]
-	if err := publisher.ActivateRoom(ctx, "waletagensi", "room-77", goals); err != nil {
+	if err := publisher.ActivateRoom(ctx, testOverlayID, "room-77", goals); err != nil {
 		t.Fatal(err)
 	}
 	activated := receiveRealtimeMessage(t, messages)
 	if activated["type"] != "stream.activate" || activated["roomId"] != "room-77" || publisher.RoomID() != "room-77" {
 		t.Fatalf("unexpected room activation: message=%+v active=%q", activated, publisher.RoomID())
 	}
-	if err := publisher.EndRoom(ctx, "waletagensi", "room-77", goals); err != nil {
+	if err := publisher.EndRoom(ctx, testOverlayID, "room-77", goals); err != nil {
 		t.Fatal(err)
 	}
 	ended := receiveRealtimeMessage(t, messages)
@@ -126,12 +122,11 @@ func TestRealtimePublisherSendsFullGoalSync(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	publisher.SetDeviceToken("AAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAA")
 	defer publisher.Close()
 	ctx, cancel := context.WithTimeout(context.Background(), 3*time.Second)
 	defer cancel()
 	goals := domain.DefaultGoalOverlays()[:2]
-	if err := publisher.PublishGoals(ctx, "waletagensi", goals); err != nil {
+	if err := publisher.PublishGoals(ctx, testOverlayID, goals); err != nil {
 		t.Fatal(err)
 	}
 	message := receiveRealtimeMessage(t, messages)
@@ -153,10 +148,9 @@ func TestRealtimePublisherTryMethodsPreserveEnqueueOrder(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	publisher.SetDeviceToken("AAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAA")
 	defer publisher.Close()
 	publisher.SetRoomID("room-ordered")
-	publisher.SetUsername("waletagensi")
+	publisher.SetOverlayID(testOverlayID)
 	deadline := time.Now().Add(3 * time.Second)
 	for !publisher.Connected() && time.Now().Before(deadline) {
 		time.Sleep(5 * time.Millisecond)
@@ -168,10 +162,10 @@ func TestRealtimePublisherTryMethodsPreserveEnqueueOrder(t *testing.T) {
 	first.Current = 10
 	second := first
 	second.Current = 20
-	if err := publisher.TryPublishGoal("waletagensi", first); err != nil {
+	if err := publisher.TryPublishGoal(testOverlayID, first); err != nil {
 		t.Fatal(err)
 	}
-	if err := publisher.TryPublishGoal("waletagensi", second); err != nil {
+	if err := publisher.TryPublishGoal(testOverlayID, second); err != nil {
 		t.Fatal(err)
 	}
 	firstMessage := receiveRealtimeMessage(t, messages)
@@ -189,10 +183,9 @@ func TestRealtimePublisherBuildsShortWidgetURL(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	publisher.SetDeviceToken("AAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAA")
 	defer publisher.Close()
-	got := publisher.WidgetURL("@WaletAgensi", domain.WidgetGiftFeed)
-	want := "https://liveflow-overlay.liveflowstudio.workers.dev/waletagensi/widget/gift-feed"
+	got := publisher.WidgetURL(testOverlayID, domain.WidgetGiftFeed)
+	want := "https://liveflow-overlay.liveflowstudio.workers.dev/48372615/widget/gift-feed"
 	if got != want {
 		t.Fatalf("WidgetURL()=%q want %q", got, want)
 	}
@@ -223,12 +216,11 @@ func TestRealtimePublisherAnswersMediaRequest(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	publisher.SetDeviceToken("AAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAA")
 	defer publisher.Close()
 	publisher.SetMediaHandler(func(request MediaRequest) MediaResponse {
 		return MediaResponse{Status: http.StatusPartialContent, ContentType: "video/mp4", ContentRange: "bytes 0-2/3", Data: []byte{1, 2, 3}}
 	})
-	publisher.SetUsername("waletagensi")
+	publisher.SetOverlayID(testOverlayID)
 
 	select {
 	case response := <-responses:
@@ -261,10 +253,9 @@ func TestRealtimePublisherTracksScreenStatus(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	publisher.SetDeviceToken("AAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAA")
 	defer publisher.Close()
 	publisher.SetScreenStatusHandler(func(status ScreenStatus) { updates <- status })
-	publisher.SetUsername("waletagensi")
+	publisher.SetOverlayID(testOverlayID)
 
 	select {
 	case update := <-updates:
@@ -277,6 +268,43 @@ func TestRealtimePublisherTracksScreenStatus(t *testing.T) {
 		}
 	case <-time.After(3 * time.Second):
 		t.Fatal("timed out waiting for Screen status")
+	}
+}
+
+func TestRealtimePublisherNotifiesWhenLoginIsReplaced(t *testing.T) {
+	replaced := make(chan struct{}, 1)
+	server := httptest.NewServer(http.HandlerFunc(func(writer http.ResponseWriter, request *http.Request) {
+		connection, err := (&websocket.Upgrader{CheckOrigin: func(*http.Request) bool { return true }}).Upgrade(writer, request, nil)
+		if err != nil {
+			return
+		}
+		defer connection.Close()
+		_ = connection.WriteJSON(map[string]string{"type": "publisher.ready"})
+		_ = connection.WriteControl(
+			websocket.CloseMessage,
+			websocket.FormatCloseMessage(4001, "This login was replaced by a newer session."),
+			time.Now().Add(time.Second),
+		)
+	}))
+	defer server.Close()
+
+	publisher, err := NewRealtimePublisher(context.Background(), server.URL, "replaced-token", nil, nil)
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer publisher.Close()
+	publisher.SetSessionReplacedHandler(func() {
+		select {
+		case replaced <- struct{}{}:
+		default:
+		}
+	})
+	publisher.SetOverlayID(testOverlayID)
+
+	select {
+	case <-replaced:
+	case <-time.After(3 * time.Second):
+		t.Fatal("publisher did not report the superseded login")
 	}
 }
 

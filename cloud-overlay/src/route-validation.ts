@@ -1,14 +1,10 @@
 import {goalMetrics, widgetKinds, type GoalMetric, type WidgetKind} from './types';
 
-const usernamePattern = /^[a-z0-9._]{2,24}$/;
+const overlayIDPattern = /^[0-9]{8}$/;
 
-export function normalizeUsername(value: string): string {
-  return value.trim().replace(/^@+/, '').toLowerCase();
-}
-
-export function parseUsername(value: string): string | null {
-  const username = normalizeUsername(value);
-  return usernamePattern.test(username) ? username : null;
+export function parseOverlayID(value: unknown): string | null {
+  const overlayID = String(value ?? '').trim();
+  return overlayIDPattern.test(overlayID) ? overlayID : null;
 }
 
 export function parseScreenNumber(value: unknown): number | null {

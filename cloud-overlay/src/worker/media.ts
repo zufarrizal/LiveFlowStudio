@@ -1,9 +1,9 @@
-import {parseUsername} from '../route-validation';
+import {parseOverlayID} from '../route-validation';
 
 const videoAssetPattern = /^[a-f0-9]{64}\.(?:mp4|webm|ogv|m4v)$/;
 const pictureAssetPattern = /^[a-f0-9]{64}\.(?:png|jpg|jpeg|gif|webp)$/;
 
-export type WorkerMediaRoute = {username: string; kind: 'video' | 'picture'; assetId: string};
+export type WorkerMediaRoute = {overlayID: string; kind: 'video' | 'picture'; assetId: string};
 
 export type MediaResponseMessage = {
   type: 'media.response';
@@ -23,15 +23,15 @@ export function parseWorkerMediaRoute(pathname: string): WorkerMediaRoute | null
     return null;
   }
   if (parts.length !== 4 || parts[1].toLowerCase() !== 'media') return null;
-  const username = parseUsername(parts[0]);
+  const overlayID = parseOverlayID(parts[0]);
   const kind = parts[2].toLowerCase();
   if (kind !== 'video' && kind !== 'picture') return null;
   const assetId = parts[3].toLowerCase();
   const validAsset = kind === 'video'
     ? videoAssetPattern.test(assetId)
     : kind === 'picture' && pictureAssetPattern.test(assetId);
-  if (!username || !validAsset) return null;
-  return {username, kind, assetId};
+  if (!overlayID || !validAsset) return null;
+  return {overlayID, kind, assetId};
 }
 
 export function decodeMediaData(value: string): Uint8Array | null {

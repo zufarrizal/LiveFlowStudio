@@ -22,10 +22,6 @@ export function ListUsers() {
   return window['go']['main']['App']['ListUsers']();
 }
 
-export function ResetUserDevice(arg1) {
-  return window['go']['main']['App']['ResetUserDevice'](arg1);
-}
-
 export function ResetUserPassword(arg1, arg2) {
   return window['go']['main']['App']['ResetUserPassword'](arg1, arg2);
 }

@@ -27,7 +27,7 @@ import (
 	"github.com/gorilla/websocket"
 )
 
-const testDeviceToken = "AAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAA"
+const testOverlayID = "48372615"
 
 func openTestService(t *testing.T, emit func(string, interface{}), configure func(*Options)) *Service {
 	t.Helper()
@@ -94,7 +94,7 @@ func serveTestSupabaseAssignment(writer http.ResponseWriter, request *http.Reque
 	case "/auth/v1/user":
 		_ = json.NewEncoder(writer).Encode(map[string]string{"id": userID})
 	case "/api/account/access":
-		_ = json.NewEncoder(writer).Encode(map[string]interface{}{"tiktok_username": username, "active": true})
+		_ = json.NewEncoder(writer).Encode(map[string]interface{}{"tiktok_username": username, "overlay_id": testOverlayID, "active": true, "expired": false, "session_active": true})
 	}
 	return true
 }
@@ -326,7 +326,7 @@ func TestSupabaseAuthAssignmentLocksSetupUsername(t *testing.T) {
 		options.CloudOverlayURL = cloud.URL
 	})
 
-	if err := service.ConfigureCloudAuth(context.Background(), "supabase-jwt", testDeviceToken, "user-1", "@@WaletAgensi"); err != nil {
+	if err := service.ConfigureCloudAuth(context.Background(), "supabase-jwt", "user-1", "@@WaletAgensi", testOverlayID); err != nil {
 		t.Fatal(err)
 	}
 	service.mu.RLock()
@@ -1005,7 +1005,7 @@ func TestServicePublishesOnlyThroughCloudflareRealtime(t *testing.T) {
 		switch {
 		case serveTestSupabaseAssignment(writer, request, "publisher-secret", "user-1", "waletagensi"):
 			return
-		case request.URL.Path == "/ws/users/waletagensi/publisher":
+		case request.URL.Path == "/ws/overlays/"+testOverlayID+"/publisher":
 			if request.Header.Get("Authorization") != "Bearer publisher-secret" {
 				http.Error(writer, "unauthorized", http.StatusUnauthorized)
 				return
@@ -1047,7 +1047,7 @@ func TestServicePublishesOnlyThroughCloudflareRealtime(t *testing.T) {
 		options.SupabasePublishableKey = "publishable-test-key"
 		options.CloudOverlayURL = server.URL
 	})
-	if err := service.ConfigureCloudAuth(context.Background(), "publisher-secret", testDeviceToken, "user-1", "waletagensi"); err != nil {
+	if err := service.ConfigureCloudAuth(context.Background(), "publisher-secret", "user-1", "waletagensi", testOverlayID); err != nil {
 		t.Fatal(err)
 	}
 	settings, err := service.SetupSettings(context.Background())
@@ -1079,7 +1079,7 @@ func TestServicePublishesOnlyThroughCloudflareRealtime(t *testing.T) {
 	deadlineAt := time.Now().Add(2 * time.Second)
 	for {
 		screens := service.ListOverlayScreens()
-		if screens[1].URL != server.URL+"/waletagensi/screen/2" {
+		if screens[1].URL != server.URL+"/"+testOverlayID+"/screen/2" {
 			t.Fatalf("unexpected Cloudflare Screen URL: %s", screens[1].URL)
 		}
 		if screens[0].Status == "waiting" && screens[1].Status == "ready" {
@@ -1097,10 +1097,10 @@ func TestServicePublishesOnlyThroughCloudflareRealtime(t *testing.T) {
 	}
 }
 
-func TestUsernameChangeEndsPreviousCloudRoom(t *testing.T) {
+func TestUsernameChangeKeepsOverlayIDAndEndsPreviousCloudRoom(t *testing.T) {
 	type receivedMessage struct {
-		username string
-		payload  map[string]interface{}
+		overlayID string
+		payload   map[string]interface{}
 	}
 	messages := make(chan receivedMessage, 32)
 	server := httptest.NewServer(http.HandlerFunc(func(writer http.ResponseWriter, request *http.Request) {
@@ -1110,8 +1110,8 @@ func TestUsernameChangeEndsPreviousCloudRoom(t *testing.T) {
 		case request.URL.Path == "/auth/v1/user" && username != "":
 			_ = json.NewEncoder(writer).Encode(map[string]string{"id": "user-1"})
 		case request.URL.Path == "/api/account/access" && username != "":
-			_ = json.NewEncoder(writer).Encode(map[string]interface{}{"tiktok_username": username, "active": true, "expired": false})
-		case strings.HasPrefix(request.URL.Path, "/ws/users/") && strings.HasSuffix(request.URL.Path, "/publisher"):
+			_ = json.NewEncoder(writer).Encode(map[string]interface{}{"tiktok_username": username, "overlay_id": testOverlayID, "active": true, "expired": false, "session_active": true})
+		case strings.HasPrefix(request.URL.Path, "/ws/overlays/") && strings.HasSuffix(request.URL.Path, "/publisher"):
 			parts := strings.Split(strings.Trim(request.URL.Path, "/"), "/")
 			if len(parts) != 4 {
 				http.NotFound(writer, request)
@@ -1128,7 +1128,7 @@ func TestUsernameChangeEndsPreviousCloudRoom(t *testing.T) {
 				if err := connection.ReadJSON(&payload); err != nil {
 					return
 				}
-				messages <- receivedMessage{username: parts[2], payload: payload}
+				messages <- receivedMessage{overlayID: parts[2], payload: payload}
 			}
 		default:
 			http.NotFound(writer, request)
@@ -1141,7 +1141,7 @@ func TestUsernameChangeEndsPreviousCloudRoom(t *testing.T) {
 		options.SupabasePublishableKey = "publishable-test-key"
 		options.CloudOverlayURL = server.URL
 	})
-	if err := service.ConfigureCloudAuth(context.Background(), "token-old", testDeviceToken, "user-1", "creator_old"); err != nil {
+	if err := service.ConfigureCloudAuth(context.Background(), "token-old", "user-1", "creator_old", testOverlayID); err != nil {
 		t.Fatal(err)
 	}
 	service.handleLifecycle(tiktok.Lifecycle{State: "connected", SessionID: "room-old", Detail: "connected"})
@@ -1161,16 +1161,16 @@ func TestUsernameChangeEndsPreviousCloudRoom(t *testing.T) {
 		}
 	}
 	activated := waitForMessage("stream.activate")
-	if activated.username != "creator_old" || activated.payload["roomId"] != "room-old" {
+	if activated.overlayID != testOverlayID || activated.payload["roomId"] != "room-old" {
 		t.Fatalf("unexpected room activation: %+v", activated)
 	}
 
-	if err := service.ConfigureCloudAuth(context.Background(), "token-new", testDeviceToken, "user-1", "creator_new"); err != nil {
+	if err := service.ConfigureCloudAuth(context.Background(), "token-new", "user-1", "creator_new", testOverlayID); err != nil {
 		t.Fatal(err)
 	}
 	ended := waitForMessage("stream.end")
-	if ended.username != "creator_old" || ended.payload["roomId"] != "room-old" {
-		t.Fatalf("username switch did not end the previous cloud room: %+v", ended)
+	if ended.overlayID != testOverlayID || ended.payload["roomId"] != "room-old" {
+		t.Fatalf("username switch changed the overlay ID or did not end the previous room: %+v", ended)
 	}
 }
 
@@ -1194,7 +1194,7 @@ func TestSupabaseControlsSavedTikTokUsername(t *testing.T) {
 	if err != nil || unauthorized.TikTokUsername != "" {
 		t.Fatalf("unauthenticated runtime accepted a username: saved=%+v err=%v", unauthorized, err)
 	}
-	if err := service.ConfigureCloudAuth(context.Background(), "access-token", testDeviceToken, "user-1", "waletagensi"); err != nil {
+	if err := service.ConfigureCloudAuth(context.Background(), "access-token", "user-1", "waletagensi", testOverlayID); err != nil {
 		t.Fatal(err)
 	}
 
@@ -1877,12 +1877,12 @@ func TestSetupCredentialsKeepServerTapKeyVisibleAndOtherCredentialsWriteOnly(t *
 func TestAuthenticatedAccountsUseSeparateSetupGoalsScreensAndCredentials(t *testing.T) {
 	server := httptest.NewServer(http.HandlerFunc(func(writer http.ResponseWriter, request *http.Request) {
 		token := strings.TrimPrefix(request.Header.Get("Authorization"), "Bearer ")
-		userID, username := "", ""
+		userID, username, overlayID := "", "", ""
 		switch token {
 		case "token-one":
-			userID, username = "user-one", "creator_one"
+			userID, username, overlayID = "user-one", "creator_one", "11111111"
 		case "token-two":
-			userID, username = "user-two", "creator_two"
+			userID, username, overlayID = "user-two", "creator_two", "22222222"
 		default:
 			http.Error(writer, "unauthorized", http.StatusUnauthorized)
 			return
@@ -1891,7 +1891,7 @@ func TestAuthenticatedAccountsUseSeparateSetupGoalsScreensAndCredentials(t *test
 		case "/auth/v1/user":
 			_ = json.NewEncoder(writer).Encode(map[string]string{"id": userID})
 		case "/api/account/access":
-			_ = json.NewEncoder(writer).Encode(map[string]interface{}{"tiktok_username": username, "active": true})
+			_ = json.NewEncoder(writer).Encode(map[string]interface{}{"tiktok_username": username, "overlay_id": overlayID, "active": true, "expired": false, "session_active": true})
 		default:
 			http.NotFound(writer, request)
 		}
@@ -1906,7 +1906,7 @@ func TestAuthenticatedAccountsUseSeparateSetupGoalsScreensAndCredentials(t *test
 		options.IntegrationVault = vault
 	})
 
-	if err := service.ConfigureCloudAuth(context.Background(), "token-one", testDeviceToken, "user-one", "creator_one"); err != nil {
+	if err := service.ConfigureCloudAuth(context.Background(), "token-one", "user-one", "creator_one", "11111111"); err != nil {
 		t.Fatal(err)
 	}
 	settingsOne, err := service.SetupSettings(context.Background())
@@ -1927,7 +1927,7 @@ func TestAuthenticatedAccountsUseSeparateSetupGoalsScreensAndCredentials(t *test
 	}
 
 	service.ClearCloudAuth(context.Background())
-	if err := service.ConfigureCloudAuth(context.Background(), "token-two", testDeviceToken, "user-two", "creator_two"); err != nil {
+	if err := service.ConfigureCloudAuth(context.Background(), "token-two", "user-two", "creator_two", "22222222"); err != nil {
 		t.Fatal(err)
 	}
 	settingsTwo, err := service.SetupSettings(context.Background())
@@ -1957,7 +1957,7 @@ func TestAuthenticatedAccountsUseSeparateSetupGoalsScreensAndCredentials(t *test
 		t.Fatal(err)
 	}
 	service.ClearCloudAuth(context.Background())
-	if err := service.ConfigureCloudAuth(context.Background(), "token-one", testDeviceToken, "user-one", "creator_one"); err != nil {
+	if err := service.ConfigureCloudAuth(context.Background(), "token-one", "user-one", "creator_one", "11111111"); err != nil {
 		t.Fatal(err)
 	}
 	restoredOne, err := service.SetupSettings(context.Background())
@@ -2340,7 +2340,7 @@ func TestAccountScopeChangesWaitForPresetOperations(t *testing.T) {
 	service.presetMu.RLock()
 	configureDone := make(chan error, 1)
 	go func() {
-		configureDone <- service.ConfigureCloudAuth(context.Background(), "scope-token", testDeviceToken, "scope-user", "scope_creator")
+		configureDone <- service.ConfigureCloudAuth(context.Background(), "scope-token", "scope-user", "scope_creator", testOverlayID)
 	}()
 	select {
 	case <-verified:

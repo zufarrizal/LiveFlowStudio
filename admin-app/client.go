@@ -37,13 +37,11 @@ type authUsersResponse struct {
 }
 
 type accountMapping struct {
-	UserID          string     `json:"user_id"`
-	TikTokUsername  string     `json:"tiktok_username"`
-	Active          bool       `json:"active"`
-	ExpiresAt       *time.Time `json:"expires_at"`
-	DeviceTokenHash string     `json:"device_token_hash,omitempty"`
-	IPAddressHash   string     `json:"ip_address_hash,omitempty"`
-	DeviceBoundAt   *time.Time `json:"device_bound_at,omitempty"`
+	UserID         string     `json:"user_id"`
+	TikTokUsername string     `json:"tiktok_username"`
+	OverlayID      string     `json:"overlay_id,omitempty"`
+	Active         bool       `json:"active"`
+	ExpiresAt      *time.Time `json:"expires_at"`
 }
 
 func newAdminClient(projectURL, secretKey string) (*adminClient, error) {
@@ -71,7 +69,7 @@ func (c *adminClient) listUsers(ctx context.Context) ([]AdminUser, error) {
 		return nil, err
 	}
 	var mappings []accountMapping
-	if err := c.request(ctx, http.MethodGet, "/rest/v1/liveflow_accounts?select=user_id,tiktok_username,active,expires_at,device_token_hash,ip_address_hash,device_bound_at", nil, &mappings); err != nil {
+	if err := c.request(ctx, http.MethodGet, "/rest/v1/liveflow_accounts?select=user_id,tiktok_username,overlay_id,active,expires_at", nil, &mappings); err != nil {
 		return nil, err
 	}
 	byUser := make(map[string]accountMapping, len(mappings))
@@ -83,7 +81,7 @@ func (c *adminClient) listUsers(ctx context.Context) ([]AdminUser, error) {
 	for _, user := range authResponse.Users {
 		mapping := byUser[user.ID]
 		expired := mapping.ExpiresAt != nil && !mapping.ExpiresAt.After(now)
-		item := AdminUser{ID: user.ID, Email: user.Email, TikTokUsername: mapping.TikTokUsername, Active: mapping.Active, Expired: expired, ExpiresAt: mapping.ExpiresAt, CreatedAt: user.CreatedAt, EmailConfirmed: user.EmailConfirmedAt != nil, DeviceBound: mapping.DeviceTokenHash != "" && mapping.IPAddressHash != "", DeviceBoundAt: mapping.DeviceBoundAt}
+		item := AdminUser{ID: user.ID, Email: user.Email, TikTokUsername: mapping.TikTokUsername, OverlayID: mapping.OverlayID, Active: mapping.Active, Expired: expired, ExpiresAt: mapping.ExpiresAt, CreatedAt: user.CreatedAt, EmailConfirmed: user.EmailConfirmedAt != nil}
 		if user.LastSignInAt != nil {
 			item.LastSignInAt = *user.LastSignInAt
 		}
@@ -112,11 +110,12 @@ func (c *adminClient) createUser(ctx context.Context, input CreateAdminUserInput
 	}, &created); err != nil {
 		return AdminUser{}, err
 	}
-	if err := c.upsertMapping(ctx, created.ID, username, true, expiresAt); err != nil {
+	mapping, err := c.upsertMapping(ctx, created.ID, username, true, expiresAt)
+	if err != nil {
 		_ = c.request(ctx, http.MethodDelete, "/auth/v1/admin/users/"+url.PathEscape(created.ID), nil, nil)
 		return AdminUser{}, fmt.Errorf("create account mapping (new Auth user was rolled back): %w", err)
 	}
-	return AdminUser{ID: created.ID, Email: created.Email, TikTokUsername: username, Active: true, ExpiresAt: expiresAt, EmailConfirmed: true, CreatedAt: created.CreatedAt}, nil
+	return AdminUser{ID: created.ID, Email: created.Email, TikTokUsername: username, OverlayID: mapping.OverlayID, Active: true, ExpiresAt: expiresAt, EmailConfirmed: true, CreatedAt: created.CreatedAt}, nil
 }
 
 func (c *adminClient) updateUser(ctx context.Context, input UpdateAdminUserInput) error {
@@ -142,7 +141,7 @@ func (c *adminClient) updateUser(ctx context.Context, input UpdateAdminUserInput
 	if err != nil {
 		return err
 	}
-	if err := c.upsertMapping(ctx, input.ID, username, input.Active, expiresAt); err != nil {
+	if _, err := c.upsertMapping(ctx, input.ID, username, input.Active, expiresAt); err != nil {
 		return err
 	}
 	authPayload := map[string]interface{}{"email": email, "email_confirm": true}
@@ -153,16 +152,23 @@ func (c *adminClient) updateUser(ctx context.Context, input UpdateAdminUserInput
 		if current == nil {
 			_ = c.deleteMapping(ctx, input.ID)
 		} else {
-			_ = c.upsertMapping(ctx, current.UserID, current.TikTokUsername, current.Active, current.ExpiresAt)
+			_, _ = c.upsertMapping(ctx, current.UserID, current.TikTokUsername, current.Active, current.ExpiresAt)
 		}
 		return fmt.Errorf("update Supabase Auth user (username mapping was rolled back): %w", err)
 	}
 	return nil
 }
 
-func (c *adminClient) upsertMapping(ctx context.Context, userID, username string, active bool, expiresAt *time.Time) error {
+func (c *adminClient) upsertMapping(ctx context.Context, userID, username string, active bool, expiresAt *time.Time) (*accountMapping, error) {
 	payload := []accountMapping{{UserID: userID, TikTokUsername: username, Active: active, ExpiresAt: expiresAt}}
-	return c.requestWithHeaders(ctx, http.MethodPost, "/rest/v1/liveflow_accounts?on_conflict=user_id", payload, nil, map[string]string{"Prefer": "resolution=merge-duplicates,return=minimal"})
+	var mappings []accountMapping
+	if err := c.requestWithHeaders(ctx, http.MethodPost, "/rest/v1/liveflow_accounts?on_conflict=user_id", payload, &mappings, map[string]string{"Prefer": "resolution=merge-duplicates,return=representation"}); err != nil {
+		return nil, err
+	}
+	if len(mappings) != 1 || mappings[0].OverlayID == "" {
+		return nil, errors.New("Supabase did not return the account overlay ID")
+	}
+	return &mappings[0], nil
 }
 
 func (c *adminClient) deleteMapping(ctx context.Context, userID string) error {
@@ -172,7 +178,7 @@ func (c *adminClient) deleteMapping(ctx context.Context, userID string) error {
 
 func (c *adminClient) mappingForUser(ctx context.Context, userID string) (*accountMapping, error) {
 	var mappings []accountMapping
-	path := "/rest/v1/liveflow_accounts?select=user_id,tiktok_username,active,expires_at&user_id=eq." + url.QueryEscape(userID)
+	path := "/rest/v1/liveflow_accounts?select=user_id,tiktok_username,overlay_id,active,expires_at&user_id=eq." + url.QueryEscape(userID)
 	if err := c.request(ctx, http.MethodGet, path, nil, &mappings); err != nil {
 		return nil, err
 	}
@@ -187,20 +193,6 @@ func (c *adminClient) resetPassword(ctx context.Context, userID, password string
 		return errors.New("user ID is required and password must contain at least 8 characters")
 	}
 	return c.request(ctx, http.MethodPut, "/auth/v1/admin/users/"+url.PathEscape(userID), map[string]interface{}{"password": password}, nil)
-}
-
-func (c *adminClient) resetDevice(ctx context.Context, userID string) error {
-	if strings.TrimSpace(userID) == "" {
-		return errors.New("user ID is required")
-	}
-	var reset bool
-	if err := c.request(ctx, http.MethodPost, "/rest/v1/rpc/reset_liveflow_device", map[string]string{"p_user_id": userID}, &reset); err != nil {
-		return err
-	}
-	if !reset {
-		return errors.New("LiveFlow account mapping was not found")
-	}
-	return nil
 }
 
 func (c *adminClient) deleteUser(ctx context.Context, userID string) error {

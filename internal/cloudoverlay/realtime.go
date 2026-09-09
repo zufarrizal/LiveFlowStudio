@@ -21,13 +21,14 @@ import (
 var (
 	ErrRealtimeUnavailable = errors.New("Cloudflare realtime publisher is unavailable")
 	ErrRealtimeQueueFull   = errors.New("Cloudflare realtime publisher queue is full")
+	ErrSessionReplaced     = errors.New("this login was replaced by a newer session")
 )
 
 const publisherReauthorizationInterval = 4 * time.Minute
 
 type RealtimeStatus struct {
 	Connected bool
-	Username  string
+	OverlayID string
 	Detail    string
 }
 
@@ -40,11 +41,11 @@ type ScreenStatus struct {
 }
 
 type realtimeRequest struct {
-	ctx      context.Context
-	username string
-	roomID   string
-	payload  interface{}
-	result   chan error
+	ctx       context.Context
+	overlayID string
+	roomID    string
+	payload   interface{}
+	result    chan error
 }
 
 type RealtimePublisher struct {
@@ -52,7 +53,6 @@ type RealtimePublisher struct {
 	cancel             context.CancelFunc
 	baseURL            string
 	token              string
-	deviceToken        string
 	dialer             *websocket.Dialer
 	requests           chan realtimeRequest
 	wake               chan struct{}
@@ -63,9 +63,10 @@ type RealtimePublisher struct {
 	onConnected        func(string)
 	mediaHandler       MediaHandler
 	onScreenStatus     func(ScreenStatus)
+	onSessionReplaced  func()
 
 	mu                sync.RWMutex
-	username          string
+	overlayID         string
 	roomID            string
 	credentialVersion uint64
 	connected         bool
@@ -93,8 +94,8 @@ func NewRealtimePublisher(parent context.Context, baseURL, token string, onStatu
 	return publisher, nil
 }
 
-// SetRoomID sets the TikTok LIVE room represented by subsequent realtime
-// messages. It deliberately does not change the public username-based URL.
+// SetRoomID scopes transient realtime state to the active TikTok LIVE room. It
+// deliberately does not change the account's stable public Overlay ID.
 func (p *RealtimePublisher) SetRoomID(roomID string) {
 	p.mu.Lock()
 	p.roomID = strings.TrimSpace(roomID)
@@ -107,11 +108,11 @@ func (p *RealtimePublisher) RoomID() string {
 	return p.roomID
 }
 
-func (p *RealtimePublisher) SetUsername(username string) {
-	username = NormalizeUsername(username)
+func (p *RealtimePublisher) SetOverlayID(overlayID string) {
+	overlayID = NormalizeOverlayID(overlayID)
 	p.mu.Lock()
-	changed := p.username != username
-	p.username = username
+	changed := p.overlayID != overlayID
+	p.overlayID = overlayID
 	p.mu.Unlock()
 	if changed {
 		select {
@@ -138,23 +139,6 @@ func (p *RealtimePublisher) SetToken(token string) {
 	}
 }
 
-func (p *RealtimePublisher) SetDeviceToken(deviceToken string) {
-	deviceToken = strings.TrimSpace(deviceToken)
-	p.mu.Lock()
-	changed := p.deviceToken != deviceToken
-	if changed {
-		p.deviceToken = deviceToken
-		p.credentialVersion++
-	}
-	p.mu.Unlock()
-	if changed {
-		select {
-		case p.wake <- struct{}{}:
-		default:
-		}
-	}
-}
-
 func (p *RealtimePublisher) SetMediaHandler(handler MediaHandler) {
 	p.mu.Lock()
 	p.mediaHandler = handler
@@ -164,6 +148,12 @@ func (p *RealtimePublisher) SetMediaHandler(handler MediaHandler) {
 func (p *RealtimePublisher) SetScreenStatusHandler(handler func(ScreenStatus)) {
 	p.mu.Lock()
 	p.onScreenStatus = handler
+	p.mu.Unlock()
+}
+
+func (p *RealtimePublisher) SetSessionReplacedHandler(handler func()) {
+	p.mu.Lock()
+	p.onSessionReplaced = handler
 	p.mu.Unlock()
 }
 
@@ -180,28 +170,28 @@ func (p *RealtimePublisher) Connected() bool {
 	return p.connected
 }
 
-func (p *RealtimePublisher) ScreenURL(username string, screen int) string {
-	username = NormalizeUsername(username)
-	if username == "" || screen < 1 || screen > 8 {
+func (p *RealtimePublisher) ScreenURL(overlayID string, screen int) string {
+	overlayID = NormalizeOverlayID(overlayID)
+	if overlayID == "" || screen < 1 || screen > 8 {
 		return ""
 	}
-	return p.baseURL + "/" + url.PathEscape(username) + "/screen/" + fmt.Sprint(screen)
+	return p.baseURL + "/" + url.PathEscape(overlayID) + "/screen/" + fmt.Sprint(screen)
 }
 
-func (p *RealtimePublisher) GoalURL(username string, metric domain.GoalMetric) string {
-	username = NormalizeUsername(username)
-	if username == "" || !validGoalMetric(metric) {
+func (p *RealtimePublisher) GoalURL(overlayID string, metric domain.GoalMetric) string {
+	overlayID = NormalizeOverlayID(overlayID)
+	if overlayID == "" || !validGoalMetric(metric) {
 		return ""
 	}
-	return p.baseURL + "/" + url.PathEscape(username) + "/goal/" + url.PathEscape(string(metric))
+	return p.baseURL + "/" + url.PathEscape(overlayID) + "/goal/" + url.PathEscape(string(metric))
 }
 
-func (p *RealtimePublisher) WidgetURL(username string, kind domain.OverlayWidgetKind) string {
-	username = NormalizeUsername(username)
-	if p == nil || p.baseURL == "" || username == "" || strings.TrimSpace(string(kind)) == "" {
+func (p *RealtimePublisher) WidgetURL(overlayID string, kind domain.OverlayWidgetKind) string {
+	overlayID = NormalizeOverlayID(overlayID)
+	if p == nil || p.baseURL == "" || overlayID == "" || strings.TrimSpace(string(kind)) == "" {
 		return ""
 	}
-	return p.baseURL + "/" + url.PathEscape(username) + "/widget/" + url.PathEscape(string(kind))
+	return p.baseURL + "/" + url.PathEscape(overlayID) + "/widget/" + url.PathEscape(string(kind))
 }
 
 func (p *RealtimePublisher) Close() error {
@@ -214,20 +204,19 @@ func (p *RealtimePublisher) Close() error {
 	}
 }
 
-func (p *RealtimePublisher) PublishGoals(ctx context.Context, username string, goals []domain.GoalOverlay) error {
+func (p *RealtimePublisher) PublishGoals(ctx context.Context, overlayID string, goals []domain.GoalOverlay) error {
 	indexed := make(map[string]domain.GoalOverlay, len(goals))
 	for _, goal := range goals {
 		if validGoalMetric(goal.Metric) {
 			indexed[string(goal.Metric)] = goal
 		}
 	}
-	return p.publish(ctx, username, map[string]interface{}{"type": "goals.sync", "goals": indexed})
+	return p.publish(ctx, overlayID, map[string]interface{}{"type": "goals.sync", "goals": indexed})
 }
 
-// ActivateRoom makes roomID the authoritative LIVE session for this username.
-// Re-activating the same room preserves its progress; activating a different
-// room lets the Worker discard the previous room's transient state.
-func (p *RealtimePublisher) ActivateRoom(ctx context.Context, username, roomID string, goals []domain.GoalOverlay) error {
+// ActivateRoom makes roomID the authoritative LIVE session for this Overlay ID.
+// Re-activating the same room preserves progress; a different room replaces it.
+func (p *RealtimePublisher) ActivateRoom(ctx context.Context, overlayID, roomID string, goals []domain.GoalOverlay) error {
 	roomID = strings.TrimSpace(roomID)
 	if roomID == "" {
 		return errors.New("TikTok room ID is required to activate a realtime session")
@@ -239,12 +228,11 @@ func (p *RealtimePublisher) ActivateRoom(ctx context.Context, username, roomID s
 		}
 	}
 	p.SetRoomID(roomID)
-	return p.publish(ctx, username, map[string]interface{}{"type": "stream.activate", "goals": indexed})
+	return p.publish(ctx, overlayID, map[string]interface{}{"type": "stream.activate", "goals": indexed})
 }
 
-// EndRoom clears transient cloud state only when roomID is still the active
-// room, preventing a delayed end signal from erasing a newer LIVE session.
-func (p *RealtimePublisher) EndRoom(ctx context.Context, username, roomID string, goals []domain.GoalOverlay) error {
+// EndRoom clears transient cloud state only when roomID is still authoritative.
+func (p *RealtimePublisher) EndRoom(ctx context.Context, overlayID, roomID string, goals []domain.GoalOverlay) error {
 	roomID = strings.TrimSpace(roomID)
 	if roomID == "" {
 		return errors.New("TikTok room ID is required to end a realtime session")
@@ -256,92 +244,92 @@ func (p *RealtimePublisher) EndRoom(ctx context.Context, username, roomID string
 		}
 	}
 	p.SetRoomID(roomID)
-	if err := p.publish(ctx, username, map[string]interface{}{"type": "stream.end", "goals": indexed}); err != nil {
+	if err := p.publish(ctx, overlayID, map[string]interface{}{"type": "stream.end", "goals": indexed}); err != nil {
 		return err
 	}
 	p.SetRoomID("")
 	return nil
 }
 
-func (p *RealtimePublisher) PublishGoal(ctx context.Context, username string, goal domain.GoalOverlay) error {
+func (p *RealtimePublisher) PublishGoal(ctx context.Context, overlayID string, goal domain.GoalOverlay) error {
 	if !validGoalMetric(goal.Metric) {
 		return fmt.Errorf("unsupported cloud goal metric %q", goal.Metric)
 	}
-	return p.publish(ctx, username, map[string]interface{}{"type": "goal.update", "metric": goal.Metric, "goal": goal})
+	return p.publish(ctx, overlayID, map[string]interface{}{"type": "goal.update", "metric": goal.Metric, "goal": goal})
 }
 
-func (p *RealtimePublisher) TryPublishGoal(username string, goal domain.GoalOverlay) error {
+func (p *RealtimePublisher) TryPublishGoal(overlayID string, goal domain.GoalOverlay) error {
 	if !validGoalMetric(goal.Metric) {
 		return fmt.Errorf("unsupported cloud goal metric %q", goal.Metric)
 	}
-	return p.tryPublish(username, map[string]interface{}{"type": "goal.update", "metric": goal.Metric, "goal": goal})
+	return p.tryPublish(overlayID, map[string]interface{}{"type": "goal.update", "metric": goal.Metric, "goal": goal})
 }
 
-func (p *RealtimePublisher) PublishWidgetEvent(ctx context.Context, username string, event domain.NormalizedEvent, widgets []domain.OverlayWidgetKind) error {
+func (p *RealtimePublisher) PublishWidgetEvent(ctx context.Context, overlayID string, event domain.NormalizedEvent, widgets []domain.OverlayWidgetKind) error {
 	if len(widgets) == 0 {
 		return nil
 	}
-	return p.publish(ctx, username, map[string]interface{}{"type": "widget.event", "event": event, "widgets": widgets})
+	return p.publish(ctx, overlayID, map[string]interface{}{"type": "widget.event", "event": event, "widgets": widgets})
 }
 
-func (p *RealtimePublisher) TryPublishWidgetEvent(username string, event domain.NormalizedEvent, widgets []domain.OverlayWidgetKind) error {
+func (p *RealtimePublisher) TryPublishWidgetEvent(overlayID string, event domain.NormalizedEvent, widgets []domain.OverlayWidgetKind) error {
 	if len(widgets) == 0 {
 		return nil
 	}
-	return p.tryPublish(username, map[string]interface{}{"type": "widget.event", "event": event, "widgets": widgets})
+	return p.tryPublish(overlayID, map[string]interface{}{"type": "widget.event", "event": event, "widgets": widgets})
 }
 
-func (p *RealtimePublisher) PublishWidgetSnapshot(ctx context.Context, username string, snapshot domain.OverlayWidgetState) error {
-	return p.publish(ctx, username, map[string]interface{}{"type": "widget.snapshot", "snapshot": snapshot})
+func (p *RealtimePublisher) PublishWidgetSnapshot(ctx context.Context, overlayID string, snapshot domain.OverlayWidgetState) error {
+	return p.publish(ctx, overlayID, map[string]interface{}{"type": "widget.snapshot", "snapshot": snapshot})
 }
 
-func (p *RealtimePublisher) TryPublishWidgetSnapshot(username string, snapshot domain.OverlayWidgetState) error {
-	return p.tryPublish(username, map[string]interface{}{"type": "widget.snapshot", "snapshot": snapshot})
+func (p *RealtimePublisher) TryPublishWidgetSnapshot(overlayID string, snapshot domain.OverlayWidgetState) error {
+	return p.tryPublish(overlayID, map[string]interface{}{"type": "widget.snapshot", "snapshot": snapshot})
 }
 
-func (p *RealtimePublisher) PublishWidgetSettings(ctx context.Context, username string, widgets []domain.OverlayWidgetSettings) error {
-	return p.publish(ctx, username, map[string]interface{}{"type": "widgets.config", "widgets": widgets})
+func (p *RealtimePublisher) PublishWidgetSettings(ctx context.Context, overlayID string, widgets []domain.OverlayWidgetSettings) error {
+	return p.publish(ctx, overlayID, map[string]interface{}{"type": "widgets.config", "widgets": widgets})
 }
 
-func (p *RealtimePublisher) PublishWidgetSetting(ctx context.Context, username string, widget domain.OverlayWidgetSettings) error {
-	return p.publish(ctx, username, map[string]interface{}{"type": "widget.config", "widget": widget})
+func (p *RealtimePublisher) PublishWidgetSetting(ctx context.Context, overlayID string, widget domain.OverlayWidgetSettings) error {
+	return p.publish(ctx, overlayID, map[string]interface{}{"type": "widget.config", "widget": widget})
 }
 
-func (p *RealtimePublisher) PublishWidgetTest(ctx context.Context, username string, kind domain.OverlayWidgetKind) error {
-	return p.publish(ctx, username, map[string]interface{}{"type": "widget.test", "widget": kind})
+func (p *RealtimePublisher) PublishWidgetTest(ctx context.Context, overlayID string, kind domain.OverlayWidgetKind) error {
+	return p.publish(ctx, overlayID, map[string]interface{}{"type": "widget.test", "widget": kind})
 }
 
-func (p *RealtimePublisher) ResetWidgets(ctx context.Context, username, streamSessionID string) error {
-	return p.publish(ctx, username, map[string]interface{}{"type": "widgets.reset", "streamSessionId": strings.TrimSpace(streamSessionID)})
+func (p *RealtimePublisher) ResetWidgets(ctx context.Context, overlayID, streamSessionID string) error {
+	return p.publish(ctx, overlayID, map[string]interface{}{"type": "widgets.reset", "streamSessionId": strings.TrimSpace(streamSessionID)})
 }
 
-func (p *RealtimePublisher) Publish(ctx context.Context, username string, job domain.ExecutionJob, queueLimit int) error {
-	if err := validateScreenTarget(username, job.Screen); err != nil {
+func (p *RealtimePublisher) Publish(ctx context.Context, overlayID string, job domain.ExecutionJob, queueLimit int) error {
+	if err := validateScreenTarget(overlayID, job.Screen); err != nil {
 		return err
 	}
 	queueLimit = max(0, min(1000, queueLimit))
-	return p.publish(ctx, username, map[string]interface{}{
+	return p.publish(ctx, overlayID, map[string]interface{}{
 		"type": "overlay.job", "screen": job.Screen, "job": job, "queueLimit": queueLimit,
 	})
 }
 
-func (p *RealtimePublisher) Clear(ctx context.Context, username string, screen int) error {
-	if err := validateScreenTarget(username, screen); err != nil {
+func (p *RealtimePublisher) Clear(ctx context.Context, overlayID string, screen int) error {
+	if err := validateScreenTarget(overlayID, screen); err != nil {
 		return err
 	}
-	return p.publish(ctx, username, map[string]interface{}{"type": "overlay.clear", "screen": screen})
+	return p.publish(ctx, overlayID, map[string]interface{}{"type": "overlay.clear", "screen": screen})
 }
 
-func (p *RealtimePublisher) publish(ctx context.Context, username string, payload map[string]interface{}) error {
-	username = NormalizeUsername(username)
-	if username == "" {
-		return errors.New("TikTok username is required for Cloudflare realtime")
+func (p *RealtimePublisher) publish(ctx context.Context, overlayID string, payload map[string]interface{}) error {
+	overlayID = NormalizeOverlayID(overlayID)
+	if overlayID == "" {
+		return errors.New("an eight-digit Overlay ID is required for Cloudflare realtime")
 	}
-	p.SetUsername(username)
+	p.SetOverlayID(overlayID)
 	p.mu.RLock()
 	roomID := p.roomID
 	p.mu.RUnlock()
-	request := realtimeRequest{ctx: ctx, username: username, roomID: roomID, payload: payload, result: make(chan error, 1)}
+	request := realtimeRequest{ctx: ctx, overlayID: overlayID, roomID: roomID, payload: payload, result: make(chan error, 1)}
 	select {
 	case p.requests <- request:
 	case <-ctx.Done():
@@ -359,12 +347,12 @@ func (p *RealtimePublisher) publish(ctx context.Context, username string, payloa
 	}
 }
 
-func (p *RealtimePublisher) tryPublish(username string, payload map[string]interface{}) error {
-	username = NormalizeUsername(username)
-	if username == "" {
-		return errors.New("TikTok username is required for Cloudflare realtime")
+func (p *RealtimePublisher) tryPublish(overlayID string, payload map[string]interface{}) error {
+	overlayID = NormalizeOverlayID(overlayID)
+	if overlayID == "" {
+		return errors.New("an eight-digit Overlay ID is required for Cloudflare realtime")
 	}
-	p.SetUsername(username)
+	p.SetOverlayID(overlayID)
 	p.mu.RLock()
 	roomID := p.roomID
 	connected := p.connected
@@ -373,7 +361,7 @@ func (p *RealtimePublisher) tryPublish(username string, payload map[string]inter
 		return ErrRealtimeUnavailable
 	}
 	request := realtimeRequest{
-		ctx: p.ctx, username: username, roomID: roomID, payload: payload,
+		ctx: p.ctx, overlayID: overlayID, roomID: roomID, payload: payload,
 		result: make(chan error, 1),
 	}
 	select {
@@ -390,17 +378,16 @@ func (p *RealtimePublisher) run() {
 	defer close(p.done)
 	backoff := time.Second
 	for {
-		username, token, deviceToken, credentialVersion, ok := p.waitForCredentials()
+		overlayID, token, credentialVersion, ok := p.waitForCredentials()
 		if !ok {
 			return
 		}
-		connection, _, err := p.dialer.DialContext(p.ctx, p.publisherURL(username), http.Header{
+		connection, _, err := p.dialer.DialContext(p.ctx, p.publisherURL(overlayID), http.Header{
 			"Authorization": []string{"Bearer " + token},
-			"X-LiveFlow-Device": []string{deviceToken},
 			"User-Agent":    []string{"LiveFlowStudio/1.0"},
 		})
 		if err != nil {
-			p.setConnectionStatus(false, username, err.Error())
+			p.setConnectionStatus(false, overlayID, err.Error())
 			if !p.waitRetry(backoff) {
 				return
 			}
@@ -409,33 +396,43 @@ func (p *RealtimePublisher) run() {
 		}
 
 		backoff = time.Second
-		p.setConnectionStatus(true, username, "Connected to Cloudflare realtime")
+		p.setConnectionStatus(true, overlayID, "Connected to Cloudflare realtime")
 		if p.onConnected != nil {
-			go p.onConnected(username)
+			go p.onConnected(overlayID)
 		}
-		err = p.serveConnection(connection, username, credentialVersion)
+		err = p.serveConnection(connection, overlayID, credentialVersion)
 		_ = connection.Close()
 		if p.ctx.Err() != nil {
 			return
 		}
-		p.setConnectionStatus(false, username, err.Error())
+		p.setConnectionStatus(false, overlayID, err.Error())
+		if errors.Is(err, ErrSessionReplaced) {
+			p.SetToken("")
+			p.SetOverlayID("")
+			p.mu.RLock()
+			handler := p.onSessionReplaced
+			p.mu.RUnlock()
+			if handler != nil {
+				go handler()
+			}
+			continue
+		}
 	}
 }
 
-func (p *RealtimePublisher) waitForCredentials() (string, string, string, uint64, bool) {
+func (p *RealtimePublisher) waitForCredentials() (string, string, uint64, bool) {
 	for {
 		p.mu.RLock()
-		username := p.username
+		overlayID := p.overlayID
 		token := p.token
-		deviceToken := p.deviceToken
 		version := p.credentialVersion
 		p.mu.RUnlock()
-		if username != "" && token != "" && deviceToken != "" {
-			return username, token, deviceToken, version, true
+		if overlayID != "" && token != "" {
+			return overlayID, token, version, true
 		}
 		select {
 		case <-p.ctx.Done():
-			return "", "", "", 0, false
+			return "", "", 0, false
 		case <-p.wake:
 		}
 	}
@@ -454,7 +451,7 @@ func (p *RealtimePublisher) waitRetry(delay time.Duration) bool {
 	}
 }
 
-func (p *RealtimePublisher) serveConnection(connection *websocket.Conn, username string, credentialVersion uint64) error {
+func (p *RealtimePublisher) serveConnection(connection *websocket.Conn, overlayID string, credentialVersion uint64) error {
 	readErrors := make(chan error, 1)
 	incoming := make(chan []byte, 8)
 	go func() {
@@ -482,14 +479,17 @@ func (p *RealtimePublisher) serveConnection(connection *websocket.Conn, username
 			return p.ctx.Err()
 		case <-p.wake:
 			p.mu.RLock()
-			changed := p.username != username || p.credentialVersion != credentialVersion
+			changed := p.overlayID != overlayID || p.credentialVersion != credentialVersion
 			p.mu.RUnlock()
 			if changed {
-				return errors.New("publisher username changed")
+				return errors.New("publisher Overlay ID changed")
 			}
 		case <-reauthorize.C:
 			return errors.New("publisher authorization refresh required")
 		case err := <-readErrors:
+			if isSessionReplacedClose(err) {
+				return ErrSessionReplaced
+			}
 			return err
 		case message := <-incoming:
 			var envelope struct {
@@ -539,8 +539,8 @@ func (p *RealtimePublisher) serveConnection(connection *websocket.Conn, username
 				request.result <- request.ctx.Err()
 				continue
 			}
-			if request.username != username {
-				request.result <- errors.New("publisher username changed before delivery")
+			if request.overlayID != overlayID {
+				request.result <- errors.New("publisher Overlay ID changed before delivery")
 				continue
 			}
 			payload, ok := request.payload.(map[string]interface{})
@@ -571,20 +571,20 @@ func (p *RealtimePublisher) serveConnection(connection *websocket.Conn, username
 	}
 }
 
-func (p *RealtimePublisher) publisherURL(username string) string {
+func (p *RealtimePublisher) publisherURL(overlayID string) string {
 	parsed, _ := url.Parse(p.baseURL)
 	if parsed.Scheme == "https" {
 		parsed.Scheme = "wss"
 	} else {
 		parsed.Scheme = "ws"
 	}
-	parsed.Path = strings.TrimRight(parsed.Path, "/") + "/ws/users/" + url.PathEscape(username) + "/publisher"
+	parsed.Path = strings.TrimRight(parsed.Path, "/") + "/ws/overlays/" + url.PathEscape(overlayID) + "/publisher"
 	parsed.RawQuery = ""
 	parsed.Fragment = ""
 	return parsed.String()
 }
 
-func (p *RealtimePublisher) setConnectionStatus(connected bool, username, detail string) {
+func (p *RealtimePublisher) setConnectionStatus(connected bool, overlayID, detail string) {
 	detail = redact.Diagnostic(detail)
 	p.mu.Lock()
 	changed := !p.statusReported || p.connected != connected
@@ -595,8 +595,13 @@ func (p *RealtimePublisher) setConnectionStatus(connected bool, username, detail
 	}
 	p.mu.Unlock()
 	if changed && p.onStatus != nil {
-		p.onStatus(RealtimeStatus{Connected: connected, Username: username, Detail: detail})
+		p.onStatus(RealtimeStatus{Connected: connected, OverlayID: overlayID, Detail: detail})
 	}
+}
+
+func isSessionReplacedClose(err error) bool {
+	var closeErr *websocket.CloseError
+	return errors.As(err, &closeErr) && closeErr.Code == 4001
 }
 
 func validScreenRuntimeStatus(status string) bool {

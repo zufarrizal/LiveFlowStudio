@@ -38,6 +38,8 @@ func TestClientOfflineSignInDoesNotExposeProjectURL(t *testing.T) {
 }
 
 func TestClientSignsInResolvesUsernameAndRestoresSession(t *testing.T) {
+	activateCalled := false
+	accessCalled := false
 	server := httptest.NewTLSServer(http.HandlerFunc(func(writer http.ResponseWriter, request *http.Request) {
 		if request.Header.Get("apikey") != "publishable-test" {
 			http.Error(writer, "missing API key", http.StatusUnauthorized)
@@ -53,12 +55,17 @@ func TestClientSignsInResolvesUsernameAndRestoresSession(t *testing.T) {
 				"access_token": "access-1", "refresh_token": "refresh-1", "expires_in": 3600,
 				"user": map[string]interface{}{"id": "user-1", "email": "buyer@example.com", "app_metadata": map[string]interface{}{}},
 			})
-		case "/api/account/access":
+		case "/api/account/access", "/api/account/activate":
+			if request.URL.Path == "/api/account/activate" {
+				activateCalled = true
+			} else {
+				accessCalled = true
+			}
 			if request.Header.Get("Authorization") != "Bearer access-1" {
 				http.Error(writer, "wrong access token", http.StatusUnauthorized)
 				return
 			}
-			_, _ = writer.Write([]byte(`{"tiktok_username":"waletagensi","active":true,"expired":false,"expires_at":null}`))
+			_, _ = writer.Write([]byte(`{"tiktok_username":"waletagensi","overlay_id":"48372615","active":true,"expired":false,"expires_at":null,"session_active":true}`))
 		default:
 			http.NotFound(writer, request)
 		}
@@ -75,8 +82,8 @@ func TestClientSignsInResolvesUsernameAndRestoresSession(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	if !state.Authenticated || !state.Authorized || state.TikTokUsername != "waletagensi" || state.Email != "buyer@example.com" {
-		t.Fatalf("unexpected auth state: %+v", state)
+	if !state.Authenticated || !state.Authorized || state.TikTokUsername != "waletagensi" || state.OverlayID != "48372615" || state.Email != "buyer@example.com" || !activateCalled {
+		t.Fatalf("unexpected activated auth state: %+v activateCalled=%v", state, activateCalled)
 	}
 	if _, err := vault.Load(); err != nil {
 		t.Fatalf("session was not persisted: %v", err)
@@ -88,8 +95,8 @@ func TestClientSignsInResolvesUsernameAndRestoresSession(t *testing.T) {
 	}
 	restored.httpClient = server.Client()
 	restoredState, err := restored.Restore(context.Background())
-	if err != nil || !restoredState.Authorized || restoredState.UserID != "user-1" {
-		t.Fatalf("session was not restored: state=%+v err=%v", restoredState, err)
+	if err != nil || !restoredState.Authorized || restoredState.UserID != "user-1" || restoredState.OverlayID != "48372615" || !accessCalled {
+		t.Fatalf("session was not restored through access validation: state=%+v accessCalled=%v err=%v", restoredState, accessCalled, err)
 	}
 }
 
@@ -106,9 +113,13 @@ func TestClientRefreshesExpiredSessionAndSignsOut(t *testing.T) {
 				"access_token": "access-new", "refresh_token": "refresh-new", "expires_in": 3600,
 				"user": map[string]interface{}{"id": "user-2", "email": "user@example.com", "app_metadata": map[string]interface{}{}},
 			})
-		case "/api/account/access":
-			_, _ = writer.Write([]byte(`{"tiktok_username":"streamer_name","active":true,"expired":false,"expires_at":null}`))
+		case "/api/account/access", "/api/account/activate":
+			_, _ = writer.Write([]byte(`{"tiktok_username":"streamer_name","overlay_id":"48372615","active":true,"expired":false,"expires_at":null,"session_active":true}`))
 		case "/auth/v1/logout":
+			if request.URL.Query().Get("scope") != "local" {
+				http.Error(writer, "wrong logout scope", http.StatusBadRequest)
+				return
+			}
 			logoutCalled = true
 			writer.WriteHeader(http.StatusNoContent)
 		default:
@@ -276,11 +287,11 @@ func TestClientRevalidateRevokesDisabledAccount(t *testing.T) {
 				"access_token": "access", "refresh_token": "refresh", "expires_in": 3600,
 				"user": map[string]interface{}{"id": "user-4", "email": "active@example.com", "app_metadata": map[string]interface{}{"tiktok_username": "stale_fallback"}},
 			})
-		case "/api/account/access":
+		case "/api/account/access", "/api/account/activate":
 			if enabled {
-				_, _ = writer.Write([]byte(`{"tiktok_username":"waletagensi","active":true,"expired":false,"expires_at":null}`))
+				_, _ = writer.Write([]byte(`{"tiktok_username":"waletagensi","overlay_id":"48372615","active":true,"expired":false,"expires_at":null,"session_active":true}`))
 			} else {
-				_, _ = writer.Write([]byte(`{"tiktok_username":"waletagensi","active":false,"expired":false,"expires_at":null}`))
+				_, _ = writer.Write([]byte(`{"tiktok_username":"waletagensi","overlay_id":"48372615","active":false,"expired":false,"expires_at":null,"session_active":true}`))
 			}
 		default:
 			http.NotFound(writer, request)
@@ -309,8 +320,8 @@ func TestClientRevalidateAppliesAdminUsernameReassignment(t *testing.T) {
 				"access_token": "access", "refresh_token": "refresh", "expires_in": 3600,
 				"user": map[string]interface{}{"id": "user-5", "email": "reassigned@example.com", "app_metadata": map[string]interface{}{}},
 			})
-		case "/api/account/access":
-			_ = json.NewEncoder(writer).Encode(accountAccess{TikTokUsername: assignedUsername, Active: true})
+		case "/api/account/access", "/api/account/activate":
+			_ = json.NewEncoder(writer).Encode(accountAccess{TikTokUsername: assignedUsername, OverlayID: "48372615", Active: true, SessionActive: true})
 		default:
 			http.NotFound(writer, request)
 		}
@@ -340,12 +351,12 @@ func TestClientFailsClosedDuringTemporarySupabaseFailure(t *testing.T) {
 				"access_token": "access", "refresh_token": "refresh", "expires_in": 3600,
 				"user": map[string]interface{}{"id": "user-grace", "email": "grace@example.com"},
 			})
-		case "/api/account/access":
+		case "/api/account/access", "/api/account/activate":
 			if !available {
 				http.Error(writer, "temporary outage", http.StatusServiceUnavailable)
 				return
 			}
-			_ = json.NewEncoder(writer).Encode(accountAccess{TikTokUsername: "waletagensi", Active: true})
+			_ = json.NewEncoder(writer).Encode(accountAccess{TikTokUsername: "waletagensi", OverlayID: "48372615", Active: true, SessionActive: true})
 		default:
 			http.NotFound(writer, request)
 		}
@@ -377,8 +388,8 @@ func TestClientReportsExpiredTrialAtLogin(t *testing.T) {
 				"access_token": "access", "refresh_token": "refresh", "expires_in": 3600,
 				"user": map[string]interface{}{"id": "trial-user", "email": "trial@example.com", "app_metadata": map[string]interface{}{}},
 			})
-		case "/api/account/access":
-			_ = json.NewEncoder(writer).Encode(accountAccess{TikTokUsername: "trialstreamer", Active: true, Expired: true, ExpiresAt: &expiredAt})
+		case "/api/account/access", "/api/account/activate":
+			_ = json.NewEncoder(writer).Encode(accountAccess{TikTokUsername: "trialstreamer", OverlayID: "48372615", Active: true, Expired: true, ExpiresAt: &expiredAt, SessionActive: true})
 		default:
 			http.NotFound(writer, request)
 		}
@@ -396,14 +407,13 @@ func TestClientReportsExpiredTrialAtLogin(t *testing.T) {
 	}
 }
 
-func TestClientUpdatesTikTokUsernameThroughAccountService(t *testing.T) {
-	const deviceToken = "AAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAA"
+func TestClientUpdatesTikTokUsernameWithoutChangingOverlayID(t *testing.T) {
 	server := httptest.NewTLSServer(http.HandlerFunc(func(writer http.ResponseWriter, request *http.Request) {
 		if request.URL.Path != "/api/account/username" {
 			http.NotFound(writer, request)
 			return
 		}
-		if request.Header.Get("Authorization") != "Bearer access" || request.Header.Get("X-LiveFlow-Device") != deviceToken {
+		if request.Header.Get("Authorization") != "Bearer access" || request.Header.Get("X-LiveFlow-Device") != "" {
 			http.Error(writer, "unauthorized", http.StatusUnauthorized)
 			return
 		}
@@ -412,7 +422,7 @@ func TestClientUpdatesTikTokUsernameThroughAccountService(t *testing.T) {
 			http.Error(writer, "invalid username", http.StatusBadRequest)
 			return
 		}
-		_ = json.NewEncoder(writer).Encode(accountAccess{TikTokUsername: "new.creator", Active: true, DeviceBound: true})
+		_ = json.NewEncoder(writer).Encode(accountAccess{TikTokUsername: "new.creator", OverlayID: "48372615", Active: true, SessionActive: true})
 	}))
 	defer server.Close()
 
@@ -422,25 +432,23 @@ func TestClientUpdatesTikTokUsernameThroughAccountService(t *testing.T) {
 	}
 	client.httpClient = server.Client()
 	client.setSession(&session{AccessToken: "access", RefreshToken: "refresh", User: authUser{ID: "user-1", Email: "buyer@example.com"}})
-	client.deviceToken = deviceToken
 
 	state, err := client.UpdateTikTokUsername(context.Background(), " @@New.Creator ")
 	if err != nil {
 		t.Fatal(err)
 	}
-	if !state.Authorized || state.TikTokUsername != "new.creator" {
-		t.Fatalf("username update did not refresh authorization: %+v", state)
+	if !state.Authorized || state.TikTokUsername != "new.creator" || state.OverlayID != "48372615" {
+		t.Fatalf("username update changed overlay identity or authorization: %+v", state)
 	}
 }
 
 func TestClientRevalidatesAfterAmbiguousUsernameUpdateFailure(t *testing.T) {
-	const deviceToken = "AAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAA"
 	server := httptest.NewTLSServer(http.HandlerFunc(func(writer http.ResponseWriter, request *http.Request) {
 		switch request.URL.Path {
 		case "/api/account/username":
 			http.Error(writer, "response lost after commit", http.StatusServiceUnavailable)
 		case "/api/account/access":
-			_ = json.NewEncoder(writer).Encode(accountAccess{TikTokUsername: "new.creator", Active: true, DeviceBound: true})
+			_ = json.NewEncoder(writer).Encode(accountAccess{TikTokUsername: "new.creator", OverlayID: "48372615", Active: true, SessionActive: true})
 		default:
 			http.NotFound(writer, request)
 		}
@@ -454,8 +462,7 @@ func TestClientRevalidatesAfterAmbiguousUsernameUpdateFailure(t *testing.T) {
 	client.httpClient = server.Client()
 	current := &session{AccessToken: "access", RefreshToken: "refresh", User: authUser{ID: "user-1", Email: "buyer@example.com"}}
 	client.setSession(current)
-	client.deviceToken = deviceToken
-	client.state = domain.AuthState{Authenticated: true, Authorized: true, UserID: "user-1", TikTokUsername: "old.creator"}
+	client.state = domain.AuthState{Authenticated: true, Authorized: true, UserID: "user-1", TikTokUsername: "old.creator", OverlayID: "48372615"}
 
 	state, err := client.UpdateTikTokUsername(context.Background(), "new.creator")
 	if err == nil {
@@ -467,7 +474,6 @@ func TestClientRevalidatesAfterAmbiguousUsernameUpdateFailure(t *testing.T) {
 }
 
 func TestClientFailsClosedWhenUsernameUpdateAndRevalidationBothFail(t *testing.T) {
-	const deviceToken = "AAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAA"
 	server := httptest.NewTLSServer(http.HandlerFunc(func(writer http.ResponseWriter, request *http.Request) {
 		if request.URL.Path == "/api/account/username" || request.URL.Path == "/api/account/access" {
 			http.Error(writer, "account service unavailable", http.StatusServiceUnavailable)
@@ -483,8 +489,7 @@ func TestClientFailsClosedWhenUsernameUpdateAndRevalidationBothFail(t *testing.T
 	}
 	client.httpClient = server.Client()
 	client.setSession(&session{AccessToken: "access", RefreshToken: "refresh", User: authUser{ID: "user-1", Email: "buyer@example.com"}})
-	client.deviceToken = deviceToken
-	client.state = domain.AuthState{Authenticated: true, Authorized: true, UserID: "user-1", TikTokUsername: "old.creator"}
+	client.state = domain.AuthState{Authenticated: true, Authorized: true, UserID: "user-1", TikTokUsername: "old.creator", OverlayID: "48372615"}
 
 	state, err := client.UpdateTikTokUsername(context.Background(), "new.creator")
 	if err == nil {
@@ -492,5 +497,41 @@ func TestClientFailsClosedWhenUsernameUpdateAndRevalidationBothFail(t *testing.T
 	}
 	if !state.Authenticated || state.Authorized || state.TikTokUsername != "" || client.CachedState().Authorized {
 		t.Fatalf("ambiguous failure did not revoke stale runtime authorization: state=%+v cached=%+v", state, client.CachedState())
+	}
+}
+
+func TestClientClearsSupersededSession(t *testing.T) {
+	vault := NewMemoryVault()
+	current := session{
+		AccessToken: "old-access", RefreshToken: "old-refresh", ExpiresAt: time.Now().Add(time.Hour).Unix(),
+		User: authUser{ID: "user-1", Email: "buyer@example.com"},
+	}
+	encoded, _ := json.Marshal(current)
+	if err := vault.Save(encoded); err != nil {
+		t.Fatal(err)
+	}
+	server := httptest.NewTLSServer(http.HandlerFunc(func(writer http.ResponseWriter, request *http.Request) {
+		if request.URL.Path == "/api/account/access" {
+			http.Error(writer, `{"error":"session_replaced","message":"This login was replaced by a newer session."}`, http.StatusConflict)
+			return
+		}
+		http.NotFound(writer, request)
+	}))
+	defer server.Close()
+
+	client, err := New(server.URL, "publishable-test", vault)
+	if err != nil {
+		t.Fatal(err)
+	}
+	client.httpClient = server.Client()
+	state, err := client.Restore(context.Background())
+	if err != nil {
+		t.Fatal(err)
+	}
+	if state.Authenticated || state.Authorized || client.currentSession() != nil || !strings.Contains(state.Message, "replaced by a newer session") {
+		t.Fatalf("superseded session remained usable: %+v", state)
+	}
+	if _, err := vault.Load(); err != ErrSessionNotFound {
+		t.Fatalf("superseded refresh token was not deleted: %v", err)
 	}
 }

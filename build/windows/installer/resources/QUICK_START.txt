@@ -1,6 +1,6 @@
-LIVEFLOW STUDIO 1.4.2 - PANDUAN MULAI
+LIVEFLOW STUDIO 1.5.0 - PANDUAN MULAI
 
-Terakhir diperbarui: 29 Agustus 2026
+Terakhir diperbarui: 9 September 2026
 
 KEBUTUHAN
 - Windows 10 atau Windows 11 64-bit (x64).
@@ -10,15 +10,15 @@ KEBUTUHAN
 - AutoIt yang sudah dipasang jika menggunakan Keystroke Action: https://www.autoitscript.com/site/autoit/downloads/
 
 1. INSTALASI ATAU PORTABLE
-- Installer: jalankan LiveFlowStudio-Setup-1.4.2-x64.exe, baca dan setujui EULA, lalu selesaikan instalasi.
-- Portable: ekstrak seluruh isi LiveFlowStudio-1.4.2-windows-x64.zip, lalu jalankan LiveFlowStudio.exe.
+- Installer: jalankan LiveFlowStudio-Setup-1.5.0-x64.exe, baca dan setujui EULA, lalu selesaikan instalasi.
+- Portable: ekstrak seluruh isi LiveFlowStudio-1.5.0-windows-x64.zip, lalu jalankan LiveFlowStudio.exe.
 - Jangan menjalankan aplikasi langsung dari dalam ZIP.
 - Cocokkan SHA-256 file dengan SHA256SUMS.txt sebelum menjalankan aplikasi.
 
 2. LOGIN DAN SETUP
 - Login menggunakan email dan password yang diberikan Admin.
-- Login pertama mengikat akun ke instalasi yang disetujui. Perubahan jaringan atau VPN pada perangkat yang sama tidak memerlukan reset; instalasi berbeda memerlukan reset Admin.
-- TikTok username aktif dapat diganti melalui Account access tanpa mengganti email atau konfigurasi lokal akun.
+- Setiap akun hanya memiliki satu sesi login aktif. Login terbaru otomatis menggantikan sesi aplikasi dan publisher sebelumnya.
+- TikTok username aktif dapat diganti melalui Account access tanpa mengganti email, Overlay ID 8 digit, URL Browser Source, atau konfigurasi lokal akun.
 - Konfigurasikan Minecraft atau integrasi lain jika diperlukan.
 - ServerTap Key menggunakan default change_me, selalu terlihat, dan tetap terisi setelah Save settings. Ubah hanya jika key pada ServerTap berbeda.
 - Klik Test Connection, lalu klik Save settings untuk menyimpan perubahan.
@@ -78,7 +78,7 @@ Credential integrasi sensitif disimpan secara aman per akun dan tidak ikut dalam
 - Windows dapat menampilkan Unknown Publisher karena installer belum memakai sertifikat code-signing komersial.
 
 TROUBLESHOOTING
-- Login ditolak: pastikan akun masih aktif; jika komputer atau identitas instalasi berubah, minta Admin menjalankan Reset device binding. Perubahan IP atau VPN pada device yang sama tidak memerlukan reset.
+- Login ditolak: pastikan akun masih aktif. Jika pesan menyatakan login digantikan, login yang lebih baru telah menjadi satu-satunya sesi aktif; login kembali hanya jika perangkat ini harus mengambil alih sesi.
 - TikTok tidak connect: pastikan username benar, akun sedang LIVE, koneksi internet tersedia, lalu klik Check LIVE now.
 - Gift tidak ditemukan: klik Refresh gifts dan periksa koneksi internet.
 - Import audio gagal: pastikan URL sumber berasal dari MyInstants dan jaringan tidak memblokir download.
