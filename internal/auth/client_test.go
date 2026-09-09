@@ -503,7 +503,7 @@ func TestClientFailsClosedWhenUsernameUpdateAndRevalidationBothFail(t *testing.T
 func TestClientClearsSupersededSession(t *testing.T) {
 	vault := NewMemoryVault()
 	current := session{
-		AccessToken: "old-access", RefreshToken: "old-refresh", ExpiresAt: time.Now().Add(time.Hour).Unix(),
+		AccessToken: "old-access", RefreshToken: "old-refresh", ExpiresAt: time.Now().Add(time.Hour).Unix(), // secret-scan: allow-test-fixture
 		User: authUser{ID: "user-1", Email: "buyer@example.com"},
 	}
 	encoded, _ := json.Marshal(current)
