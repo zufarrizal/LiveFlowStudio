@@ -4,16 +4,16 @@ Versi 1.1.5 membawa optimasi pemrosesan Goal dan Overlay Gallery, memperbarui de
 
 ## Optimasi Goal dan Overlay
 
-- Pembaruan Goal yang datang beruntun digabung dalam interval singkat agar frontend tidak menerima broadcast berlebihan.
+- Pembaruan Goal yang datang beruntun digabung agar antarmuka tetap responsif.
 - Top Gifter dan Top Liker diperbarui secara incremental tanpa mengurutkan ulang seluruh data viewer pada setiap event.
 - State runtime Goal dan widget dipisahkan ke komponen internal yang lebih terstruktur dan terlindungi oleh regression test.
 - Perilaku `roomId`, reset sesi, dan data realtime tetap sama; optimasi tidak mengubah konfigurasi yang sudah tersimpan.
 
 ## Pembaruan dependency
 
-- Frontend menggunakan Vite 8, TypeScript 7, dan React plugin yang kompatibel.
-- Font Awesome React, Lucide React, Go `x/sys`, Wrangler, dan Sharp diperbarui.
-- Konfigurasi TypeScript dipindahkan ke module resolution `Bundler` agar sesuai dengan toolchain terbaru.
+- Komponen antarmuka dan dependency aplikasi diperbarui.
+- Dependency yang terdampak peringatan keamanan ikut diperbarui.
+- Konfigurasi build diselaraskan dengan toolchain terbaru.
 - Dependency demo Saweria juga diperbarui untuk menutup alert keamanan Sharp.
 
 ## Paket release
@@ -28,7 +28,7 @@ Versi 1.1.5 membawa optimasi pemrosesan Goal dan Overlay Gallery, memperbarui de
 - Progress Goal sesi, data realtime, identitas akun, URL overlay, credential integrasi, dan sesi login tidak ikut dipindahkan.
 - Referensi Action, Event, Timer, Goal, dan Event List Box dibuat ulang dengan aman saat import lintas akun.
 - File konfigurasi lama dengan `formatVersion: 1` tetap dapat diimpor.
-- Build portable dan installer sekarang berhenti jika versi Wails dan frontend tidak sinkron.
+- Build portable dan installer sekarang berhenti jika metadata versi tidak sinkron.
 
 ## Tetap termasuk dari 1.1.4
 

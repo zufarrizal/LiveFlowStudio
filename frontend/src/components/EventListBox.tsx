@@ -2,7 +2,7 @@ import {useEffect, useMemo, useState} from 'react';
 import {FontAwesomeIcon} from '@fortawesome/react-fontawesome';
 import {faFaceSmile, faGift} from '@fortawesome/free-solid-svg-icons';
 import type {IconDefinition} from '@fortawesome/fontawesome-svg-core';
-import {ChevronLeft, ChevronRight, Download, LoaderCircle, Save, Search, X} from 'lucide-react';
+import {ChevronLeft, ChevronRight, Download, LoaderCircle, Search, X} from 'lucide-react';
 import {GetEventListBoxSettings, ResolveEventListBoxImages, SaveEventListBoxPNG, SaveEventListBoxSettings} from '../../wailsjs/go/main/App';
 import {domain} from '../../wailsjs/go/models';
 import {triggerIcons, triggerLabels} from '../domain/eventDefinitions';
@@ -279,7 +279,7 @@ export function EventListBox({presetId, events, actions, catalog, loading, notif
   return <section className="reference-section event-list-box-section">
     <div className="reference-section-title event-list-box-heading">
       <div><h2>Event List Box</h2><p>Create a clean 1920 × 1080 reference image from the Event rules in the active preset.</p></div>
-      <button className="save-settings-button" disabled={!dirty || saving || loading || loadingSettings || !presetId} onClick={() => void save()} type="button">{saving ? <LoaderCircle className="spin" size={16}/> : <Save size={16}/>}Save settings</button>
+      <button className="save-settings-button" disabled={!dirty || saving || loading || loadingSettings || !presetId} onClick={() => void save()} type="button">{saving ? 'Saving...' : 'Save settings'}</button>
     </div>
     <div className="event-list-box-layout">
       <div className="event-list-box-selector">

@@ -5,7 +5,7 @@ Versi 1.1.2 meningkatkan ketepatan pemrosesan event LIVE, kestabilan overlay, da
 ## Perbaikan event LIVE
 
 - Like dari setiap viewer sekarang diakumulasi menggunakan TikTok user ID, bukan nama yang dapat berubah.
-- Paket Like berfrekuensi tinggi digabung dalam interval singkat agar SQLite dan Cloudflare tidak menerima penulisan berlebihan.
+- Paket Like berfrekuensi tinggi digabung dalam interval singkat agar aplikasi tetap responsif.
 - Event numerik divalidasi lebih ketat sebelum Action dijalankan.
 - Cooldown dikembalikan dengan benar ketika Action gagal dimasukkan ke antrean.
 - Batas pemrosesan burst mencegah satu sumber event membebani aplikasi secara berlebihan.
@@ -13,11 +13,11 @@ Versi 1.1.2 meningkatkan ketepatan pemrosesan event LIVE, kestabilan overlay, da
 
 ## Overlay dan koneksi
 
-- Pesan realtime Cloudflare dikirim melalui antrean berurutan agar Goal dan widget tidak tampil terbalik.
-- Top Liker dan Top Gifter memakai identitas viewer yang konsisten di aplikasi lokal dan Cloudflare.
-- Snapshot ranking dikirim ulang setelah koneksi Cloudflare pulih.
+- Pesan realtime dikirim melalui antrean berurutan agar Goal dan widget tidak tampil terbalik.
+- Top Liker dan Top Gifter memakai identitas viewer yang konsisten.
+- Snapshot ranking dikirim ulang setelah koneksi pulih.
 - Like Goal diperbarui secara efisien tanpa kehilangan nilai total.
-- Gangguan Supabase sementara tidak langsung memutus LIVE; otorisasi terakhir yang sah diberi grace maksimal 15 menit.
+- Gangguan layanan akun sementara tidak langsung memutus LIVE; otorisasi terakhir yang sah diberi grace maksimal 15 menit.
 - Disable akun, masa aktif habis, dan perubahan resmi oleh Admin tetap diterapkan segera.
 
 ## Timer, import, dan update

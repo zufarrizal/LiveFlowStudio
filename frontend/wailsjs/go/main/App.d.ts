@@ -46,8 +46,6 @@ export function GetKeystrokeSafetyStatus():Promise<domain.KeystrokeSafetyStatus>
 
 export function GetSetupSettings():Promise<domain.SetupSettings>;
 
-export function GetShopCatalog(arg1:boolean):Promise<domain.ShopCatalog>;
-
 export function GetTikTokEventCatalog():Promise<domain.TikTokEventCatalog>;
 
 export function GetTikTokProfile(arg1:string):Promise<domain.TikTokProfile>;
@@ -112,7 +110,7 @@ export function SetKeystrokesStopped(arg1:boolean):Promise<domain.KeystrokeSafet
 
 export function SetOverlayQueueLimit(arg1:number,arg2:number):Promise<void>;
 
-export function SetRepeatGiftComboDelay(arg1:string,arg2:boolean):Promise<void>;
+export function SetRepeatGiftComboDelaySeconds(arg1:string,arg2:number):Promise<void>;
 
 export function SimulateEvent(arg1:string,arg2:string):Promise<void>;
 

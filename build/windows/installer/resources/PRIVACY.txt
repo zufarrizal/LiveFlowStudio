@@ -1,6 +1,6 @@
-LIVEFLOW STUDIO 1.5.0 - PEMBERITAHUAN PRIVASI
+LIVEFLOW STUDIO 1.5.1 - PEMBERITAHUAN PRIVASI
 
-Terakhir diperbarui: 9 September 2026
+Terakhir diperbarui: 11 September 2026
 
 1. RUANG LINGKUP
 Dokumen ini menjelaskan data yang diproses oleh aplikasi desktop LiveFlow Studio. Layanan pihak ketiga yang dibuka atau dihubungi aplikasi dapat memiliki kebijakan privasi sendiri.
@@ -10,22 +10,19 @@ LiveFlow Studio menyimpan pengaturan, Actions, Events, preset, overlay, Goal, ba
 
 %LOCALAPPDATA%\LiveFlowStudio\
 
-Database utama adalah app.db. TikTok event mentah, Live Execution Log, dan state realtime diproses di memori dan tidak disimpan sebagai histori permanen di SQLite atau Supabase. Credential integrasi yang didukung disimpan per akun melalui Windows Credential Manager.
+Pengaturan dan media disimpan di folder data aplikasi. Aktivitas TikTok LIVE, Live Execution Log, dan state realtime diproses sementara dan tidak disimpan sebagai histori permanen. Credential integrasi yang didukung disimpan menggunakan perlindungan Windows.
 
 3. DATA YANG DIKIRIM MELALUI INTERNET
-- Email dan password login dikirim langsung ke Supabase Auth melalui koneksi HTTPS. Sesi login yang dihasilkan disimpan secara lokal melalui Windows Credential Manager.
-- Identitas akun, TikTok username aktif, Overlay ID 8 digit, dan ID sesi aktif diproses oleh Supabase untuk autentikasi serta pemeriksaan izin penggunaan. Database tidak menyimpan token instalasi, hash perangkat, atau hash IP publik.
-- Permintaan koneksi dan metadata LIVE dikirim ke endpoint TikTok yang diperlukan agar watcher dan event LIVE berfungsi.
-- Jika Saweria diaktifkan, stream key digunakan untuk membuat koneksi realtime langsung ke Saweria. Stream key disimpan di Windows Credential Manager dan tidak dikirim ke Supabase.
-- Efek visual, Goal, dan widget dikirim sementara melalui Cloudflare agar dapat ditampilkan oleh Browser Source. Media lokal tidak disimpan permanen di cloud storage LiveFlow Studio.
+- Email dan password login dikirim melalui koneksi HTTPS ke layanan akun untuk autentikasi dan pemeriksaan izin penggunaan. Sesi login disimpan menggunakan perlindungan Windows.
+- Identitas akun, TikTok username aktif, Overlay ID 8 digit, dan ID sesi aktif diproses untuk menyediakan akses akun.
+- Permintaan koneksi dan metadata LIVE dikirim ke TikTok agar watcher dan event LIVE berfungsi.
+- Jika Saweria diaktifkan, stream key digunakan untuk membuat koneksi realtime ke Saweria dan disimpan menggunakan perlindungan Windows.
+- Efek visual, Goal, dan widget dikirim sementara melalui layanan online agar dapat ditampilkan oleh Browser Source. Media lokal tidak disimpan permanen oleh LiveFlow Studio.
 - Sound Library dapat menghubungi MyInstants untuk pencarian, preview, dan download audio yang dipilih Pengguna.
 - Saat import konfigurasi, audio MyInstants yang belum tersedia dapat diunduh otomatis dari URL sumber resmi yang tercatat di JSON setelah Pengguna menyetujui preflight.
-- Halaman Shop mengambil katalog dari endpoint Zal Digital. Menekan Buy on Telegram atau Store Support membuka Telegram; transaksi dan percakapan selanjutnya diproses oleh Telegram dan Zal Digital, bukan LiveFlow Studio.
 - Tombol Download AutoIt membuka halaman unduhan resmi AutoIt pada browser default. LiveFlow Studio tidak mengunduh, memasang, atau mengirim data konfigurasi Keystroke ke AutoIt.
-- Pemeriksaan update mengambil metadata dan installer dari repository GitHub Release resmi.
+- Pemeriksaan update mengambil informasi rilis dan installer dari kanal resmi.
 - Penyedia jaringan dapat memproses alamat IP dan metadata koneksi sesuai kebijakan mereka sendiri.
-
-LiveFlow Studio tidak menggunakan Supabase untuk menyimpan Actions, Events, password integrasi lokal, media Pengguna, file konfigurasi export, atau event TikTok mentah.
 
 4. EXPORT, IMPORT, DAN BACKUP
 Export konfigurasi menghasilkan JSON tanpa file audio, password, sesi login, identitas akun tujuan, atau credential integrasi. JSON dapat memuat pengaturan Action dan URL sumber MyInstants yang diperlukan untuk memulihkan audio.
@@ -33,7 +30,7 @@ Export konfigurasi menghasilkan JSON tanpa file audio, password, sesi login, ide
 Sebelum import mengganti konfigurasi, aplikasi dapat membuat backup JSON otomatis di folder data lokal. File import divalidasi secara lokal; audio hanya diunduh setelah konfirmasi Pengguna. Pengguna bertanggung jawab menjaga file export dan backup karena file tersebut dapat mengungkap struktur automation serta pengaturan aplikasi.
 
 5. KONEKSI JARINGAN LOKAL
-Integrasi seperti Minecraft menggunakan alamat atau port yang ditentukan Pengguna. Server media lokal tersedia di 127.0.0.1:18080 dan hanya menerima koneksi dari komputer yang sama.
+Integrasi seperti Minecraft dapat menggunakan alamat atau port yang ditentukan Pengguna untuk berkomunikasi dengan layanan pada komputer atau jaringan yang dipilih.
 
 6. RETENSI DAN PENGHAPUSAN
 Data lokal tetap tersedia sampai dihapus oleh Pengguna atau uninstaller. Pengguna dapat menghapus data melalui opsi uninstall atau dengan menghapus folder %LOCALAPPDATA%\LiveFlowStudio\ setelah aplikasi ditutup. Buat backup terlebih dahulu jika konfigurasi ingin dipertahankan.
@@ -41,7 +38,7 @@ Data lokal tetap tersedia sampai dihapus oleh Pengguna atau uninstaller. Penggun
 Data yang sudah dikirim ke layanan pihak ketiga tunduk pada kebijakan retensi dan penghapusan penyedia tersebut.
 
 7. KEAMANAN
-Credential sensitif yang didukung disimpan melalui Windows Credential Manager. Konfigurasi non-rahasia tetap disimpan di SQLite lokal. Jangan membagikan database, folder data, file export, backup, atau credential Windows kepada pihak yang tidak berhak. Tidak ada sistem yang dapat menjamin keamanan mutlak.
+Credential sensitif yang didukung disimpan menggunakan perlindungan Windows. Jangan membagikan folder data, file export, backup, atau credential kepada pihak yang tidak berhak. Tidak ada sistem yang dapat menjamin keamanan mutlak.
 
 8. KONTAK
 Pertanyaan privasi dapat dikirim ke zufarrizal24@gmail.com.

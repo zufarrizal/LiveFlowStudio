@@ -1,5 +1,5 @@
 import {useEffect, useMemo, useRef, useState, type CSSProperties} from 'react';
-import {ChevronLeft, ChevronRight, GalleryHorizontalEnd, LoaderCircle, Save, Target} from 'lucide-react';
+import {ChevronLeft, ChevronRight, GalleryHorizontalEnd, LoaderCircle, Target} from 'lucide-react';
 import {EventsOn} from '../../wailsjs/runtime/runtime';
 import {AdjustGoal, GetGoalPresetSnapshot, SaveGoal, SaveGoalSettings, TestGoal} from '../../wailsjs/go/main/App';
 import {domain} from '../../wailsjs/go/models';
@@ -225,7 +225,7 @@ export function GoalsPage({notify, onLocationChange}: {notify: (title: string, d
           <h3>Room behavior</h3>
           <label><input type="checkbox" checked={settings.resetCustomOnConnect} onChange={(event) => setSettings((current) => ({...current, resetCustomOnConnect: event.target.checked}))}/> Start each new LIVE room from the saved initial values</label>
           <label><input type="checkbox" checked={settings.pollMode} onChange={(event) => setSettings((current) => ({...current, pollMode: event.target.checked}))}/> When one custom goal completes, return every custom goal to its initial value</label>
-          <button className="goal-save-button" disabled={!settingsDirty || saving === 'settings'} onClick={() => void saveSettings()} type="button">{saving === 'settings' ? <LoaderCircle className="spin" size={15}/> : <Save size={15}/>} Save settings</button>
+          <button className="goal-save-button" disabled={!settingsDirty || saving === 'settings'} onClick={() => void saveSettings()} type="button">{saving === 'settings' ? 'Saving...' : 'Save settings'}</button>
         </div>
       </section>}
 

@@ -1,9 +1,9 @@
 import {afterEach, describe, expect, it, vi} from 'vitest';
-import {LiveFlowUserHub, publisherConnectionLifetimeMs, publisherReplacedCloseCode, publisherReplacedCloseReason} from './hub';
+import {LiveFlowUserHub, publisherConnectionLifetimeMs, publisherReconnectCloseCode, publisherReconnectCloseReason, publisherReplacedCloseCode, publisherReplacedCloseReason} from './hub';
 import type {WorkerWebSocketRoute} from './route';
 
 type PublisherRoute = Extract<WorkerWebSocketRoute, {kind: 'publisher'}>;
-type TestHub = {acceptSocket: (socket: WebSocket, route: PublisherRoute) => Promise<void>};
+type TestHub = {acceptSocket: (socket: WebSocket, route: PublisherRoute, publisherSessionID?: string) => Promise<void>};
 
 const activePublisherAttachment = () => ({role: 'publisher', expiresAt: Number.MAX_SAFE_INTEGER});
 
@@ -96,7 +96,7 @@ describe('LiveFlow media relay', () => {
 
 describe('LiveFlow publisher connection lifetime', () => {
   it('stores a server deadline and gives a reconnect a fresh five-minute lifetime', async () => {
-    type Attachment = {role: 'publisher'; expiresAt: number};
+    type Attachment = {role: 'publisher'; expiresAt: number; publisherSessionId: string};
     type TestSocket = {
       attachment?: Attachment;
       closes: Array<[number, string]>;
@@ -128,22 +128,23 @@ describe('LiveFlow publisher connection lifetime', () => {
     const hub = new LiveFlowUserHub(state as unknown as DurableObjectState);
     // The test intentionally exercises the private socket admission boundary.
     const testHub = hub as unknown as TestHub;
-    const acceptPublisher = (socket: TestSocket) => testHub.acceptSocket(
-      socket as unknown as WebSocket,
-      {kind: 'publisher', overlayID: '48372615'},
-    );
     const first = makeSocket();
     vi.spyOn(Date, 'now').mockReturnValue(1_000_000);
 
-    await acceptPublisher(first);
-    expect(first.attachment).toEqual({role: 'publisher', expiresAt: 1_000_000 + publisherConnectionLifetimeMs});
+    await testHub.acceptSocket(first as unknown as WebSocket, {kind: 'publisher', overlayID: '48372615'}, 'runtime-one');
+    expect(first.attachment).toEqual({role: 'publisher', expiresAt: 1_000_000 + publisherConnectionLifetimeMs, publisherSessionId: 'runtime-one'});
 
     vi.mocked(Date.now).mockReturnValue(1_240_000);
     const replacement = makeSocket();
-    await acceptPublisher(replacement);
+    await testHub.acceptSocket(replacement as unknown as WebSocket, {kind: 'publisher', overlayID: '48372615'}, 'runtime-two');
 
     expect(first.closes).toEqual([[publisherReplacedCloseCode, publisherReplacedCloseReason]]);
-    expect(replacement.attachment).toEqual({role: 'publisher', expiresAt: 1_240_000 + publisherConnectionLifetimeMs});
+    expect(replacement.attachment).toEqual({role: 'publisher', expiresAt: 1_240_000 + publisherConnectionLifetimeMs, publisherSessionId: 'runtime-two'});
+
+    const reconnect = makeSocket();
+    await testHub.acceptSocket(reconnect as unknown as WebSocket, {kind: 'publisher', overlayID: '48372615'}, 'runtime-two');
+    expect(replacement.closes).toEqual([[publisherReconnectCloseCode, publisherReconnectCloseReason]]);
+    expect(reconnect.attachment).toEqual({role: 'publisher', expiresAt: 1_240_000 + publisherConnectionLifetimeMs, publisherSessionId: 'runtime-two'});
   });
 
   it.each([

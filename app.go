@@ -18,7 +18,6 @@ import (
 	"LiveFlowStudio/internal/auth"
 	"LiveFlowStudio/internal/domain"
 	backend "LiveFlowStudio/internal/runtime"
-	"LiveFlowStudio/internal/shop"
 	"LiveFlowStudio/internal/updater"
 	wailsruntime "github.com/wailsapp/wails/v2/pkg/runtime"
 )
@@ -28,7 +27,6 @@ type App struct {
 	mu      sync.RWMutex
 	backend *backend.Service
 	auth    *auth.Client
-	shop    *shop.Client
 	updates *updater.Service
 	initErr error
 
@@ -61,7 +59,7 @@ type PublicBackendStatus struct {
 	Saweria        domain.SaweriaConnectionStatus `json:"saweria"`
 }
 
-func NewApp() *App { return &App{shop: shop.New(), updates: updater.New(configuredProductVersion())} }
+func NewApp() *App { return &App{updates: updater.New(configuredProductVersion())} }
 
 func (a *App) startup(ctx context.Context) {
 	a.ctx = ctx
@@ -92,7 +90,11 @@ func (a *App) startup(ctx context.Context) {
 				}
 				wailsruntime.EventsEmit(ctx, "auth.updated", publicAuthState(update.State))
 			})
-			service.SetSessionReplacedHandler(authClient.InvalidateSupersededSession)
+			service.SetSessionReplacedHandler(func() {
+				validationCtx, validationCancel := context.WithTimeout(ctx, 20*time.Second)
+				defer validationCancel()
+				_, _ = authClient.Revalidate(validationCtx)
+			})
 			authClient.Start(ctx)
 		}
 	}
@@ -188,19 +190,6 @@ func (a *App) ChangeTikTokUsername(username string) (PublicAuthState, error) {
 	}
 	state, err := client.UpdateTikTokUsername(a.ctx, username)
 	return publicAuthState(state), err
-}
-
-func (a *App) GetShopCatalog(force bool) (domain.ShopCatalog, error) {
-	if _, err := a.service(); err != nil {
-		return domain.ShopCatalog{}, err
-	}
-	a.mu.RLock()
-	client := a.shop
-	a.mu.RUnlock()
-	if client == nil {
-		return domain.ShopCatalog{}, errors.New("shop catalog is not ready")
-	}
-	return client.Catalog(a.ctx, force)
 }
 
 func (a *App) CheckForUpdates() (updater.Info, error) {
@@ -427,12 +416,12 @@ func (a *App) SetActionsEnabled(enabled bool) error {
 	return service.SetActionsEnabled(a.ctx, enabled)
 }
 
-func (a *App) SetRepeatGiftComboDelay(presetID string, enabled bool) error {
+func (a *App) SetRepeatGiftComboDelaySeconds(presetID string, seconds float64) error {
 	service, err := a.service()
 	if err != nil {
 		return err
 	}
-	return service.SetRepeatGiftComboDelay(a.ctx, presetID, enabled)
+	return service.SetRepeatGiftComboDelaySeconds(a.ctx, presetID, seconds)
 }
 
 func (a *App) ListEventRules() ([]domain.EventRule, error) {

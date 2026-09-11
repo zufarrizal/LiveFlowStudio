@@ -14,7 +14,7 @@ export namespace domain {
 	    userCooldown: number;
 	    fade: boolean;
 	    repeatGiftCombo: boolean;
-	    repeatGiftComboDelay: boolean;
+	    repeatGiftComboDelay?: boolean;
 	    skipOnNext: boolean;
 	    effectSettings?: Record<string, any>;
 	    // Go type: time
@@ -196,7 +196,7 @@ export namespace domain {
 	    name: string;
 	    active: boolean;
 	    actionsEnabled: boolean;
-	    repeatGiftComboDelay: boolean;
+	    repeatGiftComboDelaySeconds: number;
 	    actionCount: number;
 	    eventCount: number;
 	    // Go type: time
@@ -214,7 +214,7 @@ export namespace domain {
 	        this.name = source["name"];
 	        this.active = source["active"];
 	        this.actionsEnabled = source["actionsEnabled"];
-	        this.repeatGiftComboDelay = source["repeatGiftComboDelay"];
+	        this.repeatGiftComboDelaySeconds = source["repeatGiftComboDelaySeconds"];
 	        this.actionCount = source["actionCount"];
 	        this.eventCount = source["eventCount"];
 	        this.createdAt = this.convertValues(source["createdAt"], null);
@@ -853,67 +853,6 @@ export namespace domain {
 	        this.tiktokLanguage = source["tiktokLanguage"];
 	    }
 	}
-	export class ShopProduct {
-	    id: number;
-	    slug: string;
-	    name: string;
-	    description: string;
-	    price: number;
-	    badge: string;
-	    deliveryMode: string;
-	    inStock: boolean;
-	
-	    static createFrom(source: any = {}) {
-	        return new ShopProduct(source);
-	    }
-	
-	    constructor(source: any = {}) {
-	        if ('string' === typeof source) source = JSON.parse(source);
-	        this.id = source["id"];
-	        this.slug = source["slug"];
-	        this.name = source["name"];
-	        this.description = source["description"];
-	        this.price = source["price"];
-	        this.badge = source["badge"];
-	        this.deliveryMode = source["deliveryMode"];
-	        this.inStock = source["inStock"];
-	    }
-	}
-	export class ShopCatalog {
-	    products: ShopProduct[];
-	    botUsername: string;
-	    paymentsReady: boolean;
-	
-	    static createFrom(source: any = {}) {
-	        return new ShopCatalog(source);
-	    }
-	
-	    constructor(source: any = {}) {
-	        if ('string' === typeof source) source = JSON.parse(source);
-	        this.products = this.convertValues(source["products"], ShopProduct);
-	        this.botUsername = source["botUsername"];
-	        this.paymentsReady = source["paymentsReady"];
-	    }
-	
-		convertValues(a: any, classs: any, asMap: boolean = false): any {
-		    if (!a) {
-		        return a;
-		    }
-		    if (a.slice && a.map) {
-		        return (a as any[]).map(elem => this.convertValues(elem, classs));
-		    } else if ("object" === typeof a) {
-		        if (asMap) {
-		            for (const key of Object.keys(a)) {
-		                a[key] = new classs(a[key]);
-		            }
-		            return a;
-		        }
-		        return new classs(a);
-		    }
-		    return a;
-		}
-	}
-	
 	export class SoundLibraryItem {
 	    id: string;
 	    name: string;

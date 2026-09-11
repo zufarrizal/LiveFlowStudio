@@ -2,17 +2,28 @@
 
 Perubahan penting LiveFlow Studio dicatat di file ini. Repository bersifat privat; changelog tidak menggantikan release manifest dan checksum yang dihasilkan oleh build release.
 
-## [Unreleased]
+## [1.5.1] - 2026-09-11
+
+### Changed
+
+- LiveFlow Admin kini menyesuaikan toolbar, ringkasan, daftar akun, formulir, dan dialog mulai dari lebar jendela 360 piksel tanpa pemotongan horizontal.
+- Checkbox delay Repeat Gift Combo diganti dengan input detik per preset; nilai awalnya `0.125`, mendukung pecahan milidetik, dan diterapkan pada eksekusi combo serta pengujian Action berulang.
+- Tombol Save tidak lagi memakai ikon agar bentuk dan alignment tombol tetap bersih.
+- Reconnect dari proses aplikasi yang sama tidak lagi dianggap sebagai login baru; gangguan jaringan sementara juga mempertahankan sesi terverifikasi dan credential login.
+
+### Removed
+
+- Fitur Shop, katalog Zal Digital, navigasi, endpoint aplikasi, dan helper Telegram dihapus.
 
 ## [1.5.0] - 2026-09-09
 
 ### Added
 
-- Setiap akun memiliki Overlay ID acak 8 digit yang unik dan stabil sebagai identitas seluruh URL Screen, Goal, Widget, media, serta koneksi publisher.
+- Setiap akun memiliki Overlay ID acak 8 digit yang unik dan stabil sebagai identitas seluruh URL Browser Source.
 
 ### Changed
 
-- Login sekarang memakai satu sesi Supabase aktif per akun; login terbaru langsung menggantikan sesi aplikasi dan publisher sebelumnya.
+- Login sekarang memakai satu sesi aktif per akun; login terbaru langsung menggantikan sesi aplikasi sebelumnya.
 - Perubahan TikTok username tidak lagi mengubah Overlay ID, URL Browser Source, atau konfigurasi lokal berbasis akun.
 - LiveFlow Admin menampilkan Overlay ID sebagai nilai read-only saat membuat, melihat, atau mengubah akun.
 
@@ -29,8 +40,8 @@ Perubahan penting LiveFlow Studio dicatat di file ini. Repository bersifat priva
 
 ### Changed
 
-- Copy production, status dinamis, overlay debug, dan materi release publik kini memakai bahasa berorientasi pengguna tanpa menampilkan nama penyedia backend, database, framework desktop, protokol internal, atau mekanisme penyimpanan credential.
-- Pesan yang berasal dari service internal melewati sanitasi terpusat sebelum ditampilkan sebagai error, status, tooltip, toast, atau detail eksekusi.
+- Copy production, status dinamis, overlay debug, dan materi release publik kini memakai bahasa berorientasi pengguna tanpa menampilkan nama penyedia atau detail implementasi internal.
+- Pesan yang berasal dari layanan internal melewati sanitasi terpusat sebelum ditampilkan sebagai error, status, tooltip, toast, atau detail eksekusi.
 - Halaman Support kini menampilkan versi aplikasi dari metadata build agar pengguna dapat menyertakannya saat meminta bantuan.
 - ServerTap Key kini memakai default `change_me`, selalu terlihat, dan tetap terisi setelah pengaturan disimpan; credential integrasi lain tetap disamarkan.
 
@@ -40,7 +51,7 @@ Perubahan penting LiveFlow Studio dicatat di file ini. Repository bersifat priva
 
 - Editor Action kini hanya menampilkan pengaturan runtime yang dipakai oleh effect aktif: durasi/screen untuk visual dan volume untuk media bersuara.
 - Login sekarang memprioritaskan binding device: device yang sama tetap sah saat IP publik berubah, sedangkan device berbeda tetap memerlukan reset Admin. Hash IP terbaru diperbarui hanya setelah token device yang terikat berhasil diverifikasi.
-- Pemeriksaan, download, pemasangan, dan pembersihan cache update tidak lagi menunggu login Supabase; dialog update juga tampil di layar login.
+- Pemeriksaan, download, pemasangan, dan pembersihan cache update tidak lagi menunggu login aktif; dialog update juga tampil di layar login.
 
 ### Fixed
 
@@ -52,14 +63,14 @@ Perubahan penting LiveFlow Studio dicatat di file ini. Repository bersifat priva
 ### Security
 
 - Minimum Go toolchain dinaikkan ke `1.26.6` untuk menutup temuan standard-library yang terdeteksi `govulncheck` sebelum binary 1.4.0 dibangun.
-- Dependency tidak langsung Echo milik Wails dinaikkan ke `4.15.3` untuk menutup bypass encoded-slash yang dilaporkan Dependabot pada dev server.
+- Dependency tidak langsung pada development server diperbarui untuk menutup bypass encoded-slash yang dilaporkan Dependabot.
 
 ### Added
 
-- Account login now binds one email to one device and one Cloudflare-derived public IP, with an owner-only reset action in LiveFlow Admin.
+- Account login now binds one email to one installation and one public IP, with an owner-only reset action in LiveFlow Admin.
 - Users can change their current TikTok username from Setup > Account access without changing their email or account-scoped local configuration.
-- Device reset now revokes the previous installation-token hash atomically, and username changes end the old Cloudflare room before the publisher moves to the new username.
-- Bridge Host Coins Counter lokal pada `127.0.0.1:18081` menyediakan snapshot, WebSocket replay, lifecycle room, dan total gift final tanpa membuat watcher TikTok kedua.
+- Device reset now revokes the previous installation token atomically, and username changes end the old online overlay session.
+- Bridge Host Coins Counter lokal menyediakan lifecycle room dan total gift final tanpa membuat watcher TikTok kedua.
 - Source instance, sequence, cumulative session coins, serta provider event ID memungkinkan consumer melakukan recovery dan deduplikasi.
 - Event List Box kini memiliki opsi per preset untuk menyembunyikan box visual/caption dan menyembunyikan teks caption pada preview serta PNG hasil unduhan.
 - Minecraft Commands kini mendukung token Saweria terpisah: `{donator}`, `{amount}`, `{currency}`, dan `{message}`; token TikTok `{username}`, `{nickname}`, dan `{comment}` tidak lagi dipakai untuk data Saweria.
@@ -77,8 +88,8 @@ Perubahan penting LiveFlow Studio dicatat di file ini. Repository bersifat priva
 
 ### Security
 
-- Raw device tokens remain in Windows Credential Manager; Supabase stores only SHA-256 device/IP hashes and all account/publisher checks fail closed on a device or IP mismatch.
-- Bridge hanya bind ke loopback, memakai bearer token acak dari Windows Credential Manager, dan tidak mengirim identitas gifter, komentar, atau raw TikTok payload.
+- Token perangkat disimpan dengan perlindungan Windows; layanan akun hanya menyimpan hash device/IP dan pemeriksaan akun gagal tertutup jika data tidak cocok.
+- Bridge hanya menerima koneksi dari komputer yang sama dan tidak mengirim identitas gifter, komentar, atau data TikTok mentah.
 - Nilai placeholder Minecraft tetap ditolak jika memuat line break/control character dan replacement dilakukan satu kali, sehingga satu event tidak dapat menambahkan baris command baru atau memicu ekspansi token kedua.
 - `media.id` YouTube divalidasi hanya boleh berisi huruf, angka, tanda hubung, dan garis bawah sebelum dipakai untuk membentuk `{mediaurl}`.
 
@@ -102,9 +113,9 @@ Perubahan penting LiveFlow Studio dicatat di file ini. Repository bersifat priva
 ### Fixed
 
 - Placeholder `{giftcount}` pada Test Action sekarang selalu bernilai `1` untuk setiap run preview, sama seperti satu input gift normal, bukan nilai default `0`.
-- Audio lokal Action sekarang diputar oleh player Windows di backend dan baru dianggap berhasil setelah playback benar-benar dimulai, sehingga suara tidak lagi tertahan sampai jendela dipulihkan setelah aplikasi diminimize.
+- Audio lokal Action sekarang diputar oleh player Windows dan baru dianggap berhasil setelah playback benar-benar dimulai, sehingga suara tidak lagi tertahan sampai jendela dipulihkan setelah aplikasi diminimize.
 - Dukungan native mencakup MP3, WAV PCM, dan Ogg Vorbis; M4A memakai komponen media Windows dan menampilkan petunjuk Media Feature Pack ketika komponen tersebut tidak tersedia.
-- Live Execution Log sekarang memiliki riwayat backend berbatas dan melakukan resync saat login serta setelah jendela dipulihkan, sehingga lifecycle Action dan efek yang terlewat oleh WebView dapat direkonstruksi tanpa menyimpan riwayat ke disk.
+- Live Execution Log sekarang memiliki riwayat terbatas dan melakukan resync saat login serta setelah jendela dipulihkan, sehingga lifecycle Action dan efek yang terlewat dapat ditampilkan kembali tanpa menyimpan riwayat ke disk.
 - Repeat gift combo yang sudah diterima sekarang menyelesaikan seluruh delta combo walaupun eksekusi pertama mengaktifkan cooldown; cooldown tetap membatasi combo baru dan Event lain.
 - Setiap Action hasil Repeat gift combo sekarang memakai pacing global dengan jeda tetap 0,5 detik; Action visual menambahkan jeda tersebut setelah durasi tampil agar hasil combo tidak bertumpuk.
 - Action visual pada Overlay Screen yang sama sekarang dijadwalkan mengikuti durasi playback, dan antrean overlay lokal menunggu kapasitas secara cancellable agar burst combo tidak kehilangan job ketika queue penuh.
@@ -113,12 +124,12 @@ Perubahan penting LiveFlow Studio dicatat di file ini. Repository bersifat priva
 
 ### Changed
 
-- Import konfigurasi sekarang menyinkronkan ulang pengaturan dan state Overlay Gallery ke runtime serta Cloud Overlay setelah database diganti.
-- Credential integrasi menjadi write-only pada batas backend/WebView. Setup hanya menerima status tersimpan, mempertahankan nilai lama saat input kosong, dan menyediakan penghapusan eksplisit.
+- Import konfigurasi sekarang menyinkronkan ulang pengaturan dan state Overlay Gallery setelah konfigurasi diganti.
+- Credential integrasi tetap tersembunyi setelah disimpan. Setup hanya menerima status tersimpan, mempertahankan nilai lama saat input kosong, dan menyediakan penghapusan eksplisit.
 - LiveFlow Admin tidak lagi memakai atau menampilkan password default bersama; pembuatan dan reset akun mewajibkan password unik yang dimasukkan saat operasi.
-- Secret scan build release mencakup source termasuk test serta executable, installer, dan staging paket final; hanya dependency/generated directory dan lockfile yang dikecualikan dari scan source.
-- Build frontend memisahkan React, library ikon, dan dependency vendor umum menjadi chunk stabil; dokumentasi build memakai script yang mem-pin Wails CLI sesuai `go.mod`.
-- Dependency rentan pada frontend, Admin, Cloud Overlay, dan demo Saweria diperbarui; Dependabot dan CI sekarang mencakup seluruh workspace.
+- Secret scan build release mencakup source termasuk test serta executable, installer, dan staging paket final.
+- Build memisahkan dependency umum menjadi paket stabil dan menjaga metadata versi tetap sinkron.
+- Dependency aplikasi, Admin, Online Overlay, dan demo Saweria diperbarui; Dependabot dan CI sekarang mencakup seluruh workspace.
 - GitHub Actions dan tool installer build dipin ke versi/commit tetap untuk mengurangi risiko supply-chain.
 
 ### Security
@@ -128,13 +139,13 @@ Perubahan penting LiveFlow Studio dicatat di file ini. Repository bersifat priva
 - Tool owner baru menyimpan seed signing update lokal di Windows Credential Manager, menerima secret CI melalui environment variable tanpa mencetak private key, dan mendukung pemeriksaan key ID untuk bootstrap serta rotasi.
 - Minimum Go toolchain dinaikkan ke `1.25.12` agar build dan CI memakai standard library yang telah menutup kerentanan yang terdeteksi `govulncheck`.
 - Otorisasi desktop kini fail-closed tanpa toleransi offline; logout tetap membersihkan runtime walaupun penghapusan Credential Manager gagal.
-- Publisher Cloud Overlay kedaluwarsa server-side setelah lima menit dan wajib melewati verifikasi Supabase lagi.
-- URL, authorization header, cookie, bearer/JWT, Supabase key, assignment credential, dan path diagnostik disanitasi sebelum masuk ke UI, status realtime, Live Execution Log, atau monitor in-memory.
-- DTO publik Wails tidak lagi mengirim Supabase user ID, path database, alamat overlay lokal, atau session ID runtime yang tidak diperlukan frontend.
+- Koneksi Online Overlay memiliki masa berlaku terbatas dan wajib melewati verifikasi ulang.
+- URL, authorization header, cookie, credential login, assignment credential, dan path diagnostik disanitasi sebelum masuk ke UI, status realtime, Live Execution Log, atau monitor in-memory.
+- Data publik aplikasi tidak lagi mengirim identitas internal, path penyimpanan, alamat overlay lokal, atau session ID yang tidak diperlukan antarmuka.
 
 ### Fixed
 
-- Pesan login saat offline tidak lagi menampilkan URL project/endpoint Supabase; error transport kini memakai pesan publik tanpa detail request internal.
+- Pesan login saat offline tidak lagi menampilkan URL layanan internal; error transport kini memakai pesan publik tanpa detail request internal.
 - Goal Overlay, Goal Settings, progress, dan binding Action kini tersimpan terpisah untuk setiap preset Actions & Events; migrasi mempertahankan konfigurasi lama, switch cepat menolak write stale, export/import tidak dapat berpindah preset/account di tengah operasi, dan sesi LIVE baru mereset seluruh preset sesuai pengaturannya masing-masing.
 
 ### Removed
@@ -143,7 +154,7 @@ Perubahan penting LiveFlow Studio dicatat di file ini. Repository bersifat priva
 
 ### Maintenance
 
-- CI sekarang menolak fungsi Go yang tidak terjangkau, file/export/dependency frontend yang tidak digunakan, serta variabel atau parameter TypeScript yang tidak digunakan.
+- CI sekarang menolak fungsi, file, export, dependency, variabel, atau parameter yang tidak digunakan.
 
 ## [1.2.1] - 2026-08-07
 
@@ -165,12 +176,12 @@ Perubahan penting LiveFlow Studio dicatat di file ini. Repository bersifat priva
 - Supervisor TikTok LIVE selalu aktif setelah login dengan status Watching, Checking, Backoff, dan Connected.
 - Circuit breaker 5/15/30 menit untuk respons TikTok HTTP 403/429, termasuk dukungan header `Retry-After`.
 - Pemeriksaan update otomatis melalui kanal GitHub Release binary-only, termasuk verifikasi SHA-256 dan konfirmasi pengguna sebelum installer dijalankan.
-- Bounded Action dispatcher dan Live Execution Log untuk 15 job terbaru, termasuk lifecycle job serta hasil setiap efek.
+- Antrean Action berbatas dan Live Execution Log untuk 15 job terbaru, termasuk lifecycle job serta hasil setiap efek.
 - Klasifikasi error configuration, temporary, permanent, dan cancelled pada eksekusi Action.
-- Automated test end-to-end untuk alur Event Simulator, Event Rule, dispatcher, Goal effect, dan execution lifecycle.
+- Automated test end-to-end untuk alur Event Simulator, Event Rule, Goal effect, dan execution lifecycle.
 - Overlay Gallery dengan Gift Feed, Chat, Top Gifter, dan Top Liker realtime.
-- Setting widget per akun untuk warna, background, accent, jumlah item, status aktif, URL permanen, preview lokal, dan test Cloudflare.
-- Durable Object route dan WebSocket subscriber khusus Widget.
+- Setting widget per akun untuk warna, background, accent, jumlah item, status aktif, URL permanen, preview lokal, dan test.
+- Jalur koneksi khusus untuk Widget realtime.
 - Tombol Reset All untuk Goal Overlay dan sinkronisasi Goal berbasis nilai total TikTok ketika tersedia.
 - Pengujian lintas akun untuk import/export dan pengujian Widget pada Go serta Cloud Overlay.
 
@@ -178,31 +189,31 @@ Perubahan penting LiveFlow Studio dicatat di file ini. Repository bersifat priva
 
 - Dokumen EULA, Privacy, Quick Start, Third-Party Notices, dan syarat layanan diperbarui untuk fitur 1.2.0; release build kini menolak dokumen distribusi yang belum memuat versi aplikasi aktif.
 - Import konfigurasi yang berhasil otomatis memperbarui gift catalog agar Event Editor dan Event Simulator langsung memakai data TikTok terbaru.
-- Engine hanya merutekan efek Action yang sedang aktif. Status efek nonaktif disimpan di SQLite, ikut dalam export/import JSON, dan minimal satu efek harus tetap aktif pada setiap Action.
+- Aplikasi hanya merutekan efek Action yang sedang aktif. Status efek nonaktif tersimpan, ikut dalam export/import JSON, dan minimal satu efek tetap aktif pada setiap Action.
 - Import konfigurasi JSON kini memvalidasi seluruh arsip sebelum akses jaringan, memulihkan audio MyInstants melalui staged rollback tanpa menyertakan file audio pada export, membatasi maksimal 100 download/256 MB total, dan membedakan konfigurasi yang sudah tersimpan dari kegagalan reload runtime.
 - Import selalu mematikan Actions global serta membatalkan job aktif/menunggu. Action Picture/GIF atau Video dengan aset lokal yang tidak tersedia juga dinonaktifkan dan jalur file komputer asal dibuang.
 - Konfirmasi hapus preset kini memakai modal aplikasi reusable, bukan dialog bawaan browser.
 - Seluruh area kartu produk Shop kini dapat membuka modal detail, sementara tombol pembelian Telegram tetap menjadi aksi terpisah.
 - Posisi ikon dan teks pada seluruh tombol pemeriksaan LIVE diselaraskan dengan tombol Logout dan label panjang tidak lagi membungkus di dalam tombol.
-- Deteksi LIVE memakai fast probe JSON sekitar setiap 10 detik dengan jitter, validasi `roomId` dan status LIVE, serta perlambatan progresif saat terjadi error; probing berhenti saat listener WebSocket aktif dan dimulai kembali 15 detik setelah LIVE berakhir.
+- Deteksi LIVE memakai pemeriksaan ringan sekitar setiap 10 detik dengan jitter, validasi `roomId` dan status LIVE, serta perlambatan progresif saat terjadi error; pemeriksaan berhenti saat listener aktif dan dimulai kembali 15 detik setelah LIVE berakhir.
 - Tombol Connect/Disconnect TikTok diganti menjadi pemeriksaan atau reconnect manual karena watcher berjalan otomatis.
 - Seluruh deskripsi dan microcopy produksi ditulis ulang dengan suara LiveFlow Studio; frasa referensi lama pada Actions, Events, Setup, Overlays, Goals, modal, dan empty state telah dihapus.
 - Ikon Font Awesome pada sidebar diperbesar tanpa mengubah lebar navigasi atau susunan konten.
-- Seluruh Action non-keystroke dapat dimulai bersamaan tanpa lock Minecraft, audio, Goal, atau screen pada dispatcher. Action yang mengandung keystroke tetap memakai satu antrean global sampai seluruh Action selesai.
+- Seluruh Action non-keystroke dapat dimulai bersamaan. Action yang mengandung keystroke tetap memakai satu antrean global sampai seluruh Action selesai.
 - Efek lokal dan overlay di dalam satu Action dijalankan secara paralel, sehingga audio tidak menunggu respons Minecraft. Kegagalan satu efek tidak menghentikan efek lain dalam Action yang sama.
-- Hanya pengiriman overlay Cloudflare yang di-retry maksimal tiga kali karena job visual dideduplikasi berdasarkan ID.
+- Hanya pengiriman overlay online yang dicoba ulang maksimal tiga kali untuk mencegah tampilan ganda.
 - Context sesi diteruskan sampai pengiriman overlay sehingga retry berhenti saat room LIVE berubah.
 - Navigasi Overlays produksi kini hanya menampilkan Overlay Gallery dan Goal Overlays; setiap kategori memiliki daftar item yang langsung menuju widget atau Goal terkait.
 - Tombol Save pada setiap Goal Overlay mengikuti pola Overlay Gallery: posisi, warna, ukuran, dan status nonaktif tetap konsisten serta hanya aktif ketika konfigurasi berubah.
 - Notifikasi Setup, koneksi TikTok LIVE, Actions & Events, Overlay Gallery, dan Goal Overlays menggunakan toast global yang konsisten dan otomatis hilang setelah 3 detik.
-- URL Overlay Gallery disederhanakan menjadi `/<username>/widget/<nama-overlay>` tanpa parameter tampilan; konfigurasi non-font dikirim lewat state realtime Cloudflare.
+- URL Overlay Gallery disederhanakan tanpa parameter tampilan; konfigurasi dikirim melalui state realtime.
 - Seluruh kontrol font di modal Customize Overlay Gallery dan Goal Overlay dihapus untuk menjaga tampilan konsisten.
 - Specific Gift menjadi pemenang utama; Minimum coin hanya menjadi fallback. Satu update gift hanya menjalankan satu Event berbasis gift.
 - Import/export konfigurasi menjadi portabel lintas akun: identitas tujuan dipertahankan dan ID Action, Event, serta Timer dibuat ulang bersama referensinya.
-- Goal dan Widget tetap account-scoped menggunakan Supabase `user_id`, sedangkan state realtime sesi tidak disimpan sebagai histori event.
+- Goal dan Widget tetap dipisahkan per akun, sedangkan state realtime sesi tidak disimpan sebagai histori event.
 
 ### Security
 
-- Raw event dan execution history hanya berada di memori dan tidak disimpan ke SQLite maupun Supabase.
+- Raw event dan execution history hanya berada di memori dan tidak disimpan sebagai histori permanen.
 - Export tidak membawa TikTok username, public overlay URL, password integrasi, atau sesi login akun asal.
 - Action Minecraft dan keystroke hasil import tetap nonaktif sampai ditinjau pengguna tujuan.

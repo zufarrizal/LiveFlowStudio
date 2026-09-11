@@ -2,28 +2,34 @@ import type {EffectType} from './types';
 
 // Initial production surface. Features listed here have complete and tested
 // execution paths.
-export const productionModules = new Set(['Start', 'Setup', 'Overlays', 'Actions', 'Shop', 'Support']);
+export const productionModules: Readonly<Record<string, true>> = {
+  Start: true,
+  Setup: true,
+  Overlays: true,
+  Actions: true,
+  Support: true,
+};
 
-export const productionActionEffects: ReadonlySet<EffectType> = new Set([
-  'animation',
-  'picture',
-  'audio',
-  'video',
-  'youtube',
-  'alert',
-  'minecraft',
-  'keystroke',
-  'goal',
-]);
+export const productionActionEffects: Readonly<Partial<Record<EffectType, true>>> = {
+  animation: true,
+  picture: true,
+  audio: true,
+  video: true,
+  youtube: true,
+  alert: true,
+  minecraft: true,
+  keystroke: true,
+  goal: true,
+};
 
-export const productionSetupSections = new Set([
-  'connect',
-  'saweria',
-  'minecraft',
-  'account',
-  'transfer',
-  'advanced',
-]);
+export const productionSetupSections: Readonly<Record<string, true>> = {
+  connect: true,
+  saweria: true,
+  minecraft: true,
+  account: true,
+  transfer: true,
+  advanced: true,
+};
 
 export const productionUI = {
   headerSearch: false,

@@ -4,7 +4,7 @@ import {parseWorkerWebSocketRoute, type WorkerWebSocketRoute} from './route';
 import {decodeMediaData, parseWorkerMediaRoute, type MediaResponseMessage, type WorkerMediaRoute} from './media';
 
 type SocketAttachment =
-  | {role: 'publisher'; expiresAt: number}
+  | {role: 'publisher'; expiresAt: number; publisherSessionId?: string}
   | {role: 'goal'; metric: GoalMetric}
   | {role: 'widget'; widget: WidgetKind}
   | {role: 'screen'; screen: number; status: ScreenRuntimeStatus; queueDepth: number};
@@ -33,6 +33,8 @@ export const publisherReplacedCloseCode = 4001;
 export const publisherReplacedCloseReason = 'This login was replaced by a newer session.';
 const publisherExpiredCloseCode = 1008;
 const publisherExpiredCloseReason = 'Publisher authorization expired; reconnect.';
+export const publisherReconnectCloseCode = 1012;
+export const publisherReconnectCloseReason = 'Publisher connection replaced by reconnect.';
 
 function jsonMessage(value: unknown): string {
   return JSON.stringify(value);
@@ -123,18 +125,19 @@ export class LiveFlowUserHub implements DurableObject {
   constructor(private readonly state: DurableObjectState) {}
 
   async fetch(request: Request): Promise<Response> {
-    const mediaRoute = parseWorkerMediaRoute(new URL(request.url).pathname);
+    const url = new URL(request.url);
+    const mediaRoute = parseWorkerMediaRoute(url.pathname);
     if (mediaRoute) return this.serveMedia(request, mediaRoute);
     if (request.headers.get('Upgrade')?.toLowerCase() !== 'websocket') {
       return new Response('WebSocket upgrade required.', {status: 426});
     }
 
-    const route = parseWorkerWebSocketRoute(new URL(request.url).pathname);
+    const route = parseWorkerWebSocketRoute(url.pathname);
     if (!route) return new Response('Unknown WebSocket route.', {status: 404});
 
     const pair = new WebSocketPair();
     const [client, server] = Object.values(pair);
-    await this.acceptSocket(server, route);
+    await this.acceptSocket(server, route, url.searchParams.get('publisherSessionId')?.trim() ?? '');
     return new Response(null, {status: 101, webSocket: client});
   }
 
@@ -183,17 +186,24 @@ export class LiveFlowUserHub implements DurableObject {
 
   webSocketError(): void {}
 
-  private async acceptSocket(socket: WebSocket, route: WorkerWebSocketRoute): Promise<void> {
+  private async acceptSocket(socket: WebSocket, route: WorkerWebSocketRoute, publisherSessionID = ''): Promise<void> {
     if (route.kind === 'publisher') {
       for (const existing of this.state.getWebSockets('publisher')) {
-        existing.close(publisherReplacedCloseCode, publisherReplacedCloseReason);
+        const attachment = existing.deserializeAttachment() as SocketAttachment | null;
+        const reconnectingSameRuntime = publisherSessionID !== ''
+          && attachment?.role === 'publisher'
+          && attachment.publisherSessionId === publisherSessionID;
+        existing.close(
+          reconnectingSameRuntime ? publisherReconnectCloseCode : publisherReplacedCloseCode,
+          reconnectingSameRuntime ? publisherReconnectCloseReason : publisherReplacedCloseReason,
+        );
       }
       this.state.acceptWebSocket(socket, ['publisher']);
       socket.serializeAttachment({
         role: 'publisher',
         expiresAt: Date.now() + publisherConnectionLifetimeMs,
+        publisherSessionId: publisherSessionID,
       } satisfies SocketAttachment);
-      socket.send(jsonMessage({type: 'publisher.ready'}));
       for (let screen = 1; screen <= 8; screen += 1) this.notifyScreenStatus(screen);
       return;
     }

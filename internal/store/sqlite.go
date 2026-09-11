@@ -81,6 +81,7 @@ func (s *Store) migrate(ctx context.Context) error {
 			id TEXT PRIMARY KEY, owner_id TEXT NOT NULL, name TEXT NOT NULL COLLATE NOCASE,
 			active INTEGER NOT NULL DEFAULT 0, actions_enabled INTEGER NOT NULL DEFAULT 1,
 			repeat_gift_combo_delay INTEGER NOT NULL DEFAULT 0,
+			repeat_gift_combo_delay_seconds REAL NOT NULL DEFAULT 0.125,
 			created_at TEXT NOT NULL, updated_at TEXT NOT NULL, UNIQUE(owner_id, name)
 		)`,
 		`CREATE TABLE IF NOT EXISTS actions (
@@ -158,18 +159,22 @@ func (s *Store) migrate(ctx context.Context) error {
 	if err := s.migrateDisabledActionEffects(ctx); err != nil {
 		return err
 	}
-	if err := s.migrateRepeatGiftComboDelay(ctx); err != nil {
+	if err := s.migrateRepeatGiftComboDelaySeconds(ctx); err != nil {
 		return err
 	}
 	return s.migrateRetiredTimers(ctx)
 }
 
-func (s *Store) migrateRepeatGiftComboDelay(ctx context.Context) error {
+func (s *Store) migrateRepeatGiftComboDelaySeconds(ctx context.Context) error {
 	hasActionColumn, err := s.tableHasColumn(ctx, "actions", "repeat_gift_combo_delay")
 	if err != nil {
 		return err
 	}
 	hasPresetColumn, err := s.tableHasColumn(ctx, "action_presets", "repeat_gift_combo_delay")
+	if err != nil {
+		return err
+	}
+	hasSecondsColumn, err := s.tableHasColumn(ctx, "action_presets", "repeat_gift_combo_delay_seconds")
 	if err != nil {
 		return err
 	}
@@ -191,8 +196,13 @@ func (s *Store) migrateRepeatGiftComboDelay(ctx context.Context) error {
 			return err
 		}
 	}
-	if _, err := tx.ExecContext(ctx, `UPDATE actions SET repeat_gift_combo_delay=COALESCE((SELECT repeat_gift_combo_delay FROM action_presets WHERE action_presets.id=actions.preset_id),0)`); err != nil {
-		return err
+	if !hasSecondsColumn {
+		if _, err := tx.ExecContext(ctx, `ALTER TABLE action_presets ADD COLUMN repeat_gift_combo_delay_seconds REAL NOT NULL DEFAULT 0.125`); err != nil {
+			return err
+		}
+		if _, err := tx.ExecContext(ctx, `UPDATE action_presets SET repeat_gift_combo_delay_seconds=CASE WHEN repeat_gift_combo_delay=1 THEN 0.5 ELSE 0.125 END`); err != nil {
+			return err
+		}
 	}
 	return tx.Commit()
 }
@@ -243,35 +253,33 @@ func (s *Store) SetActionsEnabled(ctx context.Context, enabled bool) error {
 	return err
 }
 
-func (s *Store) RepeatGiftComboDelay(ctx context.Context) (bool, error) {
+func (s *Store) RepeatGiftComboDelaySeconds(ctx context.Context) (float64, error) {
 	presetID, err := s.activePresetID(ctx)
 	if err != nil {
-		return false, err
+		return 0, err
 	}
-	var enabled int
-	if err := s.db.QueryRowContext(ctx, `SELECT repeat_gift_combo_delay FROM action_presets WHERE id=?`, presetID).Scan(&enabled); err != nil {
-		return false, err
+	var seconds float64
+	if err := s.db.QueryRowContext(ctx, `SELECT repeat_gift_combo_delay_seconds FROM action_presets WHERE id=?`, presetID).Scan(&seconds); err != nil {
+		return 0, err
 	}
-	return enabled != 0, nil
+	if err := domain.ValidateRepeatGiftComboDelaySeconds(seconds); err != nil {
+		return 0, err
+	}
+	return seconds, nil
 }
 
-func (s *Store) SetRepeatGiftComboDelay(ctx context.Context, presetID string, enabled bool) error {
-	tx, err := s.db.BeginTx(ctx, nil)
-	if err != nil {
+func (s *Store) SetRepeatGiftComboDelaySeconds(ctx context.Context, presetID string, seconds float64) error {
+	if err := domain.ValidateRepeatGiftComboDelaySeconds(seconds); err != nil {
 		return err
 	}
-	defer tx.Rollback()
-	result, err := tx.ExecContext(ctx, `UPDATE action_presets SET repeat_gift_combo_delay=?,updated_at=? WHERE id=? AND owner_id=? AND active=1`, boolInt(enabled), stamp(time.Now()), presetID, s.presetOwnerID())
+	result, err := s.db.ExecContext(ctx, `UPDATE action_presets SET repeat_gift_combo_delay_seconds=?,updated_at=? WHERE id=? AND owner_id=? AND active=1`, seconds, stamp(time.Now()), presetID, s.presetOwnerID())
 	if err != nil {
 		return err
 	}
 	if affected, _ := result.RowsAffected(); affected != 1 {
 		return errors.New("active Action preset changed; reload and try again")
 	}
-	if _, err := tx.ExecContext(ctx, `UPDATE actions SET repeat_gift_combo_delay=?,updated_at=? WHERE preset_id=?`, boolInt(enabled), stamp(time.Now()), presetID); err != nil {
-		return err
-	}
-	return tx.Commit()
+	return nil
 }
 
 func (s *Store) OverlayToken(ctx context.Context) (string, error) {
@@ -370,7 +378,7 @@ func scanAction(row scanner) (domain.Action, error) {
 	if err != nil {
 		return action, err
 	}
-	action.Enabled, action.Fade, action.RepeatGiftCombo, action.RepeatGiftComboDelay, action.SkipOnNext = enabled != 0, fade != 0, repeat != 0, repeatDelay != 0, skip != 0
+	action.Enabled, action.Fade, action.RepeatGiftCombo, action.LegacyRepeatGiftComboDelay, action.SkipOnNext = enabled != 0, fade != 0, repeat != 0, repeatDelay != 0, skip != 0
 	if err := json.Unmarshal([]byte(effectsJSON), &action.Effects); err != nil {
 		return action, err
 	}
@@ -422,14 +430,9 @@ func (s *Store) SaveAction(ctx context.Context, action domain.Action) (domain.Ac
 	if err != nil {
 		return action, err
 	}
-	var repeatDelay int
-	if err := s.db.QueryRowContext(ctx, `SELECT repeat_gift_combo_delay FROM action_presets WHERE id=?`, presetID).Scan(&repeatDelay); err != nil {
-		return action, err
-	}
-	action.RepeatGiftComboDelay = repeatDelay != 0
 	result, err := s.db.ExecContext(ctx, `INSERT INTO actions(id,preset_id,name,description,enabled,effects_json,disabled_effects_json,screen,duration,volume,global_cooldown,user_cooldown,fade,repeat_gift_combo,repeat_gift_combo_delay,skip_on_next,effect_settings_json,created_at,updated_at)
 		VALUES(?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?) ON CONFLICT(id) DO UPDATE SET name=excluded.name,description=excluded.description,enabled=excluded.enabled,effects_json=excluded.effects_json,disabled_effects_json=excluded.disabled_effects_json,screen=excluded.screen,duration=excluded.duration,volume=excluded.volume,global_cooldown=excluded.global_cooldown,user_cooldown=excluded.user_cooldown,fade=excluded.fade,repeat_gift_combo=excluded.repeat_gift_combo,repeat_gift_combo_delay=excluded.repeat_gift_combo_delay,skip_on_next=excluded.skip_on_next,effect_settings_json=excluded.effect_settings_json,updated_at=excluded.updated_at WHERE actions.preset_id=excluded.preset_id`,
-		action.ID, presetID, action.Name, action.Description, boolInt(action.Enabled), effectsJSON, disabledEffectsJSON, action.Screen, action.Duration, action.Volume, action.GlobalCooldown, action.UserCooldown, boolInt(action.Fade), boolInt(action.RepeatGiftCombo), boolInt(action.RepeatGiftComboDelay), boolInt(action.SkipOnNext), settingsJSON, stamp(action.CreatedAt), stamp(action.UpdatedAt))
+		action.ID, presetID, action.Name, action.Description, boolInt(action.Enabled), effectsJSON, disabledEffectsJSON, action.Screen, action.Duration, action.Volume, action.GlobalCooldown, action.UserCooldown, boolInt(action.Fade), boolInt(action.RepeatGiftCombo), boolInt(action.LegacyRepeatGiftComboDelay), boolInt(action.SkipOnNext), settingsJSON, stamp(action.CreatedAt), stamp(action.UpdatedAt))
 	if err == nil {
 		if count, _ := result.RowsAffected(); count == 0 {
 			err = errors.New("action belongs to another preset")
@@ -837,7 +840,7 @@ func (s *Store) ExportConfig(ctx context.Context) (domain.ConfigArchive, error) 
 	if archive.ActionsEnabled, err = s.ActionsEnabled(ctx); err != nil {
 		return archive, err
 	}
-	if archive.RepeatGiftComboDelay, err = s.RepeatGiftComboDelay(ctx); err != nil {
+	if archive.RepeatGiftComboDelaySeconds, err = s.RepeatGiftComboDelaySeconds(ctx); err != nil {
 		return archive, err
 	}
 	if archive.Setup, err = s.SetupSettings(ctx); err != nil {
@@ -851,6 +854,9 @@ func (s *Store) ExportConfig(ctx context.Context) (domain.ConfigArchive, error) 
 	archive.Setup.SaweriaStreamKey = ""
 	if archive.Actions, err = s.ListActions(ctx); err != nil {
 		return archive, err
+	}
+	for index := range archive.Actions {
+		archive.Actions[index].LegacyRepeatGiftComboDelay = false
 	}
 	if archive.EventRules, err = s.ListEventRules(ctx); err != nil {
 		return archive, err
@@ -909,14 +915,22 @@ func (s *Store) importConfig(ctx context.Context, archive domain.ConfigArchive, 
 	if err := archive.Setup.Validate(); err != nil {
 		return fmt.Errorf("setup settings: %w", err)
 	}
-	repeatGiftComboDelay := archive.RepeatGiftComboDelay
-	if archive.FormatVersion < domain.RepeatGiftComboConfigArchiveFormatVersion {
+	repeatGiftComboDelaySeconds := archive.RepeatGiftComboDelaySeconds
+	if archive.FormatVersion < domain.VariableComboDelayConfigArchiveFormatVersion {
+		legacyDelayEnabled := archive.LegacyRepeatGiftComboDelay
 		for _, action := range archive.Actions {
-			if action.RepeatGiftComboDelay {
-				repeatGiftComboDelay = true
+			if action.LegacyRepeatGiftComboDelay {
+				legacyDelayEnabled = true
 				break
 			}
 		}
+		repeatGiftComboDelaySeconds = domain.DefaultRepeatGiftComboDelaySeconds
+		if legacyDelayEnabled {
+			repeatGiftComboDelaySeconds = 0.5
+		}
+	}
+	if err := domain.ValidateRepeatGiftComboDelaySeconds(repeatGiftComboDelaySeconds); err != nil {
+		return err
 	}
 	actionIDs := make(map[string]struct{}, len(archive.Actions))
 	actionNames := make(map[string]struct{}, len(archive.Actions))
@@ -1045,7 +1059,6 @@ func (s *Store) importConfig(ctx context.Context, archive domain.ConfigArchive, 
 	}
 	now := time.Now().UTC()
 	for _, action := range archive.Actions {
-		action.RepeatGiftComboDelay = repeatGiftComboDelay
 		if action.CreatedAt.IsZero() {
 			action.CreatedAt = now
 		}
@@ -1053,7 +1066,7 @@ func (s *Store) importConfig(ctx context.Context, archive domain.ConfigArchive, 
 		effectsJSON, _ := marshal(action.Effects)
 		disabledEffectsJSON, _ := marshal(action.DisabledEffects)
 		settingsJSON, _ := marshal(action.EffectSettings)
-		if _, err := tx.ExecContext(ctx, `INSERT INTO actions(id,preset_id,name,description,enabled,effects_json,disabled_effects_json,screen,duration,volume,global_cooldown,user_cooldown,fade,repeat_gift_combo,repeat_gift_combo_delay,skip_on_next,effect_settings_json,created_at,updated_at) VALUES(?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?)`, action.ID, presetID, action.Name, action.Description, boolInt(action.Enabled), effectsJSON, disabledEffectsJSON, action.Screen, action.Duration, action.Volume, action.GlobalCooldown, action.UserCooldown, boolInt(action.Fade), boolInt(action.RepeatGiftCombo), boolInt(action.RepeatGiftComboDelay), boolInt(action.SkipOnNext), settingsJSON, stamp(action.CreatedAt), stamp(action.UpdatedAt)); err != nil {
+		if _, err := tx.ExecContext(ctx, `INSERT INTO actions(id,preset_id,name,description,enabled,effects_json,disabled_effects_json,screen,duration,volume,global_cooldown,user_cooldown,fade,repeat_gift_combo,repeat_gift_combo_delay,skip_on_next,effect_settings_json,created_at,updated_at) VALUES(?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?)`, action.ID, presetID, action.Name, action.Description, boolInt(action.Enabled), effectsJSON, disabledEffectsJSON, action.Screen, action.Duration, action.Volume, action.GlobalCooldown, action.UserCooldown, boolInt(action.Fade), boolInt(action.RepeatGiftCombo), boolInt(action.LegacyRepeatGiftComboDelay), boolInt(action.SkipOnNext), settingsJSON, stamp(action.CreatedAt), stamp(action.UpdatedAt)); err != nil {
 			return err
 		}
 	}
@@ -1076,7 +1089,7 @@ func (s *Store) importConfig(ctx context.Context, archive domain.ConfigArchive, 
 	if _, err := tx.ExecContext(ctx, `INSERT INTO account_settings(owner_id,key,value,updated_at) VALUES(?,'setup_settings',?,?) ON CONFLICT(owner_id,key) DO UPDATE SET value=excluded.value,updated_at=excluded.updated_at`, ownerID, setupJSON, stamp(now)); err != nil {
 		return err
 	}
-	if _, err := tx.ExecContext(ctx, `UPDATE action_presets SET actions_enabled=?,repeat_gift_combo_delay=?,updated_at=? WHERE id=?`, boolInt(archive.ActionsEnabled), boolInt(repeatGiftComboDelay), stamp(now), presetID); err != nil {
+	if _, err := tx.ExecContext(ctx, `UPDATE action_presets SET actions_enabled=?,repeat_gift_combo_delay_seconds=?,updated_at=? WHERE id=?`, boolInt(archive.ActionsEnabled), repeatGiftComboDelaySeconds, stamp(now), presetID); err != nil {
 		return err
 	}
 	if archive.FormatVersion >= domain.PresetScopedConfigArchiveFormatVersion {

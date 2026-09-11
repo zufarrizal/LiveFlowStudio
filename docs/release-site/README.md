@@ -4,7 +4,7 @@ Standalone GitHub Pages landing page for the public `LiveFlowStudio-Releases` re
 
 Live site: <https://zufarrizal.github.io/LiveFlowStudio-Releases/>
 
-## Data architecture
+## Content structure
 
 The page has no build step and no package dependencies. Its content is split by ownership so release updates cannot silently mix new binaries with old metadata.
 

@@ -579,7 +579,9 @@ func (p *RealtimePublisher) publisherURL(overlayID string) string {
 		parsed.Scheme = "ws"
 	}
 	parsed.Path = strings.TrimRight(parsed.Path, "/") + "/ws/overlays/" + url.PathEscape(overlayID) + "/publisher"
-	parsed.RawQuery = ""
+	query := parsed.Query()
+	query.Set("publisherSessionId", p.publisherSessionID)
+	parsed.RawQuery = query.Encode()
 	parsed.Fragment = ""
 	return parsed.String()
 }

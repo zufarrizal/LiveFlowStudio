@@ -139,7 +139,6 @@
 .module-icon.lime { color: #9be832; background: #2c3326; }.module-icon.red { color: #ec5476; background: #34292d; }
 .module-icon.magenta { color: #e74fcf; background: #342a33; }.module-icon.indigo { color: #7277ff; background: #2a2b37; }.module-icon.orange { color: #f5a64e; background: #332d27; }
 .module-icon.support { color: #ff7198; background: #35282d; }
-.module-icon.shop { color: #f0c766; background: #332f24; }
 .module-nav:hover .module-icon { filter: brightness(1.15); }
 
 .content-shell { position: fixed; inset: 58px 0 0 64px; overflow-y: auto; background: #191919; }
@@ -326,6 +325,12 @@
 .create-button { min-height: 38px; padding: 7px 18px; display: inline-flex; align-items: center; gap: 9px; border: 1px solid #555; border-radius: 4px; color: #e4e4e4; background: #292929; cursor: pointer; font-size: var(--font-control); }
 .create-button:hover, .simulator-row button:hover, .gift-row button:hover { border-color: #777; background: #333; }
 .enabled-check { display: inline-flex; align-items: center; gap: 14px; font-size: var(--font-control); }
+.combo-delay-control { display: inline-flex; align-items: center; gap: 8px; color: #aeb8b8; font-size: var(--font-label); white-space: nowrap; }
+.combo-delay-control > span:last-child { height: 38px; display: inline-flex; align-items: center; overflow: hidden; border: 1px solid #555; border-radius: 4px; background: #283031; }
+.combo-delay-control input { width: 72px; height: 100%; padding: 0 8px; border: 0; outline: 0; color: #e5ecec; background: transparent; font: inherit; }
+.combo-delay-control small { height: 100%; padding: 0 8px; display: inline-flex; align-items: center; border-left: 1px solid #4d5556; color: #879292; }
+.combo-delay-control > span:last-child:focus-within { border-color: #1698c2; }
+.combo-delay-control:has(input:disabled) { opacity: .5; }
 .enabled-check input[type="checkbox"],
 .data-grid input[type="checkbox"],
 .effect-option > label input[type="checkbox"],
@@ -1000,7 +1005,6 @@
 .top-location-icon.blue { color: #b6effc; background: rgb(56 200 237 / 10%); }
 .top-location-icon.violet { color: #d2c7ff; background: rgb(155 131 238 / 12%); }
 .top-location-icon.support { color: #ffc1d3; background: rgb(233 67 117 / 12%); }
-.top-location-icon.shop { color: #ffe19a; background: rgb(239 191 76 / 11%); }
 .top-spacer { gap: 9px; padding-right: 14px; }
 .live-connect-button,
 .gift-refresh-button,
@@ -1024,7 +1028,6 @@
 .module-nav.active .module-icon { border-color: #3f6974; box-shadow: 0 7px 18px rgb(0 0 0 / 18%); }
 .module-icon.green { color: #7fe5aa; background: rgb(99 215 155 / 8%); }.module-icon.blue { color: #72d9f2; background: rgb(56 200 237 / 8%); }
 .module-icon.violet { color: #d4c9ff; background: rgb(155 131 238 / 12%); }.module-icon.support { color: #ff91b1; background: rgb(233 67 117 / 9%); }
-.module-icon.shop { color: #f0ca70; background: rgb(239 191 76 / 10%); }
 .content-shell { inset: 62px 0 0 70px; }
 
 .reference-page { padding: 25px 28px 76px; }

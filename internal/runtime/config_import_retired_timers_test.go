@@ -17,8 +17,8 @@ func TestApplyActionImportDefaultsDisablesMissingRepeatComboDelay(t *testing.T) 
 	}
 	want := []bool{false, false, true}
 	for index, action := range archive.Actions {
-		if action.RepeatGiftComboDelay != want[index] {
-			t.Fatalf("Action %d repeat gift combo delay=%v, want %v", index+1, action.RepeatGiftComboDelay, want[index])
+		if action.LegacyRepeatGiftComboDelay != want[index] {
+			t.Fatalf("Action %d legacy repeat gift combo delay=%v, want %v", index+1, action.LegacyRepeatGiftComboDelay, want[index])
 		}
 	}
 }

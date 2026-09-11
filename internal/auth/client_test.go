@@ -342,7 +342,7 @@ func TestClientRevalidateAppliesAdminUsernameReassignment(t *testing.T) {
 	}
 }
 
-func TestClientFailsClosedDuringTemporarySupabaseFailure(t *testing.T) {
+func TestClientRevalidateKeepsVerifiedSessionDuringTemporarySupabaseFailure(t *testing.T) {
 	available := true
 	server := httptest.NewTLSServer(http.HandlerFunc(func(writer http.ResponseWriter, request *http.Request) {
 		switch request.URL.Path {
@@ -371,11 +371,53 @@ func TestClientFailsClosedDuringTemporarySupabaseFailure(t *testing.T) {
 	}
 	available = false
 	state, err = client.Revalidate(context.Background())
-	if err != nil || !state.Authenticated || state.Authorized || state.TikTokUsername != "" {
-		t.Fatalf("temporary outage did not fail closed: state=%+v err=%v", state, err)
+	if err != nil || !state.Authenticated || !state.Authorized || state.TikTokUsername != "waletagensi" {
+		t.Fatalf("temporary outage revoked the verified session: state=%+v err=%v", state, err)
 	}
-	if cached := client.CachedState(); cached.Authorized {
-		t.Fatalf("temporary outage left cached authorization active: %+v", cached)
+	if cached := client.CachedState(); !cached.Authorized {
+		t.Fatalf("temporary outage revoked cached authorization: %+v", cached)
+	}
+	if _, err := client.vault.Load(); err != nil {
+		t.Fatalf("temporary outage deleted the saved session: %v", err)
+	}
+}
+func TestClientExpiredTokenKeepsVerifiedSessionDuringNetworkFailure(t *testing.T) {
+	server := httptest.NewTLSServer(http.HandlerFunc(func(writer http.ResponseWriter, request *http.Request) {
+		if request.URL.Path == "/auth/v1/token" {
+			http.Error(writer, "temporary outage", http.StatusServiceUnavailable)
+			return
+		}
+		http.NotFound(writer, request)
+	}))
+	defer server.Close()
+
+	vault := NewMemoryVault()
+	current := &session{
+		AccessToken: "expired-access", RefreshToken: "valid-refresh", // secret-scan: allow-test-fixture
+		ExpiresAt: time.Now().Add(-time.Minute).Unix(),
+		User:      authUser{ID: "user-network", Email: "network@example.com"},
+	}
+	encoded, _ := json.Marshal(current)
+	if err := vault.Save(encoded); err != nil {
+		t.Fatal(err)
+	}
+	client, _ := New(server.URL, "publishable-test", vault)
+	client.httpClient = server.Client()
+	client.setSession(current)
+	client.state = domain.AuthState{
+		Authenticated: true, Authorized: true, UserID: current.User.ID,
+		Email: current.User.Email, TikTokUsername: "waletagensi", OverlayID: "48372615",
+	}
+
+	state, err := client.RefreshIfNeeded(context.Background())
+	if err != nil || !state.Authenticated || !state.Authorized {
+		t.Fatalf("network failure revoked an otherwise verified session: state=%+v err=%v", state, err)
+	}
+	if client.currentSession() == nil {
+		t.Fatal("network failure cleared the runtime session")
+	}
+	if _, err := vault.Load(); err != nil {
+		t.Fatalf("network failure deleted the refresh credential: %v", err)
 	}
 }
 

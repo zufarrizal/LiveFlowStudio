@@ -7,9 +7,9 @@ Versi 1.3.0 memusatkan peningkatan keamanan distribusi dan autentikasi, sekaligu
 - Setiap preset menyimpan Goal Overlay, Goal Settings, progress, dan binding Action secara terpisah.
 - Preset baru memperoleh konfigurasi Goal default tanpa mewarisi perubahan preset lain.
 - Pergantian preset memuat Goal dan Action dalam satu snapshot agar respons lama tidak menimpa preset baru.
-- Penyimpanan dari tampilan preset lama ditolak oleh backend.
+- Penyimpanan dari tampilan preset lama ditolak oleh aplikasi.
 - Sesi LIVE baru mereset seluruh preset sesuai pengaturan masing-masing.
-- Migrasi database mempertahankan konfigurasi Goal lama dan membersihkan binding Action yang tidak tersedia pada preset tujuan.
+- Migrasi data mempertahankan konfigurasi Goal lama dan membersihkan binding Action yang tidak tersedia pada preset tujuan.
 - Export tetap membawa konfigurasi preset aktif tanpa identitas internal preset atau progress sesi; import memasukkannya ke preset tujuan yang sedang aktif dan me-remap referensi Action.
 - Export dan import menahan pergantian preset/account selama snapshot atau apply; import ditolak jika preset berubah setelah layar preflight dikonfirmasi.
 
@@ -18,17 +18,17 @@ Versi 1.3.0 memusatkan peningkatan keamanan distribusi dan autentikasi, sekaligu
 - Timer Rules dan effect `Control Timer` dihapus karena tidak memiliki alur produk yang digunakan secara lengkap.
 - Migrasi menghapus tabel Timer lama, mempertahankan Action yang masih memiliki effect lain, dan membersihkan referensi Event/Goal ke Action khusus Timer.
 - Arsip konfigurasi lama dengan field `timers` tetap dapat dibaca; data Timer diabaikan tanpa menggagalkan import.
-- Import sekarang menyinkronkan ulang pengaturan dan state Overlay Gallery ke runtime serta Cloud Overlay setelah database diganti.
-- CI menolak fungsi Go yang tidak terjangkau, file/export/dependency frontend yang tidak digunakan, serta variabel atau parameter TypeScript yang tidak digunakan.
+- Import sekarang menyinkronkan ulang pengaturan dan state Overlay Gallery setelah konfigurasi diganti.
+- Pemeriksaan otomatis diperketat untuk menolak kode dan dependency yang tidak digunakan.
 
 ## Keamanan autentikasi dan data sensitif
 
-- Login sekarang gagal tertutup ketika koneksi tidak tersedia dan tidak lagi menampilkan URL endpoint Supabase pada pesan error.
+- Pesan login tidak lagi menampilkan alamat layanan internal.
 - URL, token, cookie, authorization header, credential assignment, dan path diagnostik disanitasi sebelum mencapai UI atau monitor aplikasi.
-- DTO Wails publik tidak lagi mengirim user ID Supabase, path database, alamat overlay lokal, atau session ID yang tidak dibutuhkan frontend.
-- Credential integrasi bersifat write-only dari batas WebView; nilai yang sudah tersimpan tidak dikirim kembali ke frontend.
-- LiveFlow Admin tidak lagi memiliki password default bersama. Pembuatan dan reset akun memerlukan password unik yang dimasukkan secara eksplisit. Upgrade ini tidak mengubah password akun yang sudah ada.
-- Publisher Cloud Overlay memiliki masa berlaku lima menit dan harus melewati verifikasi Supabase lagi setelah reconnect.
+- Data publik aplikasi tidak lagi mengirim identitas internal, path penyimpanan, alamat overlay lokal, atau ID sesi yang tidak dibutuhkan antarmuka.
+- Credential integrasi tetap tersembunyi setelah disimpan.
+- LiveFlow Admin tidak lagi memiliki password default bersama. Pembuatan dan reset akun memerlukan password unik yang dimasukkan secara eksplisit.
+- Koneksi Overlay memiliki masa berlaku terbatas dan memerlukan verifikasi ulang setelah reconnect.
 
 ## Keamanan update dan supply chain
 
@@ -37,7 +37,7 @@ Versi 1.3.0 memusatkan peningkatan keamanan distribusi dan autentikasi, sekaligu
 - High-water mark mencegah rollback ke release yang lebih lama dan diperbarui secara atomik.
 - Tool signing mendukung dual signature untuk rotasi key tanpa memutus klien lama dan baru.
 - Secret scan mencakup source, test, executable, installer, dan staging final.
-- Dependency frontend, Admin, Cloud Overlay, dan demo Saweria telah diperbarui; CI menjalankan audit pada seluruh workspace.
+- Dependency aplikasi, Admin, Online Overlay, dan demo Saweria telah diperbarui; CI menjalankan audit pada seluruh workspace.
 - GitHub Actions dan tool build utama dipin ke versi atau commit yang ditinjau.
 
 ## Upgrade bootstrap dari 1.2.1

@@ -23,6 +23,10 @@ func TestRealtimePublisherAuthenticatesAndSendsGoalAndScreenMessages(t *testing.
 			http.Error(writer, "unexpected path", http.StatusNotFound)
 			return
 		}
+		if request.URL.Query().Get("publisherSessionId") == "" {
+			http.Error(writer, "missing publisher session ID", http.StatusBadRequest)
+			return
+		}
 		if request.Header.Get("Authorization") != "Bearer publisher-secret" {
 			http.Error(writer, "unauthorized", http.StatusUnauthorized)
 			return

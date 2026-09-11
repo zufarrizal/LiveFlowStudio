@@ -9,7 +9,7 @@ import {productionActionEffects, productionUI} from '../productionFeatures';
 
 type Props = {action?: ActionItem; onClose: () => void; onSave: (action: ActionItem) => void | Promise<void>};
 
-const effects = actionEffectDefinitions.filter((effect) => productionActionEffects.has(effect.id));
+const effects = actionEffectDefinitions.filter((effect) => productionActionEffects[effect.id]);
 
 const blank = (): ActionItem => ({
   id: `action-${crypto.randomUUID()}`, name: '', description: '', enabled: true, effects: [],

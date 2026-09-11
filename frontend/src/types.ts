@@ -53,7 +53,7 @@ export type ActionPreset = {
   name: string;
   active: boolean;
   actionsEnabled: boolean;
-  repeatGiftComboDelay: boolean;
+  repeatGiftComboDelaySeconds: number;
   actionCount: number;
   eventCount: number;
   createdAt?: unknown;

@@ -1,23 +1,23 @@
-LIVEFLOW STUDIO 1.5.0 - PANDUAN MULAI
+LIVEFLOW STUDIO 1.5.1 - PANDUAN MULAI
 
-Terakhir diperbarui: 9 September 2026
+Terakhir diperbarui: 11 September 2026
 
 KEBUTUHAN
 - Windows 10 atau Windows 11 64-bit (x64).
 - Microsoft Edge WebView2 Runtime.
-- Koneksi internet untuk login, TikTok LIVE, Saweria, gift catalog, Shop, cloud overlay, dan Sound Library.
+- Koneksi internet untuk login, TikTok LIVE, Saweria, gift catalog, cloud overlay, dan Sound Library.
 - Akun LiveFlow Studio aktif yang sudah dibuat oleh Admin.
 - AutoIt yang sudah dipasang jika menggunakan Keystroke Action: https://www.autoitscript.com/site/autoit/downloads/
 
 1. INSTALASI ATAU PORTABLE
-- Installer: jalankan LiveFlowStudio-Setup-1.5.0-x64.exe, baca dan setujui EULA, lalu selesaikan instalasi.
-- Portable: ekstrak seluruh isi LiveFlowStudio-1.5.0-windows-x64.zip, lalu jalankan LiveFlowStudio.exe.
+- Installer: jalankan LiveFlowStudio-Setup-1.5.1-x64.exe, baca dan setujui EULA, lalu selesaikan instalasi.
+- Portable: ekstrak seluruh isi LiveFlowStudio-1.5.1-windows-x64.zip, lalu jalankan LiveFlowStudio.exe.
 - Jangan menjalankan aplikasi langsung dari dalam ZIP.
 - Cocokkan SHA-256 file dengan SHA256SUMS.txt sebelum menjalankan aplikasi.
 
 2. LOGIN DAN SETUP
 - Login menggunakan email dan password yang diberikan Admin.
-- Setiap akun hanya memiliki satu sesi login aktif. Login terbaru otomatis menggantikan sesi aplikasi dan publisher sebelumnya.
+- Setiap akun hanya memiliki satu sesi login aktif. Login terbaru otomatis menggantikan sesi sebelumnya.
 - TikTok username aktif dapat diganti melalui Account access tanpa mengganti email, Overlay ID 8 digit, URL Browser Source, atau konfigurasi lokal akun.
 - Konfigurasikan Minecraft atau integrasi lain jika diperlukan.
 - ServerTap Key menggunakan default change_me, selalu terlihat, dan tetap terisi setelah Save settings. Ubah hanya jika key pada ServerTap berbeda.
@@ -36,9 +36,9 @@ KEBUTUHAN
 - Ikon efek pada tabel dapat dipakai untuk mengaktifkan atau menonaktifkan efek yang sudah dikonfigurasi tanpa menghapus pengaturannya.
 - Gunakan Event Simulator sebelum dipakai pada LIVE sebenarnya.
 - Test Action dan simulasi Specific Gift menunggu lima detik. Gunakan countdown untuk memindahkan fokus ke aplikasi target sebelum Action berjalan.
-- Test runs menjalankan satu Action sampai 100 kali dalam satu batch dengan jeda output tetap 0,5 detik.
+- Test runs menjalankan satu Action sampai 100 kali dalam satu batch dengan delay preset yang dapat diatur.
 - Setiap run Test Action menggunakan nilai {giftcount}=1 untuk preview command yang memakai variabel gift.
-- Gift count mengirim sampai 100 gift sebagai satu combo dari viewer simulasi yang sama. Jarak input setiap gift diacak 0,2-1,0 detik agar menyerupai tap manusia. Repeat by Gift Combo aktif secara default pada Action baru; checkbox Add 0.5 delay di atas tabel Actions mengatur pacing seluruh Action combo pada preset aktif.
+- Gift count mengirim sampai 100 gift sebagai satu combo dari viewer simulasi yang sama. Jarak input setiap gift diacak 0,2-1,0 detik agar menyerupai tap manusia. Repeat by Gift Combo aktif secara default pada Action baru; input Repeat delay di atas tabel Actions mengatur pacing seluruh Action combo pada preset aktif dengan nilai awal 0,125 detik.
 - Untuk Keystroke Action, instal AutoIt melalui tombol Download AutoIt pada editor atau halaman resmi sebelum melakukan pengujian.
 - Periksa Live Execution Log untuk melihat status eksekusi setiap efek.
 
@@ -60,19 +60,14 @@ KEBUTUHAN
 - Tambahkan URL sebagai Browser Source dengan resolusi yang sesuai.
 - LiveFlow Studio harus tetap berjalan agar media lokal dapat direlay ke overlay.
 
-8. SHOP DAN STORE SUPPORT
-- Buka Shop untuk melihat katalog, detail produk, harga, dan status stok.
-- Buy on Telegram membuka bot resmi pada produk yang dipilih.
-- Store Support membuka bot resmi untuk bantuan umum: https://t.me/ZalDigitalBot
-- Pembayaran dan pengiriman produk tidak diproses di LiveFlow Studio.
 
-9. DATA DAN BACKUP
+8. DATA DAN BACKUP
 Konfigurasi dan media lokal berada di:
 %LOCALAPPDATA%\LiveFlowStudio\
 
 Credential integrasi sensitif disimpan secara aman per akun dan tidak ikut dalam export konfigurasi. Tutup aplikasi sebelum membuat backup folder data.
 
-10. UPDATE
+9. UPDATE
 - Sejak startup, termasuk di layar login, aplikasi memeriksa release stabil terbaru tanpa memerlukan akun aktif.
 - Installer update hanya dijalankan setelah checksum berhasil diverifikasi dan Pengguna memberikan persetujuan.
 - Windows dapat menampilkan Unknown Publisher karena installer belum memakai sertifikat code-signing komersial.
@@ -88,7 +83,6 @@ TROUBLESHOOTING
 - Keystroke tidak berjalan: pastikan AutoIt sudah dipasang, Emergency Stop tidak aktif, dan Required foreground app sesuai aplikasi yang sedang difokuskan.
 
 DUKUNGAN
-Store Support: https://t.me/ZalDigitalBot
 Email: zufarrizal24@gmail.com
 GitHub: https://github.com/zufarrizal
 Instagram: https://www.instagram.com/zufarrizal

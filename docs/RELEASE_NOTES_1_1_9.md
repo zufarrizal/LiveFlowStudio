@@ -6,7 +6,7 @@ Versi 1.1.9 mempercepat respons Action ketika beberapa interaksi LIVE datang ber
 
 - Watcher LIVE mulai otomatis setelah login, tanpa tombol Connect atau toggle tambahan.
 - Pemeriksaan JSON ringan berjalan sekitar setiap 10 detik dengan jitter dan hanya menganggap akun LIVE jika `roomId` valid serta status room aktif.
-- Polling berhenti setelah LIVE ditemukan karena event diterima melalui WebSocket, kemudian watcher dimulai kembali 15 detik setelah room berakhir.
+- Polling berhenti setelah LIVE ditemukan karena event diterima melalui koneksi realtime, kemudian watcher dimulai kembali 15 detik setelah room berakhir.
 - Error jaringan memperlambat pemeriksaan secara progresif. Respons HTTP 403/429 memakai circuit breaker 5, 15, lalu 30 menit dan menghormati header `Retry-After`.
 - Tombol manual sekarang hanya menjalankan **Check LIVE now** atau **Reconnect LIVE listener**.
 
@@ -26,7 +26,7 @@ Versi 1.1.9 mempercepat respons Action ketika beberapa interaksi LIVE datang ber
 
 - Ditambahkan pengujian bahwa audio mulai ketika request Minecraft masih berjalan.
 - Ditambahkan pengujian paralelisme efek overlay dan lokal.
-- Ditambahkan pengujian bahwa hanya Action keystroke yang memperoleh lock dispatcher.
+- Ditambahkan pengujian bahwa Action keystroke tetap menggunakan antrean berurutan.
 - Ditambahkan pengujian fast probe, watcher selalu aktif, berhenti saat listener tersambung, kembali setelah LIVE selesai, circuit breaker, dan `Retry-After`.
 
 Source dan riwayat pengembangan dicatat di repository privat. Repository release publik hanya memuat binary Windows, manifest, checksum, dan catatan versi ini.

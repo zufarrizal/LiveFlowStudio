@@ -3,7 +3,7 @@ import {FontAwesomeIcon} from '@fortawesome/react-fontawesome';
 import {faClone, faFaceSmile, faGift, faImage, faMoneyBillWave, faPen, faPhotoFilm, faPlay, faTrashCan, faUsers, faVideo, faVolumeHigh, faWandMagicSparkles} from '@fortawesome/free-solid-svg-icons';
 import {faYoutube} from '@fortawesome/free-brands-svg-icons';
 import type {IconDefinition} from '@fortawesome/fontawesome-svg-core';
-import {AlertTriangle, Check, ChevronDown, Clipboard, LoaderCircle, Pencil, Plus, RefreshCw, Save, Search, ShieldAlert, Trash2, X} from 'lucide-react';
+import {AlertTriangle, Check, ChevronDown, Clipboard, LoaderCircle, Pencil, Plus, RefreshCw, Search, ShieldAlert, Trash2, X} from 'lucide-react';
 import './App.css';
 import {ActionEditorModal} from './components/ActionEditorModal';
 import {AppShell} from './components/AppShell';
@@ -26,7 +26,6 @@ import {copyToClipboard} from './lib/clipboard';
 import {publicErrorMessage, redactDiagnosticText} from './lib/publicErrors';
 import {hasWailsRuntime} from './lib/wailsRuntime';
 import {SetupPage} from './pages/SetupPage';
-import {ShopPage} from './pages/ShopPage';
 import {StartPage} from './pages/StartPage';
 import {SupportPage} from './pages/SupportPage';
 import {initialScreens} from './mockData';
@@ -35,13 +34,15 @@ import {activeActionEffects, usesOverlayScreen} from './types';
 import {
   ChangeTikTokUsername, CheckForUpdates, ConnectLive, CreateActionPreset, DeleteAction, DeleteActionPreset, DeleteEventRule, DownloadLatestUpdate, GetAuthState, GetBackendStatus, GetKeystrokeSafetyStatus, GetSetupSettings,
   ExecuteActionRepeated, GetTikTokProfile, InstallDownloadedUpdate, ListActionExecutions, ListActionPresets, ListActions, ListEventRules, ListOverlayScreens, Login, Logout, RenameActionPreset, SaveAction, SaveEventRule,
-  SelectActionPreset, SetActionsEnabled, SetKeystrokesStopped, SetOverlayQueueLimit, SetRepeatGiftComboDelay, SimulateEvent, SimulateGiftCombo,
+  SelectActionPreset, SetActionsEnabled, SetKeystrokesStopped, SetOverlayQueueLimit, SetRepeatGiftComboDelaySeconds, SimulateEvent, SimulateGiftCombo,
 } from '../wailsjs/go/main/App';
 import {domain} from '../wailsjs/go/models';
 import {EventsOn} from '../wailsjs/runtime/runtime';
 
 const MANUAL_TEST_DELAY_SECONDS = 5;
 const MANUAL_TEST_MAX_COUNT = 100;
+const DEFAULT_REPEAT_COMBO_DELAY_SECONDS = 0.125;
+const MAX_REPEAT_COMBO_DELAY_SECONDS = 60;
 
 const normalizedTestCount = (value: number): number => Math.max(1, Math.min(MANUAL_TEST_MAX_COUNT, Math.trunc(value) || 1));
 
@@ -57,7 +58,7 @@ const fromBackendAction = (action: domain.Action): ActionItem => ({
 
 const fromBackendPreset = (preset: domain.ActionPreset): ActionPreset => ({
   id: preset.id, name: preset.name, active: preset.active, actionsEnabled: preset.actionsEnabled,
-  repeatGiftComboDelay: preset.repeatGiftComboDelay ?? false,
+  repeatGiftComboDelaySeconds: preset.repeatGiftComboDelaySeconds ?? DEFAULT_REPEAT_COMBO_DELAY_SECONDS,
   actionCount: preset.actionCount, eventCount: preset.eventCount, createdAt: preset.createdAt, updatedAt: preset.updatedAt,
 });
 
@@ -179,6 +180,7 @@ function ActionsEventsPage({auditEvents, executionItems, notify, tiktokCatalog}:
   const [enabled, setEnabled] = useState(true);
   const [presets, setPresets] = useState<ActionPreset[]>([]);
   const [presetBusy, setPresetBusy] = useState(false);
+  const [repeatComboDelayDraft, setRepeatComboDelayDraft] = useState(String(DEFAULT_REPEAT_COMBO_DELAY_SECONDS));
   const [presetEditor, setPresetEditor] = useState<{mode: 'create' | 'rename'; name: string} | null>(null);
   const [presetToDelete, setPresetToDelete] = useState<ActionPreset | null>(null);
   const [presetDropdownOpen, setPresetDropdownOpen] = useState(false);
@@ -210,6 +212,10 @@ function ActionsEventsPage({auditEvents, executionItems, notify, tiktokCatalog}:
   const [keystrokeSafety, setKeystrokeSafety] = useState({stopped: false, active: 0, maxPressesPerMinute: 120});
   const overlaySettingsDirty = screens.some((screen) => savedQueueLimits[screen.id] !== screen.queueLimit);
   const activePreset = presets.find((preset) => preset.active);
+
+  useEffect(() => {
+    setRepeatComboDelayDraft(String(activePreset?.repeatGiftComboDelaySeconds ?? DEFAULT_REPEAT_COMBO_DELAY_SECONDS));
+  }, [activePreset?.id, activePreset?.repeatGiftComboDelaySeconds]);
 
   useEffect(() => {
     if (!presetDropdownOpen) return;
@@ -492,14 +498,23 @@ function ActionsEventsPage({auditEvents, executionItems, notify, tiktokCatalog}:
       notify('Global state was not saved', error instanceof Error ? error.message : String(error));
     }
   };
-  const toggleRepeatComboDelay = async (value: boolean) => {
+  const commitRepeatComboDelay = async () => {
     if (!activePreset || presetBusy) return;
+    const seconds = Number(repeatComboDelayDraft);
+    if (!Number.isFinite(seconds) || seconds < 0 || seconds > MAX_REPEAT_COMBO_DELAY_SECONDS) {
+      setRepeatComboDelayDraft(String(activePreset.repeatGiftComboDelaySeconds));
+      notify('Delay setting was not saved', `Repeat delay must be between 0 and ${MAX_REPEAT_COMBO_DELAY_SECONDS} seconds.`);
+      return;
+    }
+    if (seconds === activePreset.repeatGiftComboDelaySeconds) return;
     setPresetBusy(true);
     try {
-      if (hasWailsRuntime()) await SetRepeatGiftComboDelay(activePreset.id, value);
-      setPresets((current) => current.map((preset) => preset.id === activePreset.id ? {...preset, repeatGiftComboDelay: value} : preset));
-      notify(value ? '0.5 delay enabled' : '0.5 delay disabled', 'Repeat Gift Combo setting saved');
+      if (hasWailsRuntime()) await SetRepeatGiftComboDelaySeconds(activePreset.id, seconds);
+      setPresets((current) => current.map((preset) => preset.id === activePreset.id ? {...preset, repeatGiftComboDelaySeconds: seconds} : preset));
+      setRepeatComboDelayDraft(String(seconds));
+      notify('Repeat delay saved', `${seconds} seconds between repeated Gift Combo Actions.`);
     } catch (error) {
+      setRepeatComboDelayDraft(String(activePreset.repeatGiftComboDelaySeconds));
       notify('Delay setting was not saved', error instanceof Error ? error.message : String(error));
     } finally {
       setPresetBusy(false);
@@ -687,7 +702,7 @@ function ActionsEventsPage({auditEvents, executionItems, notify, tiktokCatalog}:
           <div className="grid-toolbar">
             <button className="create-button" disabled={loadingConfiguration} onClick={() => setActionEditor('new')} type="button"><Plus size={20}/> New Action</button>
             <label className="enabled-check"><input type="checkbox" checked={enabled} disabled={loadingConfiguration} onChange={(e) => void toggleActionsEnabled(e.target.checked)}/><span>Enabled</span></label>
-            <label className="enabled-check"><input type="checkbox" checked={activePreset?.repeatGiftComboDelay ?? false} disabled={!activePreset || loadingConfiguration || presetBusy} onChange={(e) => void toggleRepeatComboDelay(e.target.checked)}/><span>Add 0.5 delay</span></label>
+            <label className="combo-delay-control"><span>Repeat delay</span><span><input aria-label="Repeat Gift Combo delay in seconds" disabled={!activePreset || loadingConfiguration || presetBusy} max={MAX_REPEAT_COMBO_DELAY_SECONDS} min="0" onBlur={() => void commitRepeatComboDelay()} onChange={(event) => setRepeatComboDelayDraft(event.target.value)} onKeyDown={(event) => {if (event.key === 'Enter') event.currentTarget.blur();}} step="0.001" type="number" value={repeatComboDelayDraft}/><small>sec</small></span></label>
             <button className={`keystroke-stop-button${keystrokeSafety.stopped ? ' stopped' : ''}`} disabled={loadingConfiguration} onClick={() => void toggleKeystrokeEmergencyStop()} title={`Maximum ${keystrokeSafety.maxPressesPerMinute} presses per minute`} type="button"><ShieldAlert size={16}/>{keystrokeSafety.stopped ? 'Resume Keystrokes' : 'Emergency Stop'}</button>
             <label className="test-count-control"><span>Test runs</span><input aria-label="Action test runs" disabled={Boolean(playingAction)} max={MANUAL_TEST_MAX_COUNT} min="1" onChange={(event) => setActionTestCount(normalizedTestCount(Number(event.target.value)))} type="number" value={actionTestCount}/></label>
             <label className="grid-search"><Search size={18}/><input aria-label="Find an Action" value={actionSearch} onChange={(e) => setActionSearch(e.target.value)} placeholder="Find an Action by name..."/>{actionSearch && <button aria-label="Clear action search" onClick={() => setActionSearch('')} type="button"><X size={14}/></button>}</label>
@@ -826,7 +841,7 @@ function ActionsEventsPage({auditEvents, executionItems, notify, tiktokCatalog}:
         />
 
         <section className="reference-section" id="overlay-settings">
-          <div className="reference-section-title"><h2>Visual Output Routing</h2><button className="save-settings-button" disabled={!overlaySettingsDirty || savingOverlaySettings || loadingConfiguration} onClick={() => void saveOverlaySettings()} type="button">{savingOverlaySettings ? <LoaderCircle className="spin" size={16}/> : <Save size={16}/>}Save settings</button></div>
+          <div className="reference-section-title"><h2>Visual Output Routing</h2><button className="save-settings-button" disabled={!overlaySettingsDirty || savingOverlaySettings || loadingConfiguration} onClick={() => void saveOverlaySettings()} type="button">{savingOverlaySettings ? 'Saving...' : 'Save settings'}</button></div>
           <p>Overlay Screens are dedicated visual lanes that connect LiveFlow Studio with OBS or TikTok LIVE Studio.</p>
           <p>These visual effects are delivered to the selected screen:</p>
           <div className="overlay-effect-list"><span>Display an Animation</span><span>Display an Image or GIF</span><span>Display a Local Video</span><span>Display a YouTube Video</span><span>Display a Viewer Alert</span></div>
@@ -839,7 +854,7 @@ function ActionsEventsPage({auditEvents, executionItems, notify, tiktokCatalog}:
           <h2>Event Simulator</h2><p>Send a safe test signal through the same matcher and Action pipeline used by real TikTok LIVE or Saweria activity.</p>
           <div className="simulator-row"><button disabled={!enabled || Boolean(simulating)} onClick={() => void simulate('follow', '', 'Follow')} type="button">Test a follow</button><button disabled={!enabled || Boolean(simulating)} onClick={() => void simulate('share', '', 'Share')} type="button">Test a share</button><button disabled={!enabled || Boolean(simulating)} onClick={() => void simulate('subscribe', '', 'Subscribe / Super Fan')} type="button">Test a subscription</button><button disabled={!enabled || Boolean(simulating)} onClick={() => void simulate('likes', '15', '15 Likes')} type="button">Test 15 Likes</button></div>
           <div className="gift-row"><CatalogItemSelect ariaLabel="Select gift" value={gift} items={simulatorGifts} placeholder={catalogLoading ? 'Loading gifts from TikTok...' : 'Select gift...'} disabled={catalogLoading || Boolean(simulating)} onChange={setGift}/><label className="test-count-control gift-test-count"><span>Gift count</span><input aria-label="Simulated gift count" disabled={Boolean(simulating)} max={MANUAL_TEST_MAX_COUNT} min="1" onChange={(event) => setGiftTestCount(normalizedTestCount(Number(event.target.value)))} type="number" value={giftTestCount}/></label><button className="refresh-catalog-button" disabled={catalogLoading || Boolean(simulating)} onClick={() => void refreshSimulatorCatalog()} type="button"><RefreshCw className={catalogLoading ? 'spin' : ''} size={15}/> Refresh gifts</button><button aria-live="polite" className={simulating === `gift-specific:${gift}` ? 'simulation-countdown-button' : undefined} disabled={!enabled || !gift || catalogLoading || Boolean(simulating)} onClick={() => {const selected = simulatorGifts.find((item) => item.id === gift); void simulate('gift-specific', gift, `${selected?.name || gift} Gift`);}} title="Simulate one gift combo after a 5-second delay with random 0.2-1.0 second input intervals" type="button">{simulating === `gift-specific:${gift}` ? simulationCountdown.seconds > 0 ? `Simulating in ${simulationCountdown.seconds}s` : <><LoaderCircle className="spin" size={15}/> Simulating x{giftTestCount}...</> : giftTestCount > 1 ? `Simulate x${giftTestCount} Gifts` : 'Simulate Gift'}</button></div>
-          <div className="simulator-catalog-status">Gift combo input uses a random 0.2-1.0 second interval. Each repeated Action follows its saved 0.5-second delay setting.</div>
+          <div className="simulator-catalog-status">Gift combo input uses a random 0.2-1.0 second interval. Repeated Actions use the preset delay of {activePreset?.repeatGiftComboDelaySeconds ?? DEFAULT_REPEAT_COMBO_DELAY_SECONDS} seconds.</div>
           <div className="saweria-simulator-row"><label><span>Saweria amount (IDR)</span><input type="number" min="0" step="1000" value={saweriaAmount} onChange={(event) => setSaweriaAmount(Math.max(0, Number(event.target.value) || 0))}/></label><button disabled={!enabled || Boolean(simulating)} onClick={() => void simulateSaweria('alert')} title={`${sawariaMatchCounts.alert} active Event${sawariaMatchCounts.alert === 1 ? '' : 's'} match this test`} type="button"><FontAwesomeIcon icon={faMoneyBillWave}/> Test Donation</button><button disabled={!enabled || Boolean(simulating)} onClick={() => void simulateSaweria('mediashare')} title={`${sawariaMatchCounts.mediashare} active Event${sawariaMatchCounts.mediashare === 1 ? '' : 's'} match this test`} type="button"><FontAwesomeIcon icon={faPhotoFilm}/> Test MediaShare</button></div>
           <div className={`simulator-catalog-status${catalogError ? ' error' : ''}`}>{catalogError || (simulatorGifts.length > 0 ? `${simulatorGifts.length} gifts loaded for @${simulatorCatalog.username || 'unknown'} (${simulatorCatalog.online ? 'LIVE' : 'offline catalog'}), sorted from the lowest diamond value.` : 'No gifts loaded. Save a valid TikTok username on Setup, then refresh.')}</div>
           {!enabled && <div className="simulator-catalog-status error">Enable Actions before running the simulator.</div>}
@@ -1198,8 +1213,6 @@ function App() {
     ? <SetupPage accountEmail={authState.email} assignedUsername={authState.tiktokUsername} connecting={connecting} live={live} liveSupervisor={liveSupervisor} notify={notify} onConfigurationImported={tiktokCatalog.refresh} onLiveReconnect={restartLiveSupervisor} onLogout={logout} onSettingsSaved={(settings) => void refreshProfile(settings.tiktokUsername)} onUsernameChange={changeTikTokUsername}/>
     : module === 'Actions'
       ? <ActionsEventsPage auditEvents={visibleAuditEvents} executionItems={executionItems} notify={notify} tiktokCatalog={tiktokCatalog}/>
-      : module === 'Shop'
-        ? <ShopPage/>
       : module === 'Overlays'
         ? <GoalsPage notify={notify} onLocationChange={setOverlayLocation}/>
         : module === 'Support'

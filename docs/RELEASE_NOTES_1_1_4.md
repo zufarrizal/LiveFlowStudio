@@ -4,11 +4,11 @@ Versi 1.1.4 memperbaiki koneksi realtime Saweria agar Alert dan MediaShare dapat
 
 ## Perbaikan Saweria
 
-- Koneksi realtime Saweria sekarang memakai handshake TLS yang kompatibel dengan proteksi Cloudflare Saweria.
+- Koneksi realtime Saweria sekarang memakai handshake TLS yang kompatibel dengan proteksi jaringan Saweria.
 - Saweria Alert dan MediaShare diterima melalui satu koneksi dan satu stream key.
 - Status koneksi menampilkan kode HTTP yang sebenarnya ketika handshake ditolak.
 - Retry otomatis tetap berjalan saat koneksi terputus tanpa bergantung pada tombol Connect to TikTok LIVE.
-- Event Saweria diproses langsung di memori tanpa menyimpan riwayat aktivitas ke SQLite atau Supabase.
+- Event Saweria diproses langsung di memori tanpa menyimpan riwayat aktivitas permanen.
 
 ## Perbaikan Follow
 

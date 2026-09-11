@@ -3,7 +3,7 @@ import {FontAwesomeIcon} from '@fortawesome/react-fontawesome';
 import {
   faBell, faBolt, faCalendarDays, faCircleQuestion, faComments, faGamepad, faGear, faHandshakeAngle,
   faHeadphones, faHouse, faLayerGroup, faMagnifyingGlass, faMusic, faRightFromBracket, faRotate,
-  faRobot, faStore, faUser,
+  faRobot, faUser,
 } from '@fortawesome/free-solid-svg-icons';
 import {productionModules, productionUI} from '../productionFeatures';
 import {scrollContainerToTop} from '../lib/smoothScroll';
@@ -44,7 +44,6 @@ const allNavigationItems = [
   {label: 'Setup', icon: faGear, color: 'green'},
   {label: 'Overlays', icon: faLayerGroup, color: 'blue'},
   {label: 'Actions', icon: faBolt, color: 'violet'},
-  {label: 'Shop', icon: faStore, color: 'shop'},
   {label: 'Sounds', icon: faHeadphones, color: 'teal'},
   {label: 'Chat', icon: faComments, color: 'lime'},
   {label: 'Song', icon: faMusic, color: 'magenta'},
@@ -53,7 +52,7 @@ const allNavigationItems = [
   {label: 'Support', icon: faHandshakeAngle, color: 'support'},
 ];
 
-const nav = allNavigationItems.filter((item) => productionModules.has(item.label));
+const nav = allNavigationItems.filter((item) => productionModules[item.label]);
 
 export function AppShell({children, activeModule = 'Start', location = activeModule, live = false, username = '', nickname = '', avatarUrl = '', connecting = false, liveSupervisor = {state: 'monitoring', detail: 'Watching for LIVE'}, expiresAt, giftCatalogLoading = false, giftCatalogCount = 0, giftCatalogError = '', onNavigate, onLiveReconnect, onGiftRefresh, onLogout}: AppShellProps) {
   const activeNavigation = nav.find((item) => item.label === activeModule) || nav[0];

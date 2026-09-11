@@ -128,30 +128,31 @@ func TestActionExecutionTargetsSerializeSharedPlaybackTargets(t *testing.T) {
 		t.Fatalf("keystroke Action targets=%v, want one global keystroke target", targets)
 	}
 	if targets := service.actionExecutionTargets(domain.ExecutionJob{
-		ID: "combo", Context: map[string]string{domain.ExecutionContextPacedSequence: "true"},
+		ID: "combo", Context: map[string]string{domain.ExecutionContextPacedSequenceDelaySeconds: "0.125"},
 		Effects: []domain.EffectType{domain.EffectMinecraft},
 	}); !reflect.DeepEqual(targets, []string{"paced-sequence"}) {
 		t.Fatalf("combo Action targets=%v, want global combo pacing target", targets)
 	}
 	if targets := service.actionExecutionTargets(domain.ExecutionJob{
-		ID: "combo-screen", Screen: 3, Context: map[string]string{domain.ExecutionContextPacedSequence: "true"},
+		ID: "combo-screen", Screen: 3, Context: map[string]string{domain.ExecutionContextPacedSequenceDelaySeconds: "0.125"},
 		Effects: []domain.EffectType{domain.EffectAnimation},
 	}); !reflect.DeepEqual(targets, []string{"paced-sequence", "overlay:3"}) {
 		t.Fatalf("visual combo Action targets=%v, want combo and screen targets", targets)
 	}
 }
 
-func TestActionTargetHoldDurationAddsFixedComboPacing(t *testing.T) {
-	comboContext := map[string]string{domain.ExecutionContextPacedSequence: "true"}
+func TestActionTargetHoldDurationAddsConfiguredComboPacing(t *testing.T) {
+	comboContext := map[string]string{domain.ExecutionContextPacedSequenceDelaySeconds: "0.125"}
 	for _, test := range []struct {
 		name string
 		job  domain.ExecutionJob
 		want time.Duration
 	}{
 		{name: "independent local Action", job: domain.ExecutionJob{Effects: []domain.EffectType{domain.EffectMinecraft}}, want: 0},
-		{name: "combo local Action", job: domain.ExecutionJob{Effects: []domain.EffectType{domain.EffectMinecraft}, Context: comboContext}, want: 500 * time.Millisecond},
+		{name: "combo local Action", job: domain.ExecutionJob{Effects: []domain.EffectType{domain.EffectMinecraft}, Context: comboContext}, want: 125 * time.Millisecond},
 		{name: "visual Action", job: domain.ExecutionJob{Duration: 3, Effects: []domain.EffectType{domain.EffectAlert}}, want: 3 * time.Second},
-		{name: "visual combo Action", job: domain.ExecutionJob{Duration: 3, Effects: []domain.EffectType{domain.EffectAlert}, Context: comboContext}, want: 3500 * time.Millisecond},
+		{name: "visual combo Action", job: domain.ExecutionJob{Duration: 3, Effects: []domain.EffectType{domain.EffectAlert}, Context: comboContext}, want: 3125 * time.Millisecond},
+		{name: "invalid delay", job: domain.ExecutionJob{Effects: []domain.EffectType{domain.EffectMinecraft}, Context: map[string]string{domain.ExecutionContextPacedSequenceDelaySeconds: "invalid"}}, want: 0},
 	} {
 		t.Run(test.name, func(t *testing.T) {
 			if got := actionTargetHoldDuration(test.job); got != test.want {

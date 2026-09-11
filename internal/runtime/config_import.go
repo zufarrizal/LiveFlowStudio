@@ -75,10 +75,10 @@ func applyActionImportDefaults(data []byte, archive *domain.ConfigArchive) error
 	}
 	for index := range archive.Actions {
 		if fields.Actions[index].RepeatGiftComboDelay == nil {
-			archive.Actions[index].RepeatGiftComboDelay = false
+			archive.Actions[index].LegacyRepeatGiftComboDelay = false
 			continue
 		}
-		archive.Actions[index].RepeatGiftComboDelay = *fields.Actions[index].RepeatGiftComboDelay
+		archive.Actions[index].LegacyRepeatGiftComboDelay = *fields.Actions[index].RepeatGiftComboDelay
 	}
 	return nil
 }

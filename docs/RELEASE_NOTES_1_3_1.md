@@ -21,9 +21,9 @@ Versi 1.3.1 memperbaiki konsistensi Repeat Gift Combo, menambahkan pengujian ber
 
 ## Audio dan Live Execution Log
 
-- Audio lokal diputar melalui player Windows di backend sehingga playback tidak bergantung pada timer WebView dan tetap dimulai ketika jendela aplikasi diminimize.
+- Audio lokal diputar melalui player Windows sehingga tetap dimulai ketika jendela aplikasi diminimize.
 - Format lokal yang didukung mencakup MP3, WAV PCM, dan Ogg Vorbis. M4A memakai komponen media Windows dan memberikan petunjuk Media Feature Pack jika komponen tidak tersedia.
-- Backend menyimpan riwayat berbatas untuk Action aktif dan hasil terminal terbaru hanya di memori.
+- Aplikasi menyimpan riwayat terbatas untuk Action aktif dan hasil terminal terbaru hanya di memori.
 - Live Execution Log melakukan resync setelah login dan ketika jendela kembali aktif, sehingga lifecycle yang terlewat saat minimize dapat direkonstruksi tanpa menyimpan histori ke disk.
 
 ## Distribusi

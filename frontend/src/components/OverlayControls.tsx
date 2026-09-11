@@ -1,5 +1,5 @@
 import type {ReactNode} from 'react';
-import {Clipboard, LoaderCircle, Play, Save, Settings2} from 'lucide-react';
+import {Clipboard, LoaderCircle, Play, Settings2} from 'lucide-react';
 
 export function OverlayCardHeading({title, active, saving, saveDisabled, className = '', children, onActiveChange, onSave}: {
   title: string;
@@ -15,7 +15,7 @@ export function OverlayCardHeading({title, active, saving, saveDisabled, classNa
     <h2>{title}</h2>
     <label className="goal-active-toggle"><input type="checkbox" checked={active} onChange={(event) => onActiveChange(event.target.checked)}/><span>{active ? 'Active' : 'Non-active'}</span></label>
     {children}
-    <button className="goal-save-button" disabled={saveDisabled || saving} onClick={onSave} type="button">{saving ? <LoaderCircle className="spin" size={15}/> : <Save size={15}/>} Save</button>
+    <button className="goal-save-button" disabled={saveDisabled || saving} onClick={onSave} type="button">{saving ? 'Saving...' : 'Save'}</button>
   </div>;
 }
 

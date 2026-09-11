@@ -86,10 +86,6 @@ export function GetSetupSettings() {
   return window['go']['main']['App']['GetSetupSettings']();
 }
 
-export function GetShopCatalog(arg1) {
-  return window['go']['main']['App']['GetShopCatalog'](arg1);
-}
-
 export function GetTikTokEventCatalog() {
   return window['go']['main']['App']['GetTikTokEventCatalog']();
 }
@@ -218,8 +214,8 @@ export function SetOverlayQueueLimit(arg1, arg2) {
   return window['go']['main']['App']['SetOverlayQueueLimit'](arg1, arg2);
 }
 
-export function SetRepeatGiftComboDelay(arg1, arg2) {
-  return window['go']['main']['App']['SetRepeatGiftComboDelay'](arg1, arg2);
+export function SetRepeatGiftComboDelaySeconds(arg1, arg2) {
+  return window['go']['main']['App']['SetRepeatGiftComboDelaySeconds'](arg1, arg2);
 }
 
 export function SimulateEvent(arg1, arg2) {

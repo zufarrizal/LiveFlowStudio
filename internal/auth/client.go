@@ -171,7 +171,7 @@ func (c *Client) SignIn(ctx context.Context, email, password string) (domain.Aut
 		return domain.AuthState{}, err
 	}
 	c.setSession(&loggedIn)
-	return c.resolveState(ctx, &loggedIn, true)
+	return c.resolveState(ctx, &loggedIn, true, false)
 }
 
 func (c *Client) RefreshIfNeeded(ctx context.Context) (domain.AuthState, error) {
@@ -209,15 +209,6 @@ func (c *Client) SignOut(ctx context.Context) error {
 	return nil
 }
 
-// InvalidateSupersededSession removes the local refresh token immediately when
-// the cloud publisher reports that a newer login replaced this session.
-func (c *Client) InvalidateSupersededSession() {
-	c.opMu.Lock()
-	defer c.opMu.Unlock()
-	_ = c.vault.Delete()
-	c.setState(nil, domain.AuthState{Message: "This login was replaced by a newer session. Sign in again to continue."})
-}
-
 // UpdateTikTokUsername changes the signed-in account's current TikTok identity.
 // The account service accepts the mutation only from the active Supabase session.
 func (c *Client) UpdateTikTokUsername(ctx context.Context, username string) (domain.AuthState, error) {
@@ -237,7 +228,7 @@ func (c *Client) UpdateTikTokUsername(ctx context.Context, username string) (dom
 		// Re-read authoritatively; if that also fails, resolveState stores a
 		// fail-closed unauthorized state and the runtime is disconnected by the
 		// onChange handler instead of continuing under the stale username.
-		state, _ := c.resolveState(ctx, current, false)
+		state, _ := c.resolveState(ctx, current, false, false)
 		return state, err
 	}
 	return c.resolveAccess(current, access), nil
@@ -265,8 +256,8 @@ func (c *Client) refreshAndResolve(ctx context.Context, onlyIfNeeded bool) (doma
 			if err := c.request(ctx, http.MethodPost, "/auth/v1/token?grant_type=refresh_token", "", map[string]string{
 				"refresh_token": current.RefreshToken,
 			}, &refreshed); err != nil {
-				if current.ExpiresAt > time.Now().Unix() && isTransientSupabaseError(err) {
-					return c.setState(current, unverifiedState(current, err)), nil
+				if isTransientSupabaseError(err) {
+					return c.stateDuringTransientFailure(current, err), nil
 				}
 				_ = c.vault.Delete()
 				return c.setState(nil, domain.AuthState{Message: "Your session expired. Please sign in again."}), nil
@@ -283,22 +274,36 @@ func (c *Client) refreshAndResolve(ctx context.Context, onlyIfNeeded bool) (doma
 			c.setSession(current)
 		}
 	}
-	return c.resolveState(ctx, current, false)
+	return c.resolveState(ctx, current, false, true)
 }
 
-func (c *Client) resolveState(ctx context.Context, current *session, activate bool) (domain.AuthState, error) {
+func (c *Client) resolveState(ctx context.Context, current *session, activate, preserveVerifiedOnTransientFailure bool) (domain.AuthState, error) {
 	access, err := c.liveFlowAccess(ctx, current, activate)
 	if err != nil {
 		if strings.Contains(strings.ToLower(err.Error()), "replaced by a newer session") {
 			_ = c.vault.Delete()
 			return c.setState(nil, domain.AuthState{Message: "This login was replaced by a newer session. Sign in again to continue."}), nil
 		}
+		if preserveVerifiedOnTransientFailure && isTransientSupabaseError(err) {
+			return c.stateDuringTransientFailure(current, err), nil
+		}
 		return c.setState(current, unverifiedState(current, err)), nil
 	}
 	return c.resolveAccess(current, access), nil
 }
+func (c *Client) stateDuringTransientFailure(current *session, err error) domain.AuthState {
+	cached := c.CachedState()
+	if current != nil && cached.Authenticated && cached.Authorized && cached.UserID == current.User.ID {
+		return cached
+	}
+	return c.setState(current, unverifiedState(current, err))
+}
 
 func (c *Client) resolveAccess(current *session, access accountAccess) domain.AuthState {
+	if access.Active && !access.Expired && !access.SessionActive {
+		_ = c.vault.Delete()
+		return c.setState(nil, domain.AuthState{Message: "This login was replaced by a newer session. Sign in again to continue."})
+	}
 	state := domain.AuthState{
 		Authenticated: true, UserID: current.User.ID, Email: current.User.Email,
 		TikTokUsername: normalizeUsername(access.TikTokUsername), OverlayID: strings.TrimSpace(access.OverlayID),

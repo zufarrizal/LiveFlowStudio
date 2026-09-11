@@ -17,7 +17,7 @@ import (
 
 type Repository interface {
 	ActionsEnabled(context.Context) (bool, error)
-	RepeatGiftComboDelay(context.Context) (bool, error)
+	RepeatGiftComboDelaySeconds(context.Context) (float64, error)
 	ListActions(context.Context) ([]domain.Action, error)
 	ListEventRules(context.Context) ([]domain.EventRule, error)
 }
@@ -62,30 +62,30 @@ type cooldownReservation struct {
 }
 
 type Engine struct {
-	repo             Repository
-	overlay          Overlay
-	monitor          Monitor
-	capabilities     domain.CapabilitySet
-	mu               sync.RWMutex
-	enabled          bool
-	repeatComboDelay bool
-	actions          map[string]domain.Action
-	rules            []domain.EventRule
-	dedupe           map[string]struct{}
-	dedupeOrder      []string
-	followedViewers  map[string]struct{}
-	firstActivity    map[string]struct{}
-	roles            map[string]domain.UserContext
-	gifts            map[string]int64
-	globalCooldown   map[string]time.Time
-	userCooldown     map[string]time.Time
-	activeGiftCombos map[string]struct{}
-	repeatGiftCombos map[string]struct{}
-	likeAccumulators map[likeAccumulatorKey]likeAccumulatorState
-	cooldownJobs     map[string]cooldownReservation
-	effectExecutor   EffectExecutor
-	effectObserver   EffectObserver
-	jobDispatcher    JobDispatcher
+	repo                    Repository
+	overlay                 Overlay
+	monitor                 Monitor
+	capabilities            domain.CapabilitySet
+	mu                      sync.RWMutex
+	enabled                 bool
+	repeatComboDelaySeconds float64
+	actions                 map[string]domain.Action
+	rules                   []domain.EventRule
+	dedupe                  map[string]struct{}
+	dedupeOrder             []string
+	followedViewers         map[string]struct{}
+	firstActivity           map[string]struct{}
+	roles                   map[string]domain.UserContext
+	gifts                   map[string]int64
+	globalCooldown          map[string]time.Time
+	userCooldown            map[string]time.Time
+	activeGiftCombos        map[string]struct{}
+	repeatGiftCombos        map[string]struct{}
+	likeAccumulators        map[likeAccumulatorKey]likeAccumulatorState
+	cooldownJobs            map[string]cooldownReservation
+	effectExecutor          EffectExecutor
+	effectObserver          EffectObserver
+	jobDispatcher           JobDispatcher
 }
 
 func New(repo Repository, overlay Overlay, monitor Monitor, capabilities domain.CapabilitySet) *Engine {
@@ -97,8 +97,11 @@ func (e *Engine) Refresh(ctx context.Context) error {
 	if err != nil {
 		return err
 	}
-	repeatComboDelay, err := e.repo.RepeatGiftComboDelay(ctx)
+	repeatComboDelaySeconds, err := e.repo.RepeatGiftComboDelaySeconds(ctx)
 	if err != nil {
+		return err
+	}
+	if err := domain.ValidateRepeatGiftComboDelaySeconds(repeatComboDelaySeconds); err != nil {
 		return err
 	}
 	actions, err := e.repo.ListActions(ctx)
@@ -115,7 +118,7 @@ func (e *Engine) Refresh(ctx context.Context) error {
 	}
 	e.mu.Lock()
 	e.enabled = enabled
-	e.repeatComboDelay = repeatComboDelay
+	e.repeatComboDelaySeconds = repeatComboDelaySeconds
 	e.actions = actionMap
 	e.rules = rules
 	activeLikeRules := make(map[string]struct{})
@@ -640,9 +643,12 @@ func (e *Engine) ExecuteAction(ctx context.Context, id string, event domain.Norm
 		e.mu.Unlock()
 	}
 	e.mu.RLock()
-	repeatComboDelay := e.repeatComboDelay
+	repeatComboDelaySeconds := e.repeatComboDelaySeconds
 	e.mu.RUnlock()
-	return e.executeActionRuns(ctx, action, event, runs, bypassCooldown, repeatComboKey, repeatComboKey != "" && repeatComboDelay)
+	if repeatComboKey == "" {
+		repeatComboDelaySeconds = 0
+	}
+	return e.executeActionRuns(ctx, action, event, runs, bypassCooldown, repeatComboKey, repeatComboDelaySeconds)
 }
 
 // ExecuteActionRepeated queues a bounded manual test batch. The first run
@@ -656,7 +662,13 @@ func (e *Engine) ExecuteActionRepeated(ctx context.Context, id string, event dom
 	if err != nil {
 		return err
 	}
-	return e.executeActionRuns(ctx, action, event, runs, false, "", runs > 1)
+	e.mu.RLock()
+	repeatComboDelaySeconds := e.repeatComboDelaySeconds
+	e.mu.RUnlock()
+	if runs == 1 {
+		repeatComboDelaySeconds = 0
+	}
+	return e.executeActionRuns(ctx, action, event, runs, false, "", repeatComboDelaySeconds)
 }
 
 func (e *Engine) executableAction(id string) (domain.Action, error) {
@@ -676,9 +688,9 @@ func (e *Engine) executableAction(id string) (domain.Action, error) {
 	return action, nil
 }
 
-func (e *Engine) executeActionRuns(ctx context.Context, action domain.Action, event domain.NormalizedEvent, runs int, bypassCooldown bool, repeatComboKey string, paced bool) error {
+func (e *Engine) executeActionRuns(ctx context.Context, action domain.Action, event domain.NormalizedEvent, runs int, bypassCooldown bool, repeatComboKey string, delaySeconds float64) error {
 	for run := 0; run < runs; run++ {
-		if err := e.executeActionOnce(ctx, action, event, bypassCooldown, paced); err != nil {
+		if err := e.executeActionOnce(ctx, action, event, bypassCooldown, delaySeconds); err != nil {
 			return err
 		}
 		if !bypassCooldown && (runs > 1 || (repeatComboKey != "" && !event.GiftFinal)) {
@@ -734,7 +746,7 @@ func giftComboActionKey(actionID string, event domain.NormalizedEvent) string {
 	return fmt.Sprintf("%s:%s:%d:%s:%s", actionID, event.SessionID, event.GiftGroupID, userKey, giftKey)
 }
 
-func (e *Engine) executeActionOnce(ctx context.Context, action domain.Action, event domain.NormalizedEvent, bypassCooldown, paced bool) error {
+func (e *Engine) executeActionOnce(ctx context.Context, action domain.Action, event domain.NormalizedEvent, bypassCooldown bool, delaySeconds float64) error {
 	e.mu.RLock()
 	dispatcher := e.jobDispatcher
 	e.mu.RUnlock()
@@ -772,8 +784,8 @@ func (e *Engine) executeActionOnce(ctx context.Context, action domain.Action, ev
 	}
 	e.mu.Unlock()
 	job := domain.ExecutionJob{ID: jobID, ActionID: action.ID, Name: action.Name, Screen: action.Screen, Duration: action.Duration, Volume: action.Volume, Effects: domain.ActiveActionEffects(action), Settings: cloneSettings(action.EffectSettings), Context: eventContext(event), CreatedAt: now.UTC()}
-	if paced {
-		job.Context[domain.ExecutionContextPacedSequence] = "true"
+	if delaySeconds > 0 {
+		job.Context[domain.ExecutionContextPacedSequenceDelaySeconds] = strconv.FormatFloat(delaySeconds, 'f', -1, 64)
 	}
 	if dispatcher != nil {
 		if err := dispatcher(ctx, job); err != nil {

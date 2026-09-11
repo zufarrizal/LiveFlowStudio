@@ -15,7 +15,7 @@ Versi 1.2.0 menambahkan katalog produk Zal Digital, kontrol Action yang lebih ce
 - Durasi Action dapat diubah langsung dari tabel tanpa membuka modal edit.
 - Action dapat diaktifkan atau dinonaktifkan per baris.
 - Efek Animation, Picture/GIF, Sound, Video, dan YouTube yang sudah dikonfigurasi dapat diaktifkan atau dinonaktifkan tanpa menghapus pengaturannya.
-- Status efek tersimpan di SQLite dan ikut dalam export/import JSON. Minimal satu efek harus tetap aktif pada setiap Action.
+- Status efek tersimpan dan ikut dalam export/import JSON. Minimal satu efek harus tetap aktif pada setiap Action.
 
 ## Export dan import konfigurasi
 

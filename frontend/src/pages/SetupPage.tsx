@@ -1,7 +1,7 @@
 import {useEffect, useMemo, useRef, useState, type ReactNode} from 'react';
 import {
   AlertTriangle, BadgeDollarSign, Check, CircleHelp, Download, ExternalLink, Eye,
-  EyeOff, Gamepad2, LoaderCircle, LogOut, Pencil, RefreshCw, Save, Server,
+  EyeOff, Gamepad2, LoaderCircle, LogOut, Pencil, RefreshCw, Server,
   Settings2, ShieldCheck, Upload, Wifi,
 } from 'lucide-react';
 import type {SaweriaConnectionStatus, SetupSettings} from '../types';
@@ -62,7 +62,7 @@ const allSections = [
   ['advanced', 'Runtime preferences'], ['debug', 'Diagnostic tools'],
 ] as const;
 
-const sections = allSections.filter(([id]) => productionSetupSections.has(id));
+const sections = allSections.filter(([id]) => productionSetupSections[id]);
 const setupNavigationItems: SectionSidebarItem[] = sections.map(([id, label]) => ({id, label}));
 const setupNavigationGroups: SectionSidebarGroup[] = [{
   id: 'setup',
@@ -340,7 +340,7 @@ export function SetupPage({accountEmail, assignedUsername, live, connecting, liv
 
       <div className="setup-content">
         {productionUI.setupDesktopBanner && <div className="desktop-banner">Run LiveFlow Studio on Windows for direct access to local media, game integrations, and desktop controls.</div>}
-        <header className="setup-heading"><div><h1>Setup</h1><p>Connect the services and local tools used by your LiveFlow workspace.</p></div><button className="save-settings-button" disabled={!dirty || saving || loading} onClick={save} type="button">{saving ? <LoaderCircle className="spin" size={17}/> : <Save size={17}/>}Save settings</button></header>
+        <header className="setup-heading"><div><h1>Setup</h1><p>Connect the services and local tools used by your LiveFlow workspace.</p></div><button className="save-settings-button" disabled={!dirty || saving || loading} onClick={save} type="button">{saving ? 'Saving...' : 'Save settings'}</button></header>
 
         {loading ? <div className="setup-loading"><LoaderCircle className="spin"/>Loading configuration...</div> : <>
           <section className="setup-card" id="setup-connect"><div className="setup-connect-grid"><div className="tiktok-name-field"><label><span>Active TikTok account <em>(Verified for this login)</em></span><input readOnly value={settings.tiktokUsername} placeholder="Account @username"/></label><div className={`username-access ${usernameChanged ? 'unknown' : usernameAccess.state}`}>{usernameChanged || usernameAccess.state === 'unknown' ? <CircleHelp size={15}/> : usernameAccess.state === 'checking' ? <LoaderCircle className="spin" size={15}/> : usernameAccess.state === 'allowed' ? <ShieldCheck size={15}/> : <AlertTriangle size={15}/>}<span>{usernameChanged ? 'LiveFlow Studio is applying the latest account username.' : redactSensitiveText(usernameAccess.message)}</span></div></div><button className={`secondary-button live-button ${live ? 'connected' : ''}`} disabled={connecting} onClick={restartLiveWatcher} title={redactSensitiveText(liveSupervisor.detail)} type="button">{connecting ? <LoaderCircle className="spin" size={16}/> : <RefreshCw size={16}/>}{connecting ? 'Restarting...' : live ? 'Reconnect LIVE listener' : 'Check LIVE now'}</button></div><div className="integration-note"><Wifi size={20}/><span><strong>{live ? 'Connected to the LIVE room.' : liveSupervisor.state === 'backoff' ? 'Watcher is cooling down after TikTok throttled a check.' : liveSupervisor.state === 'checking' ? 'Checking the account now.' : 'LIVE watcher is active.'}</strong> {redactSensitiveText(liveSupervisor.detail) || 'It starts automatically after login and connects when the account goes LIVE.'}</span></div></section>
@@ -361,14 +361,14 @@ export function SetupPage({accountEmail, assignedUsername, live, connecting, liv
 
           {productionUI.setupDebug && <section className="setup-card" id="setup-debug"><h2>Diagnostic tools</h2><div className="debug-box"><AlertTriangle size={25}/><div><strong>Open diagnostics when a connection or Action needs investigation.</strong><p>Incoming TikTok details stay in memory and are never written to a debug file.</p></div><button className="secondary-button" onClick={() => notify('Diagnostic monitor ready', 'Live Monitor shows redacted runtime summaries only.')} type="button"><Server size={16}/>Open Live Monitor</button></div></section>}
 
-          <div className="settings-save-bar"><span>{dirty ? 'This workspace has changes waiting to be saved.' : 'The saved Setup matches every field above.'}</span><button className="save-settings-button" disabled={!dirty || saving} onClick={save} type="button">{saving ? <LoaderCircle className="spin" size={17}/> : <Save size={17}/>}Save settings</button></div>
+          <div className="settings-save-bar"><span>{dirty ? 'This workspace has changes waiting to be saved.' : 'The saved Setup matches every field above.'}</span><button className="save-settings-button" disabled={!dirty || saving} onClick={save} type="button">{saving ? 'Saving...' : 'Save settings'}</button></div>
         </>}
       </div>
     </div>
 
     {importDialog && <ImportConfigurationModal state={importDialog} onCancel={() => void cancelConfigurationImport()} onConfirm={() => void confirmConfigurationImport()} onClose={() => setImportDialog(null)}/>}
 
-    {usernameDialogOpen && <Modal className="username-change-modal" closeDisabled={usernameSaving} footer={<><button className="modal-button muted" disabled={usernameSaving} onClick={() => setUsernameDialogOpen(false)} type="button">Cancel</button><button className="modal-button save" disabled={usernameSaving || !isValidTikTokUsername(usernameDraft) || normalizeTikTokUsername(usernameDraft) === normalizeTikTokUsername(assignedUsername)} onClick={() => void changeUsername()} type="button">{usernameSaving ? <LoaderCircle className="spin" size={15}/> : <Save size={15}/>}Change username</button></>} onClose={() => setUsernameDialogOpen(false)} title="Change TikTok username">
+    {usernameDialogOpen && <Modal className="username-change-modal" closeDisabled={usernameSaving} footer={<><button className="modal-button muted" disabled={usernameSaving} onClick={() => setUsernameDialogOpen(false)} type="button">Cancel</button><button className="modal-button save" disabled={usernameSaving || !isValidTikTokUsername(usernameDraft) || normalizeTikTokUsername(usernameDraft) === normalizeTikTokUsername(assignedUsername)} onClick={() => void changeUsername()} type="button">{usernameSaving ? 'Changing...' : 'Change username'}</button></>} onClose={() => setUsernameDialogOpen(false)} title="Change TikTok username">
       <div className="username-change-content"><p>Your email and device approval stay the same. LIVE monitoring and overlay URLs will switch to the new username.</p><label><span>New TikTok username</span><input autoFocus disabled={usernameSaving} onChange={(event) => {setUsernameDraft(event.target.value); setUsernameError('');}} placeholder="without @" value={usernameDraft}/><small>Use 2-24 letters, numbers, dots, or underscores.</small></label>{usernameError && <p className="username-change-error" role="alert">{redactSensitiveText(usernameError)}</p>}</div>
     </Modal>}
 

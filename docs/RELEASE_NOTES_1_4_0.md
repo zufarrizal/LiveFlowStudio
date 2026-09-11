@@ -5,16 +5,16 @@ Versi 1.4.0 memperbarui sistem akun, menambahkan bridge lokal Host Coins Counter
 ## Akun dan TikTok username
 
 - Satu email memiliki satu TikTok username aktif yang dapat diganti melalui **Setup > Account access > Change username**.
-- Pergantian username mempertahankan Setup, preset, Actions, Events, Goal, Screen, dan credential integrasi karena kepemilikan data tetap memakai Supabase `user_id`.
+- Pergantian username mempertahankan Setup, preset, Actions, Events, Goal, Screen, dan credential integrasi akun.
 - Login pertama mengikat akun ke satu identitas instalasi LiveFlow Studio dan satu IP publik.
-- LiveFlow Admin menampilkan status binding dan dapat mereset device + IP. Reset mencabut token instalasi lama sebelum pasangan baru dapat diklaim.
-- Pergantian username mengakhiri room Cloudflare lama sebelum watcher dan URL publisher berpindah ke username baru.
+- LiveFlow Admin menampilkan status binding dan dapat mereset device + IP.
+- Pergantian username mengakhiri sesi overlay lama sebelum watcher berpindah ke username baru.
 
 ## Host Coins Counter
 
-- Bridge lokal pada `127.0.0.1:18081` menyediakan snapshot dan WebSocket replay untuk lifecycle room serta total coin gift final.
-- Consumer dapat melakukan recovery dan deduplikasi menggunakan source instance, sequence, cumulative session coins, dan provider event ID.
-- Bridge hanya menerima koneksi loopback, memakai bearer token acak dari Windows Credential Manager, dan tidak meneruskan identitas gifter, komentar, atau raw TikTok payload.
+- Host Coins Counter menerima lifecycle room serta total coin gift final melalui koneksi lokal.
+- Consumer dapat melakukan recovery dan deduplikasi menggunakan identitas sumber, urutan, total sesi, dan identitas event.
+- Koneksi hanya tersedia pada komputer yang sama dan tidak meneruskan identitas gifter, komentar, atau data TikTok mentah.
 
 ## Event List Box
 
@@ -32,13 +32,13 @@ Versi 1.4.0 memperbarui sistem akun, menambahkan bridge lokal Host Coins Counter
 
 ## Catatan upgrade
 
-- Rilis ini memerlukan schema Supabase dan Cloudflare Worker yang sesuai. Desktop lama tidak menyediakan identitas instalasi yang diwajibkan oleh RPC baru.
+- Rilis ini memerlukan layanan akun dan online overlay yang sesuai.
 - Pergantian komputer, reinstall, ISP/Wi-Fi, IP publik, atau VPN dapat memerlukan **Reset device + IP binding** dari Admin.
-- Identitas device merupakan token instalasi yang dilindungi Windows Credential Manager, bukan hardware attestation.
-- Installer belum memiliki Authenticode komersial dan Windows dapat menampilkan `Unknown Publisher`. Verifikasi sumber download, signature Ed25519 manifest, dan SHA-256 sebelum menjalankan paket.
+- Identitas device merupakan token instalasi, bukan hardware attestation.
+- Installer belum memiliki Authenticode komersial dan Windows dapat menampilkan `Unknown Publisher`. Verifikasi sumber download dan SHA-256 sebelum menjalankan paket.
 
 ## Verifikasi yang diwajibkan
 
 - Installer dan portable ZIP harus sesuai dengan `release-manifest.json` dan `SHA256SUMS.txt`.
 - `release-manifest-signatures.json` harus berhasil diverifikasi menggunakan keyring Ed25519 produksi.
-- Release hanya dipublikasikan setelah schema Supabase dan Worker production siap menerima desktop 1.4.0.
+- Release hanya dipublikasikan setelah seluruh layanan production siap menerima desktop 1.4.0.

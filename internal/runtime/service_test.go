@@ -112,7 +112,7 @@ func TestServiceFailsClosedBeforeAuthenticatedAssignment(t *testing.T) {
 	if err := service.SetActionsEnabled(context.Background(), true); err == nil {
 		t.Fatal("unauthenticated runtime enabled the action engine")
 	}
-	if err := service.SetRepeatGiftComboDelay(context.Background(), "preset", true); err == nil {
+	if err := service.SetRepeatGiftComboDelaySeconds(context.Background(), "preset", 0.125); err == nil {
 		t.Fatal("unauthenticated runtime changed the repeat combo delay")
 	}
 	if err := service.Simulate(domain.TriggerFollow, ""); err == nil {
@@ -170,14 +170,14 @@ func TestServiceProcessesSimulatedEventWithoutPersistingEvents(t *testing.T) {
 	}
 
 	action, err := service.SaveAction(context.Background(), domain.Action{
-		Name:       "Follow Alert",
-		Enabled:    true,
-		Effects:    []domain.EffectType{domain.EffectAlert},
-		Screen:     1,
-		Duration:   1,
-		Volume:     100,
-		Fade:       true,
-		SkipOnNext: true,
+		Name:                       "Follow Alert",
+		Enabled:                    true,
+		Effects:                    []domain.EffectType{domain.EffectAlert},
+		Screen:                     1,
+		Duration:                   1,
+		Volume:                     100,
+		Fade:                       true,
+		LegacyRepeatGiftComboDelay: true,
 	})
 	if err != nil {
 		t.Fatal(err)
@@ -1996,6 +1996,13 @@ func TestServiceExportsAndImportsConfigurationOnly(t *testing.T) {
 	if _, err := service.SaveSetupSettings(ctx, settings); err != nil {
 		t.Fatal(err)
 	}
+	presetID, err := service.store.ActiveActionPresetID(ctx)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if err := service.store.SetRepeatGiftComboDelaySeconds(ctx, presetID, 0.375); err != nil {
+		t.Fatal(err)
+	}
 	action, err := service.SaveAction(ctx, domain.Action{Name: "Exported Alert", Enabled: true, Effects: []domain.EffectType{domain.EffectAlert}, Screen: 1, Duration: 1, Volume: 100})
 	if err != nil {
 		t.Fatal(err)
@@ -2045,7 +2052,7 @@ func TestServiceExportsAndImportsConfigurationOnly(t *testing.T) {
 	}); err != nil {
 		t.Fatal(err)
 	}
-	path, err := service.ExportSettings(ctx, filepath.Join(directory, "settings.json"), "1.1.5-test")
+	path, err := service.ExportSettings(ctx, filepath.Join(directory, "settings.json"), "1.5.1-test")
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -2066,8 +2073,11 @@ func TestServiceExportsAndImportsConfigurationOnly(t *testing.T) {
 	if exported.Setup.TikTokUsername != "" || exported.Setup.PublicOverlayURL != "" {
 		t.Fatalf("export leaked account identity: %+v", exported.Setup)
 	}
-	if exported.FormatVersion != domain.CurrentConfigArchiveFormatVersion || exported.AppVersion != "1.1.5-test" {
+	if exported.FormatVersion != domain.CurrentConfigArchiveFormatVersion || exported.AppVersion != "1.5.1-test" {
 		t.Fatalf("export version metadata is incorrect: %+v", exported)
+	}
+	if exported.RepeatGiftComboDelaySeconds != 0.375 {
+		t.Fatalf("export omitted Repeat Gift Combo delay: %v", exported.RepeatGiftComboDelaySeconds)
 	}
 	if len(exported.Goals) != 9 || exported.Goals[0].Current != 0 || exported.Goals[0].Target != exported.Goals[0].InitialTarget {
 		t.Fatalf("export must include Goal configuration without session progress: %+v", exported.Goals)
@@ -2095,6 +2105,9 @@ func TestServiceExportsAndImportsConfigurationOnly(t *testing.T) {
 	if err := service.DeleteAction(ctx, action.ID); err != nil {
 		t.Fatal(err)
 	}
+	if err := service.store.SetRepeatGiftComboDelaySeconds(ctx, presetID, 0.75); err != nil {
+		t.Fatal(err)
+	}
 	result, err := service.ImportSettings(ctx, path)
 	if err != nil {
 		t.Fatal(err)
@@ -2102,7 +2115,7 @@ func TestServiceExportsAndImportsConfigurationOnly(t *testing.T) {
 	actions, _ := service.ListActions(ctx)
 	rules, _ := service.ListEventRules(ctx)
 	loaded, _ := service.SetupSettings(ctx)
-	if result.FormatVersion != domain.CurrentConfigArchiveFormatVersion || result.AppVersion != "1.1.5-test" || result.Actions != 1 || result.EventRules != 1 || result.Goals != 9 || result.OverlayWidgets != 4 || !result.EventListBox || len(actions) != 1 || len(rules) != 1 || loaded.MinecraftAddress != "127.0.0.9" {
+	if result.FormatVersion != domain.CurrentConfigArchiveFormatVersion || result.AppVersion != "1.5.1-test" || result.Actions != 1 || result.EventRules != 1 || result.Goals != 9 || result.OverlayWidgets != 4 || !result.EventListBox || len(actions) != 1 || len(rules) != 1 || loaded.MinecraftAddress != "127.0.0.9" {
 		t.Fatalf("import mismatch: result=%+v actions=%d rules=%d settings=%+v", result, len(actions), len(rules), loaded)
 	}
 	importedGoals, _ := service.store.ListGoals(ctx)
@@ -2120,6 +2133,10 @@ func TestServiceExportsAndImportsConfigurationOnly(t *testing.T) {
 	importedEventList, _ := service.store.EventListBoxSettings(ctx)
 	if importedEventList.ItemsPerRow != 7 || !importedEventList.DarkBackground || !importedEventList.HideBoxes || !importedEventList.HideText || len(importedEventList.HiddenEventIDs) != 1 || importedEventList.HiddenEventIDs[0] != rules[0].ID {
 		t.Fatalf("Event List Box settings or Event reference was not restored: %+v", importedEventList)
+	}
+	importedDelay, err := service.store.RepeatGiftComboDelaySeconds(ctx)
+	if err != nil || importedDelay != 0.375 {
+		t.Fatalf("Repeat Gift Combo delay was not restored: delay=%v err=%v", importedDelay, err)
 	}
 }
 

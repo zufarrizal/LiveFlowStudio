@@ -4,11 +4,11 @@ Versi 1.5.0 menyederhanakan akses akun menjadi satu sesi login aktif dan menggan
 
 ## Yang berubah
 
-- Setiap akun hanya memiliki satu sesi login aktif. Login terbaru otomatis menggantikan sesi aplikasi serta publisher cloud overlay sebelumnya.
-- Setiap akun memperoleh Overlay ID unik 8 digit untuk Screen, Goal, Widget, media, dan koneksi publisher.
+- Setiap akun hanya memiliki satu sesi login aktif. Login terbaru otomatis menggantikan sesi aplikasi sebelumnya.
+- Setiap akun memperoleh Overlay ID unik 8 digit untuk seluruh URL Browser Source.
 - TikTok username tetap dapat diganti dari Account access tanpa mengubah Overlay ID, URL Browser Source, email, atau konfigurasi lokal akun.
 - LiveFlow Admin menampilkan Overlay ID sebagai nilai read-only saat membuat, melihat, atau mengubah akun.
-- Binding device, hash IP publik, token instalasi, dan tindakan reset device dihapus dari aplikasi, database, cloud overlay, serta Admin.
+- Binding device dan IP publik dihapus dari aplikasi serta Admin.
 
 ## Tindakan setelah pembaruan
 

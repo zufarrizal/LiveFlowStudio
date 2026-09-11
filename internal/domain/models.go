@@ -4,6 +4,7 @@ import (
 	"encoding/json"
 	"errors"
 	"fmt"
+	"math"
 	"net/url"
 	"strconv"
 	"strings"
@@ -64,36 +65,48 @@ func OverlayEffects(effects []EffectType) []EffectType {
 }
 
 type Action struct {
-	ID                   string                 `json:"id"`
-	Name                 string                 `json:"name"`
-	Description          string                 `json:"description"`
-	Enabled              bool                   `json:"enabled"`
-	Effects              []EffectType           `json:"effects"`
-	DisabledEffects      []EffectType           `json:"disabledEffects,omitempty"`
-	Screen               int                    `json:"screen"`
-	Duration             int                    `json:"duration"`
-	Volume               int                    `json:"volume"`
-	GlobalCooldown       int                    `json:"globalCooldown"`
-	UserCooldown         int                    `json:"userCooldown"`
-	Fade                 bool                   `json:"fade"`
-	RepeatGiftCombo      bool                   `json:"repeatGiftCombo"`
-	RepeatGiftComboDelay bool                   `json:"repeatGiftComboDelay"` // Archive compatibility; the active preset controls runtime pacing.
-	SkipOnNext           bool                   `json:"skipOnNext"`
-	EffectSettings       map[string]interface{} `json:"effectSettings,omitempty"`
-	CreatedAt            time.Time              `json:"createdAt"`
-	UpdatedAt            time.Time              `json:"updatedAt"`
+	ID                         string                 `json:"id"`
+	Name                       string                 `json:"name"`
+	Description                string                 `json:"description"`
+	Enabled                    bool                   `json:"enabled"`
+	Effects                    []EffectType           `json:"effects"`
+	DisabledEffects            []EffectType           `json:"disabledEffects,omitempty"`
+	Screen                     int                    `json:"screen"`
+	Duration                   int                    `json:"duration"`
+	Volume                     int                    `json:"volume"`
+	GlobalCooldown             int                    `json:"globalCooldown"`
+	UserCooldown               int                    `json:"userCooldown"`
+	Fade                       bool                   `json:"fade"`
+	RepeatGiftCombo            bool                   `json:"repeatGiftCombo"`
+	LegacyRepeatGiftComboDelay bool                   `json:"repeatGiftComboDelay,omitempty"` // Import compatibility for formats before v3.
+	SkipOnNext                 bool                   `json:"skipOnNext"`
+	EffectSettings             map[string]interface{} `json:"effectSettings,omitempty"`
+	CreatedAt                  time.Time              `json:"createdAt"`
+	UpdatedAt                  time.Time              `json:"updatedAt"`
+}
+
+const (
+	DefaultRepeatGiftComboDelaySeconds = 0.125
+	MaxRepeatGiftComboDelaySeconds     = 60.0
+)
+
+func ValidateRepeatGiftComboDelaySeconds(seconds float64) error {
+	if math.IsNaN(seconds) || math.IsInf(seconds, 0) || seconds < 0 || seconds > MaxRepeatGiftComboDelaySeconds {
+		return fmt.Errorf("repeat Gift Combo delay must be between 0 and %.0f seconds", MaxRepeatGiftComboDelaySeconds)
+	}
+	return nil
 }
 
 type ActionPreset struct {
-	ID                   string    `json:"id"`
-	Name                 string    `json:"name"`
-	Active               bool      `json:"active"`
-	ActionsEnabled       bool      `json:"actionsEnabled"`
-	RepeatGiftComboDelay bool      `json:"repeatGiftComboDelay"`
-	ActionCount          int       `json:"actionCount"`
-	EventCount           int       `json:"eventCount"`
-	CreatedAt            time.Time `json:"createdAt"`
-	UpdatedAt            time.Time `json:"updatedAt"`
+	ID                          string    `json:"id"`
+	Name                        string    `json:"name"`
+	Active                      bool      `json:"active"`
+	ActionsEnabled              bool      `json:"actionsEnabled"`
+	RepeatGiftComboDelaySeconds float64   `json:"repeatGiftComboDelaySeconds"`
+	ActionCount                 int       `json:"actionCount"`
+	EventCount                  int       `json:"eventCount"`
+	CreatedAt                   time.Time `json:"createdAt"`
+	UpdatedAt                   time.Time `json:"updatedAt"`
 }
 
 func (a *Action) Validate() error {
@@ -655,10 +668,9 @@ type CapabilitySet map[TriggerType]bool
 
 func (c CapabilitySet) Supports(trigger TriggerType) bool { return c[trigger] }
 
-// ExecutionContextPacedSequence marks Action jobs that must share the fixed
-// sequence pacing lane. It is used by real repeat-gift combos and manual
-// repeated Action tests so neither path can stack its own jobs.
-const ExecutionContextPacedSequence = "_pacedSequence"
+// ExecutionContextPacedSequenceDelaySeconds carries the configured delay for
+// jobs that share the repeat sequence lane.
+const ExecutionContextPacedSequenceDelaySeconds = "_pacedSequenceDelaySeconds"
 
 // ActionPreviewSessionID identifies jobs started from the manual Test Action
 // control rather than from a LIVE or Event Simulator event.
@@ -822,40 +834,25 @@ type TikTokProfile struct {
 	AvatarURL string `json:"avatarUrl"`
 }
 
-type ShopProduct struct {
-	ID           int    `json:"id"`
-	Slug         string `json:"slug"`
-	Name         string `json:"name"`
-	Description  string `json:"description"`
-	Price        int    `json:"price"`
-	Badge        string `json:"badge"`
-	DeliveryMode string `json:"deliveryMode"`
-	InStock      bool   `json:"inStock"`
-}
-
-type ShopCatalog struct {
-	Products      []ShopProduct `json:"products"`
-	BotUsername   string        `json:"botUsername"`
-	PaymentsReady bool          `json:"paymentsReady"`
-}
-
 const (
-	LegacyConfigArchiveFormatVersion          = 1
-	PresetScopedConfigArchiveFormatVersion    = 2
-	RepeatGiftComboConfigArchiveFormatVersion = 3
-	EventListStyleConfigArchiveFormatVersion  = 4
-	CurrentConfigArchiveFormatVersion         = EventListStyleConfigArchiveFormatVersion
+	LegacyConfigArchiveFormatVersion             = 1
+	PresetScopedConfigArchiveFormatVersion       = 2
+	RepeatGiftComboConfigArchiveFormatVersion    = 3
+	EventListStyleConfigArchiveFormatVersion     = 4
+	VariableComboDelayConfigArchiveFormatVersion = 5
+	CurrentConfigArchiveFormatVersion            = VariableComboDelayConfigArchiveFormatVersion
 )
 
 type ConfigArchive struct {
-	FormatVersion        int           `json:"formatVersion"`
-	AppVersion           string        `json:"appVersion,omitempty"`
-	ExportedAt           time.Time     `json:"exportedAt"`
-	ActionsEnabled       bool          `json:"actionsEnabled"`
-	RepeatGiftComboDelay bool          `json:"repeatGiftComboDelay"`
-	Setup                SetupSettings `json:"setup"`
-	Actions              []Action      `json:"actions"`
-	EventRules           []EventRule   `json:"eventRules"`
+	FormatVersion               int           `json:"formatVersion"`
+	AppVersion                  string        `json:"appVersion,omitempty"`
+	ExportedAt                  time.Time     `json:"exportedAt"`
+	ActionsEnabled              bool          `json:"actionsEnabled"`
+	LegacyRepeatGiftComboDelay  bool          `json:"repeatGiftComboDelay,omitempty"`
+	RepeatGiftComboDelaySeconds float64       `json:"repeatGiftComboDelaySeconds"`
+	Setup                       SetupSettings `json:"setup"`
+	Actions                     []Action      `json:"actions"`
+	EventRules                  []EventRule   `json:"eventRules"`
 	// RetiredTimers keeps strict decoding compatible with exports created before
 	// repeating Timer Rules were removed. It is never exported or applied.
 	RetiredTimers  json.RawMessage         `json:"timers,omitempty"`

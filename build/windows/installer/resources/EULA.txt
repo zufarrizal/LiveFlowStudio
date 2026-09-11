@@ -1,7 +1,7 @@
 PERJANJIAN LISENSI PENGGUNA AKHIR (EULA)
-LIVEFLOW STUDIO 1.5.0
+LIVEFLOW STUDIO 1.5.1
 
-Terakhir diperbarui: 9 September 2026
+Terakhir diperbarui: 11 September 2026
 
 Perjanjian ini dibuat antara Zufar Rizal ("Pemberi Lisensi") dan pembeli atau pengguna LiveFlow Studio ("Pengguna"). Dengan memasang, menyalin, atau menggunakan aplikasi, Pengguna menyetujui ketentuan berikut.
 
@@ -9,7 +9,7 @@ Perjanjian ini dibuat antara Zufar Rizal ("Pemberi Lisensi") dan pembeli atau pe
 Pemberi Lisensi memberikan lisensi terbatas, non-eksklusif, tidak dapat dipindahtangankan, dan tidak dapat disublisensikan untuk menggunakan LiveFlow Studio bagi kebutuhan pribadi atau usaha Pengguna yang sah. Kepemilikan aplikasi, source code, merek, desain, dan materi proprietary tidak berpindah kepada Pengguna.
 
 2. AKUN DAN AKTIVASI
-Penggunaan aplikasi memerlukan akun LiveFlow Studio yang aktif. Setiap akun hanya memiliki satu sesi login aktif; login terbaru otomatis menggantikan sesi aplikasi dan publisher sebelumnya. Pengguna dapat mengganti TikTok username aktif melalui aplikasi selama username tersebut belum digunakan akun lain, tanpa mengubah Overlay ID atau URL Browser Source. Pengguna bertanggung jawab menjaga kerahasiaan akun dan tidak boleh memberikan akses kepada pihak yang tidak berhak.
+Penggunaan aplikasi memerlukan akun LiveFlow Studio yang aktif. Setiap akun hanya memiliki satu sesi login aktif; login terbaru otomatis menggantikan sesi sebelumnya. Pengguna dapat mengganti TikTok username aktif melalui aplikasi selama username tersebut belum digunakan akun lain, tanpa mengubah Overlay ID atau URL Browser Source. Pengguna bertanggung jawab menjaga kerahasiaan akun dan tidak boleh memberikan akses kepada pihak yang tidak berhak.
 
 3. LARANGAN
 Pengguna tidak boleh membagikan, menjual ulang, menyewakan, mempublikasikan, atau mendistribusikan installer, portable ZIP, akun, maupun salinan aplikasi kepada pihak lain. Pengguna tidak boleh menghapus pemberitahuan hak cipta, melewati pemeriksaan aktivasi, mengekstrak credential, atau melakukan reverse engineering kecuali sejauh yang secara tegas diizinkan oleh hukum yang berlaku.
@@ -18,34 +18,31 @@ Pengguna tidak boleh membagikan, menjual ulang, menyewakan, mempublikasikan, ata
 Pengguna bertanggung jawab meninjau setiap Action, Event, command Minecraft, keystroke, media, dan konfigurasi sebelum digunakan pada siaran nyata. Pengguna wajib memastikan automation tidak melanggar hukum, aturan platform, hak pihak lain, atau keamanan sistem yang terhubung. Action hasil import dapat dinonaktifkan otomatis dan harus ditinjau sebelum diaktifkan kembali.
 
 5. LAYANAN PIHAK KETIGA
-LiveFlow Studio berinteraksi dengan layanan atau perangkat lunak pihak ketiga, termasuk TikTok, Saweria, Supabase, Cloudflare, Telegram, GitHub, OBS, Streamer.bot, Minecraft, MyInstants, AutoIt, dan Microsoft WebView2. Pemberi Lisensi tidak mengendalikan ketersediaan, kebijakan, API, harga, kuota, maupun perubahan teknis layanan tersebut dan tidak menjamin integrasi akan selalu tersedia. AutoIt tidak dibundel atau dipasang otomatis; Pengguna yang memakai workflow Keystroke bertanggung jawab mengunduhnya dari situs resmi dan mematuhi ketentuan AutoIt. Merek pihak ketiga tetap menjadi milik pemiliknya masing-masing.
+LiveFlow Studio berinteraksi dengan layanan atau perangkat lunak pihak ketiga untuk login, TikTok LIVE, donasi, overlay, pembaruan, media, dan integrasi yang dipilih Pengguna. Pemberi Lisensi tidak mengendalikan ketersediaan, kebijakan, API, harga, kuota, maupun perubahan teknis layanan tersebut dan tidak menjamin integrasi akan selalu tersedia. Perangkat lunak tambahan yang diperlukan untuk fitur tertentu tidak dibundel atau dipasang otomatis. Merek pihak ketiga tetap menjadi milik pemiliknya masing-masing.
 
-6. SHOP DAN TRANSAKSI
-Halaman Shop hanya menampilkan katalog Zal Digital. Pemesanan, komunikasi dukungan, pembayaran, refund, dan pengiriman produk berlangsung di luar LiveFlow Studio melalui bot Telegram atau kanal resmi Zal Digital. Pembelian produk Shop tidak otomatis memperluas lisensi LiveFlow Studio dan tunduk pada ketentuan penjualan produk terkait.
 
-7. KONTEN DAN HAK PIHAK LAIN
+6. KONTEN DAN HAK PIHAK LAIN
 Pengguna bertanggung jawab memastikan audio, gambar, video, font, perintah, komentar, dan konten lain yang digunakan memiliki izin yang diperlukan. Aplikasi tidak memberikan hak atas konten dari TikTok, MyInstants, atau sumber lain. Pemulihan audio saat import hanya mengambil sumber MyInstants yang tercatat pada konfigurasi dan tetap tunduk pada hak pemilik konten.
 
-8. DATA DAN BACKUP
+7. DATA DAN BACKUP
 Pengolahan data dijelaskan dalam PRIVACY.txt yang disertakan bersama aplikasi. Export konfigurasi tidak menyertakan credential atau file audio, tetapi tetap dapat memuat pengaturan dan URL sumber. Pengguna bertanggung jawab memeriksa file sebelum membagikannya serta menjaga backup konfigurasi dan media lokal.
 
-9. UPDATE DAN DUKUNGAN
+8. UPDATE DAN DUKUNGAN
 Aplikasi dapat memeriksa update melalui repository GitHub Release resmi dan hanya menjalankan installer setelah persetujuan Pengguna. Jangka waktu update, dukungan, penggantian username, refund, serta layanan lain mengikuti invoice atau ketentuan penjualan yang diterima Pengguna. Tidak ada kewajiban menyediakan fitur baru kecuali disepakati secara tertulis.
 
-10. TANPA JAMINAN
-SEJAUH DIIZINKAN HUKUM, APLIKASI DISEDIAKAN "SEBAGAIMANA ADANYA" DAN "SEBAGAIMANA TERSEDIA" TANPA JAMINAN BAHWA KONEKSI TIKTOK LIVE, SAWERIA, OVERLAY, SHOP, DOWNLOAD AUDIO, ATAU LAYANAN PIHAK KETIGA AKAN SELALU BERFUNGSI TANPA GANGGUAN.
+9. TANPA JAMINAN
+SEJAUH DIIZINKAN HUKUM, APLIKASI DISEDIAKAN "SEBAGAIMANA ADANYA" DAN "SEBAGAIMANA TERSEDIA" TANPA JAMINAN BAHWA KONEKSI TIKTOK LIVE, SAWERIA, OVERLAY, DOWNLOAD AUDIO, ATAU LAYANAN PIHAK KETIGA AKAN SELALU BERFUNGSI TANPA GANGGUAN.
 
-11. BATAS TANGGUNG JAWAB
+10. BATAS TANGGUNG JAWAB
 SEJAUH DIIZINKAN HUKUM, PEMBERI LISENSI TIDAK BERTANGGUNG JAWAB ATAS KEHILANGAN PENDAPATAN, DATA, SIARAN, KONFIGURASI, PEMBELIAN PIHAK KETIGA, ATAU KERUGIAN TIDAK LANGSUNG. TOTAL TANGGUNG JAWAB PEMBERI LISENSI DIBATASI SEBESAR JUMLAH YANG DIBAYARKAN PENGGUNA UNTUK LISENSI YANG MENIMBULKAN KLAIM.
 
-12. PENGAKHIRAN
+11. PENGAKHIRAN
 Lisensi dapat dinonaktifkan jika Pengguna melanggar perjanjian ini, melakukan penipuan pembayaran, menyalahgunakan layanan, atau mendistribusikan aplikasi tanpa izin. Setelah lisensi berakhir, Pengguna harus berhenti menggunakan dan menghapus aplikasi.
 
-13. HUKUM YANG BERLAKU
+12. HUKUM YANG BERLAKU
 Perjanjian ini tunduk pada hukum Republik Indonesia. Ketentuan wajib perlindungan konsumen yang berlaku tetap tidak dikesampingkan.
 
-14. KONTAK
+13. KONTAK
 Zufar Rizal
 Email: zufarrizal24@gmail.com
 GitHub: https://github.com/zufarrizal
-Store Support: https://t.me/ZalDigitalBot

@@ -221,7 +221,7 @@ func (s *Store) ListActionPresets(ctx context.Context) ([]domain.ActionPreset, e
 	if _, err := s.ensureOwnerPreset(ctx, ownerID); err != nil {
 		return nil, err
 	}
-	rows, err := s.db.QueryContext(ctx, `SELECT p.id,p.name,p.active,p.actions_enabled,p.repeat_gift_combo_delay,
+	rows, err := s.db.QueryContext(ctx, `SELECT p.id,p.name,p.active,p.actions_enabled,p.repeat_gift_combo_delay_seconds,
 		(SELECT COUNT(*) FROM actions a WHERE a.preset_id=p.id),
 		(SELECT COUNT(*) FROM event_rules e WHERE e.preset_id=p.id),p.created_at,p.updated_at
 		FROM action_presets p WHERE p.owner_id=? ORDER BY p.created_at,p.name`, ownerID)
@@ -232,14 +232,15 @@ func (s *Store) ListActionPresets(ctx context.Context) ([]domain.ActionPreset, e
 	result := make([]domain.ActionPreset, 0)
 	for rows.Next() {
 		var preset domain.ActionPreset
-		var active, enabled, repeatDelay int
+		var active, enabled int
+		var repeatDelaySeconds float64
 		var created, updated string
-		if err := rows.Scan(&preset.ID, &preset.Name, &active, &enabled, &repeatDelay, &preset.ActionCount, &preset.EventCount, &created, &updated); err != nil {
+		if err := rows.Scan(&preset.ID, &preset.Name, &active, &enabled, &repeatDelaySeconds, &preset.ActionCount, &preset.EventCount, &created, &updated); err != nil {
 			return nil, err
 		}
 		preset.Active = active != 0
 		preset.ActionsEnabled = enabled != 0
-		preset.RepeatGiftComboDelay = repeatDelay != 0
+		preset.RepeatGiftComboDelaySeconds = repeatDelaySeconds
 		preset.CreatedAt, preset.UpdatedAt = parseStamp(created), parseStamp(updated)
 		result = append(result, preset)
 	}
@@ -279,7 +280,7 @@ func (s *Store) CreateActionPreset(ctx context.Context, name string) (domain.Act
 	if err := tx.Commit(); err != nil {
 		return domain.ActionPreset{}, err
 	}
-	return domain.ActionPreset{ID: id, Name: name, ActionsEnabled: true, CreatedAt: now, UpdatedAt: now}, nil
+	return domain.ActionPreset{ID: id, Name: name, ActionsEnabled: true, RepeatGiftComboDelaySeconds: domain.DefaultRepeatGiftComboDelaySeconds, CreatedAt: now, UpdatedAt: now}, nil
 }
 
 func (s *Store) RenameActionPreset(ctx context.Context, id, name string) (domain.ActionPreset, error) {

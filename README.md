@@ -1,54 +1,40 @@
 # LiveFlow Studio
 
 ![Windows](https://img.shields.io/badge/Windows-10%20%7C%2011-1674CE?logo=windows11&logoColor=white)
-![Go](https://img.shields.io/badge/Go-Desktop%20Backend-00ADD8?logo=go&logoColor=white)
-![Wails](https://img.shields.io/badge/Wails-v2-CB3837)
-![React](https://img.shields.io/badge/React-TypeScript-149ECA?logo=react&logoColor=white)
 ![Repository](https://img.shields.io/badge/Repository-Private-24292F?logo=github)
-![Version](https://img.shields.io/badge/Source-1.5.0-38C8ED)
+![Version](https://img.shields.io/badge/Source-1.5.1-38C8ED)
 
 LiveFlow Studio adalah aplikasi desktop Windows untuk mengubah interaksi TikTok LIVE menjadi Action otomatis. Gift, follow, share, subscribe, komentar, dan event lain dapat menjalankan media overlay, audio lokal, perintah Minecraft, keystroke, dan Goal update.
 
-Konfigurasi automasi disimpan secara lokal di SQLite. Event TikTok hanya diterima dan diproses; maksimal 15 event terbaru ditampilkan sementara di Audit Log lalu dibuang tanpa disimpan sebagai riwayat persisten.
+Konfigurasi automasi dan media pengguna tetap berada di komputer. Aktivitas LIVE terbaru hanya ditampilkan sementara dan tidak disimpan sebagai riwayat permanen.
 
-> Repository ini bersifat privat dan proprietary. Jangan membagikan source code, aplikasi Admin, credential, atau database pelanggan.
+> Repository ini bersifat privat dan proprietary. Jangan membagikan source code, aplikasi Admin, credential, atau data pelanggan.
 
-Versi source dan stable Latest terbaru adalah **LiveFlow Studio 1.5.0**. Paket belum memiliki Authenticode sehingga Windows dapat menampilkan `Unknown Publisher`, tetapi manifest dan checksum release tetap diverifikasi melalui Ed25519 oleh updater versi 1.3.0 dan sesudahnya.
+Versi source terbaru adalah **LiveFlow Studio 1.5.1**. Windows dapat menampilkan `Unknown Publisher` karena paket belum memiliki sertifikat code-signing komersial.
 
 ## Ringkasan fitur
 
-- Login invite-only menggunakan Supabase Auth dengan sesi aman di Windows Credential Manager.
-- Dashboard Start untuk melihat kesiapan backend, Actions, Events, Overlay Screens, dan aktivitas LIVE terbaru.
-- Shop read-only untuk melihat katalog Zal Digital, menghubungi Store Support, dan meneruskan pembelian ke bot Telegram; aplikasi tidak memproses pembayaran atau pengiriman produk.
-- Setiap email memiliki satu TikTok username aktif, satu Overlay ID 8 digit yang stabil, dan hanya satu sesi login aktif. Login terbaru otomatis menggantikan sesi aplikasi serta publisher sebelumnya tanpa binding perangkat atau IP.
-- Koneksi TikTok LIVE langsung melalui snapshot TikPirate `live-go` yang sudah dipin.
-- Auto-connect opsional memakai pemeriksaan status ringan dengan interval adaptif; polling berhenti sepenuhnya selama koneksi LIVE aktif dan dimulai kembali setelah LIVE berakhir.
-- Gift catalog beserta ikon, nama, dan diamond value; daftar diurutkan dari nilai terkecil.
-- Saweria Donation Alert dan MediaShare realtime menggunakan satu stream key, satu koneksi ringan, serta reconnect otomatis yang tidak bergantung pada koneksi TikTok LIVE.
-- Actions & Events tersimpan di SQLite dan langsung digunakan oleh rule engine Go.
-- Setiap Action dapat berisi satu effect saja. Effect aktif divalidasi dan dijalankan secara mandiri; effect lain yang dinonaktifkan sementara tidak menghalangi penyimpanan atau eksekusinya.
-- Maksimal 10 preset Actions, Events, dan Goal Overlay untuk setiap akun Supabase.
-- Event List Box membuat gambar referensi PNG 1920 × 1080 dari Event pada preset aktif, sepenuhnya lokal tanpa cloud upload.
-- Setup, Goals, Screens, Overlay Gallery, preset, dan credential integrasi dipisahkan berdasarkan Supabase `user_id`.
-- Event Simulator menggunakan jalur backend yang sama dengan event TikTok asli.
-- Test Action dan simulasi gift memiliki jeda 5 detik dengan countdown agar pengguna sempat memindahkan fokus ke aplikasi target. Test Action mendukung batch 1-100 pengulangan, sedangkan Gift Simulator membentuk satu combo 1-100 gift dengan interval input acak 0,2-1,0 detik.
-- Audit Log realtime menampilkan 15 event TikTok terbaru hanya di memori, tanpa menyimpannya ke database atau file.
-- Live Execution Log menampilkan status 15 Action job terbaru beserta hasil setiap efeknya (`Queued`, `Running`, `Success`, `Failed`, atau `Cancelled`). Backend menyimpan maksimal 100 hasil terminal terbaru beserta seluruh Action yang masih aktif hanya di memori, lalu UI melakukan snapshot/resync saat login dan ketika jendela kembali aktif.
-- Action tanpa target bersama dapat dimulai bersamaan. Action visual pada Overlay Screen yang sama mengikuti durasi playback secara berurutan, sedangkan Action yang mengandung keystroke memakai satu antrean global sampai seluruh Action selesai.
-- Error eksekusi dibedakan menjadi configuration, temporary, permanent, atau cancelled. Hanya pengiriman overlay Cloudflare yang di-retry otomatis secara terbatas karena job ID-nya dideduplikasi oleh layar.
-- Repeat gift combo aktif secara default pada Action baru. Satu checkbox **Add 0.5 delay** di atas tabel Actions mengatur pacing seluruh Repeat Gift Combo pada preset aktif dan default-nya tidak aktif. Cooldown global/per-user, random Action, dan multiple Actions tetap didukung.
-- Follow hanya memicu Action satu kali untuk setiap viewer dalam satu sesi LIVE; unfollow lalu follow kembali pada `roomId` yang sama tidak menghasilkan eksekusi tambahan.
-- Delapan Overlay Screen, Goal Overlay, serta Overlay Gallery realtime melalui URL HTTPS Cloudflare Workers.
-- Picture/GIF dan video tetap lokal, kemudian direlay sementara ke cloud overlay saat dibutuhkan.
-- Audio dapat menjadi satu-satunya effect dalam Action, tersimpan dan diputar oleh player Windows di backend aplikasi desktop, serta tetap berjalan ketika jendela diminimize tanpa memerlukan Overlay Screen atau effect visual.
-- Integrasi lokal yang aktif pada rilis awal: Minecraft command dan keystroke.
-- Goal realtime untuk likes, followers, subscribers, shares, diamonds, gifts, dan nilai custom.
-- MyInstants Sound Library dengan preview, pencarian, dan penyimpanan audio lokal.
-- Tombol **Refresh gifts** pada header untuk memperbarui katalog TikTok yang dipakai bersama oleh Event Editor dan Event Simulator; refresh juga berjalan otomatis setelah import konfigurasi berhasil.
-- Import/export konfigurasi JSON portabel lintas akun untuk Setup, preset aktif, Action, Event, Screen, Goal, Overlay Gallery, dan Event List Box tanpa membawa identitas, credential, progress sesi, atau file audio akun asal; audio MyInstants yang belum tersedia dipulihkan otomatis saat import.
-- Aplikasi Admin terpisah untuk registrasi, edit akun, reset password, dan pengelolaan akses.
-- Pemeriksaan update otomatis melalui repository GitHub Release publik khusus binary. Metadata release diverifikasi dengan signature Ed25519, installer diverifikasi dengan SHA-256, dan pemasangan tetap memerlukan persetujuan pengguna.
-- Pemeriksaan, download, dan pemasangan update tersedia langsung dari layar login; akun Supabase tidak diperlukan untuk memperbarui aplikasi.
+- Login invite-only dengan satu sesi aktif untuk setiap akun. Login terbaru menggantikan sesi sebelumnya, sedangkan gangguan jaringan sementara tidak menghapus sesi yang sudah terverifikasi.
+- Dashboard Start menampilkan kesiapan aplikasi, Actions, Events, Overlay Screens, dan aktivitas LIVE terbaru.
+- Setiap akun memiliki satu TikTok username aktif dan satu Overlay ID 8 digit yang stabil.
+- Watcher TikTok LIVE terhubung otomatis ketika akun terdeteksi sedang LIVE.
+- Gift catalog menampilkan ikon, nama, dan diamond value serta dapat diperbarui dari header.
+- Saweria Donation Alert dan MediaShare menggunakan satu stream key dan tersambung kembali secara otomatis.
+- Maksimal 10 preset Actions, Events, dan Goal Overlay untuk setiap akun.
+- Setiap Action dapat menggunakan satu atau beberapa efek yang didukung dan setiap efek dapat diaktifkan atau dinonaktifkan tanpa menghapus pengaturannya.
+- Event Simulator, Test Action, dan Gift Simulator tersedia untuk memeriksa konfigurasi sebelum siaran.
+- Test Action mendukung 1–100 pengulangan. Gift Simulator membentuk satu combo 1–100 gift dengan interval input acak 0,2–1,0 detik.
+- Repeat Gift Combo aktif pada Action baru. **Repeat delay** dapat diatur per preset dari 0 sampai 60 detik dan bernilai awal 0,125 detik.
+- Audit Log dan Live Execution Log menampilkan aktivitas terbaru sementara tanpa membuat riwayat permanen.
+- Event List Box menghasilkan gambar referensi PNG 1920 × 1080 dari Event pada preset aktif.
+- Delapan Overlay Screen, Goal Overlay, dan Overlay Gallery menggunakan URL Browser Source permanen.
+- Picture/GIF, video, dan audio pengguna tetap berada di komputer dan digunakan hanya saat dibutuhkan.
+- Integrasi lokal yang tersedia meliputi Minecraft command dan keystroke.
+- Goal tersedia untuk likes, followers, subscribers, shares, diamonds, gifts, dan nilai custom.
+- MyInstants Sound Library menyediakan preview, pencarian, dan penyimpanan audio lokal.
+- Import/export memindahkan konfigurasi tanpa membawa sesi login, credential, identitas akun tujuan, atau file media pengguna.
+- Aplikasi Admin terpisah digunakan untuk registrasi, perubahan akun, reset password, dan pengelolaan akses.
+- Pemeriksaan, download, dan pemasangan update tersedia langsung dari layar login dan tetap memerlukan persetujuan pengguna.
 
 ## Update aplikasi
 
@@ -56,18 +42,17 @@ Source code tetap berada di repository privat. Pembeli menerima installer dari k
 
 Rilis saat ini:
 
-- **Versi stable:** 1.5.0
-- **Halaman versi 1.5.0:** [v1.5.0](https://github.com/zufarrizal/LiveFlowStudio-Releases/releases/tag/v1.5.0)
-- **Catatan versi:** [LiveFlow Studio 1.5.0](docs/RELEASE_NOTES_1_5_0.md)
-- **Stable Latest:** [LiveFlow Studio 1.5.0](https://github.com/zufarrizal/LiveFlowStudio-Releases/releases/latest)
+- **Versi stable:** 1.5.1
+- **Halaman versi 1.5.1:** [v1.5.1](https://github.com/zufarrizal/LiveFlowStudio-Releases/releases/tag/v1.5.1)
+- **Stable Latest:** [LiveFlow Studio 1.5.1](https://github.com/zufarrizal/LiveFlowStudio-Releases/releases/latest)
 - **Platform:** Windows 10/11 x64
-- **Verifikasi rilis 1.5.0:** `release-manifest.json`, `release-manifest-signatures.json`, dan `SHA256SUMS.txt` wajib tersedia bersama
+- **Verifikasi rilis 1.5.1:** `release-manifest.json`, `release-manifest-signatures.json`, dan `SHA256SUMS.txt` wajib tersedia bersama
 - **Rilis 1.2.1 lama:** manifest belum memiliki signature Ed25519; upgrade bootstrap ke 1.3.0 wajib mengikuti catatan manual di bawah
 - **Catatan:** installer saat ini belum memakai sertifikat code-signing komersial sehingga Windows dapat menampilkan `Unknown Publisher`
 
-Sejak startup, termasuk saat masih berada di layar login, aplikasi memeriksa release stabil terbaru dan mengulang pemeriksaan setiap enam jam. Jika versi baru tersedia, pengguna dapat mengunduhnya dari modal aplikasi tanpa akun Supabase. Backend hanya menerima URL aset dari repository release resmi, memverifikasi exact-byte manifest dengan keyring Ed25519 produksi, menolak urutan versi yang rollback, menyimpan installer di cache lokal, memverifikasi checksum manifest, lalu meminta persetujuan sebelum membuka installer.
+Sejak startup, termasuk saat masih berada di layar login, aplikasi memeriksa release stabil terbaru secara berkala. Jika versi baru tersedia, pengguna dapat mengunduhnya dari aplikasi. File update hanya diterima dari kanal resmi, diperiksa integritasnya, lalu dibuka setelah pengguna memberikan persetujuan.
 
-Pada startup pertama setelah versi baru dipasang, aplikasi menghapus seluruh installer lama di cache update dan mencatat versi yang sudah dibersihkan. Versi aplikasi yang sama tidak memeriksa folder itu lagi. Cleanup baru dijalankan kembali setelah versi aplikasi berikutnya terpasang; jika penghapusan gagal, aplikasi tidak menulis marker dan akan mencoba lagi pada startup berikutnya.
+Aplikasi membersihkan installer lama yang tidak lagi diperlukan setelah pembaruan berhasil.
 
 Untuk menerbitkan versi baru:
 
@@ -75,13 +60,13 @@ Untuk menerbitkan versi baru:
 2. Tambahkan release notes di `docs/RELEASE_NOTES_<versi>.md` dengan titik diganti underscore.
 3. Perbarui `docs/PUBLIC_RELEASE_README.md` dengan versi dan ringkasan terbaru.
 4. Pastikan update signing key produksi tersedia melalui Windows Credential Manager atau environment variable yang aman, lalu jalankan `build-installer.bat`.
-5. Jalankan `powershell -ExecutionPolicy Bypass -File .\scripts\publish-github-release.ps1`. Untuk versi unsigned yang telah disetujui owner dan tercantum eksplisit pada publisher, tambahkan `-AllowUnsignedStableLatest`; publisher menolak versi unsigned lain. Script juga menyinkronkan README ke repository release publik.
+5. Jalankan `powershell -ExecutionPolicy Bypass -File .\scripts\publish-github-release.ps1`. Untuk versi unsigned yang telah disetujui owner, tambahkan `-AllowUnsignedStableLatest`. Script publikasi menolak versi unsigned lain dan menyinkronkan README ke repository release publik.
 
 Release yang sudah dipublikasikan tidak boleh ditimpa. Gunakan nomor versi baru agar checksum dan update pelanggan tetap deterministik.
 
 ## Upcoming Features
 
-Fitur berikut masih disembunyikan pada rilis produksi awal. Struktur frontend, model data, atau fondasi backend-nya dapat tetap berada di repository, tetapi fitur belum ditampilkan kepada pengguna sampai jalur prosesnya selesai dan sudah diuji menyeluruh.
+Fitur berikut belum ditampilkan kepada pengguna sampai alur penggunaannya selesai dan telah diuji menyeluruh.
 
 ### Modul utama
 
@@ -123,45 +108,13 @@ Fitur berikut masih disembunyikan pada rilis produksi awal. Struktur frontend, m
 - Global Overlay Settings
 - Banner promosi desktop
 
-## Cara kerja
-
-```mermaid
-flowchart LR
-    TikTok["TikTok LIVE"] --> Connector["Go TikTok connector"]
-    Connector --> Engine["In-memory rule engine"]
-    Engine --> Queue["Bounded Action dispatcher"]
-    SQLite[("SQLite lokal")] --> Engine
-    Queue --> Local["Audio dan integrasi PC"]
-    Queue --> Publisher["Authenticated cloud publisher"]
-    Publisher --> Worker["Cloudflare Worker + Durable Object"]
-    Worker --> Overlay["OBS / TikTok LIVE Studio overlay"]
-    Supabase["Supabase Auth + account mapping"] --> Publisher
-```
-
-1. Pengguna login memakai akun yang dibuat oleh Admin.
-2. Sesi Supabase hasil login menjadi satu-satunya sesi aktif akun; aplikasi kemudian mengambil TikTok username dan Overlay ID 8 digit yang stabil.
-3. Connector menerima event LIVE dan menormalkannya di memori.
-4. Rule engine mencocokkan event dengan Event aktif pada preset terpilih.
-5. Action masuk ke antrean memori terbatas. Target independen dapat dimulai bersamaan, sedangkan visual pada Overlay Screen yang sama mengikuti durasi playback secara berurutan dan Action keystroke memakai satu antrean global sampai seluruh Action selesai.
-6. Efek di dalam satu Action juga dijalankan secara paralel. Audio lokal, Minecraft, Goal, dan pengiriman visual dapat mulai bersamaan; gangguan sementara pada pengiriman overlay dicoba ulang maksimal tiga kali, sedangkan efek lokal tidak diulang otomatis untuk mencegah efek ganda. Antrean sesi lama dibatalkan ketika room LIVE berganti atau berakhir.
-7. Status job dan hasil masing-masing efek tersedia sementara di Live Execution Log. Kegagalan satu efek tidak menghentikan efek lain dalam Action yang sama; seluruh execution history dibuang tanpa penyimpanan persisten.
-
-Jaminan pipeline yang diperiksa oleh automated test:
-
-- event LIVE hanya diterima jika `roomId` sama dengan sesi aktif;
-- event historis hanya boleh membangun snapshot widget dan tidak menjalankan Action atau mengubah Goal;
-- Event Simulator melewati rule engine, dispatcher, dan executor efek yang sama dengan event LIVE;
-- Action dengan target independen dapat berjalan serentak; visual pada Overlay Screen yang sama dan Action keystroke tetap berurutan pada targetnya masing-masing;
-- pergantian room membatalkan job lama yang masih aktif atau menunggu;
-- Raw Audit Log dan Live Execution Log tidak memiliki tabel penyimpanan di SQLite.
-
 ## Persyaratan pengguna
 
 - Windows 10 atau Windows 11 64-bit (x64).
 - Microsoft Edge WebView2 Runtime; installer dapat memasangnya jika belum tersedia.
-- Koneksi internet untuk login, TikTok LIVE, gift catalog, Shop, cloud overlay, dan Sound Library.
+- Koneksi internet untuk login, TikTok LIVE, gift catalog, cloud overlay, dan Sound Library.
 - Akun LiveFlow yang sudah dibuat dan diaktifkan oleh Admin.
-- Satu sesi login aktif untuk setiap email; login terbaru otomatis menggantikan sesi aplikasi dan publisher sebelumnya.
+- Satu sesi login aktif untuk setiap email; login terbaru otomatis menggantikan sesi sebelumnya.
 - Plugin/server yang kompatibel jika memakai Minecraft.
 - [AutoIt](https://www.autoitscript.com/site/autoit/downloads/) yang sudah terpasang jika memakai Keystroke Action.
 
@@ -179,7 +132,7 @@ Selesaikan installer, lalu buka **LiveFlow Studio** dari Start Menu atau shortcu
 
 ### 2. Login
 
-Masukkan email dan password yang diberikan Admin. Setiap login mengaktifkan satu sesi Supabase sebagai sesi LiveFlow Studio akun tersebut. Login yang lebih baru menonaktifkan sesi aplikasi sebelumnya; publisher lama diputus dan refresh token sesi lain dicabut. Jika masa aktif trial telah habis, login ditolak dan modal kedaluwarsa menampilkan waktu berakhirnya akses.
+Masukkan email dan password yang diberikan Admin. Setiap login menjadi satu-satunya sesi aktif untuk akun tersebut. Login yang lebih baru menonaktifkan sesi aplikasi sebelumnya. Jika masa aktif trial telah habis, login ditolak dan modal kedaluwarsa menampilkan waktu berakhirnya akses.
 
 Sesi login dipulihkan otomatis saat aplikasi dibuka kembali selama sesi tersebut masih menjadi sesi aktif akun. Gunakan tombol **Logout** pada header untuk keluar.
 
@@ -193,19 +146,14 @@ Pada halaman **Setup**:
 - masukkan Saweria stream key jika Donation Alert atau MediaShare akan dipakai;
 - konfigurasi Minecraft jika dibutuhkan;
 - klik **Test Connection** untuk memeriksa koneksi;
-- klik **Save settings** untuk menyimpan konfigurasi non-rahasia ke SQLite dan credential integrasi ke Windows Credential Manager.
+- klik **Save settings** untuk menyimpan pengaturan dengan aman.
 
-Semua pengaturan Setup memakai penyimpanan eksplisit. Credential yang sudah tersimpan tidak pernah dikirim kembali ke WebView: kolom password/key tetap kosong dan hanya menampilkan status tersimpan. Biarkan kolom kosong untuk mempertahankan nilai lama, masukkan nilai baru untuk menggantinya, atau gunakan **Remove saved credential/key** lalu **Save settings** untuk menghapusnya.
+Credential yang sudah tersimpan tidak ditampilkan kembali. Biarkan kolom kosong untuk mempertahankan nilai lama, masukkan nilai baru untuk menggantinya, atau gunakan **Remove saved credential/key** lalu **Save settings** untuk menghapusnya.
 
-Data lokal mengikuti akun Supabase yang sedang login. Pergantian TikTok username dari LiveFlow Studio tidak membuat konfigurasi baru karena kepemilikan menggunakan `user_id` yang stabil. URL overlay berbasis username ikut berubah dan watcher LIVE otomatis berpindah ke username baru. Jika akun Supabase lain login pada Windows profile yang sama, akun tersebut mendapatkan Setup, Goal, Screen, Actions, Events, dan credential integrasinya sendiri.
+Data lokal dipisahkan untuk setiap akun. Mengganti TikTok username tidak membuat konfigurasi baru serta tidak mengubah Overlay ID atau URL Browser Source.
 
-### 4. Lihat produk di Shop
 
-Halaman **Shop** mengambil katalog aktif dari `https://teleflow.liveflowstudio.workers.dev/api/store/catalog`. Pilih produk untuk melihat detail, harga, dan status stok. Klik **Buy on Telegram** untuk membuka bot checkout pada produk yang dipilih. Tombol **Store Support** di header Shop dan modal detail membuka bot yang sama tanpa memilih produk, sehingga pengguna dapat meminta bantuan sebelum melakukan pembelian.
-
-Shop hanya menampilkan katalog. LiveFlow Studio tidak menerima pembayaran, menyimpan data transaksi, atau mengirim file produk. Pemesanan, pembayaran, dan pengiriman tetap ditangani sepenuhnya oleh bot Telegram Zal Digital. Jika katalog tidak dapat dimuat, gunakan tombol **Retry** atau **Refresh products**; cache katalog terakhir yang valid dapat dipakai saat refresh sementara gagal.
-
-### 5. Buat preset, Action, dan Event
+### 4. Buat preset, Action, dan Event
 
 Pada halaman **Actions**:
 
@@ -220,11 +168,11 @@ Pada halaman **Actions**:
 
 Setiap akun dapat memiliki maksimal 10 preset. Action, Event, status Enabled, seluruh Goal Overlay, Goal Settings, progress, dan binding Action Goal dipisahkan untuk setiap preset. Preset baru memperoleh Goal default; preset terakhir tidak dapat dihapus. Pergantian preset juga langsung menyinkronkan Goal aktif ke Cloud Overlay.
 
-Ikon Animation, Picture/GIF, Sound, Video, dan YouTube pada tabel Action adalah toggle untuk efek yang sudah dikonfigurasi. Efek yang dinonaktifkan tetap menyimpan file serta pengaturannya dan dapat diaktifkan kembali tanpa membuka modal Edit. Efek baru tetap harus ditambahkan melalui modal Edit, dan minimal satu efek harus aktif; gunakan checkbox Action jika seluruh Action ingin dihentikan. Setiap perubahan inline disimpan ke SQLite per baris, dengan indikator loading dan rollback otomatis jika penyimpanan gagal.
+Ikon Animation, Picture/GIF, Sound, Video, dan YouTube pada tabel Action adalah toggle untuk efek yang sudah dikonfigurasi. Efek yang dinonaktifkan tetap menyimpan file serta pengaturannya dan dapat diaktifkan kembali tanpa membuka modal Edit. Efek baru tetap harus ditambahkan melalui modal Edit, dan minimal satu efek harus aktif; gunakan checkbox Action jika seluruh Action ingin dihentikan.
 
-Pengaturan Event List Box juga mengikuti preset aktif. Tombol **Save settings** menyimpan daftar Event yang disembunyikan, jumlah kolom, pilihan background, serta opsi **Hide boxes** dan **Hide text** ke SQLite. **Hide boxes** menghapus background dan border pada visual serta caption tanpa menghilangkan isinya; **Hide text** menghilangkan caption Action dan memusatkan visual pada barisnya. Gambar yang diunduh berukuran 1920 × 1080, memuat empat baris per halaman, dan tidak dikirim ke Cloudflare, Supabase Storage, atau layanan lain.
+Pengaturan Event List Box mengikuti preset aktif. Tombol **Save settings** menyimpan daftar Event yang disembunyikan, jumlah kolom, pilihan background, serta opsi **Hide boxes** dan **Hide text**. Gambar yang diunduh berukuran 1920 × 1080, memuat empat baris per halaman, dan tetap berada di komputer pengguna.
 
-File konfigurasi dapat dipindahkan ke akun lain melalui **Export Settings** dan **Import Settings from file**. Format arsip v4 mencatat versi aplikasi dan mencakup Setup, preset aktif, Action, Event, Screen, konfigurasi serta nilai awal Goal, Goal Settings, Overlay Gallery, dan Event List Box. Progress Goal sesi, isi feed/ranking realtime, TikTok username, URL overlay akun, password integrasi, sesi login, dan file audio tidak ikut diekspor. File lama yang masih memiliki field `timers` tetap dapat diimpor; data Timer lama diabaikan dan Action khusus Timer dibersihkan karena fitur tersebut telah dihentikan.
+File konfigurasi dapat dipindahkan ke akun lain melalui **Export Settings** dan **Import Settings from file**. Format arsip v5 mencatat versi aplikasi dan mencakup Setup, preset aktif, Action, Event, Screen, konfigurasi serta nilai awal Goal, Goal Settings, Overlay Gallery, Event List Box, dan delay Repeat Gift Combo. Progress Goal sesi, isi feed/ranking realtime, TikTok username, URL overlay akun, password integrasi, sesi login, dan file audio tidak ikut diekspor. File lama yang masih memiliki field `timers` tetap dapat diimpor; data Timer lama diabaikan dan Action khusus Timer dibersihkan karena fitur tersebut telah dihentikan.
 
 Saat file dipilih, modal preflight memvalidasi seluruh arsip dan menampilkan jumlah Action, Event, audio yang perlu diunduh, audio lokal yang dapat digunakan kembali, serta media Picture/GIF/Video yang hilang. Tahap ini belum mengubah database dan belum mengunduh audio. SHA-256 file dicatat agar file yang berubah setelah preflight ditolak.
 
@@ -232,29 +180,26 @@ Setelah pengguna mengonfirmasi, identitas akun tujuan tetap dipertahankan dan ID
 
 Audio Action yang masih tersedia di folder lokal digunakan kembali; audio yang hilang diunduh otomatis dari `audioSourceURL` MyInstants sebelum konfigurasi diterapkan. URL di luar domain dan jalur media resmi MyInstants ditolak, SHA-256 audio diverifikasi jika tersedia dari export, setiap file dibatasi 12 MB, maksimal 100 audio unik dan 256 MB total per import, serta audio yang sama hanya diunduh sekali. Import dapat dibatalkan selama pemulihan audio; kegagalan validasi, download, checksum, atau pembatalan sebelum commit mempertahankan konfigurasi lama dan melakukan rollback file staged. Import JSON dibatasi maksimal 16 MB.
 
-File Picture/GIF dan Video tidak disertakan ke JSON. Jalur file dari komputer asal selalu dibuang; Action terkait otomatis dinonaktifkan jika aset content-addressed yang sama tidak tersedia pada komputer tujuan. Action Minecraft dan keystroke hasil import juga otomatis dinonaktifkan. Jika database sudah berhasil di-commit tetapi komponen runtime gagal dimuat ulang, modal melaporkannya sebagai peringatan bahwa konfigurasi telah tersimpan, bukan sebagai kegagalan import. Export baru memakai `formatVersion: 4` agar pengaturan delay global dan style Event List Box tersimpan dengan kontrak versi yang jelas. File lama dengan `formatVersion: 1`, `formatVersion: 2`, dan `formatVersion: 3` tetap dapat diimpor; opsi Event List Box yang belum tersedia pada format lama memakai default box dan teks tetap terlihat. Audio yang tidak memiliki file lokal maupun URL sumber MyInstants tidak dapat dipulihkan, sedangkan bagian Goal, Overlay Gallery, dan Event List Box milik akun tujuan dipertahankan ketika belum tersedia dalam format lama.
+File Picture/GIF dan Video tidak disertakan ke JSON. Jalur file dari komputer asal selalu dibuang; Action terkait otomatis dinonaktifkan jika aset content-addressed yang sama tidak tersedia pada komputer tujuan. Action Minecraft dan keystroke hasil import juga otomatis dinonaktifkan. Jika database sudah berhasil di-commit tetapi komponen runtime gagal dimuat ulang, modal melaporkannya sebagai peringatan bahwa konfigurasi telah tersimpan, bukan sebagai kegagalan import. Export baru memakai `formatVersion: 5` agar Repeat delay berbasis detik dan style Event List Box tersimpan dengan kontrak versi yang jelas. File lama dengan `formatVersion: 1` sampai `formatVersion: 4` tetap dapat diimpor; opsi lama Add 0.5 delay dimigrasikan menjadi nilai detik dan opsi Event List Box yang belum tersedia memakai default box serta teks tetap terlihat. Audio yang tidak memiliki file lokal maupun URL sumber MyInstants tidak dapat dipulihkan, sedangkan bagian Goal, Overlay Gallery, dan Event List Box milik akun tujuan dipertahankan ketika belum tersedia dalam format lama.
 
-### 6. Watcher TikTok LIVE otomatis
+### 5. Watcher TikTok LIVE otomatis
 
 Setelah login berhasil, aplikasi langsung mengawasi username aktif akun. Tombol Connect tidak diperlukan. Status header menampilkan **Watching**, **Checking**, **Backoff**, atau **Connected**.
 
-Watcher memakai satu pemeriksaan HTTP JSON ringan sekitar setiap 10 detik dengan jitter kecil. Respons harus membawa `roomId` yang valid sekaligus status LIVE aktif; `roomId` sesi lama yang masih tersedia saat akun offline tidak dianggap LIVE. Pemeriksaan tidak saling tumpang tindih, bukan watcher halaman browser, dan tidak memuat ulang halaman LIVE penuh. Saat LIVE ditemukan, pemeriksaan berhenti dan event berikutnya diterima melalui WebSocket.
+Pemeriksaan LIVE berjalan otomatis dan berhenti setelah koneksi berhasil. Ketika LIVE berakhir atau jaringan terganggu, aplikasi mencoba kembali dengan jeda perlindungan agar tidak membuat permintaan berlebihan.
 
-Ketika LIVE berakhir, watcher mulai kembali setelah 15 detik. Error jaringan biasa memperlambat pemeriksaan menjadi 30 detik, 1 menit, 2 menit, lalu 5 menit. Respons TikTok HTTP 403 atau 429 mengaktifkan circuit breaker 5, 15, lalu 30 menit, atau lebih lama jika TikTok mengirim header `Retry-After`. Sebelum koneksi otomatis dibuat, mapping akun selalu diverifikasi ulang ke Supabase.
+Tombol **Check LIVE now** meminta pemeriksaan langsung. Saat koneksi sudah aktif, tombol berubah menjadi **Reconnect LIVE listener**. Tombol ini digunakan untuk pemulihan manual, bukan syarat agar deteksi otomatis berjalan.
 
-Tombol **Check LIVE now** memulai ulang watcher dan menjalankan pemeriksaan langsung. Saat listener sudah tersambung, tombol berubah menjadi **Reconnect LIVE listener**. Tombol ini berguna untuk pemulihan manual, bukan syarat agar deteksi otomatis berjalan.
-
-Gift catalog dimuat saat aplikasi dibuka atau ketika pengguna meminta refresh. Username yang sedang offline tetap dapat memakai metadata gift yang berhasil ditemukan oleh connector, tetapi event realtime hanya masuk saat LIVE.
+Gift catalog dimuat saat aplikasi dibuka atau ketika pengguna meminta refresh. Username yang sedang offline tetap dapat memakai metadata gift yang tersedia, tetapi event realtime hanya masuk saat LIVE.
 
 ### Bridge Host Coins Counter
 
-LiveFlow Studio menyediakan bridge accounting lokal pada `127.0.0.1:18081` untuk aplikasi Host Coins Counter and Duration. Bridge ini memakai watcher dan `NormalizedEvent` yang sama; tidak ada koneksi TikTok kedua.
+LiveFlow Studio dapat membagikan status sesi dan total gift coin final kepada aplikasi Host Coins Counter pada komputer yang sama tanpa membuat koneksi TikTok kedua.
 
-Bridge hanya mengirim lifecycle room, TikTok username pemilik LIVE, timestamp, provider event ID, dan total coin gift final. Historical event, simulasi, update combo sementara, identitas gifter, komentar, serta raw payload tidak diteruskan. Endpoint snapshot dan WebSocket hanya bind ke loopback dan meminta bearer token acak yang disimpan sebagai `LiveFlowStudio/HostCounterIntegration` di Windows Credential Manager.
 
-Host Counter harus dibuka dan host dipilih sebelum LIVE agar seluruh sesi tercatat. Reconnect dalam proses LiveFlow yang sama memakai sequence/replay; restart LiveFlow membuat source segment baru agar total lama di SQLite Host Counter tidak dihapus atau dihitung ulang.
+Host Counter harus dibuka dan host dipilih sebelum LIVE agar seluruh sesi tercatat. Koneksi yang pulih melanjutkan data sesi tanpa menghitung ulang total lama.
 
-Endpoint bridge bukan API publik dan tidak boleh diekspos melalui firewall, reverse proxy, atau jaringan lokal.
+Bridge ini hanya untuk penggunaan lokal dan tidak boleh diekspos ke jaringan lain.
 
 ## Actions dan efek
 
@@ -262,7 +207,7 @@ Endpoint bridge bukan API publik dan tidak boleh diekspos melalui firewall, reve
 
 - Satu stream key Saweria dipakai untuk menerima Donation Alert dan MediaShare.
 - Stream key diambil dari nilai setelah `streamKey=` pada URL overlay Alert atau MediaShare milik streamer.
-- Stream key disimpan per akun di Windows Credential Manager, tidak ditulis ke SQLite, dan tidak ikut saat export konfigurasi.
+- Stream key disimpan dengan aman per akun dan tidak ikut saat export konfigurasi.
 - Koneksi Saweria mulai otomatis setelah key disimpan dan pengguna login; gunakan **Remove saved key** lalu **Save settings** untuk menonaktifkannya.
 - Event dapat memilih **Saweria Alert**, **Saweria MediaShare**, atau keduanya, kemudian difilter berdasarkan nominal bebas, minimum, tepat, atau rentang.
 - Satu data Saweria hanya memilih satu rule Saweria pemenang agar Action tidak dieksekusi dua kali.
@@ -272,13 +217,13 @@ Endpoint bridge bukan API publik dan tidak boleh diekspos melalui firewall, reve
 
 ### Logika Repeat with gift combos
 
-Rule engine menerapkan perilaku gift combo berikut:
+Aplikasi menerapkan perilaku gift combo berikut:
 
 - Jika **Repeat with gift combos tidak aktif**, Action dijalankan tepat satu kali saat gift pertama dalam suatu combo diterima. Pembaruan berikutnya untuk combo yang sama tidak menjalankan Action lagi. Pembatasan ini berakhir ketika TikTok mengirim laporan final/total combo; combo baru dari gifter yang sama dapat menjalankan Action lagi.
 - Jika **Repeat with gift combos aktif**, Action dijalankan berdasarkan jumlah gift baru atau delta pada setiap pembaruan combo. Total combo kumulatif dari TikTok harus dikurangi total sebelumnya agar urutan `1 -> 2 -> 3` menghasilkan tiga eksekusi keseluruhan, bukan `1 + 2 + 3` eksekusi.
 - Setelah satu combo diterima, seluruh delta berikutnya dari combo yang sama tetap dijalankan walaupun eksekusi pertama mengaktifkan cooldown Action. Cooldown tetap berlaku untuk combo baru dan Event lain.
-- Satu checkbox **Add 0.5 delay** di atas tabel Actions mengatur seluruh Action **Repeat with gift combos** pada preset aktif. Saat diaktifkan, semuanya memakai satu target pacing bersama dan diberi jeda tetap `0,5 detik` setelah eksekusi sebelumnya. Checkbox ini tidak aktif secara default; Event biasa tidak ikut diperlambat pada kedua mode.
-- Action visual untuk Overlay Screen yang sama ditahan di dispatcher dan diteruskan mengikuti durasi playback. Jika antrean overlay lokal penuh, pengiriman menunggu kapasitas dan dibatalkan secara aman saat sesi LIVE berubah; job tidak dibuang hanya karena burst combo.
+- Input **Repeat delay** di atas tabel Actions mengatur pacing seluruh Action **Repeat with gift combos** pada preset aktif. Nilai awalnya `0,125 detik`, dapat diatur dari `0` sampai `60` detik, dan memakai satu target pacing bersama. Event biasa tidak ikut diperlambat.
+- Action visual pada Overlay Screen yang sama dijalankan berurutan sesuai durasi playback. Jika antrean penuh, pengiriman menunggu kapasitas dan dibatalkan secara aman saat sesi LIVE berubah.
 - Laporan final combo dengan delta `0` hanya menutup status combo dan tidak menghasilkan eksekusi tambahan.
 - Gift non-combo yang langsung berstatus final tetap menghasilkan satu eksekusi.
 - Identitas combo harus dibedakan menggunakan sesi LIVE, `GiftGroupID`, pengguna, dan gift. Username tidak boleh diblokir permanen; hanya combo aktif yang sama yang ditahan.
@@ -291,7 +236,7 @@ Contoh saat combo berkembang dari `x1` menjadi `x3`:
 | Repeat tidak aktif | 1x |
 | Repeat aktif | 3x |
 
-Untuk Action visual saat checkbox global delay aktif, interval efektif antar-eksekusi adalah `durasi visual + 0,5 detik`; combo `x3` dengan durasi visual 2 detik selesai dalam sekitar 7,5 detik. Jika checkbox dimatikan, Overlay Screen tetap menunggu durasi visual agar output tidak bertumpuk, tetapi tanpa tambahan 0,5 detik, sehingga contoh yang sama selesai dalam sekitar 6 detik.
+Untuk Action visual, interval efektif antar-eksekusi adalah `durasi visual + Repeat delay`; combo `x3` dengan durasi visual 2 detik dan delay awal 0,125 detik selesai dalam sekitar 6,375 detik. Nilai `0` tetap menunggu durasi visual agar output tidak bertumpuk, tetapi tidak menambahkan jeda pacing.
 
 Perilaku tersebut dilindungi oleh pengujian otomatis dan harus tetap diuji setiap kali logika gift atau connector TikTok diperbarui.
 
@@ -330,23 +275,7 @@ Tombol **Test Action** memakai nilai preview tetap agar semua placeholder dapat 
 
 ## Overlay Screen, Goal Overlay, dan Overlay Gallery
 
-URL production menggunakan domain gratis `workers.dev`:
-
-```text
-https://liveflow-overlay.liveflowstudio.workers.dev/<overlay-id-8-digit>/screen/<1-8>
-https://liveflow-overlay.liveflowstudio.workers.dev/<overlay-id-8-digit>/goal/<metric>
-https://liveflow-overlay.liveflowstudio.workers.dev/<overlay-id-8-digit>/widget/<nama-overlay>
-```
-
-Contoh:
-
-```text
-https://liveflow-overlay.liveflowstudio.workers.dev/48372615/screen/1
-https://liveflow-overlay.liveflowstudio.workers.dev/48372615/goal/likes
-https://liveflow-overlay.liveflowstudio.workers.dev/48372615/widget/gift-feed
-```
-
-Overlay ID dibuat sekali untuk setiap akun dan tidak berubah saat TikTok username diganti. Karena itu URL Browser Source tetap permanen.
+Gunakan tombol **Copy URL** pada aplikasi untuk mendapatkan alamat Browser Source. Overlay ID dibuat sekali untuk setiap akun dan tidak berubah saat TikTok username diganti, sehingga URL tersebut tetap permanen.
 
 Overlay Gallery menyediakan empat widget session realtime:
 
@@ -355,83 +284,32 @@ Overlay Gallery menyediakan empat widget session realtime:
 - `top-gifter`: ranking coin dari gifter selama sesi LIVE aktif;
 - `top-liker`: ranking likes per pengguna selama sesi LIVE aktif.
 
-Sidebar Overlays pada versi produksi awal hanya menampilkan **Overlay Gallery** dan **Goal Overlays**. Kedua kategori memiliki daftar item di bawahnya agar pengguna dapat langsung menuju widget atau Goal yang dibutuhkan; kategori Overlay lain tetap disembunyikan sampai implementasi backend-nya selesai.
+Sidebar Overlays menampilkan **Overlay Gallery** dan **Goal Overlays** beserta daftar item agar pengguna dapat langsung menuju widget atau Goal yang dibutuhkan.
 
-Setiap widget memiliki tombol Save, Copy URL, Test, dan Customize untuk warna, background, accent, serta jumlah item maksimum. Tombol Save pada Overlay Gallery dan Goal Overlays menggunakan tampilan yang sama dan hanya aktif setelah ada perubahan yang belum disimpan. Font dan ukuran teks menggunakan tampilan tetap agar konsisten. Setting disimpan di SQLite per Supabase `user_id`; isi feed/ranking hanya disimpan sementara untuk sesi LIVE aktif dan direset ketika sesi baru dimulai.
+Setiap widget memiliki tombol Save, Copy URL, Test, dan Customize untuk warna, background, accent, serta jumlah item maksimum. Pengaturan disimpan per akun; isi feed dan ranking hanya tersedia selama sesi LIVE aktif dan direset ketika sesi baru dimulai.
 
-URL publik memakai Overlay ID 8 digit dan tetap sama saat TikTok username diganti. Di balik URL tersebut, `roomId` TikTok menjadi batas sesi untuk Goal, Overlay Gallery, dan antrean Screen: reconnect ke room yang sama mempertahankan progres, sedangkan room baru mereset state transient tanpa menghapus konfigurasi, target, atau tampilan. Event terlambat dari room sebelumnya ditolak sebelum diproses oleh Goal, Overlay, maupun Actions & Events.
+Reconnect pada sesi LIVE yang sama mempertahankan progress Goal dan widget, sedangkan sesi LIVE baru memulai state yang baru tanpa menghapus konfigurasi, target, atau tampilan.
 
 Notifikasi keberhasilan dan kegagalan menggunakan satu pola toast yang sama seperti Actions & Events dan otomatis hilang setelah 3 detik. Pesan validasi yang melekat pada form tetap ditampilkan di dekat input terkait agar penyebabnya mudah ditemukan.
 
-URL yang disalin selalu pendek dan permanen dalam format `/<overlay-id>/widget/<nama-overlay>`, tanpa parameter font, warna, token, atau pengaturan lain. Aplikasi mengirim setting tampilan ke Cloudflare melalui koneksi publisher realtime.
+URL yang disalin bersifat permanen dan tidak membawa pengaturan tampilan atau credential.
 
 Tambahkan URL sebagai Browser Source di OBS atau TikTok LIVE Studio. Gunakan `?demo=1` hanya untuk preview dan `?debug=1` hanya saat troubleshooting.
 
-Cloud overlay tidak menyimpan event atau media ke Supabase Storage. Picture/GIF dan video dibaca dari komputer pengguna melalui publisher yang sudah diautentikasi, lalu direlay sementara oleh Worker. Karena itu aplikasi harus tetap terbuka, login, dan terhubung ke internet saat media lokal ditampilkan.
+Media lokal tetap berada di komputer pengguna dan dikirim sementara saat perlu ditampilkan. Karena itu aplikasi harus tetap terbuka, login, dan terhubung ke internet selama media digunakan.
 
-Server lokal tetap berjalan pada `127.0.0.1:18080` untuk audio, gift icon, dan fallback media lokal. Port tersebut hanya menerima koneksi loopback.
-
-Dokumentasi implementasi overlay selengkapnya tersedia di [overlay.md](overlay.md) dan [cloud-overlay/README.md](cloud-overlay/README.md).
 
 ## Penyimpanan data
 
-| Data | Lokasi | Persisten |
-|---|---|---:|
-| Login session | Windows Credential Manager | Ya |
-| Password OBS/Streamer.bot dan Minecraft ServerTap key | Windows Credential Manager | Ya |
-| Setup, Actions, Events, preset, goal, dan widget settings | SQLite lokal | Ya |
-| Audio, Picture/GIF, video, dan gift icon | Folder media lokal | Ya |
-| Supabase user dan mapping TikTok username | Supabase Auth/database | Ya |
-| Audit Log event TikTok terbaru (maks. 15) | Memori aplikasi | Tidak |
-| Gift Feed, Chat, Top Gifter, dan Top Liker aktif | Memori sesi + relay Durable Object | Tidak sebagai histori |
-| Live Execution Log dan hasil per efek (maks. 15 job) | Memori proses | Tidak |
-| Job visual di Cloudflare | Relay/Durable Object sementara | Tidak sebagai histori |
-| Media overlay | Komputer pengguna, direlay saat diminta | Tidak di Supabase Storage |
-
-SQLite tetap menggunakan satu file `app.db`, tetapi konfigurasi operasional di dalamnya diberi scope Supabase `user_id`. Data instalasi lama otomatis diadopsi oleh akun terautentikasi pertama setelah upgrade; akun berikutnya menerima konfigurasi default yang terpisah. Credential OBS, Streamer.bot, dan Minecraft juga memakai target Windows Credential Manager yang berbeda untuk setiap `user_id`.
+Pengaturan, media, dan credential integrasi disimpan di komputer pengguna. Aktivitas TikTok LIVE, isi widget sesi, dan hasil eksekusi terbaru hanya tersedia sementara selama aplikasi berjalan.
 
 Folder data utama:
 
 ```text
 %LOCALAPPDATA%\LiveFlowStudio\
-├── app.db
-└── media\
-    ├── audio\
-    ├── pictures\
-    ├── videos\
-    └── gifts\
 ```
 
-Tutup aplikasi sebelum menyalin folder tersebut untuk backup. Jangan membagikan `app.db` karena tetap memuat konfigurasi operasional pengguna. Password integrasi dan Minecraft ServerTap key tidak disimpan di SQLite maupun dimasukkan ke file export konfigurasi. Khusus ServerTap Key, form Setup memakai default `change_me` dan menampilkan kembali nilai yang tersimpan; password integrasi lain tetap write-only.
-
-## Arsitektur dan teknologi
-
-| Lapisan | Teknologi |
-|---|---|
-| Desktop shell | Wails v2 |
-| Backend | Go |
-| Frontend | React 19, TypeScript, Vite |
-| Database lokal | SQLite (`modernc.org/sqlite`) |
-| TikTok connector | Pinned TikPirate `live-go` snapshot |
-| Authentication | Supabase Auth |
-| Session storage | Windows Credential Manager |
-| Product catalog | Zal Digital HTTPS catalog API + Telegram bot deep link |
-| Cloud overlay | Cloudflare Workers, Assets, Durable Objects, WebSocket |
-| Ikon UI | Lucide React dan Font Awesome |
-
-Struktur repository utama:
-
-```text
-admin-app/       Owner-only account management application
-cloud-overlay/   Cloudflare Worker and browser overlay
-frontend/        React/TypeScript desktop interface
-internal/        Go backend, rule engine, storage, and integrations
-scripts/         Release and verification scripts
-supabase/        Auth schema, RPC, mapping, and RLS SQL
-third_party/     Pinned TikTok connector source
-build/           Wails resources and local build output
-release/         Generated commercial release packages (ignored by Git)
-```
+Tutup aplikasi sebelum membuat backup folder tersebut. Jangan membagikan folder data, file export, backup, atau credential kepada pihak yang tidak berhak.
 
 ## Menjalankan source untuk development
 
@@ -515,7 +393,7 @@ Output:
 build\bin\LiveFlowStudio-<version>-windows-x64.exe
 ```
 
-Nama `amd64` pada Go berarti arsitektur Windows x64 untuk prosesor Intel maupun AMD, bukan khusus komputer AMD.
+Nama `amd64` pada Go berarti Windows x64 untuk prosesor Intel maupun AMD, bukan khusus komputer AMD.
 
 ## Membuat installer komersial
 
@@ -605,8 +483,7 @@ Untuk rotasi, buat key baru pada mesin/profile owner terisolasi, catat public ke
 `keyId`, tambahkan public key baru ke keyring produksi sambil mempertahankan key lama,
 rilis versi transisi yang mengenali keduanya, lalu pindahkan signer dan secret CI ke key
 baru. Hapus key lama dari keyring hanya setelah seluruh versi yang masih didukung telah
-menerima key baru. Rotasi update-signing key tidak mengubah password login, password
-Admin, sesi Supabase, atau credential integrasi pelanggan.
+menerima key baru. Rotasi kunci update tidak mengubah password login, sesi pengguna, atau credential integrasi pelanggan.
 
 > **Bootstrap wajib:** versi 1.2.1 lama belum memiliki verifier Ed25519. Release pertama
 > yang memasang verifier harus memakai Authenticode yang valid, atau didistribusikan
@@ -617,58 +494,16 @@ Admin, sesi Supabase, atau credential integrasi pelanggan.
 > `publish-github-release.ps1 -AllowUnsignedBootstrapLatest`. Pengecualian ini tidak berlaku
 > untuk versi lain dan tidak mengubah rekomendasi instalasi manual bagi pengguna 1.2.1.
 
-Output versi `1.5.0`:
+Output versi `1.5.1`:
 
 ```text
-release\LiveFlowStudio-1.5.0\LiveFlowStudio-Setup-1.5.0-x64.exe
-release\LiveFlowStudio-1.5.0\release-manifest.json
-release\LiveFlowStudio-1.5.0\release-manifest-signatures.json
-release\LiveFlowStudio-1.5.0-windows-x64.zip
+release\LiveFlowStudio-1.5.1\LiveFlowStudio-Setup-1.5.1-x64.exe
+release\LiveFlowStudio-1.5.1\release-manifest.json
+release\LiveFlowStudio-1.5.1\release-manifest-signatures.json
+release\LiveFlowStudio-1.5.1-windows-x64.zip
 ```
 
 Baca [RELEASE_CHECKLIST.md](RELEASE_CHECKLIST.md) sebelum mengirim aplikasi kepada pembeli. Verifikasi signature manifest, checksum, ukuran installer, dan status `authenticodeSigned` sebelum distribusi.
-
-## Supabase untuk owner
-
-Jalankan atau jalankan ulang [supabase/auth.sql](supabase/auth.sql) melalui Supabase SQL Editor. Schema tersebut menggunakan satu tabel aplikasi, `liveflow_accounts`, untuk username aktif, Overlay ID 8 digit, status akses, masa aktif, dan sesi Supabase yang sedang aktif. Supabase Auth tetap menyimpan kredensial secara internal di `auth.users`. Nilai `expires_at` `NULL` berarti permanen, sedangkan akun trial berisi waktu kedaluwarsa. Script juga memigrasikan instalasi dua tabel lama, menghapus kolom device binding, dan menghapus `allowed_tiktok_users` setelah datanya dipindahkan.
-
-`admin-app` adalah aplikasi Wails terpisah untuk:
-
-- membuat Supabase Auth user;
-- menyinkronkan Supabase Auth user dengan satu record `liveflow_accounts`;
-- membuat akun permanen atau trial berdasarkan jumlah hari;
-- menampilkan, memperpanjang, atau menghapus masa aktif akun;
-- mengubah email atau TikTok username sebagai operasi owner tanpa mengubah Overlay ID (pengguna juga dapat mengganti username miliknya dari LiveFlow Studio);
-- mengaktifkan/menonaktifkan akses;
-- mereset password;
-- melihat Overlay ID stabil setiap akun;
-- menghapus akun secara terkoordinasi.
-
-Build aplikasi Admin:
-
-```powershell
-.\scripts\build-common.ps1 -Target Admin
-```
-
-Output berada di `admin-app\build\bin\LiveFlowAdmin.exe`. Supabase secret dimasukkan oleh owner saat pertama kali digunakan dan disimpan di Windows Credential Manager. Jangan pernah membagikan aplikasi Admin atau secret tersebut kepada pembeli.
-
-## Cloudflare Worker untuk owner
-
-Konfigurasi Git integration pada Workers & Pages:
-
-```text
-Production branch: main
-Build command: npm run build
-Deploy command: npx wrangler deploy
-Root directory: cloud-overlay
-Build non-production branches: disabled (disarankan)
-```
-
-Worker memvalidasi access token Supabase, `session_id` yang masih aktif, dan Overlay ID sebelum menerima account request atau publisher WebSocket. Tidak ada fallback publisher token; Supabase Auth adalah satu-satunya jalur autentikasi publisher. Koneksi publisher baru menggantikan publisher lama, sedangkan setiap koneksi tetap kedaluwarsa dari sisi Worker setelah lima menit dan harus melewati handshake lengkap lagi. Durable Object meneruskan Screen, Goal, dan Widget session realtime tanpa membuat tabel histori event.
-
-Jangan menaruh Supabase `service_role`, database password, TikTok cookies, atau token pelanggan di Worker maupun source code.
-
-Perubahan session scope dan Overlay ID adalah migrasi autentikasi yang fail-closed. Terapkan dalam satu maintenance window dengan urutan: jalankan `supabase/auth.sql`, deploy `cloud-overlay`, lalu distribusikan executable LiveFlow Studio baru. Client lama tidak dapat melewati RPC dan route baru setelah migrasi selesai.
 
 ## Troubleshooting
 
@@ -680,11 +515,9 @@ Perubahan session scope dan Overlay ID adalah migrasi autentikasi yang fail-clos
 
 ### Login atau username ditolak
 
-- Pastikan email telah dibuat di Supabase Auth.
-- Pastikan `liveflow_accounts` memiliki `user_id` Auth yang benar.
-- Pastikan username aktif, belum kedaluwarsa, dan ejaannya sama tanpa tambahan `@`.
+- Pastikan email akun sudah terdaftar dan aksesnya masih aktif.
+- Pastikan TikTok username belum digunakan akun lain dan ditulis tanpa tambahan `@`.
 - Jika pesan menyatakan login digantikan sesi yang lebih baru, tutup sesi lama atau login kembali untuk menjadikan perangkat ini sesi aktif.
-- Jalankan ulang [supabase/auth.sql](supabase/auth.sql) jika RPC belum tersedia, kolom `overlay_id` belum ada, atau muncul `PGRST202`.
 
 ### Watcher TikTok LIVE tidak tersambung
 
@@ -693,7 +526,7 @@ Perubahan session scope dan Overlay ID adalah migrasi autentikasi yang fail-clos
 - Periksa koneksi internet dan firewall.
 - Periksa status **Backoff**; aplikasi akan mencoba lagi otomatis setelah jeda perlindungan selesai.
 - Klik **Check LIVE now** untuk meminta pemeriksaan langsung.
-- TikTok dapat mengubah endpoint internal; update connector mungkin diperlukan di masa depan.
+- TikTok dapat mengubah koneksi layanannya dan aplikasi mungkin memerlukan pembaruan.
 
 ### Gift atau ikon tidak muncul
 
@@ -708,10 +541,10 @@ Perubahan session scope dan Overlay ID adalah migrasi autentikasi yang fail-clos
 - Pastikan Action memakai salah satu efek visual yang didukung overlay.
 - Gunakan `?demo=1` untuk memeriksa renderer dan `?debug=1` untuk diagnosis sementara.
 
-### Picture/GIF atau video cloud tidak tampil
+### Picture/GIF atau video tidak tampil
 
 - Jangan memindahkan file lokal setelah Action disimpan.
-- Pastikan publisher cloud tersambung dan aplikasi tetap berjalan.
+- Pastikan aplikasi tetap berjalan dan terhubung ke internet.
 - Periksa bahwa file masih berada di folder media lokal.
 
 ### Audio Action tidak dapat diputar
@@ -728,24 +561,20 @@ Perubahan session scope dan Overlay ID adalah migrasi autentikasi yang fail-clos
 
 ## Keamanan dan privasi
 
-- Event TikTok dan execution history tidak disimpan ke disk.
-- Supabase digunakan untuk Auth dan mapping akun, bukan sebagai database event aplikasi.
-- Supabase Storage tidak digunakan untuk media overlay lokal.
-- Cloud publisher memakai access token Supabase yang berumur pendek.
-- Otorisasi desktop fail-closed tanpa grace period offline; kegagalan verifikasi menghentikan LIVE runtime dan publisher.
-- Overlay URL tidak membawa token rahasia.
-- Server media lokal hanya bind ke `127.0.0.1`.
-- Source, executable, installer, dan staging ZIP dipindai untuk pola privileged key sebelum paket rilis dibuat.
+- Event TikTok dan hasil eksekusi terbaru tidak disimpan sebagai riwayat permanen.
+- Media pengguna tetap berada di komputer dan hanya digunakan ketika diperlukan.
+- Credential sensitif disimpan menggunakan perlindungan Windows.
+- Gangguan jaringan sementara tidak membatalkan sesi yang sebelumnya sudah terverifikasi.
+- URL Browser Source tidak membawa credential rahasia.
 
 Lihat [SECURITY.md](SECURITY.md), [SYARAT_DAN_KETENTUAN.md](SYARAT_DAN_KETENTUAN.md), dan [build/windows/installer/resources/PRIVACY.txt](build/windows/installer/resources/PRIVACY.txt) untuk kebijakan lebih lanjut.
 
 ## Batasan
 
 - Integrasi TikTok menggunakan endpoint yang tidak dijamin stabil oleh TikTok dan dapat membutuhkan penyesuaian di masa depan.
-- Cloud overlay bergantung pada ketersediaan Cloudflare dan Supabase.
-- Supabase Free dapat pause setelah lama tidak aktif sesuai kebijakan Supabase saat itu.
-- Cloudflare Free memiliki batas penggunaan sesuai kebijakan Cloudflare saat itu.
-- Media lokal cloud hanya tersedia saat aplikasi publisher aktif.
+- Fitur online bergantung pada koneksi internet dan ketersediaan layanan pihak ketiga.
+- Batas atau perubahan kebijakan layanan pihak ketiga dapat memengaruhi fitur terkait.
+- Media lokal hanya dapat ditampilkan ketika aplikasi aktif dan terhubung.
 - Build resmi saat ini ditargetkan untuk Windows x64.
 
 ## Dukungan

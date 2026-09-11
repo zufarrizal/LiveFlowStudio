@@ -1266,13 +1266,13 @@ func (s *Service) SetActionsEnabled(ctx context.Context, enabled bool) error {
 	return nil
 }
 
-func (s *Service) SetRepeatGiftComboDelay(ctx context.Context, presetID string, enabled bool) error {
+func (s *Service) SetRepeatGiftComboDelaySeconds(ctx context.Context, presetID string, seconds float64) error {
 	s.presetMu.Lock()
 	defer s.presetMu.Unlock()
 	if err := s.requireAuthorizedSession(); err != nil {
 		return err
 	}
-	if err := s.store.SetRepeatGiftComboDelay(ctx, presetID, enabled); err != nil {
+	if err := s.store.SetRepeatGiftComboDelaySeconds(ctx, presetID, seconds); err != nil {
 		return err
 	}
 	return s.refreshEngine(ctx)

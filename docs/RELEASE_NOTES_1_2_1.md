@@ -20,10 +20,10 @@ Versi 1.2.1 memperjelas alur pengujian Action yang berinteraksi dengan aplikasi 
 
 ## Keamanan dan kompatibilitas
 
-- Delay diterapkan di backend, sehingga tidak hanya bergantung pada timer antarmuka.
+- Delay diterapkan oleh aplikasi sehingga tetap berjalan ketika antarmuka tidak aktif.
 - Delay dapat dibatalkan ketika context aplikasi dihentikan.
 - Emergency Stop, antrean global Keystroke, foreground-app restriction, serta batas maksimal keystroke per menit tetap berlaku.
-- Tidak ada perubahan format database atau format export/import konfigurasi pada versi ini.
+- Tidak ada perubahan format penyimpanan atau format export/import konfigurasi pada versi ini.
 
 ## Catatan upgrade
 
