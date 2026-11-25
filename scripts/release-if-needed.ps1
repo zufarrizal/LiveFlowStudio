@@ -244,7 +244,62 @@ try {
 
         Write-Host ""
         Write-Host "Workflow 'Build private Windows release' untuk versi $targetVersion sudah dipicu di GitHub Actions." -ForegroundColor Green
-        Write-Host "Cek statusnya di: https://github.com/zufarrizal/LiveFlowStudio/actions/workflows/build-private-release.yml" -ForegroundColor Cyan
+
+        $shouldPublishRemote = $Publish.IsPresent
+        if (-not $shouldPublishRemote) {
+            $pubReply = Read-Host "Tunggu build selesai, download artifact, dan langsung publish ke GitHub Releases? (y/N)"
+            $shouldPublishRemote = $pubReply -match "^(y|yes)$"
+        }
+
+        if (-not $shouldPublishRemote) {
+            Write-Host "Cek statusnya di: https://github.com/zufarrizal/LiveFlowStudio/actions/workflows/build-private-release.yml" -ForegroundColor Cyan
+            return
+        }
+
+        Write-Host "Menunggu workflow run terbaru..." -ForegroundColor Cyan
+        $runId = $null
+        for ($i = 0; $i -lt 15; $i++) {
+            Start-Sleep -Seconds 2
+            $runs = gh run list --repo zufarrizal/LiveFlowStudio --workflow build-private-release.yml --limit 1 --json databaseId,status | ConvertFrom-Json
+            if ($runs -and $runs.Count -gt 0) {
+                $runId = [string]$runs[0].databaseId
+                break
+            }
+        }
+        if ([string]::IsNullOrWhiteSpace($runId)) {
+            throw "Gagal menemukan workflow run ID untuk build-private-release.yml."
+        }
+
+        & gh run watch $runId --repo zufarrizal/LiveFlowStudio --exit-status
+        Assert-LastExitCode "gh run watch $runId"
+
+        $artifactName = "LiveFlowStudio-$targetVersion-windows-x64"
+        $releaseDir = Join-Path $RepoRoot "release\LiveFlowStudio-$targetVersion"
+        $releaseRoot = Join-Path $RepoRoot "release"
+        $downloadTemp = Join-Path $RepoRoot "release\_download_$targetVersion"
+        if (Test-Path -LiteralPath $downloadTemp) { Remove-Item -Recurse -Force -LiteralPath $downloadTemp }
+        New-Item -ItemType Directory -Force -Path $releaseDir | Out-Null
+
+        & gh run download $runId --repo zufarrizal/LiveFlowStudio --name $artifactName --dir $downloadTemp
+        Assert-LastExitCode "gh run download $artifactName"
+
+        $zipFile = Join-Path $downloadTemp "$artifactName.zip"
+        if (Test-Path -LiteralPath $zipFile) {
+            Move-Item -Force -LiteralPath $zipFile -Destination (Join-Path $releaseRoot "$artifactName.zip")
+        }
+        Get-ChildItem -LiteralPath $downloadTemp -File | ForEach-Object {
+            Move-Item -Force -LiteralPath $_.FullName -Destination (Join-Path $releaseDir $_.Name)
+        }
+        Remove-Item -Recurse -Force -LiteralPath $downloadTemp
+
+        Write-Host ""
+        Write-Host "==> Publishing release $targetVersion to GitHub Releases..." -ForegroundColor Cyan
+        $pubArgs = @{ Version = $targetVersion }
+        if ($AllowUnsignedStableLatest) {
+            $pubArgs["AllowUnsignedStableLatest"] = $true
+        }
+        & (Join-Path $PSScriptRoot "publish-github-release.ps1") @pubArgs
+        Assert-LastExitCode "publish-github-release.ps1"
         return
     }
 
