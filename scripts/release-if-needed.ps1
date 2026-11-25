@@ -274,23 +274,11 @@ try {
         Assert-LastExitCode "gh run watch $runId"
 
         $artifactName = "LiveFlowStudio-$targetVersion-windows-x64"
-        $releaseDir = Join-Path $RepoRoot "release\LiveFlowStudio-$targetVersion"
         $releaseRoot = Join-Path $RepoRoot "release"
-        $downloadTemp = Join-Path $RepoRoot "release\_download_$targetVersion"
-        if (Test-Path -LiteralPath $downloadTemp) { Remove-Item -Recurse -Force -LiteralPath $downloadTemp }
-        New-Item -ItemType Directory -Force -Path $releaseDir | Out-Null
+        New-Item -ItemType Directory -Force -Path $releaseRoot | Out-Null
 
-        & gh run download $runId --repo zufarrizal/LiveFlowStudio --name $artifactName --dir $downloadTemp
+        & gh run download $runId --repo zufarrizal/LiveFlowStudio --name $artifactName --dir $releaseRoot
         Assert-LastExitCode "gh run download $artifactName"
-
-        $zipFile = Join-Path $downloadTemp "$artifactName.zip"
-        if (Test-Path -LiteralPath $zipFile) {
-            Move-Item -Force -LiteralPath $zipFile -Destination (Join-Path $releaseRoot "$artifactName.zip")
-        }
-        Get-ChildItem -LiteralPath $downloadTemp -File | ForEach-Object {
-            Move-Item -Force -LiteralPath $_.FullName -Destination (Join-Path $releaseDir $_.Name)
-        }
-        Remove-Item -Recurse -Force -LiteralPath $downloadTemp
 
         Write-Host ""
         Write-Host "==> Publishing release $targetVersion to GitHub Releases..." -ForegroundColor Cyan
