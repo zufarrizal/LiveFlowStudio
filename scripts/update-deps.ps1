@@ -16,12 +16,20 @@ Skips Go module updates, tests, vet, deadcode, and govulncheck (useful when Go i
 
 .PARAMETER SkipTests
 Skips running builds and tests after updating dependencies (still runs security audits).
+
+.PARAMETER NoGit
+Skips inspecting git diff, committing, and pushing after checks pass.
+
+.PARAMETER AutoPush
+Commits and pushes any changes without prompting for confirmation.
 #>
 [CmdletBinding()]
 param(
     [switch]$AuditOnly,
     [switch]$SkipGo,
-    [switch]$SkipTests
+    [switch]$SkipTests,
+    [switch]$NoGit,
+    [switch]$AutoPush
 )
 
 $ErrorActionPreference = "Stop"
@@ -190,6 +198,70 @@ if (-not $SkipGo) {
 
 Write-Host ""
 Write-Host "All dependency checks completed successfully." -ForegroundColor Green
+
+if ($NoGit) {
+    Invoke-InDir "." { git status --short }
+    return
+}
+
 Invoke-InDir "." {
+    $changes = @(git status --porcelain)
+    if ($changes.Count -eq 0) {
+        Write-Host "No changes detected in git working tree. Nothing to commit." -ForegroundColor Yellow
+        return
+    }
+
+    Write-Host ""
+    Write-Host "==> Git status" -ForegroundColor Cyan
     git status --short
+
+    Write-Host ""
+    Write-Host "==> Git diff summary" -ForegroundColor Cyan
+    git diff --stat
+
+    $manifestFiles = @(
+        "go.mod",
+        "third_party/live-go/go.mod",
+        "frontend/package.json",
+        "admin-app/frontend/package.json",
+        "cloud-overlay/package.json",
+        "examples/saweria-event-demo/package.json",
+        "examples/saweria-event-demo/pnpm-workspace.yaml"
+    )
+    $manifestDiff = @(git diff -- @manifestFiles)
+    if ($manifestDiff.Count -gt 0) {
+        Write-Host ""
+        Write-Host "==> Manifest diff" -ForegroundColor Cyan
+        $manifestDiff | Write-Output
+    }
+
+    $shouldCommit = $AutoPush.IsPresent
+    if (-not $shouldCommit) {
+        Write-Host ""
+        $reply = Read-Host "Commit dan push perubahan ini ke remote? (y/N)"
+        $shouldCommit = $reply -match "^(y|yes)$"
+    }
+
+    if (-not $shouldCommit) {
+        Write-Host "Commit dan push dilewati." -ForegroundColor Yellow
+        return
+    }
+
+    $commitMsg = "chore(deps): update and audit dependencies"
+    if (-not $AutoPush) {
+        $customMsg = Read-Host "Commit message [Enter untuk '$commitMsg']"
+        if (-not [string]::IsNullOrWhiteSpace($customMsg)) {
+            $commitMsg = $customMsg.Trim()
+        }
+    }
+
+    git add -A
+    Assert-LastExitCode "git add -A"
+    git commit -m $commitMsg
+    Assert-LastExitCode "git commit"
+    git push
+    Assert-LastExitCode "git push"
+
+    Write-Host ""
+    Write-Host "Changes committed and pushed successfully." -ForegroundColor Green
 }

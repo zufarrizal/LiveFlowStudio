@@ -14,9 +14,13 @@ if /I "%~1"=="--no-pause" (
     set "PS_ARGS=%PS_ARGS% -SkipGo"
 ) else if /I "%~1"=="--skip-tests" (
     set "PS_ARGS=%PS_ARGS% -SkipTests"
+) else if /I "%~1"=="--no-git" (
+    set "PS_ARGS=%PS_ARGS% -NoGit"
+) else if /I "%~1"=="--auto-push" (
+    set "PS_ARGS=%PS_ARGS% -AutoPush"
 ) else (
     echo Unknown option: %~1
-    echo Usage: update-deps.bat [--no-pause] [--audit-only] [--skip-go] [--skip-tests]
+    echo Usage: update-deps.bat [--no-pause] [--audit-only] [--skip-go] [--skip-tests] [--no-git] [--auto-push]
     exit /b 1
 )
 shift /1
@@ -35,7 +39,7 @@ powershell -NoProfile -ExecutionPolicy Bypass -File "%ROOT%scripts\update-deps.p
 if errorlevel 1 goto :failed
 
 echo.
-echo [OK] Semua update dan audit selesai. Periksa git diff lalu commit ^& push.
+echo [OK] Semua proses selesai.
 if "%PAUSE_ON_EXIT%"=="1" pause
 exit /b 0
 
