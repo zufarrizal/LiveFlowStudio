@@ -24,7 +24,7 @@ if (@($ManualBootstrapPrerelease, $AllowUnsignedBootstrapLatest, $AllowUnsignedS
 if ($AllowUnsignedBootstrapLatest -and $Version -cne "1.3.0") {
     throw "AllowUnsignedBootstrapLatest is a one-time owner-approved exception for version 1.3.0 only."
 }
-$ownerApprovedUnsignedStableVersions = @("1.3.2", "1.4.0", "1.4.1", "1.4.2", "1.5.0", "1.5.1")
+$ownerApprovedUnsignedStableVersions = @("1.3.2", "1.4.0", "1.4.1", "1.4.2", "1.5.0", "1.5.1", "1.5.2")
 if ($AllowUnsignedStableLatest -and $Version -cnotin $ownerApprovedUnsignedStableVersions) {
     throw "AllowUnsignedStableLatest is limited to explicitly owner-approved versions: $($ownerApprovedUnsignedStableVersions -join ', ')."
 }
