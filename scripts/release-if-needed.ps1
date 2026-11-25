@@ -206,8 +206,14 @@ try {
 
     $hasLocalSigningKey = -not [string]::IsNullOrWhiteSpace($env:LIVEFLOW_UPDATE_SIGNING_PRIVATE_KEY)
     if (-not $hasLocalSigningKey) {
-        & go run ./cmd/update-signing-key status *> $null
-        $hasLocalSigningKey = ($LASTEXITCODE -eq 0)
+        $prevErrorAction = $ErrorActionPreference
+        $ErrorActionPreference = "Continue"
+        try {
+            & go run ./cmd/update-signing-key status 2>&1 | Out-Null
+            $hasLocalSigningKey = ($LASTEXITCODE -eq 0)
+        } finally {
+            $ErrorActionPreference = $prevErrorAction
+        }
     }
 
     if (-not $hasLocalSigningKey) {
