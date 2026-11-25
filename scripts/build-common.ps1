@@ -8,7 +8,7 @@ param(
 
 $ErrorActionPreference = "Stop"
 $workspace = (Resolve-Path (Join-Path $PSScriptRoot "..")).Path
-$wailsPackage = "github.com/wailsapp/wails/v2/cmd/wails@v2.13.0"
+$wailsPackage = "github.com/wailsapp/wails/v2/cmd/wails@v2.17.1"
 
 function Add-KnownToolPaths {
     $goPath = Join-Path $env:ProgramFiles "Go\bin"
