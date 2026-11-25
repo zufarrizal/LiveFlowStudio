@@ -79,6 +79,52 @@ function Invoke-InDir {
     }
 }
 
+function New-DependencyCommitMessage {
+    param([Parameter(Mandatory)][string[]]$StatusLines)
+
+    $paths = @($StatusLines | ForEach-Object {
+        if ($_.Length -gt 3) { $_.Substring(3).Trim() }
+    } | Where-Object { $_ })
+
+    $areaMap = [ordered]@{
+        "go"             = @($paths | Where-Object { $_ -match "^(go\.mod|go\.sum|third_party/live-go/)" })
+        "frontend"       = @($paths | Where-Object { $_ -like "frontend/*" })
+        "admin-frontend" = @($paths | Where-Object { $_ -like "admin-app/frontend/*" })
+        "cloud-overlay"  = @($paths | Where-Object { $_ -like "cloud-overlay/*" })
+        "saweria-demo"   = @($paths | Where-Object { $_ -like "examples/saweria-event-demo/*" })
+        "scripts"        = @($paths | Where-Object { $_ -match "^(scripts/|update-deps\.bat$)" })
+    }
+
+    $areas = @()
+    $bodyLines = @()
+    foreach ($entry in $areaMap.GetEnumerator()) {
+        if ($entry.Value.Count -gt 0) {
+            $areas += $entry.Key
+            $bodyLines += "- $($entry.Key): $($entry.Value -join ', ')"
+        }
+    }
+
+    $tracked = @($areaMap.Values | ForEach-Object { $_ })
+    $other = @($paths | Where-Object { $tracked -notcontains $_ })
+    if ($other.Count -gt 0) {
+        $areas += "repo"
+        $bodyLines += "- other: $($other -join ', ')"
+    }
+
+    $title = if ($areas.Count -eq 0) {
+        "chore(deps): update and audit dependencies"
+    } elseif ($areas.Count -le 3) {
+        "chore(deps): update $($areas -join ', ')"
+    } else {
+        "chore(deps): update $($areas[0..2] -join ', ') and $($areas.Count - 3) more"
+    }
+
+    return @{
+        Title = $title
+        Body  = ($bodyLines -join "`n")
+    }
+}
+
 if (-not (Get-Command npm -ErrorAction SilentlyContinue)) {
     throw "npm is not installed or not in PATH."
 }
@@ -247,17 +293,27 @@ Invoke-InDir "." {
         return
     }
 
-    $commitMsg = "chore(deps): update and audit dependencies"
+    $generated = New-DependencyCommitMessage -StatusLines $changes
+    $commitMsg = $generated.Title
+    $commitBody = $generated.Body
+    Write-Host ""
+    Write-Host "Suggested commit: $commitMsg" -ForegroundColor Cyan
+
     if (-not $AutoPush) {
-        $customMsg = Read-Host "Commit message [Enter untuk '$commitMsg']"
+        $customMsg = Read-Host "Commit message [Enter untuk otomatis]"
         if (-not [string]::IsNullOrWhiteSpace($customMsg)) {
             $commitMsg = $customMsg.Trim()
+            $commitBody = ""
         }
     }
 
     git add -A
     Assert-LastExitCode "git add -A"
-    git commit -m $commitMsg
+    if ([string]::IsNullOrWhiteSpace($commitBody)) {
+        git commit -m $commitMsg
+    } else {
+        git commit -m $commitMsg -m $commitBody
+    }
     Assert-LastExitCode "git commit"
     git push
     Assert-LastExitCode "git push"
