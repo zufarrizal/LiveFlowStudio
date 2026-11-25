@@ -1,9 +1,9 @@
 module github.com/PirateTok/live-go
 
-go 1.23.0
+go 1.26
 
 require (
-	github.com/gobwas/ws v1.4.0
+	github.com/gobwas/ws v1.5.0
 	google.golang.org/protobuf v1.33.0
 )
 
