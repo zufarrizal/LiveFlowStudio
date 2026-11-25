@@ -204,6 +204,44 @@ try {
         Write-Host "Created release notes template: $notesFile" -ForegroundColor Green
     }
 
+    $hasLocalSigningKey = -not [string]::IsNullOrWhiteSpace($env:LIVEFLOW_UPDATE_SIGNING_PRIVATE_KEY)
+    if (-not $hasLocalSigningKey) {
+        & go run ./cmd/update-signing-key status *> $null
+        $hasLocalSigningKey = ($LASTEXITCODE -eq 0)
+    }
+
+    if (-not $hasLocalSigningKey) {
+        Write-Host ""
+        Write-Warning "Signing key lokal tidak ditemukan (LIVEFLOW_UPDATE_SIGNING_PRIVATE_KEY hanya tersimpan di GitHub Actions Secrets)."
+        $useRemote = Read-Host "Commit perubahan ke main dan jalankan workflow 'Build private Windows release' di GitHub Actions untuk versi $targetVersion? (y/N)"
+        if ($useRemote -notmatch "^(y|yes)$") {
+            Write-Host "Build dibatalkan. Set LIVEFLOW_UPDATE_SIGNING_PRIVATE_KEY jika ingin build rilis di lokal." -ForegroundColor Yellow
+            return
+        }
+
+        if (-not (Get-Command gh -ErrorAction SilentlyContinue)) {
+            throw "GitHub CLI (gh) tidak ditemukan untuk memicu workflow."
+        }
+
+        $pending = @(git status --porcelain)
+        if ($pending.Count -gt 0) {
+            git add -A
+            Assert-LastExitCode "git add -A"
+            git commit -m "release: prepare LiveFlow Studio $targetVersion"
+            Assert-LastExitCode "git commit"
+            git push origin main
+            Assert-LastExitCode "git push origin main"
+        }
+
+        & gh workflow run build-private-release.yml --repo zufarrizal/LiveFlowStudio -f "version=$targetVersion"
+        Assert-LastExitCode "gh workflow run build-private-release.yml"
+
+        Write-Host ""
+        Write-Host "Workflow 'Build private Windows release' untuk versi $targetVersion sudah dipicu di GitHub Actions." -ForegroundColor Green
+        Write-Host "Cek statusnya di: https://github.com/zufarrizal/LiveFlowStudio/actions/workflows/build-private-release.yml" -ForegroundColor Cyan
+        return
+    }
+
     Write-Host ""
     Write-Host "==> Building Windows Installer for $targetVersion..." -ForegroundColor Cyan
     & (Join-Path $PSScriptRoot "build-common.ps1") -Target Installer
