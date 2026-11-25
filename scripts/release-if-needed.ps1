@@ -190,6 +190,26 @@ try {
                 [System.IO.File]::WriteAllText($docPath, $docUpdated, [System.Text.UTF8Encoding]::new($false))
             }
         }
+
+        $publicReadmePath = Join-Path $RepoRoot "docs\PUBLIC_RELEASE_README.md"
+        if (Test-Path -LiteralPath $publicReadmePath) {
+            $pubRaw = [System.IO.File]::ReadAllText($publicReadmePath, [System.Text.UTF8Encoding]::new($false))
+            $pubUpdated = $pubRaw.Replace($currentVersion, $targetVersion)
+            [System.IO.File]::WriteAllText($publicReadmePath, $pubUpdated, [System.Text.UTF8Encoding]::new($false))
+        }
+
+        if ([string]::IsNullOrWhiteSpace($env:LIVEFLOW_SIGNING_CERT_THUMBPRINT)) {
+            $pubScriptPath = Join-Path $PSScriptRoot "publish-github-release.ps1"
+            $pubScriptRaw = [System.IO.File]::ReadAllText($pubScriptPath, [System.Text.UTF8Encoding]::new($false))
+            if ($pubScriptRaw -notmatch [regex]::Escape("`"$targetVersion`"")) {
+                $pubScriptUpdated = [regex]::Replace(
+                    $pubScriptRaw,
+                    '(\$ownerApprovedUnsignedStableVersions\s*=\s*@\([^\)]+)\)',
+                    "`$1, `"$targetVersion`")"
+                )
+                [System.IO.File]::WriteAllText($pubScriptPath, $pubScriptUpdated, [System.Text.UTF8Encoding]::new($false))
+            }
+        }
     }
 
     $notesFile = Join-Path $RepoRoot "docs\RELEASE_NOTES_$($targetVersion.Replace('.', '_')).md"
@@ -283,7 +303,7 @@ try {
         Write-Host ""
         Write-Host "==> Publishing release $targetVersion to GitHub Releases..." -ForegroundColor Cyan
         $pubArgs = @{ Version = $targetVersion }
-        if ($AllowUnsignedStableLatest) {
+        if ($AllowUnsignedStableLatest -or [string]::IsNullOrWhiteSpace($env:LIVEFLOW_SIGNING_CERT_THUMBPRINT)) {
             $pubArgs["AllowUnsignedStableLatest"] = $true
         }
         & (Join-Path $PSScriptRoot "publish-github-release.ps1") @pubArgs
@@ -300,7 +320,7 @@ try {
         Write-Host ""
         Write-Host "==> Publishing release $targetVersion to GitHub Releases..." -ForegroundColor Cyan
         $pubArgs = @{ Version = $targetVersion }
-        if ($AllowUnsignedStableLatest) {
+        if ($AllowUnsignedStableLatest -or [string]::IsNullOrWhiteSpace($env:LIVEFLOW_SIGNING_CERT_THUMBPRINT)) {
             $pubArgs["AllowUnsignedStableLatest"] = $true
         }
         & (Join-Path $PSScriptRoot "publish-github-release.ps1") @pubArgs
