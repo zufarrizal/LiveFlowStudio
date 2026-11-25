@@ -64,6 +64,29 @@ Untuk menerbitkan versi baru:
 
 Release yang sudah dipublikasikan tidak boleh ditimpa. Gunakan nomor versi baru agar checksum dan update pelanggan tetap deterministik.
 
+### Maintenance dependensi & rilis lokal
+
+Untuk memperbarui dependensi, menjalankan seluruh audit/test di lokal (tanpa Dependabot/CI otomatis), serta mengecek apakah aplikasi desktop perlu di-build ulang:
+
+1. **Update, audit, test, dan push ke `main`:**
+   ```bat
+   update-deps.bat
+   ```
+   - Memperbarui dan meng-audit seluruh workspace JS (`frontend`, `admin-app/frontend`, `cloud-overlay`, `examples/saweria-event-demo`) serta modul Go (root & `third_party/live-go`), lalu menjalankan test, build, `go vet`, dead-code check, dan `govulncheck`.
+   - Menampilkan `git status` dan `git diff --stat`, membuatkan commit message otomatis sesuai workspace yang berubah, lalu menawarkan `commit` & `push` ke `main`.
+   - Opsi tambahan: `--audit-only`, `--skip-go`, `--skip-tests`, `--no-git`, `--auto-push`, `--no-pause`.
+2. **Deploy ulang Cloud Overlay** *(hanya jika `cloud-overlay` berubah)*:
+   ```bat
+   cd cloud-overlay && npm run deploy && cd ..
+   ```
+3. **Cek & build rilis aplikasi desktop** *(hanya jika ada perubahan file desktop sejak rilis terakhir)*:
+   ```bat
+   release-if-needed.bat
+   ```
+   - Mengecek apakah ada perubahan pada file desktop (`*.go`, `go.mod`, `go.sum`, `third_party/live-go/`, `frontend/`, `build/`, `wails.json`). Jika tidak ada, script langsung berhenti.
+   - Jika ada, menawarkan bump versi patch otomatis, memperbarui dokumen rilis + template `docs/RELEASE_NOTES_*.md`, dan menjalankan build installer Windows.
+   - Gunakan `release-if-needed.bat --check` untuk mengecek saja, atau `release-if-needed.bat --publish` untuk sekalian mempublikasikan ke GitHub Releases.
+
 ## Upcoming Features
 
 Fitur berikut belum ditampilkan kepada pengguna sampai alur penggunaannya selesai dan telah diuji menyeluruh.
