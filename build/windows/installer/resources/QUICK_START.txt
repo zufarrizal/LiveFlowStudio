@@ -1,4 +1,4 @@
-LIVEFLOW STUDIO 1.5.2 - PANDUAN MULAI
+LIVEFLOW STUDIO 1.5.3 - PANDUAN MULAI
 
 Terakhir diperbarui: 11 September 2026
 
@@ -10,8 +10,8 @@ KEBUTUHAN
 - AutoIt yang sudah dipasang jika menggunakan Keystroke Action: https://www.autoitscript.com/site/autoit/downloads/
 
 1. INSTALASI ATAU PORTABLE
-- Installer: jalankan LiveFlowStudio-Setup-1.5.2-x64.exe, baca dan setujui EULA, lalu selesaikan instalasi.
-- Portable: ekstrak seluruh isi LiveFlowStudio-1.5.2-windows-x64.zip, lalu jalankan LiveFlowStudio.exe.
+- Installer: jalankan LiveFlowStudio-Setup-1.5.3-x64.exe, baca dan setujui EULA, lalu selesaikan instalasi.
+- Portable: ekstrak seluruh isi LiveFlowStudio-1.5.3-windows-x64.zip, lalu jalankan LiveFlowStudio.exe.
 - Jangan menjalankan aplikasi langsung dari dalam ZIP.
 - Cocokkan SHA-256 file dengan SHA256SUMS.txt sebelum menjalankan aplikasi.
 

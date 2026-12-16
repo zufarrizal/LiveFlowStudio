@@ -7,9 +7,58 @@ export type ActionEffectValidationCode =
   | 'picture-source-required'
   | 'video-source-required'
   | 'alert-text-required'
+  | 'webhook-url-required'
+  | 'webhook-url-invalid'
+  | 'webhook-variable-invalid'
   | 'keystroke-required'
   | 'keystroke-hold-invalid'
   | 'keystroke-press-count-invalid';
+
+export const eventVariableDefinitions = [
+  {name: 'username', token: '{username}', description: 'TikTok username without @'},
+  {name: 'nickname', token: '{nickname}', description: 'TikTok display name'},
+  {name: 'comment', token: '{comment}', description: 'TikTok comment text'},
+  {name: 'donator', token: '{donator}', description: 'Saweria donor name'},
+  {name: 'amount', token: '{amount}', description: 'Saweria donation amount'},
+  {name: 'currency', token: '{currency}', description: 'Saweria currency code'},
+  {name: 'message', token: '{message}', description: 'Saweria donation message'},
+  {name: 'mediatype', token: '{mediatype}', description: 'Saweria MediaShare type'},
+  {name: 'mediatitle', token: '{mediatitle}', description: 'Saweria MediaShare title'},
+  {name: 'mediaurl', token: '{mediaurl}', description: 'Saweria MediaShare video URL'},
+  {name: 'giftname', token: '{giftname}', description: 'Name of the received gift'},
+  {name: 'giftcount', token: '{giftcount}', description: 'Gift quantity or combo count'},
+] as const;
+
+const supportedEventVariables = new Set<string>(eventVariableDefinitions.map((item) => item.name));
+const eventVariablePattern = /\{([a-zA-Z][a-zA-Z0-9_]*)\}/g;
+
+export function findUnknownEventVariable(template: string): string | null {
+  for (const match of template.matchAll(eventVariablePattern)) {
+    if (!supportedEventVariables.has(match[1])) {
+      return match[0];
+    }
+  }
+  return null;
+}
+
+export function isValidWebhookURLTemplate(rawURL: string): boolean {
+  const trimmed = rawURL.trim();
+  if (!trimmed || /[\u0000-\u001f\u007f]/.test(trimmed)) return false;
+  const schemeEnd = trimmed.indexOf('://');
+  if (schemeEnd <= 0) return false;
+  const scheme = trimmed.slice(0, schemeEnd).toLowerCase();
+  if (scheme !== 'http' && scheme !== 'https') return false;
+  const rest = trimmed.slice(schemeEnd + 3);
+  const authorityEnd = rest.search(/[/?#]/);
+  const authority = authorityEnd >= 0 ? rest.slice(0, authorityEnd) : rest;
+  if (!authority.trim() || /\{[a-zA-Z][a-zA-Z0-9_]*\}/.test(authority)) return false;
+  try {
+    const parsed = new URL(trimmed.replace(eventVariablePattern, 'sample'));
+    return (parsed.protocol === 'http:' || parsed.protocol === 'https:') && Boolean(parsed.hostname.trim());
+  } catch {
+    return false;
+  }
+}
 
 export type ActionEffectDefinition = {
   id: EffectType;
@@ -39,7 +88,31 @@ export const actionEffectDefinitions: ActionEffectDefinition[] = [
   {id: 'chatbot', label: 'Post a Chatbot Message'},
   {id: 'obs-scene', label: 'Change the OBS Scene'},
   {id: 'obs-source', label: 'Enable an OBS Source'},
-  {id: 'webhook', label: 'Send a Webhook Request'},
+  {
+    id: 'webhook',
+    label: 'Send a Webhook Request',
+    defaults: {webhookMethod: 'POST'},
+    validate: (settings) => {
+      const errors: ActionEffectValidationCode[] = [];
+      const rawURL = String(settings.webhook ?? '');
+      const body = String(settings.webhookBody ?? '');
+      if (!rawURL.trim()) {
+        errors.push('webhook-url-required');
+      } else if (!isValidWebhookURLTemplate(rawURL)) {
+        errors.push('webhook-url-invalid');
+      }
+      if (findUnknownEventVariable(rawURL) || findUnknownEventVariable(body)) {
+        errors.push('webhook-variable-invalid');
+      }
+      return errors;
+    },
+    normalizeSettings: (settings) => ({
+      ...settings,
+      webhook: String(settings.webhook ?? '').trim(),
+      webhookMethod: String(settings.webhookMethod ?? 'POST').trim().toUpperCase() || 'POST',
+      webhookBody: String(settings.webhookBody ?? ''),
+    }),
+  },
   {id: 'minecraft', label: 'Run Minecraft Commands'},
   {
     id: 'keystroke',

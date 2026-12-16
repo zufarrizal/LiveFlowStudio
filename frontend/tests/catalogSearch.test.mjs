@@ -4,7 +4,7 @@ import {searchCatalogItems} from '../src/lib/catalogSearch.ts';
 import {matchesSaweriaEventRule, suggestedSaweriaTestAmount} from '../src/domain/saweriaRule.ts';
 import {publicErrorMessage, redactDiagnosticText, redactSensitiveText, sanitizePublicText} from '../src/lib/publicErrors.ts';
 import {activeActionEffects} from '../src/types.ts';
-import {validateActionEffectSettings} from '../src/domain/actionEffects.ts';
+import {normalizeActionEffectSettings, validateActionEffectSettings} from '../src/domain/actionEffects.ts';
 import {actionExecutionReducer, initialActionExecutionState, mergeExecutionSnapshot, reconcileEffectEvent, reconcileExecutionEvent, reconcilePendingEffect} from '../src/domain/actionExecution.ts';
 
 const items = [
@@ -54,6 +54,11 @@ assert.deepEqual(activeActionEffects({effects: ['picture', 'audio', 'video'], di
 assert.deepEqual(activeActionEffects({effects: ['audio'], disabledEffects: []}), ['audio']);
 assert.deepEqual(validateActionEffectSettings(['audio'], {audioAsset: 'standalone.mp3'}), []);
 assert.deepEqual(validateActionEffectSettings(['goal'], {}), []);
+assert.deepEqual(validateActionEffectSettings(['webhook'], {}), ['webhook-url-required']);
+assert.deepEqual(validateActionEffectSettings(['webhook'], {webhook: 'ftp://bad.example'}), ['webhook-url-invalid']);
+assert.deepEqual(validateActionEffectSettings(['webhook'], {webhook: 'https://example.com/hook?u={bad}'}), ['webhook-variable-invalid']);
+assert.deepEqual(validateActionEffectSettings(['webhook'], {webhook: 'https://example.com/hook?u={username}', webhookBody: '{"gift":"{giftname}"}'}), []);
+assert.deepEqual(normalizeActionEffectSettings(['webhook'], {webhook: '  https://example.com/hook  ', webhookMethod: 'get'}), {webhook: 'https://example.com/hook', webhookMethod: 'GET', webhookBody: ''});
 assert.deepEqual(validateActionEffectSettings([], {}), []);
 
 const executionAt = (jobId, status, updatedAt, effectTypes = ['audio']) => ({
@@ -100,6 +105,7 @@ const adminAppSource = readFileSync(new URL('../../admin-app/frontend/src/App.ts
 const keystrokeSource = readFileSync(new URL('../src/components/action-effects/KeystrokeEffectConfig.tsx', import.meta.url), 'utf8');
 const actionEditorSource = readFileSync(new URL('../src/components/ActionEditorModal.tsx', import.meta.url), 'utf8');
 const commandEffectSource = readFileSync(new URL('../src/components/action-effects/CommandEffectConfigs.tsx', import.meta.url), 'utf8');
+const actionEffectsSource = readFileSync(new URL('../src/domain/actionEffects.ts', import.meta.url), 'utf8');
 assert.match(appShellSource, /Refresh gifts/);
 assert.match(appSource, /onConfigurationImported=\{tiktokCatalog\.refresh\}/);
 assert.match(appSource, /MANUAL_TEST_DELAY_SECONDS = 5/);
@@ -124,16 +130,18 @@ assert.match(keystrokeSource, /https:\/\/www\.autoitscript\.com\/site\/autoit\/d
 assert.match(actionEditorSource, /Repeat by Gift Combo/);
 assert.match(actionEditorSource, /repeatGiftCombo: true/);
 assert.doesNotMatch(actionEditorSource, /repeatGiftComboDelay/);
-assert.match(commandEffectSource, /\{message\}/);
-assert.match(commandEffectSource, /Saweria donation message/);
-assert.match(commandEffectSource, /\{donator\}/);
-assert.match(commandEffectSource, /Saweria donor name/);
-assert.match(commandEffectSource, /\{amount\}/);
-assert.match(commandEffectSource, /\{currency\}/);
-assert.match(commandEffectSource, /\{mediatype\}/);
-assert.match(commandEffectSource, /\{mediatitle\}/);
-assert.match(commandEffectSource, /\{mediaurl\}/);
-assert.match(commandEffectSource, /Saweria MediaShare video URL/);
+assert.match(actionEffectsSource, /\{message\}/);
+assert.match(actionEffectsSource, /Saweria donation message/);
+assert.match(actionEffectsSource, /\{donator\}/);
+assert.match(actionEffectsSource, /Saweria donor name/);
+assert.match(actionEffectsSource, /\{amount\}/);
+assert.match(actionEffectsSource, /\{currency\}/);
+assert.match(actionEffectsSource, /\{mediatype\}/);
+assert.match(actionEffectsSource, /\{mediatitle\}/);
+assert.match(actionEffectsSource, /\{mediaurl\}/);
+assert.match(actionEffectsSource, /Saweria MediaShare video URL/);
+assert.match(commandEffectSource, /EventVariablesHelp/);
+assert.match(commandEffectSource, /WebhookEffectConfig/);
 assert.match(commandEffectSource, /All variables can be used anywhere in a Minecraft command/);
 assert.match(appSource, /if \(!desktopRuntime\) return;/);
 assert.doesNotMatch(appSource, /if \(!desktopRuntime \|\| !authState\.authorized\) return;\s*let cancelled = false;\s*const check/);

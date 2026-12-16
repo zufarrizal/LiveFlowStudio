@@ -54,7 +54,7 @@ func TestActionValidateAndActiveEffectsSupportTemporarilyDisabledEffects(t *test
 func TestEveryProductionEffectCanBeTheOnlyActiveEffect(t *testing.T) {
 	for _, effect := range []EffectType{
 		EffectAnimation, EffectPicture, EffectAudio, EffectVideo, EffectYouTube,
-		EffectAlert, EffectMinecraft, EffectKeystroke, EffectGoal,
+		EffectAlert, EffectWebhook, EffectMinecraft, EffectKeystroke, EffectGoal,
 	} {
 		t.Run(string(effect), func(t *testing.T) {
 			action := Action{
