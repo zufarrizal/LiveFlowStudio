@@ -1,4 +1,3 @@
-import {eventVariableDefinitions, findUnknownEventVariable, isValidWebhookURLTemplate} from '../../domain/actionEffects';
 import type {ActionItem} from '../../types';
 
 type EffectSettings = NonNullable<ActionItem['effectSettings']>;
@@ -9,57 +8,33 @@ type Props = {
   onSettingChange: SettingChange;
 };
 
-const webhookMethods = ['POST', 'GET', 'PUT', 'PATCH', 'DELETE'] as const;
-
-function EventVariablesHelp({note}: {note: string}) {
-  return <div className="minecraft-variable-help">
-    <strong>Available event variables</strong>
-    <div className="minecraft-variable-list">{eventVariableDefinitions.map((variable) => <div key={variable.token}><code>{variable.token}</code><span>{variable.description}</span></div>)}</div>
-    <small>{note}</small>
-  </div>;
-}
+const minecraftVariables = [
+  {token: '{username}', description: 'TikTok username without @'},
+  {token: '{nickname}', description: 'TikTok display name'},
+  {token: '{comment}', description: 'TikTok comment text'},
+  {token: '{donator}', description: 'Saweria donor name'},
+  {token: '{amount}', description: 'Saweria donation amount'},
+  {token: '{currency}', description: 'Saweria currency code'},
+  {token: '{message}', description: 'Saweria donation message'},
+  {token: '{mediatype}', description: 'Saweria MediaShare type'},
+  {token: '{mediatitle}', description: 'Saweria MediaShare title'},
+  {token: '{mediaurl}', description: 'Saweria MediaShare video URL'},
+  {token: '{giftname}', description: 'Name of the received gift'},
+  {token: '{giftcount}', description: 'Gift quantity or combo count'},
+];
 
 export function WebhookEffectConfig({settings, onSettingChange}: Props) {
-  const urlValue = String(settings.webhook ?? '');
-  const methodValue = String(settings.webhookMethod ?? 'POST').toUpperCase() || 'POST';
-  const bodyValue = String(settings.webhookBody ?? '');
-  const unknownURLVariable = findUnknownEventVariable(urlValue);
-  const unknownBodyVariable = findUnknownEventVariable(bodyValue);
-  const urlInvalid = Boolean(urlValue.trim()) && !isValidWebhookURLTemplate(urlValue);
-
-  let urlHint = 'Supports event variables in the URL path or query parameters.';
-  let urlHasError = false;
-  if (unknownURLVariable) {
-    urlHint = `Unknown event variable ${unknownURLVariable}. Use one of the variables listed below.`;
-    urlHasError = true;
-  } else if (urlInvalid) {
-    urlHint = 'Enter a valid http:// or https:// URL without variables in the host.';
-    urlHasError = true;
-  }
-
-  let bodyHint = methodValue === 'GET'
-    ? 'GET requests omit the request body when sent.'
-    : 'Supports JSON or plain text. Event variables in JSON payloads are escaped automatically.';
-  let bodyHasError = false;
-  if (unknownBodyVariable) {
-    bodyHint = `Unknown event variable ${unknownBodyVariable}. Use one of the variables listed below.`;
-    bodyHasError = true;
-  }
-
-  return <div className="conditional-config stacked">
-    <div className="webhook-request-row">
-      <label>Method<select value={methodValue} onChange={(event) => onSettingChange('webhookMethod', event.target.value)}>{webhookMethods.map((method) => <option key={method} value={method}>{method}</option>)}</select></label>
-      <label>WebHook URL<input value={urlValue} onChange={(event) => onSettingChange('webhook', event.target.value)} placeholder="https://example.com/webhook?user={username}"/><small className={`audio-save-hint${urlHasError ? ' error' : ''}`}>{urlHint}</small></label>
-    </div>
-    <label>Request Body (optional)<textarea value={bodyValue} onChange={(event) => onSettingChange('webhookBody', event.target.value)} placeholder={'{"username": "{username}", "gift": "{giftname}", "count": {giftcount}}'}/><small className={`audio-save-hint${bodyHasError ? ' error' : ''}`}>{bodyHint}</small></label>
-    <EventVariablesHelp note="All variables can be used in the WebHook URL (path or query) and Request Body. Values in URLs are URL-encoded, and values in JSON bodies are escaped automatically."/>
-  </div>;
+  return <div className="conditional-config"><label>WebHook URL<input value={String(settings.webhook ?? '')} onChange={(event) => onSettingChange('webhook', event.target.value)} placeholder="https://..."/></label></div>;
 }
 
 export function MinecraftEffectConfig({settings, onSettingChange}: Props) {
   return <div className="conditional-config stacked">
     <label>Minecraft Commands<textarea value={String(settings.minecraft ?? '')} onChange={(event) => onSettingChange('minecraft', event.target.value)} placeholder={'say Welcome {username}\ntime set day'}/><small>Enter one command per line. Commands run sequentially from top to bottom.</small></label>
-    <EventVariablesHelp note="All variables can be used anywhere in a Minecraft command, including the command name and arguments. Event values cannot add a new command line."/>
+    <div className="minecraft-variable-help">
+      <strong>Available event variables</strong>
+      <div className="minecraft-variable-list">{minecraftVariables.map((variable) => <div key={variable.token}><code>{variable.token}</code><span>{variable.description}</span></div>)}</div>
+      <small>All variables can be used anywhere in a Minecraft command, including the command name and arguments. Event values cannot add a new command line.</small>
+    </div>
   </div>;
 }
 

@@ -2,12 +2,6 @@
 
 Perubahan penting LiveFlow Studio dicatat di file ini. Repository bersifat privat; changelog tidak menggantikan release manifest dan checksum yang dihasilkan oleh build release.
 
-## [Unreleased]
-
-### Added
-
-- Action **Send a Webhook Request** (`webhook`) kini mendukung pemilihan HTTP method (`POST`, `GET`, `PUT`, `PATCH`, `DELETE`), optional Request Body (JSON/teks), serta seluruh 12 **Available event variables** yang sama seperti **Run Minecraft Commands** dengan URL-encoding pada URL dan JSON string escaping otomatis pada payload.
-
 ## [1.5.1] - 2026-09-11
 
 ### Changed

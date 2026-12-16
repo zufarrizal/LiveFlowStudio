@@ -17,7 +17,6 @@ export const productionActionEffects: Readonly<Partial<Record<EffectType, true>>
   video: true,
   youtube: true,
   alert: true,
-  webhook: true,
   minecraft: true,
   keystroke: true,
   goal: true,

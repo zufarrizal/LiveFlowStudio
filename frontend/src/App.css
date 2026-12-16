@@ -564,7 +564,6 @@
 .conditional-config textarea { min-height: 58px; resize: vertical; }
 .conditional-config output { float: right; color: var(--accent); }
 .conditional-config .simple-check { flex-direction: row; align-items: center; }
-.webhook-request-row { display: grid; grid-template-columns: 112px minmax(0,1fr); align-items: start; gap: 9px; }
 .minecraft-variable-help { padding: 10px 11px; border: 1px solid #454545; border-radius: 4px; background: #202020; }
 .minecraft-variable-help > strong { display: block; margin-bottom: 8px; color: #d1d1d1; font-size: var(--font-label); }
 .minecraft-variable-list { display: grid; grid-template-columns: repeat(2,minmax(0,1fr)); gap: 6px 12px; }
@@ -594,7 +593,6 @@
 .audio-save-hint { color: #8f8f8f; font-size: 10px; line-height: 1.35; }
 .audio-save-hint.error { color: #e07083; }
 @media (max-width: 560px) {
-  .webhook-request-row { grid-template-columns: 1fr; }
   .keystroke-autoit-requirement { grid-template-columns: 1fr; }
   .keystroke-autoit-requirement button { width: 100%; }
 }

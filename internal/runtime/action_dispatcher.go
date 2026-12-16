@@ -284,8 +284,6 @@ func actionEffectTargetLabel(job domain.ExecutionJob, effect domain.EffectType) 
 		return "Screen " + strconv.Itoa(job.Screen)
 	case effect == domain.EffectAudio:
 		return "Local audio"
-	case effect == domain.EffectWebhook:
-		return "Webhook"
 	case effect == domain.EffectMinecraft:
 		return "Minecraft"
 	case effect == domain.EffectKeystroke:
@@ -311,8 +309,6 @@ func actionEffectLabel(effect domain.EffectType) string {
 		return "Display a YouTube Video"
 	case domain.EffectAlert:
 		return "Display a Viewer Alert"
-	case domain.EffectWebhook:
-		return "Send a Webhook Request"
 	case domain.EffectMinecraft:
 		return "Run Minecraft Commands"
 	case domain.EffectKeystroke:
@@ -373,7 +369,7 @@ func (s *Service) actionExecutionTargets(job domain.ExecutionJob) []string {
 			break
 		}
 	}
-	// Webhooks, Minecraft, audio, and goals intentionally have no shared target and may
+	// Minecraft, audio, and goals intentionally have no shared target and may
 	// execute concurrently when the same Action has no overlay or keystroke.
 	return targets
 }

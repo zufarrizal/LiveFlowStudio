@@ -2,8 +2,6 @@ package runtime
 
 import (
 	"context"
-	"encoding/json"
-	"io"
 	"net"
 	"net/http"
 	"net/http/httptest"
@@ -164,85 +162,6 @@ func TestExecuteEffectsStartsAudioWithoutWaitingForMinecraft(t *testing.T) {
 		}
 	case <-time.After(time.Second):
 		t.Fatal("parallel Action did not finish after Minecraft was released")
-	}
-}
-
-func TestExecuteEffectsRunsWebhookWithEventVariables(t *testing.T) {
-	type receivedWebhook struct {
-		method      string
-		contentType string
-		query       string
-		body        map[string]interface{}
-	}
-	requests := make(chan receivedWebhook, 1)
-	server := httptest.NewServer(http.HandlerFunc(func(writer http.ResponseWriter, request *http.Request) {
-		raw, _ := io.ReadAll(request.Body)
-		var decoded map[string]interface{}
-		_ = json.Unmarshal(raw, &decoded)
-		requests <- receivedWebhook{
-			method:      request.Method,
-			contentType: request.Header.Get("Content-Type"),
-			query:       request.URL.RawQuery,
-			body:        decoded,
-		}
-		writer.WriteHeader(http.StatusOK)
-		_, _ = writer.Write([]byte(`{"ok":true}`))
-	}))
-	defer server.Close()
-
-	service := newAuthorizedTestService(t, nil, nil)
-	action, err := service.SaveAction(context.Background(), domain.Action{
-		Name:    "Webhook Notification",
-		Enabled: true,
-		Effects: []domain.EffectType{domain.EffectWebhook},
-		EffectSettings: map[string]interface{}{
-			"webhook":       server.URL + "/notify?user={username}&gift={giftname}",
-			"webhookMethod": "POST",
-			"webhookBody":   `{"username":"{username}","nickname":"{nickname}","comment":"{comment}","donator":"{donator}","amount":"{amount}","currency":"{currency}","message":"{message}","mediatype":"{mediatype}","mediatitle":"{mediatitle}","mediaurl":"{mediaurl}","giftname":"{giftname}","giftcount":{giftcount}}`,
-		},
-		Screen: 1, Duration: 1, Volume: 100,
-	})
-	if err != nil {
-		t.Fatal(err)
-	}
-
-	job := domain.ExecutionJob{
-		ID:       "webhook-job",
-		Name:     action.Name,
-		Effects:  action.Effects,
-		Settings: action.EffectSettings,
-		Context: map[string]string{
-			"username":   "viewer_id",
-			"nickname":   `Viewer "Pro"`,
-			"comment":    "Nice stream!",
-			"donator":    "Supporter",
-			"amount":     "50000",
-			"currency":   "IDR",
-			"message":    "Keep going!",
-			"mediatype":  "yt",
-			"mediatitle": "Clip Title",
-			"mediaurl":   "https://www.youtube.com/watch?v=xyz123",
-			"giftname":   "Rose",
-			"giftcount":  "5",
-		},
-	}
-	if err := service.executeEffects(context.Background(), job); err != nil {
-		t.Fatalf("executeEffects failed: %v", err)
-	}
-
-	select {
-	case got := <-requests:
-		if got.method != http.MethodPost || got.contentType != "application/json" {
-			t.Fatalf("unexpected method/content-type: %+v", got)
-		}
-		if got.query != "user=viewer_id&gift=Rose" {
-			t.Fatalf("query = %q, want user=viewer_id&gift=Rose", got.query)
-		}
-		if got.body["nickname"] != `Viewer "Pro"` || got.body["giftcount"] != float64(5) || got.body["mediaurl"] != "https://www.youtube.com/watch?v=xyz123" {
-			t.Fatalf("unexpected webhook JSON body: %+v", got.body)
-		}
-	case <-time.After(2 * time.Second):
-		t.Fatal("webhook request was not delivered")
 	}
 }
 
