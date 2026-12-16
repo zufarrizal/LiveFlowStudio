@@ -1150,6 +1150,13 @@ func (s *Service) SaveAction(ctx context.Context, action domain.Action) (domain.
 			action.EffectSettings["alertColor"] = "#dfdfdf"
 		}
 	}
+	if actionHasActiveEffect(action, domain.EffectWebhook) {
+		webhookURL := settingText(action.EffectSettings, "webhook")
+		if err := integrations.ValidateWebhookURL(webhookURL); err != nil {
+			return action, fmt.Errorf("invalid webhook URL: %w", err)
+		}
+		action.EffectSettings["webhook"] = webhookURL
+	}
 	if actionHasActiveEffect(action, domain.EffectMinecraft) {
 		if err := integrations.ValidateMinecraftCommandTemplate(settingText(action.EffectSettings, "minecraft")); err != nil {
 			return action, fmt.Errorf("invalid Minecraft command: %w", err)
@@ -3039,7 +3046,7 @@ func (s *Service) publishActionEffect(job domain.ExecutionJob, index int, effect
 
 func isSupportedLocalEffect(effect domain.EffectType) bool {
 	switch effect {
-	case domain.EffectAudio, domain.EffectMinecraft, domain.EffectKeystroke, domain.EffectGoal:
+	case domain.EffectAudio, domain.EffectWebhook, domain.EffectMinecraft, domain.EffectKeystroke, domain.EffectGoal:
 		return true
 	default:
 		return false
@@ -3050,6 +3057,8 @@ func actionEffectSuccessDetail(effect domain.EffectType) string {
 	switch effect {
 	case domain.EffectAudio:
 		return "Playback started by the Windows audio player"
+	case domain.EffectWebhook:
+		return "Webhook request completed"
 	case domain.EffectMinecraft:
 		return "Minecraft command execution completed"
 	case domain.EffectKeystroke:
@@ -3068,6 +3077,16 @@ func (s *Service) executeSingleEffect(ctx context.Context, job domain.ExecutionJ
 			if err := s.playLocalAudio(ctx, job); err != nil {
 				return apperrors.Wrap(apperrors.Configuration, "local audio", err)
 			}
+		case domain.EffectWebhook:
+			renderedURL, renderErr := integrations.RenderWebhookURL(settingText(job.Settings, "webhook"), job.Context)
+			if renderErr != nil {
+				return apperrors.Wrap(apperrors.Configuration, "render webhook URL", renderErr)
+			}
+			statusCode, execErr := integrations.ExecuteWebhook(ctx, renderedURL)
+			if execErr != nil {
+				return execErr
+			}
+			s.monitor.Add("integration", "Webhook request sent", fmt.Sprintf("HTTP %d · %s", statusCode, job.Name), "success")
 		case domain.EffectMinecraft:
 			rawCommand, ok := job.Settings[string(domain.EffectMinecraft)]
 			if !ok {

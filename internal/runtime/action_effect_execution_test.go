@@ -165,6 +165,75 @@ func TestExecuteEffectsStartsAudioWithoutWaitingForMinecraft(t *testing.T) {
 	}
 }
 
+func TestExecuteEffectsRunsWebhookWithEventVariables(t *testing.T) {
+	type receivedWebhook struct {
+		method string
+		path   string
+		query  url.Values
+	}
+	requests := make(chan receivedWebhook, 1)
+	server := httptest.NewServer(http.HandlerFunc(func(writer http.ResponseWriter, request *http.Request) {
+		requests <- receivedWebhook{
+			method: request.Method,
+			path:   request.URL.Path,
+			query:  request.URL.Query(),
+		}
+		writer.WriteHeader(http.StatusOK)
+		_, _ = writer.Write([]byte("ok"))
+	}))
+	defer server.Close()
+
+	service := newAuthorizedTestService(t, nil, nil)
+	action, err := service.SaveAction(context.Background(), domain.Action{
+		Name:    "Webhook Notification",
+		Enabled: true,
+		Effects: []domain.EffectType{domain.EffectWebhook},
+		EffectSettings: map[string]interface{}{
+			"webhook": server.URL + "/notify/{username}?nickname={nickname}&comment={comment}&donator={donator}&amount={amount}&currency={currency}&message={message}&mediatype={mediatype}&mediatitle={mediatitle}&mediaurl={mediaurl}&giftname={giftname}&giftcount={giftcount}",
+		},
+		Screen: 1, Duration: 1, Volume: 100,
+	})
+	if err != nil {
+		t.Fatal(err)
+	}
+
+	job := domain.ExecutionJob{
+		ID:       "webhook-job",
+		Name:     action.Name,
+		Effects:  action.Effects,
+		Settings: action.EffectSettings,
+		Context: map[string]string{
+			"username":   "viewer_id",
+			"nickname":   "Viewer Pro",
+			"comment":    "Nice stream!",
+			"donator":    "Supporter",
+			"amount":     "50000",
+			"currency":   "IDR",
+			"message":    "Keep going!",
+			"mediatype":  "yt",
+			"mediatitle": "Clip Title",
+			"mediaurl":   "https://www.youtube.com/watch?v=xyz123",
+			"giftname":   "Rose",
+			"giftcount":  "5",
+		},
+	}
+	if err := service.executeEffects(context.Background(), job); err != nil {
+		t.Fatalf("executeEffects failed: %v", err)
+	}
+
+	select {
+	case got := <-requests:
+		if got.method != http.MethodGet || got.path != "/notify/viewer_id" {
+			t.Fatalf("unexpected method/path: %+v", got)
+		}
+		if got.query.Get("nickname") != "Viewer Pro" || got.query.Get("giftcount") != "5" || got.query.Get("mediaurl") != "https://www.youtube.com/watch?v=xyz123" || got.query.Get("donator") != "Supporter" {
+			t.Fatalf("unexpected webhook query params: %+v", got.query)
+		}
+	case <-time.After(2 * time.Second):
+		t.Fatal("webhook request was not delivered")
+	}
+}
+
 func assertEffectStatuses(t *testing.T, got []domain.ActionExecutionStatus, want ...domain.ActionExecutionStatus) {
 	t.Helper()
 	if len(got) != len(want) {

@@ -50,8 +50,8 @@ func IsOverlayEffect(effect EffectType) bool {
 }
 
 func IsProductionEffect(effect EffectType) bool {
-	return IsOverlayEffect(effect) || effect == EffectAudio || effect == EffectMinecraft ||
-		effect == EffectKeystroke || effect == EffectGoal
+	return IsOverlayEffect(effect) || effect == EffectAudio || effect == EffectWebhook ||
+		effect == EffectMinecraft || effect == EffectKeystroke || effect == EffectGoal
 }
 
 func OverlayEffects(effects []EffectType) []EffectType {

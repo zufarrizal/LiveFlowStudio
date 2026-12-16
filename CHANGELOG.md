@@ -2,6 +2,12 @@
 
 Perubahan penting LiveFlow Studio dicatat di file ini. Repository bersifat privat; changelog tidak menggantikan release manifest dan checksum yang dihasilkan oleh build release.
 
+## [Unreleased]
+
+### Added
+
+- Action **Send a Webhook Request** (`webhook`) kini mendukung seluruh 12 **Available event variables** yang sama seperti **Run Minecraft Commands** pada input **WebHook URL** dengan URL-encoding otomatis dan eksekusi HTTP `GET`.
+
 ## [1.5.1] - 2026-09-11
 
 ### Changed

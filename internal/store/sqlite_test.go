@@ -1272,7 +1272,7 @@ func TestConfigArchiveRoundTripAndValidation(t *testing.T) {
 	}
 	unsupported := archive
 	unsupported.Actions = append([]domain.Action(nil), archive.Actions...)
-	unsupported.Actions[0].Effects = []domain.EffectType{domain.EffectWebhook}
+	unsupported.Actions[0].Effects = []domain.EffectType{domain.EffectTTS}
 	if err := repo.ImportConfig(ctx, unsupported, capabilities); err == nil {
 		t.Fatal("expected unavailable action effect to reject import")
 	}
