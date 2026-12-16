@@ -62,9 +62,12 @@ using System;
 using System.Diagnostics;
 using System.IO;
 using System.Text;
+using System.Text.RegularExpressions;
 using System.Threading;
 
 public static class LiveFlowLoggedProcessRunner {
+    private static readonly Regex AnsiEscapePattern = new Regex(@"\x1B\[[0-9;?]*[ -/]*[@-~]", RegexOptions.Compiled);
+
     public static int Run(string fileName, string arguments, string workingDirectory, string logPath) {
         var psi = new ProcessStartInfo(fileName, arguments) {
             WorkingDirectory = workingDirectory,
@@ -94,10 +97,12 @@ public static class LiveFlowLoggedProcessRunner {
         var buffer = new char[1024];
         int count;
         while ((count = reader.Read(buffer, 0, buffer.Length)) > 0) {
+            var chunk = new string(buffer, 0, count);
+            var cleanChunk = AnsiEscapePattern.Replace(chunk, string.Empty);
             lock (sync) {
-                consoleWriter.Write(buffer, 0, count);
+                consoleWriter.Write(chunk);
                 consoleWriter.Flush();
-                logWriter.Write(buffer, 0, count);
+                logWriter.Write(cleanChunk);
             }
         }
     }

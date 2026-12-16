@@ -177,10 +177,14 @@ try {
         $wailsRaw = $wailsRaw -replace "`"productVersion`"\s*:\s*`"$([regex]::Escape($currentVersion))`"", "`"productVersion`": `"$targetVersion`""
         [System.IO.File]::WriteAllText($wailsPath, $wailsRaw, [System.Text.UTF8Encoding]::new($false))
 
-        $pkgPath = Join-Path $RepoRoot "frontend\package.json"
-        $pkgRaw = Get-Content -Raw -LiteralPath $pkgPath
-        $pkgRaw = $pkgRaw -replace "`"version`"\s*:\s*`"$([regex]::Escape($currentVersion))`"", "`"version`": `"$targetVersion`""
-        [System.IO.File]::WriteAllText($pkgPath, $pkgRaw, [System.Text.UTF8Encoding]::new($false))
+        $frontendDir = Join-Path $RepoRoot "frontend"
+        Push-Location $frontendDir
+        try {
+            & npm version $targetVersion --no-git-tag-version --allow-same-version | Out-Null
+            Assert-LastExitCode "npm version $targetVersion in frontend"
+        } finally {
+            Pop-Location
+        }
 
         foreach ($docName in @("EULA.txt", "PRIVACY.txt", "QUICK_START.txt", "THIRD_PARTY_NOTICES.txt")) {
             $docPath = Join-Path $RepoRoot "build\windows\installer\resources\$docName"
@@ -290,8 +294,14 @@ try {
             throw "Gagal menemukan workflow run ID untuk build-private-release.yml."
         }
 
-        & gh run watch $runId --repo zufarrizal/LiveFlowStudio --exit-status
-        Assert-LastExitCode "gh run watch $runId"
+        & gh run watch $runId --repo zufarrizal/LiveFlowStudio --interval 10 --exit-status
+        if ($LASTEXITCODE -ne 0) {
+            $watchExit = $LASTEXITCODE
+            Write-Host ""
+            Write-Host "==> GitHub Actions failure logs (run $runId):" -ForegroundColor Red
+            & gh run view $runId --repo zufarrizal/LiveFlowStudio --log-failed
+            throw "gh run watch $runId failed with exit code $watchExit."
+        }
 
         $artifactName = "LiveFlowStudio-$targetVersion-windows-x64"
         $releaseRoot = Join-Path $RepoRoot "release"
