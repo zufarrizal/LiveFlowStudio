@@ -35,7 +35,7 @@ echo   LIVEFLOW STUDIO - UPDATE ^& AUDIT DEPENDENCIES
 echo ============================================================
 echo.
 
-powershell -NoProfile -ExecutionPolicy Bypass -File "%ROOT%scripts\update-deps.ps1"%PS_ARGS%
+powershell -NoProfile -ExecutionPolicy Bypass -File "%ROOT%scripts\run-bat-logged.ps1" -LogName "update-deps" -ScriptPath "%ROOT%scripts\update-deps.ps1"%PS_ARGS%
 if errorlevel 1 goto :failed
 
 echo.

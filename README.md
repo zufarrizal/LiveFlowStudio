@@ -2,15 +2,15 @@
 
 ![Windows](https://img.shields.io/badge/Windows-10%20%7C%2011-1674CE?logo=windows11&logoColor=white)
 ![Repository](https://img.shields.io/badge/Repository-Private-24292F?logo=github)
-![Version](https://img.shields.io/badge/Source-1.5.1-38C8ED)
+![Version](https://img.shields.io/badge/Source-1.5.3-38C8ED)
 
-LiveFlow Studio adalah aplikasi desktop Windows untuk mengubah interaksi TikTok LIVE menjadi Action otomatis. Gift, follow, share, subscribe, komentar, dan event lain dapat menjalankan media overlay, audio lokal, perintah Minecraft, keystroke, dan Goal update.
+LiveFlow Studio adalah aplikasi desktop Windows untuk mengubah interaksi TikTok LIVE menjadi Action otomatis. Gift, follow, share, subscribe, komentar, dan event lain dapat menjalankan media overlay, audio lokal, webhook URL, perintah Minecraft, keystroke, dan Goal update.
 
 Konfigurasi automasi dan media pengguna tetap berada di komputer. Aktivitas LIVE terbaru hanya ditampilkan sementara dan tidak disimpan sebagai riwayat permanen.
 
 > Repository ini bersifat privat dan proprietary. Jangan membagikan source code, aplikasi Admin, credential, atau data pelanggan.
 
-Versi source terbaru adalah **LiveFlow Studio 1.5.1**. Windows dapat menampilkan `Unknown Publisher` karena paket belum memiliki sertifikat code-signing komersial.
+Versi source terbaru adalah **LiveFlow Studio 1.5.3**. Windows dapat menampilkan `Unknown Publisher` karena paket belum memiliki sertifikat code-signing komersial.
 
 ## Ringkasan fitur
 
@@ -29,7 +29,7 @@ Versi source terbaru adalah **LiveFlow Studio 1.5.1**. Windows dapat menampilkan
 - Event List Box menghasilkan gambar referensi PNG 1920 × 1080 dari Event pada preset aktif.
 - Delapan Overlay Screen, Goal Overlay, dan Overlay Gallery menggunakan URL Browser Source permanen.
 - Picture/GIF, video, dan audio pengguna tetap berada di komputer dan digunakan hanya saat dibutuhkan.
-- Integrasi lokal yang tersedia meliputi Minecraft command dan keystroke.
+- Integrasi yang tersedia meliputi webhook URL (HTTP `GET`), Minecraft command, dan keystroke.
 - Goal tersedia untuk likes, followers, subscribers, shares, diamonds, gifts, dan nilai custom.
 - MyInstants Sound Library menyediakan preview, pencarian, dan penyimpanan audio lokal.
 - Import/export memindahkan konfigurasi tanpa membawa sesi login, credential, identitas akun tujuan, atau file media pengguna.
@@ -86,6 +86,8 @@ Untuk memperbarui dependensi, menjalankan seluruh audit/test di lokal (tanpa Dep
    - Mengecek apakah ada perubahan pada file desktop (`*.go`, `go.mod`, `go.sum`, `third_party/live-go/`, `frontend/`, `build/`, `wails.json`). Jika tidak ada, script langsung berhenti.
    - Jika ada, menawarkan bump versi patch otomatis, memperbarui dokumen rilis + template `docs/RELEASE_NOTES_*.md`, dan menjalankan build installer Windows.
    - Gunakan `release-if-needed.bat --check` untuk mengecek saja, atau `release-if-needed.bat --publish` untuk sekalian mempublikasikan ke GitHub Releases.
+4. **Log eksekusi script `.bat`:**
+   - Setiap script `.bat` (`build-installer.bat`, `build-portable.bat`, `build-admin.bat`, `update-deps.bat`, dan `release-if-needed.bat`) otomatis mencatat seluruh output konsol dan exit code ke file log ber-timestamp di folder `LOGBAT/` (diabaikan oleh Git dan pemindaian secret release).
 
 ## Upcoming Features
 
@@ -115,7 +117,6 @@ Fitur berikut belum ditampilkan kepada pengguna sampai alur penggunaannya selesa
 - Send Chatbot Message
 - Switch OBS Scene
 - Activate OBS Source
-- Trigger WebHook
 - Third-Party Action
 - Set Voicemod Voice
 - Streamer.bot Action
@@ -286,13 +287,14 @@ Efek yang dikirim ke Overlay Screen:
 Efek yang berjalan langsung di PC antara lain:
 
 - Play Audio
+- Send a Webhook Request (HTTP `GET`)
 - Minecraft command
 - Keystroke
 - Goal update
 
 Keystroke Action menampilkan tautan unduh AutoIt langsung pada editor. Instal AutoIt sebelum menguji atau menjalankan keystroke saat LIVE. Test Action dan simulasi gift menunggu 5 detik sehingga fokus dapat dipindahkan ke aplikasi target sebelum Action dijalankan.
 
-Placeholder Minecraft yang tersedia ditampilkan langsung di bawah input command. Token TikTok menggunakan `{username}`, `{nickname}`, dan `{comment}`; token Saweria menggunakan `{donator}`, `{amount}`, `{currency}`, dan `{message}`; MediaShare menggunakan `{mediatype}`, `{mediatitle}`, dan `{mediaurl}`; gift menggunakan `{giftname}` dan `{giftcount}`.
+Placeholder **Available event variables** ditampilkan langsung di bawah input **WebHook URL** maupun **Minecraft Commands**. Token TikTok menggunakan `{username}`, `{nickname}`, dan `{comment}`; token Saweria menggunakan `{donator}`, `{amount}`, `{currency}`, dan `{message}`; MediaShare menggunakan `{mediatype}`, `{mediatitle}`, dan `{mediaurl}`; gift menggunakan `{giftname}` dan `{giftcount}`. Pada Webhook URL, nilai variabel di-encode otomatis sesuai path/query URL.
 
 Tombol **Test Action** memakai nilai preview tetap agar semua placeholder dapat diuji tanpa menunggu event LIVE: `simulated_user`, `Simulated User`, `Test comment`, `Test Donator`, `10000`, `IDR`, `Test donation message`, `Rose`, gift count `1`, media type `yt`, judul `Simulated MediaShare`, dan URL video contoh YouTube. Nilai preview ini hanya berlaku pada Test Action dan tidak menggantikan data event LIVE atau simulasi Event.
 

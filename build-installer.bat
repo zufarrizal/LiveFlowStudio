@@ -13,7 +13,7 @@ echo ============================================================
 echo.
 
 echo [1/1] Running tests, secret scan, NSIS build, and packaging...
-powershell -NoProfile -ExecutionPolicy Bypass -File "%ROOT%scripts\build-common.ps1" -Target Installer
+powershell -NoProfile -ExecutionPolicy Bypass -File "%ROOT%scripts\run-bat-logged.ps1" -LogName "build-installer" -ScriptPath "%ROOT%scripts\build-common.ps1" -Target Installer
 if errorlevel 1 goto :failed
 echo.
 if "%PAUSE_ON_EXIT%"=="1" pause

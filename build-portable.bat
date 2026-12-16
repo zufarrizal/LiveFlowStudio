@@ -13,7 +13,7 @@ echo ============================================================
 echo.
 
 echo [1/1] Building one versioned Windows x64 portable application...
-powershell -NoProfile -ExecutionPolicy Bypass -File "%ROOT%scripts\build-common.ps1" -Target Portable
+powershell -NoProfile -ExecutionPolicy Bypass -File "%ROOT%scripts\run-bat-logged.ps1" -LogName "build-portable" -ScriptPath "%ROOT%scripts\build-common.ps1" -Target Portable
 if errorlevel 1 goto :failed
 echo.
 if "%PAUSE_ON_EXIT%"=="1" pause

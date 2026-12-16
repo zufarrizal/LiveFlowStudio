@@ -147,7 +147,7 @@ try {
     } finally {
         if (Test-Path -LiteralPath $scanFixture) { Remove-Item -LiteralPath $scanFixture -Force }
     }
-    $rawSecretScan = @(& rg -n --hidden --no-ignore --glob '!.git/**' --glob '!build/**' --glob '!release/**' --glob '!**/node_modules/**' --glob '!**/dist/**' --glob '!**/package-lock.json' --glob '!**/pnpm-lock.yaml' -- $credentialRegex . 2>$null)
+    $rawSecretScan = @(& rg -n --hidden --no-ignore --glob '!.git/**' --glob '!build/**' --glob '!release/**' --glob '!LOGBAT/**' --glob '!**/node_modules/**' --glob '!**/dist/**' --glob '!**/package-lock.json' --glob '!**/pnpm-lock.yaml' -- $credentialRegex . 2>$null)
     $secretScanExitCode = $LASTEXITCODE
     $secretScan = $rawSecretScan |
         Where-Object { $_ -notmatch 'secret-scan:\s*allow-test-fixture' }

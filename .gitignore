@@ -25,6 +25,7 @@ minecraft
 *.exe
 *.log
 *.pid
+LOGBAT/
 .env
 .env.*
 !.env.example

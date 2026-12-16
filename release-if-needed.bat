@@ -40,7 +40,7 @@ echo   LIVEFLOW STUDIO - RELEASE CHECK ^& BUILD
 echo ============================================================
 echo.
 
-powershell -NoProfile -ExecutionPolicy Bypass -File "%ROOT%scripts\release-if-needed.ps1"%PS_ARGS%
+powershell -NoProfile -ExecutionPolicy Bypass -File "%ROOT%scripts\run-bat-logged.ps1" -LogName "release-if-needed" -ScriptPath "%ROOT%scripts\release-if-needed.ps1"%PS_ARGS%
 if errorlevel 1 goto :failed
 
 echo.

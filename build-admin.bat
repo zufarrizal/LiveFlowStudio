@@ -13,7 +13,7 @@ echo ============================================================
 echo.
 
 echo [1/1] Building Windows x64 Admin application...
-powershell -NoProfile -ExecutionPolicy Bypass -File "%ROOT%scripts\build-common.ps1" -Target Admin
+powershell -NoProfile -ExecutionPolicy Bypass -File "%ROOT%scripts\run-bat-logged.ps1" -LogName "build-admin" -ScriptPath "%ROOT%scripts\build-common.ps1" -Target Admin
 if errorlevel 1 goto :failed
 echo.
 if "%PAUSE_ON_EXIT%"=="1" pause
